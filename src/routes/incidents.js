@@ -5,19 +5,21 @@ import { dataOf, HttpError, mutationData } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
-import { isUuid, statuses, validateAction, validateReport } from '../validation.js';
+import { isUuid, validateAction, validateReport } from '../validation.js';
+import { filteredReports, reportCsv, reportFilters } from './report-filters.js';
+import { reportLocation } from '../geography.js';
 
 const PAGE_SIZE = 15;
-const summaryFields = 'id, reference_number, crop, status, observed_on, suspected_type, created_at, updated_at, barangay:barangays(name)';
+const summaryFields = 'id, reference_number, crop, status, observed_on, suspected_type, suspected_issue, verified_at, created_at, updated_at, province_code, municipality_code, barangay_code, barangay_name, barangay:barangays(name)';
 const receiptFields = 'id, reference_number, created_at';
 const unavailable = () => new HttpError(404, 'This report is unavailable or you do not have access to it.');
 
 export async function readCase(req, id) {
   if (!isUuid(id)) throw unavailable();
   const incident = dataOf(await req.db.from('incidents')
-    .select(`${summaryFields}, farmer_id, description`).eq('id', id).maybeSingle());
+    .select(`${summaryFields}, farmer_id, description, symptoms, location_notes`).eq('id', id).maybeSingle());
   if (!incident) throw unavailable();
-  return incident;
+  return { ...incident, location: reportLocation(incident) };
 }
 
 function receiptResult(receipt) {
@@ -45,43 +47,59 @@ export function incidentRoutes(clients, requireSession) {
 
   router.get('/technicians', requireSession, roleRequired('administrator'), async (req, res) => {
     const technicians = dataOf(await req.db.from('profiles').select('id, full_name')
-      .eq('role', 'technician').order('full_name'));
+      .eq('role', 'technician').eq('active', true).order('full_name'));
     res.json({ technicians });
   });
 
   router.get('/overview', requireSession, async (req, res) => {
-    const count = (group) => {
-      const query = req.db.from('incidents').select('id', { count: 'exact', head: true });
-      return group.length ? query.in('status', group) : query;
-    };
-    const results = await Promise.all([
-      count([]),
-      count(req.actor.role === 'administrator' ? ['Submitted', 'Under Review'] : ['Assigned', 'Under Investigation', ...(req.actor.role === 'farmer' ? ['Submitted', 'Under Review'] : [])]),
-      count(['Resolved', 'Rejected']),
-    ]);
-    for (const result of results) dataOf(result);
-    res.json({ total: results[0].count, active: results[1].count, closed: results[2].count });
+    res.json(dataOf(await req.db.rpc('cw_dashboard_summary')));
+  });
+
+  router.get('/report-areas', requireSession, async (req, res) => {
+    const columns = req.actor.role === 'administrator' ? 'id, name, active, latitude, longitude' : 'id, name';
+    const areas = dataOf(await req.db.from('barangays').select(columns).order('name'));
+    res.json({ areas });
+  });
+
+  router.get('/monitoring', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {
+    const { crop, status, province, municipality } = reportFilters(req.query);
+    const batchSize = 500;
+    const maxAreas = 2000;
+    const areas = [];
+    for (let offset = 0; offset <= maxAreas; offset += batchSize) {
+      const result = await req.db.rpc('cw_monitoring', {
+        p_crop: crop || null, p_status: status || null, p_province: province || null, p_municipality: municipality || null,
+      }).range(offset, offset + batchSize - 1);
+      if (offset && result.error?.code === 'PGRST103') break;
+      const rows = dataOf(result);
+      areas.push(...rows);
+      if (rows.length < batchSize) break;
+    }
+    res.json({ areas: areas.slice(0, maxAreas).map((area) => ({
+      id: area.id, report_count: area.report_count, ...reportLocation(area),
+    })), truncated: areas.length > maxAreas });
+  });
+
+  router.get('/incidents/export', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {
+    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), reportFilters(req.query));
+    const result = await query.limit(500);
+    const incidents = dataOf(result);
+    if (result.count > 500) throw new HttpError(422, 'Narrow the filters to export 500 or fewer reports.');
+    res.attachment('cropwatch-reports.csv').type('text/csv').send(reportCsv(incidents));
   });
 
   router.get('/incidents', requireSession, async (req, res) => {
-    const { status = '', q = '', page = '1' } = req.query;
-    if (typeof status !== 'string' || (status && !statuses.includes(status))) throw new HttpError(422, 'Choose a valid status filter.');
-    if (typeof q !== 'string' || !/^[\p{L}\p{N} .-]{0,60}$/u.test(q)) {
-      throw new HttpError(422, 'Search with letters, numbers, spaces, hyphens or periods.');
-    }
-    if (typeof page !== 'string' || !/^[1-9]\d{0,5}$/.test(page)) throw new HttpError(422, 'Choose a valid page.');
-    const start = (Number(page) - 1) * PAGE_SIZE;
-    let query = req.db.from('incidents').select(summaryFields, { count: 'exact' })
-      .order('updated_at', { ascending: false }).order('id').range(start, start + PAGE_SIZE - 1);
-    if (status) query = query.eq('status', status);
-    const term = q.trim();
-    if (term) query = query.or(`reference_number.ilike.*${term}*,crop.ilike.*${term}*`);
-    const result = await query;
-    if (result.error?.code === 'PGRST103' && Number(page) > 1) {
-      return res.json({ incidents: [], page: Number(page), pages: 1, total: 0 });
+    const filters = reportFilters(req.query);
+    const { page } = filters;
+    const start = (page - 1) * PAGE_SIZE;
+    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), filters);
+    const result = await query.range(start, start + PAGE_SIZE - 1);
+    if (result.error?.code === 'PGRST103' && page > 1) {
+      return res.json({ incidents: [], page, pages: 1, total: 0 });
     }
     const incidents = dataOf(result);
-    res.json({ incidents, page: Number(page), pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
+    res.json({ incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
+      page, pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
   });
 
   router.get('/submissions/:key', requireSession, farmerOnly, async (req, res) => {
@@ -93,8 +111,9 @@ export function incidentRoutes(clients, requireSession) {
 
   router.post('/incidents', requireSession, farmerOnly, limitSubmissions, acceptPhoto, async (req, res) => {
     const input = validateReport(req.body);
-    const fileHash = req.file ? digest(req.file.buffer) : null;
-    const fingerprint = digest(JSON.stringify([input, fileHash]));
+    const files = req.files || [];
+    const hashes = files.map((file) => digest(file.buffer));
+    const fingerprint = digest(JSON.stringify([input, hashes.length > 1 ? hashes : hashes[0] ?? null]));
     const existing = await findSubmission(req, input.submission_key);
     if (existing) {
       if (existing.submission_hash !== fingerprint) {
@@ -103,19 +122,31 @@ export function incidentRoutes(clients, requireSession) {
       return res.json({ report: receiptResult(existing), replayed: true });
     }
 
-    const barangay = dataOf(await req.db.from('barangays').select('id')
-      .eq('id', input.barangay_id).eq('active', true).maybeSingle());
-    if (!barangay) throw new HttpError(422, 'Choose an active prototype barangay.', { barangay_id: 'Select a barangay from the list.' });
-
-    const photo = req.file ? await encodePhoto(req.file) : null;
-    if (photo) {
-      const path = `${req.actor.id}/${input.submission_key}/${photo.hash}.webp`;
-      await storePhoto(clients.service.storage.from(PHOTO_BUCKET), path, photo.bytes);
+    if (input.barangay_id) {
+      const barangay = dataOf(await req.db.from('barangays').select('id')
+        .eq('id', input.barangay_id).eq('active', true).maybeSingle());
+      if (!barangay) throw new HttpError(422, 'This saved reporting area is unavailable. Select your Caraga location.');
     }
-    const [result] = mutationData(await clients.service.rpc('cw_create_incident', {
+
+    const photos = [];
+    for (const file of files) {
+      const photo = await encodePhoto(file);
+      if (!photos.some((entry) => entry.hash === photo.hash)) photos.push(photo);
+    }
+    const bucket = clients.service.storage.from(PHOTO_BUCKET);
+    for (const photo of photos) {
+      const path = req.actor.id + '/' + input.submission_key + '/' + photo.hash + '.webp';
+      await storePhoto(bucket, path, photo.bytes);
+    }
+    const [result] = mutationData(await clients.service.rpc('cw_submit_report', {
       p_farmer: req.actor.id, p_key: input.submission_key, p_hash: fingerprint, p_barangay: input.barangay_id,
-      p_crop: input.crop, p_observed_on: input.observed_on, p_suspected_type: input.suspected_type,
-      p_description: input.description, p_photo_digest: photo?.hash ?? null, p_photo_bytes: photo?.bytes.length ?? null,
+      p_crop: input.crop, p_observed_on: input.observed_on, p_suspected_type: input.suspected_type, p_description: input.description,
+      p_details: {
+        suspected_issue: input.suspected_issue, symptoms: input.symptoms, location_notes: input.location_notes,
+        province_code: input.province_code, municipality_code: input.municipality_code, barangay_code: input.barangay_code,
+        barangay_name: input.barangay_name,
+      },
+      p_photos: photos.map((photo) => ({ digest: photo.hash, bytes: photo.bytes.length })),
     }));
     res.status(result.replayed ? 200 : 201).json({ report: receiptResult(result), replayed: result.replayed });
   });
@@ -123,22 +154,29 @@ export function incidentRoutes(clients, requireSession) {
   router.get('/incidents/:id', requireSession, async (req, res) => {
     const incident = await readCase(req, req.params.id);
     const staff = req.actor.role !== 'farmer';
-    const [photoResult, historyResult, findingResult, assignmentResult] = await Promise.all([
-      req.db.from('incident_photos').select('id, created_at').eq('incident_id', incident.id),
-      req.db.from('status_history').select('from_status, to_status, rejection_reason, created_at')
+    const [photoResult, historyResult, findingResult, assignmentResult, noteResult] = await Promise.all([
+      req.db.from('incident_photos').select('id, created_at').eq('incident_id', incident.id).order('created_at').order('id'),
+      req.db.from('status_history').select('from_status, to_status, rejection_reason, remarks, actor_role, changed_by, created_at')
         .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
       req.db.from('findings').select('kind, assessment, recommendations, farmer_message, created_at')
         .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
       staff ? req.db.from('assignments').select('technician_id, assigned_by, remarks, assigned_at')
         .eq('incident_id', incident.id).maybeSingle() : { data: null, error: null },
+      staff ? req.db.from('case_notes').select('author_id, message, created_at').eq('incident_id', incident.id)
+        .order('created_at', { ascending: false }) : { data: [], error: null },
     ]);
+    const history = dataOf(historyResult);
+    const notes = dataOf(noteResult);
     const assignment = dataOf(assignmentResult);
     let reporter = null;
     if (staff) {
-      const ids = [incident.farmer_id, assignment?.technician_id, assignment?.assigned_by].filter(Boolean);
+      const ids = [...new Set([incident.farmer_id, assignment?.technician_id, assignment?.assigned_by,
+        ...history.map((entry) => entry.changed_by), ...notes.map((entry) => entry.author_id)].filter(Boolean))];
       const people = dataOf(await clients.service.from('profiles').select('id, full_name').in('id', ids));
       const names = new Map(people.map((person) => [person.id, person.full_name]));
       reporter = names.get(incident.farmer_id);
+      history.forEach((entry) => { entry.actor_name = names.get(entry.changed_by); });
+      notes.forEach((entry) => { entry.author_name = names.get(entry.author_id); });
       if (assignment) {
         assignment.technician_name = names.get(assignment.technician_id);
         assignment.administrator_name = names.get(assignment.assigned_by);
@@ -146,7 +184,7 @@ export function incidentRoutes(clients, requireSession) {
     }
     res.json({
       incident, reporter, assignment, photos: dataOf(photoResult),
-      history: dataOf(historyResult), findings: dataOf(findingResult),
+      history, notes, findings: dataOf(findingResult),
     });
   });
 

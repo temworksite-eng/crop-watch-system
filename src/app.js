@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -5,9 +6,11 @@ import helmet from 'helmet';
 import { readConfig } from './config.js';
 import { HttpError } from './errors.js';
 import { createClients } from './supabase.js';
-import { dashboardPaths, requireSameOrigin, roleRequired, sessionRequired } from './middleware/session.js';
+import { dashboardPaths, requireSameOrigin, roleRequired, sessionReader } from './middleware/session.js';
 import { authRoutes } from './routes/auth.js';
+import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
+import { resources } from '../public/assets/resource-catalog.js';
 
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
 const file = (res, name) => res.sendFile(name, { root: publicRoot });
@@ -15,33 +18,54 @@ const file = (res, name) => res.sendFile(name, { root: publicRoot });
 export function createApp(config = readConfig()) {
   const app = express();
   const clients = createClients(config);
-  const requireSession = sessionRequired(config, clients);
+  const sessions = sessionReader(config, clients);
+  const requireSession = sessions.required;
+  const auth = authRoutes(config, clients, sessions);
+  const signingKey = config.secretKey
+    ? createHash('sha256').update('cropwatch-cookie-signing-v1:').update(config.secretKey).digest('hex') : undefined;
 
   app.disable('x-powered-by');
   if (config.secure) app.set('trust proxy', 1);
   app.use(helmet({
     contentSecurityPolicy: { directives: {
       defaultSrc: ["'self'"], imgSrc: ["'self'", 'blob:', 'data:'],
+      mediaSrc: ["'self'", 'https://videos.pexels.com'],
       formAction: ["'self'"], frameAncestors: ["'none'"], upgradeInsecureRequests: config.secure ? [] : null,
     } },
     strictTransportSecurity: config.secure ? undefined : false,
     referrerPolicy: { policy: 'no-referrer' },
   }));
-  app.use(cookieParser());
-  app.use('/assets', express.static(`${publicRoot}assets`, { index: false, maxAge: '1h' }));
+  app.use(cookieParser(signingKey));
+  app.use(auth.callbacks);
+  app.use('/assets', express.static(`${publicRoot}assets`, {
+    index: false, maxAge: '1h',
+    setHeaders: (res, path) => {
+      if (/\.(?:css|js|html)$/.test(path)) res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    },
+  }));
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
 
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
-  app.use('/api', authRoutes(config, clients, requireSession));
+  app.use('/api', auth.router);
+  app.use('/api', accountRoutes(config, clients, requireSession));
   app.use('/api', incidentRoutes(clients, requireSession));
   app.use('/api', (req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
 
   app.get('/', (req, res) => file(res, 'index.html'));
   app.get('/sign-in', (req, res) => file(res, 'sign-in.html'));
   app.get('/register', (req, res) => file(res, 'register.html'));
+
+  for (const [route, name] of [
+    ['/forgot-password', 'forgot-password.html'], ['/reset-password', 'reset-password.html'],
+    ['/knowledge', 'knowledge.html'], ['/coverage', 'coverage.html'], ['/privacy', 'privacy.html'], ['/terms', 'terms.html'],
+  ]) app.get(route, (req, res) => file(res, name));
+  app.get('/knowledge/:slug', (req, res, next) => {
+    if (!resources.some(({ slug }) => slug === req.params.slug)) return next();
+    file(res, 'knowledge-resource.html');
+  });
 
   const protectedPage = (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -59,8 +83,11 @@ export function createApp(config = readConfig()) {
   });
   app.get(['/farmer', '/farmer/report', '/farmer/reports'], protectedPage, roleRequired('farmer'),
     (req, res) => file(res, 'workspace.html'));
-  app.get('/administrator', protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
-  app.get('/technician', protectedPage, roleRequired('technician'), (req, res) => file(res, 'workspace.html'));
+  app.get(['/account', '/notifications'], protectedPage, (req, res) => file(res, 'workspace.html'));
+  app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit', '/administrator/settings'],
+    protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
+  app.get('/monitoring', protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
+  app.get(['/technician', '/technician/reports'], protectedPage, roleRequired('technician'), (req, res) => file(res, 'workspace.html'));
   app.get('/incidents/:id', protectedPage, async (req, res) => {
     await readCase(req, req.params.id);
     file(res, 'workspace.html');
@@ -71,7 +98,7 @@ export function createApp(config = readConfig()) {
     if (res.headersSent) return next(error);
     let problem = error;
     if (error.code === 'LIMIT_FILE_SIZE') problem = new HttpError(413, 'Choose a photo that is 5 MB or smaller.', { photo: 'The selected photo is too large.' });
-    else if (error.name === 'MulterError') problem = new HttpError(422, 'Attach at most one photo and check the form fields.', { photo: 'Choose a single JPG, PNG or WebP photo.' });
+    else if (error.name === 'MulterError') problem = new HttpError(422, 'Attach up to three photos and check the form fields.', { photo: 'Choose up to three JPG, PNG or WebP photos.' });
     else if (error.type === 'entity.too.large') problem = new HttpError(413, 'The request is too large.');
     else if (error.type === 'entity.parse.failed' || error instanceof URIError) problem = new HttpError(400, 'CropWatch could not read this request.');
     else if (!(error instanceof HttpError)) {

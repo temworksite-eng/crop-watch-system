@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore Caraga's provinces, cities, municipalities and barangays in CropWatch.">
+  <title>Caraga Agricultural Coverage | CropWatch</title>
+  <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css?v=2">
+  <link rel="stylesheet" href="/assets/theme.css">
+  <script type="module" src="/assets/coverage.js"></script>
+</head>
+<body id="top" class="public-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header data-site-header class="glass-header"></header>
+  <main id="main" class="shell public-main">
+    <section class="coverage-hero panel">
+      <picture><source media="(max-width: 680px)" srcset="/assets/surigao-coconut-fields-small.webp">
+        <img src="/assets/surigao-coconut-fields.webp" width="1780" height="1001" alt="Coconut groves and cultivated fields in Surigao del Norte" fetchpriority="high"></picture>
+      <div class="coverage-hero-copy"><p class="eyebrow">Region XIII · Mindanao</p>
+        <h1>Caraga Agricultural Coverage</h1>
+        <p>Find your reporting area in the Philippine Standard Geographic Code directory, and explore agricultural resources for the region.</p></div>
+    </section>
+    <section class="coverage-section" id="monitoring-map" aria-labelledby="coverage-title">
+      <p class="eyebrow">Regional map</p><h2 id="coverage-title">Explore reporting areas</h2>
+      <p class="muted">This public map shows administrative areas. The staff monitoring map shows authorized reports at approximate barangay locations.</p>
+      <div id="staff-map-link"></div>
+      <div class="panel padded coverage-map-panel">
+        <form id="coverage-filters" class="filters">
+          <div class="field"><label for="coverage-province">Province or independent city</label><select id="coverage-province"><option value="">All of Caraga</option></select></div>
+          <div class="field"><label for="coverage-city">City or municipality</label><select id="coverage-city"><option value="">All cities and municipalities</option></select></div>
+          <button class="button outline" type="reset">Reset region</button>
+        </form>
+        <div class="map-layout">
+          <div class="map-column">
+            <div class="map-stage" id="coverage-map" role="region" aria-label="Interactive Caraga coverage map" aria-describedby="coverage-map-help"></div>
+            <p class="hint" id="coverage-map-help">Pan or zoom to explore. Select an area above to highlight its boundary.</p>
+            <p class="hint" id="coverage-map-feedback" role="status" hidden></p>
+          </div>
+          <div id="coverage-details" class="coverage-details" aria-live="polite"><p class="loading-state">Loading the Caraga directory…</p></div>
+        </div>
+      </div>
+    </section>
+    <section class="coverage-section" id="insights" aria-labelledby="regional-insights-title">
+      <p class="eyebrow">Regional field knowledge</p><h2 id="regional-insights-title">Agricultural Insights</h2>
+      <p class="muted">Explore the crops and public agricultural services referenced in DA Caraga’s regional materials.</p>
+      <div class="resource-grid" id="regional-resources"></div>
+      <p class="hint">CropWatch uses Caraga geography for reporting. Availability of case review depends on the organization running this installation.</p>
+    </section>
+  </main>
+  <footer data-site-footer class="premium-footer"></footer>
+</body>
+</html>

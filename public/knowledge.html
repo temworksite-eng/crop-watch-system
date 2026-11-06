@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Knowledge Center | CropWatch</title>
+  <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css?v=2">
+  <link rel="stylesheet" href="/assets/theme.css">
+  <script type="module" src="/assets/knowledge.js"></script>
+</head>
+<body id="top" class="public-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header data-site-header class="glass-header"></header>
+  <main class="shell public-main" id="main">
+    <div class="public-intro knowledge-intro">
+      <span class="panel-icon" aria-hidden="true"><svg class="app-icon" viewBox="0 0 24 24" fill="none"><path d="M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3zm9 2v14"/></svg></span>
+      <p class="eyebrow">Caraga field library</p><h1>Knowledge Center</h1>
+      <p>Find practical guides for crops grown in Caraga. Learn which symptoms to document and how to share useful observations with your agriculture office.</p>
+    </div>
+    <section id="resources" aria-labelledby="resource-library-title">
+      <h2 id="resource-library-title" class="visually-hidden">Find agricultural resources</h2>
+      <form id="knowledge-filters" class="panel knowledge-toolbar" action="/knowledge" role="search" aria-label="Search resources">
+        <div class="field"><label for="resource-search">Find a Resource</label><div class="knowledge-search-box">
+          <input id="resource-search" type="search" name="q" maxlength="100" placeholder="e.g. corn whorl or wilted leaves">
+          <button type="button" id="clear-resource-search" class="knowledge-icon-button" aria-label="Clear search" title="Clear search" hidden>×</button>
+        </div></div>
+        <div class="field"><label for="resource-crop">Crop</label><select id="resource-crop" name="crop"><option value="">All Crops</option></select></div>
+        <div class="field"><label for="resource-topic">Topic</label><select id="resource-topic" name="topic"><option value="">All Topics</option></select></div>
+        <button type="submit" class="button primary" id="search-resources">Search Resources</button>
+      </form>
+      <div class="knowledge-results-bar">
+        <p id="resource-count" role="status" aria-live="polite"></p>
+        <div id="resource-chips" class="resource-chips" aria-label="Active filters"></div>
+        <button class="button quiet" id="clear-resource-filters" type="button" hidden>Clear All Filters</button>
+      </div>
+      <div class="resource-grid knowledge-grid" id="knowledge-results"></div>
+    </section>
+    <section class="crop-directory" id="crop-directory" aria-labelledby="crop-directory-title">
+      <p class="eyebrow">Browse by crop</p><h2 id="crop-directory-title">Crop &amp; Pest Directory</h2>
+      <p class="muted">Choose a crop to find guides for documenting symptoms, field damage, and other changes.</p>
+      <div class="crop-directory-grid" id="crop-directory-list"></div>
+    </section>
+    <noscript><p>Read <a href="https://www.pinoyrice.com/palaycheck/pest-management/">PhilRice’s rice pest management guide</a>.</p></noscript>
+  </main>
+  <footer data-site-footer class="premium-footer"></footer>
+</body>
+</html>

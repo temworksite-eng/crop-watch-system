@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <rect width="48" height="48" rx="13" fill="#184638"/>
-  <path d="M24 36V23m0 3c-8.6 0-12-4.7-12-11.2 7.7.2 12 4.2 12 11.2Zm0-3c0-7.1 4.9-11.5 12-11.7C36 18.3 31.5 23 24 23ZM18 36h12" stroke="#eff6e7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="34.8" cy="29.4" r="1.8" fill="#f3c16e"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs><linearGradient id="leaf" x1="9" y1="2" x2="55" y2="63" gradientUnits="userSpaceOnUse"><stop stop-color="#436b49"/><stop offset="1" stop-color="#132d22"/></linearGradient></defs>
+  <rect width="64" height="64" rx="18" fill="url(#leaf)"/>
+  <rect x="1" y="1" width="62" height="62" rx="17" stroke="#d7e5ca" stroke-opacity=".38"/>
+  <path d="M13 42c7-3 12-3 19 1 7 4 12 4 19 1M14 49c7-3 12-3 18 0 6 3 12 4 18 1" stroke="#a7c493" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M32 39V29m0 6c-9 0-14-5-14-13 8 0 13 4 14 13Zm0-4c0-10 5-15 14-16 0 9-5 15-14 16Z" stroke="#f5f3df" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="49" cy="25" r="2.2" fill="#e8c27b"/>
 </svg>

@@ -33,7 +33,9 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   t.after(() => db.close());
   await db.exec(baseSql);
   const migrations = new URL('../supabase/migrations/', import.meta.url);
-  for (const file of (await readdir(migrations)).sort()) {
+  const files = (await readdir(migrations)).sort();
+  const caragaMigration = files.find((file) => file.endsWith('_cropwatch_caraga_locations.sql'));
+  for (const file of files.filter((file) => file !== caragaMigration)) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }
 
@@ -85,6 +87,11 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   const duplicate = (await create()).rows[0];
   assert.equal(duplicate.id, report.id);
   assert.equal(duplicate.replayed, true);
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL(caragaMigration, migrations), 'utf8'));
+  await db.exec('set role service_role');
+  assert.equal((await create()).rows[0].id, report.id);
+  assert.equal((await db.query('select barangay_id from public.incidents where id=$1', [report.id])).rows[0].barangay_id, 1);
   const altered = [...params];
   altered[2] = 'c'.repeat(64);
   await assert.rejects(create(altered), { code: 'CW409' });
@@ -154,4 +161,130 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   });
   await db.query('delete from auth.sessions where id=$1', [farmer.session]);
   await asUser(farmer, async () => assert.equal((await readIncident()).rows.length, 0));
+});
+
+test('Expanded workflow preserves privacy for verification, notifications, accounts and monitoring', async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(baseSql);
+  const migrations = new URL('../supabase/migrations/', import.meta.url);
+  for (const file of (await readdir(migrations)).sort()) await db.exec(await readFile(new URL(file, migrations), 'utf8'));
+
+  async function identity(role) {
+    const id = randomUUID();
+    const session = randomUUID();
+    await db.query('insert into auth.users (id, raw_user_meta_data) values ($1, $2)', [id, { name: 'New ' + role, role: 'administrator' }]);
+    assert.equal((await db.query('select role from public.profiles where id=$1', [id])).rows[0].role, 'farmer');
+    await db.query('update public.profiles set role=$2 where id=$1', [id, role]);
+    await db.query('insert into auth.sessions values ($1,$2)', [session, id]);
+    return { id, session };
+  }
+
+  async function inRole(role, user, callback) {
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify(user ? { sub: user.id, session_id: user.session } : {})]);
+    await db.exec('set role ' + role);
+    try { return await callback(); } finally { await db.exec('reset role'); }
+  }
+
+  const farmer = await identity('farmer');
+  const other = await identity('farmer');
+  const admin = await identity('administrator');
+  const tech = await identity('technician');
+  const secondTech = await identity('technician');
+  const key = randomUUID();
+  const photos = ['c', 'd'].map((letter) => ({ digest: letter.repeat(64), bytes: 95 }));
+  for (const photo of photos) await db.query("insert into storage.objects values ('cropwatch-incident-photos', $1)", [farmer.id + '/' + key + '/' + photo.digest + '.webp']);
+  const submit = (files) => db.query('select * from public.cw_submit_report($1,$2,$3,1::smallint,$4,$5,$6,$7,$8::jsonb,$9::jsonb)', [
+    farmer.id, key, 'a'.repeat(64), 'Rice', '2026-01-01', 'Not sure', 'Leaves have small brown spots in a row.',
+    { symptoms: 'Brown leaf spots', location_notes: 'Near the community irrigation path' }, JSON.stringify(files),
+  ]);
+  const action = (actor, report, kind, message = null, technician = null) =>
+    db.query('select public.cw_staff_action($1,$2,$3,$4,$5,null) status', [actor.id, report, kind, technician, message]);
+  let report;
+  await inRole('service_role', null, async () => {
+    const missing = [{ ...photos[1], digest: 'e'.repeat(64) }];
+    await assert.rejects(submit([photos[0], ...missing]), { code: 'CW409' });
+    assert.equal((await db.query('select * from public.incidents')).rows.length, 0);
+    assert.equal((await db.query('select * from public.notifications')).rows.length, 0);
+    report = (await submit(photos)).rows[0];
+    assert.equal((await submit(photos)).rows[0].id, report.id);
+    assert.equal((await db.query('select id from public.incident_photos')).rows.length, 2);
+    await action(admin, report.id, 'review');
+    await action(admin, report.id, 'review_note', 'Confidential triage note');
+    await action(admin, report.id, 'request_info', 'Please describe where the spots appeared.');
+    await assert.rejects(action(other, report.id, 'clarify', 'This is not my case.'), { code: '42501' });
+    assert.equal((await action(farmer, report.id, 'clarify', 'On the lower leaves first.')).rows[0].status, 'Under Review');
+    await action(admin, report.id, 'assign', null, tech.id);
+    await assert.rejects(db.query('select public.cw_manage_account($1,$2,$3,false,$4)', [admin.id, tech.id, 'farmer', 'Access changed']), { code: 'CW409' });
+    await action(admin, report.id, 'transfer', 'Coverage changed for the reporting area.', secondTech.id);
+    await assert.rejects(action(tech, report.id, 'investigate'), { code: '42501' });
+    await action(secondTech, report.id, 'investigate');
+    await assert.rejects(action(secondTech, report.id, 'verify', 'Review needed first.'), { code: 'CW409' });
+    await action(secondTech, report.id, 'request_info', 'Please confirm the observation date.');
+    assert.equal((await action(farmer, report.id, 'clarify', 'I confirmed the observation date.')).rows[0].status, 'Under Investigation');
+    await action(secondTech, report.id, 'assessment', 'Staff-only observation notes.');
+    await action(secondTech, report.id, 'verify', 'Technician documented verification.');
+    await action(secondTech, report.id, 'resolve', 'The case follow-up was documented.');
+    await action(admin, report.id, 'close', 'Follow-up complete.');
+    await db.query('select public.cw_save_area($1,1::smallint,$2,true,8.15,125.12)', [admin.id, 'Fictional QA reporting area']);
+    await db.query('select public.cw_save_account($1,$2,$3,$4,false)', [farmer.id, 'Updated farmer', '+6300000000', 'ceb']);
+  });
+
+  await inRole('authenticated', farmer, async () => {
+    const summary = (await db.query('select public.cw_dashboard_summary() summary')).rows[0].summary;
+    assert.deepEqual([summary.total, summary.verified, summary.closed], [1, 1, 1]);
+    assert.equal((await db.query('select * from public.cw_monitoring(null,null)')).rows.length, 0);
+    assert.equal((await db.query('select id from public.case_notes')).rows.length, 0);
+    assert.equal((await db.query('select id from public.audit_events')).rows.length, 0);
+    assert.equal((await db.query('select language from public.account_preferences')).rows[0].language, 'ceb');
+    const notices = (await db.query('select id, message from public.notifications')).rows;
+    assert.ok(notices.some((entry) => entry.message.endsWith('Needs More Information')));
+    await db.query('update public.notifications set read_at=now() where id=$1', [notices[0].id]);
+    await assert.rejects(db.query("update public.notifications set message='edited'"), { code: '42501' });
+    await assert.rejects(db.query("select public.cw_manage_account($1,$1,'technician',true,'role escalation')", [farmer.id]), { code: '42501' });
+  });
+
+  await inRole('authenticated', other, async () => {
+    assert.equal((await db.query('select id from public.notifications')).rows.length, 0);
+    assert.equal((await db.query('select profile_id from public.account_preferences')).rows.length, 0);
+  });
+  await inRole('authenticated', tech, async () => assert.equal((await db.query('select * from public.cw_monitoring(null,null)')).rows.length, 0));
+  await inRole('authenticated', secondTech, async () => {
+    const areas = (await db.query("select * from public.cw_monitoring('rice','Closed')")).rows;
+    assert.equal(Number(areas[0].report_count), 1);
+    assert.equal(areas[0].latitude, 8.15);
+  });
+  await inRole('authenticated', admin, async () => assert.equal((await db.query('select id from public.audit_events')).rows.length, 2));
+
+  await inRole('service_role', null, async () => {
+    await assert.rejects(db.query('select public.cw_manage_account($1,$1,$2,false,$3)', [admin.id, 'farmer', 'Cannot change self']), { code: '42501' });
+    await db.query('select public.cw_manage_account($1,$2,$3,false,$4)', [admin.id, secondTech.id, 'farmer', 'Completed assignments']);
+  });
+  await inRole('authenticated', secondTech, async () => {
+    assert.equal((await db.query('select id from public.profiles')).rows.length, 0);
+    assert.equal((await db.query('select id from public.incidents')).rows.length, 0);
+  });
+
+  const butuan = { municipality_code: '1630400000', barangay_code: '1630400007', barangay_name: 'Ampayon' };
+  const submitLocation = (details) => db.query(
+    "select * from public.cw_submit_report($1,$2,$3,null,'Corn','2026-01-01','Not sure','Several corn leaves have ragged holes.',$4,'[]')",
+    [farmer.id, randomUUID(), 'd'.repeat(64), details],
+  );
+  await inRole('service_role', null, async () => {
+    await assert.rejects(submitLocation({ ...butuan, province_code: '1600200000' }), { code: '23514' });
+    const mapped = (await submitLocation(butuan)).rows[0];
+    await submitLocation({ ...butuan, barangay_code: null, barangay_name: 'Unmatched sample area' });
+    await action(admin, mapped.id, 'review');
+    await action(admin, mapped.id, 'assign', null, tech.id);
+  });
+  const butuanAreas = () => db.query("select * from public.cw_monitoring(null, null, '1630400000', '1630400000')");
+  await inRole('authenticated', admin, async () => {
+    assert.deepEqual((await butuanAreas()).rows.map((row) => row.barangay_code), ['1630400007', null]);
+  });
+  await inRole('authenticated', tech, async () => {
+    assert.deepEqual((await butuanAreas()).rows.map((row) => row.barangay_code), ['1630400007']);
+  });
+  for (const identity of [farmer, other, secondTech]) {
+    await inRole('authenticated', identity, async () => assert.deepEqual((await butuanAreas()).rows, []));
+  }
 });

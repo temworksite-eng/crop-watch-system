@@ -1,39 +1,51 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { HttpError } from '../errors.js';
-import { clearSession, cookieName, setSession } from '../middleware/session.js';
+import { dataOf, HttpError } from '../errors.js';
+import { authUnavailable, clearSession, setSession } from '../middleware/session.js';
+import { accountError, authFlowRoutes, clearAuthFlows, emailPattern, passwordAllowed, startRegistration } from './auth-flow.js';
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function authRoutes(config, clients, requireSession) {
+export function authRoutes(config, clients, sessions) {
   const router = Router();
   const limit = rateLimit({
     windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false,
     message: { error: 'Too many account attempts. Try again in 15 minutes.' },
   });
   const ensureConfigured = () => {
-    if (!clients) throw new HttpError(503, 'Set up the dedicated Supabase project before using CropWatch accounts.');
+    if (!clients) throw new HttpError(503, 'CropWatch accounts are not configured for this environment.');
   };
 
-  router.get('/session', requireSession, (req, res) => res.json({ profile: req.actor }));
+  router.get('/session', sessions.required, (req, res) => res.json({ profile: req.actor }));
+  router.get('/context', async (req, res) => {
+    const profile = await sessions.read(req, res);
+    const preferences = profile
+      ? dataOf(await req.db.from('account_preferences').select('language').eq('profile_id', profile.id).maybeSingle())
+      : null;
+    res.json({ profile, language: preferences?.language || 'en', facebook: Boolean(config.facebook), facebookLinking: Boolean(config.facebookLinking) });
+  });
 
   router.post('/auth/sign-in', limit, async (req, res) => {
     ensureConfigured();
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = req.body?.password;
-    if (!emailPattern.test(email) || email.length > 254 || typeof password !== 'string' || !password || password.length > 72) {
+    if (!emailPattern.test(email) || email.length > 254 || typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
       throw new HttpError(422, 'Enter a valid email address and password.');
     }
     const { data, error } = await clients.auth().auth.signInWithPassword({ email, password });
     if (error?.status === 429) throw new HttpError(429, 'Too many sign-in attempts. Try again in a few minutes.');
-    if (error?.name === 'AuthRetryableFetchError' || error?.status >= 500) throw new HttpError(503, 'Sign-in is temporarily unavailable. Please try again.');
+    if (authUnavailable(error)) throw new HttpError(503, 'Sign-in is temporarily unavailable. Please try again.');
     if (error || !data.session) {
-      const message = error?.code === 'email_not_confirmed'
-        ? 'Confirm your email before signing in.'
-        : 'The email address or password is incorrect.';
-      throw new HttpError(401, message);
+      if (error?.code === 'email_not_confirmed') {
+        throw new HttpError(401, 'Confirm your email before signing in.', { email: 'This address is still awaiting confirmation.' });
+      }
+      throw new HttpError(401, 'The email address or password is incorrect.');
     }
-    setSession(res, config, data.session);
+    const profile = dataOf(await clients.scoped(data.session.access_token).from('profiles').select('id')
+      .eq('id', data.user.id).maybeSingle());
+    if (!profile) {
+      await clients.service.auth.admin.signOut(data.session.access_token, 'local');
+      throw new HttpError(403, 'This account cannot access CropWatch. Ask your account administrator.');
+    }
+    setSession(res, config, data.session, req.body?.remember === true);
     res.json({ next: '/dashboard' });
   });
 
@@ -42,38 +54,32 @@ export function authRoutes(config, clients, requireSession) {
     const name = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : '';
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = req.body?.password;
+    const confirmation = req.body?.confirm_password;
     const fields = {};
     if (name.length < 2 || name.length > 80) fields.full_name = 'Enter a name between 2 and 80 characters.';
     if (!emailPattern.test(email) || email.length > 254) fields.email = 'Enter a valid email address.';
-    if (typeof password !== 'string' || password.length < 10 || Buffer.byteLength(password) > 72) {
-      fields.password = 'Use at least 10 characters and no more than 72 bytes.';
+    if (!passwordAllowed(password)) fields.password = 'Use at least 10 characters and no more than 72 bytes.';
+    if (typeof confirmation !== 'string' || confirmation !== password) {
+      fields.confirm_password = 'Enter the same password again.';
     }
     if (Object.keys(fields).length) throw new HttpError(422, 'Check the fields below.', fields);
-    const { data, error } = await clients.auth().auth.signUp({
-      email, password, options: { data: { full_name: name }, emailRedirectTo: `${config.origin}/sign-in` },
-    });
-    if (error?.status === 429) throw new HttpError(429, 'Too many registration attempts. Try again in a few minutes.');
-    if (error?.name === 'AuthRetryableFetchError' || error?.status >= 500) throw new HttpError(503, 'Registration is temporarily unavailable. Please try again.');
-    if (error?.code === 'weak_password') throw new HttpError(422, 'Choose a stronger password.', { password: 'Try a longer password with mixed characters.' });
-    if (error) throw new HttpError(422, 'This account could not be created. Check your details or try signing in.');
-    if (data.session) {
-      setSession(res, config, data.session);
-      return res.status(201).json({ next: '/farmer' });
-    }
-    res.status(201).json({ message: 'Check your inbox for the confirmation link, then sign in.' });
+    await startRegistration(res, config, clients, { name, email, password });
   });
 
   router.post('/auth/sign-out', async (req, res) => {
-    const token = req.cookies[cookieName(config)];
-    if (clients && typeof token === 'string') {
-      const { error } = await clients.service.auth.admin.signOut(token, 'local');
+    const session = clients ? await sessions.credentials(req, res, false) : null;
+    if (session) {
+      const { error } = await clients.service.auth.admin.signOut(session.token, 'local');
       if (error && ![400, 401, 403, 404].includes(error.status)) {
         throw new HttpError(503, 'CropWatch could not sign out. Please try again.');
       }
     }
     clearSession(res, config);
+    clearAuthFlows(res, config);
     res.sendStatus(204);
   });
 
-  return router;
+  const flows = authFlowRoutes(config, clients, sessions, limit);
+  router.use(flows.router);
+  return { router, callbacks: flows.callbacks };
 }

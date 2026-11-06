@@ -1,244 +1,371 @@
-import { api, busy, escapeHtml, fieldErrors, icon, loading, notice } from './ui.js';
+import { api, busy, confirmAction, escapeHtml, fieldErrors, icon, loading, notice } from './ui.js';
+import { loadCaraga, barangayNamePattern, normalizePlace } from './location-data.js';
+import { bindLocationPicker, locationFields } from './location-picker.js';
+import { resourceCrops } from './resource-catalog.js';
 
-const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
-const maxPhotoSize = 5 * 1024 * 1024;
-const fields = ['barangay_id', 'crop', 'observed_on', 'suspected_type', 'description'];
+const types = ['image/jpeg', 'image/png', 'image/webp'];
+const fields = {
+  crop: 'Crop', observed_on: 'Date observed', suspected_type: 'Suspected category',
+  suspected_issue: 'Describe the other suspected issue', symptoms: 'Symptoms', description: 'Description', location_notes: 'Location notes',
+};
+const firstStep = ['province_search', 'municipality_search', 'barangay_name', 'crop', 'observed_on', 'location_notes'];
+const draftLifetime = 14 * 24 * 60 * 60 * 1000;
+const cropExamples = {
+  rice: { 'Possible pest': ['Stem borer', 'Brown planthopper'], 'Possible disease': ['Rice blast', 'Bacterial leaf blight', 'Brown spot'] },
+  corn: { 'Possible pest': ['Fall armyworm'] },
+  banana: { 'Possible disease': ['Fusarium wilt', 'Banana bunchy top'] },
+  coconut: { 'Possible pest': ['Coconut leaf beetle'] },
+  cacao: { 'Possible pest': ['Cacao pod borer'], 'Possible disease': ['Black pod rot', 'Stem canker'] },
+  sweetpotato: { 'Possible pest': ['Sweetpotato weevil'] },
+  tomato: { 'Possible pest': ['Whiteflies', 'Tomato fruitworm'], 'Possible disease': ['Bacterial wilt', 'Leaf curl'] },
+};
+
+function issueExamples(crop, category) {
+  const name = normalizePlace(crop);
+  const aliases = { maize: 'corn', 'sweet potato': 'sweetpotato', kamote: 'sweetpotato', palay: 'rice' };
+  return cropExamples[aliases[name] || name]?.[category] || [];
+}
+
+function loadDraft(storage, key) {
+  try {
+    const draft = JSON.parse(storage.getItem(key));
+    if (draft?.savedAt && Date.now() - draft.savedAt > draftLifetime) {
+      storage.removeItem(key);
+      return null;
+    }
+    return draft?.id && draft.values && typeof draft.values === 'object' ? draft : null;
+  } catch { return null; }
+}
+
+function writeDraft(storage, key, draft) {
+  try { storage.setItem(key, JSON.stringify(draft)); return true; } catch { return false; }
+}
+
+function removeDraft(storage, key) {
+  try { storage.removeItem(key); } catch { /* Storage can be blocked. */ }
+}
+
+function inputField(name, options = '') {
+  return `<div class="field"><label for="${name}">${fields[name]}</label><input id="${name}" name="${name}" ${options}>
+    <p class="field-error" data-error="${name}" id="${name}-error" hidden></p></div>`;
+}
+
+function textArea(name, options = '') {
+  return `<div class="field"><label for="${name}">${fields[name]}</label><textarea id="${name}" name="${name}" ${options}></textarea>
+    <p class="field-error" data-error="${name}" id="${name}-error" hidden></p></div>`;
+}
+
+function photoError(files) {
+  if (files.length > 3) return 'Choose up to three photos.';
+  if (files.some((file) => !types.includes(file.type))) return 'Choose JPG, PNG, or WebP images.';
+  if (files.some((file) => !file.size || file.size > 5 * 1024 * 1024)) return 'Each photo must be 5 MB or smaller.';
+  return '';
+}
+
+function validation(values, files, today, step) {
+  const errors = {};
+  if (step !== 1) {
+    if (!values.barangay_id) {
+      if (!values.province_code) errors.province_search = 'Choose a Caraga province or the City of Butuan.';
+      if (!values.municipality_code) errors.municipality_search = 'Choose a city or municipality.';
+      if (!barangayNamePattern.test(values.barangay_name) || !normalizePlace(values.barangay_name)) {
+        errors.barangay_name = 'Enter a barangay name using 2 to 120 characters.';
+      }
+    }
+    if (values.crop.trim().length < 2) errors.crop = 'Enter a crop name.';
+    if (!values.observed_on || values.observed_on < '1900-01-01' || values.observed_on > today) errors.observed_on = 'Choose a date on or before today.';
+  }
+  if (step !== 0) {
+    if (!values.suspected_type) errors.suspected_type = 'Choose a category or select Not sure.';
+    if (values.suspected_choice === 'other' && values.suspected_issue.length < 2) errors.suspected_issue = 'Describe the other issue, or choose Unknown / Not Sure.';
+    if (values.description.trim().length < 10) errors.description = 'Describe what you observed in at least 10 characters.';
+    const issue = photoError(files);
+    if (issue) errors.photo = issue;
+  }
+  return errors;
+}
 
 export async function renderReport(main, profile) {
   document.title = 'Report a suspected incident | CropWatch';
   main.innerHTML = loading('Getting the report form ready…');
-  const key = `cropwatch:draft:${profile.id}`;
-  let draft = loadDraft(key);
-  const save = () => {
-    try { sessionStorage.setItem(key, JSON.stringify(draft)); } catch { /* This tab can still submit. */ }
-  };
+  const key = 'cropwatch:draft:' + profile.id;
+  let draft = loadDraft(sessionStorage, key) || loadDraft(localStorage, key);
+  let savedToDevice = Boolean(loadDraft(localStorage, key));
+
+  function save() {
+    draft.savedAt = Date.now();
+    writeDraft(sessionStorage, key, draft);
+    return savedToDevice ? writeDraft(localStorage, key, draft) : true;
+  }
 
   function receipt(report) {
     draft = { id: draft.id, values: {}, attempted: true };
+    savedToDevice = false;
+    removeDraft(localStorage, key);
     save();
-    main.innerHTML = `
-      <div class="panel receipt">
-        <span class="panel-icon">${icon('check')}</span>
-        <p class="eyebrow">Submission confirmed</p>
-        <h1 tabindex="-1">Your report was received</h1>
-        <p>Your suspected incident was submitted. Keep the reference number to find it in My Reports.</p>
-        <div class="reference-slip"><span>Reference number</span><strong>${escapeHtml(report.reference_number)}</strong></div>
-        <div class="button-row">
-          <a class="button primary" href="/incidents/${encodeURIComponent(report.id)}">View this report <span aria-hidden="true">→</span></a>
-          <a class="button outline" href="/farmer/reports">Open My Reports</a>
-          <button type="button" class="button quiet" id="another-report">Report another incident</button>
-        </div>
-      </div>`;
+    main.innerHTML = `<section class="panel receipt">
+      <span class="panel-icon">${icon('check')}</span><p class="eyebrow">Submission confirmed</p>
+      <h1 tabindex="-1">Your report was received</h1><p>Keep the reference number to follow this suspected incident in My Reports.</p>
+      <div class="reference-slip"><span>Reference number</span><strong>${escapeHtml(report.reference_number)}</strong></div>
+      <div class="button-row"><a class="button primary" href="/incidents/${encodeURIComponent(report.id)}">View report ${icon('arrow')}</a>
+        <a class="button outline" href="/farmer/reports">My Reports</a>
+        <button type="button" class="button quiet" id="another-report">Report another incident</button></div></section>`;
     main.querySelector('h1').focus();
     main.querySelector('#another-report').addEventListener('click', () => {
-      try { sessionStorage.removeItem(key); } catch { /* Start with a new in-memory draft. */ }
+      removeDraft(sessionStorage, key);
       renderReport(main, profile);
     });
+    dispatchEvent(new Event('cropwatch:notifications-read'));
   }
 
   let draftMessage = '';
   if (draft?.attempted) {
-    try {
-      const saved = await api(`/api/submissions/${encodeURIComponent(draft.id)}`);
-      return receipt(saved.report);
-    } catch (error) {
+    try { return receipt((await api('/api/submissions/' + encodeURIComponent(draft.id))).report); }
+    catch (error) {
       draftMessage = error.status !== 404
-        ? 'CropWatch could not check the previous attempt. Keep the same details and retry, or check My Reports.'
-        : draft.hadPhoto ? 'Your draft details are still here. Attach the photo again before retrying.' : '';
+        ? 'The last attempt could not be checked. Keep the same details and retry, or open My Reports.'
+        : draft.hadPhoto ? 'Reattach the same photos before retrying your previous submission.' : '';
     }
-  }
+  } else if (draft) draftMessage = 'Your saved draft is ready. Reattach any photos before submitting.';
 
-  let barangays;
+  let catalog;
+  let legacyArea;
   try {
-    const result = await api('/api/barangays');
-    barangays = result.barangays;
+    const [result, geography] = await Promise.all([api('/api/barangays'), loadCaraga()]);
+    catalog = geography;
     draft ??= { id: result.submissionKey, values: {} };
+    legacyArea = result.barangays.find((area) => String(area.id) === draft.values.barangay_id && !draft.values.municipality_code);
   } catch (error) {
-    main.innerHTML = `<div class="panel padded"><h1>Report form unavailable</h1><p class="notice error">${escapeHtml(error.message)}</p>
-      <button class="button primary" type="button">Retry loading the form</button></div>`;
+    main.innerHTML = `<section class="panel padded"><h1>Report form unavailable</h1><p class="notice error">${escapeHtml(error.message)}</p>
+      <button class="button primary" type="button">Retry loading the form</button></section>`;
     main.querySelector('button').addEventListener('click', () => renderReport(main, profile));
     return;
   }
 
-  main.innerHTML = `
-    <div class="work-heading"><div>
-      <a class="back-link" href="/farmer">← Overview</a>
-      <p class="eyebrow"><span class="dash"></span> Farmer reporting</p>
-      <h1>Report a suspected incident</h1>
-      <p>Tell the agriculture office what you observed. Fields are required unless marked optional.</p>
-    </div></div>
-    <div class="form-layout">
-      <section class="panel form-panel" aria-labelledby="report-fields">
-        <h2 id="report-fields">Crop and observation</h2>
-        <p class="muted">Use a fictional barangay and sample observations for the capstone.</p>
-        <div id="report-message" class="notice" role="status" hidden></div>
-        <form id="report-form" method="post" action="/api/incidents" enctype="multipart/form-data" novalidate>
-          <input type="hidden" name="submission_key" value="${escapeHtml(draft.id)}">
+  main.innerHTML = `<div class="work-heading"><div><a class="back-link" href="/farmer">← Dashboard</a>
+      <p class="eyebrow">Farmer reporting</p><h1>Report a suspected incident</h1><p>Tell the agriculture office what you observed.</p></div></div>
+    <div class="form-layout"><section class="panel form-panel">
+      <ol class="report-steps" aria-label="Form progress"><li>1 · Crop &amp; area</li><li>2 · Observations</li><li>3 · Review</li></ol>
+      <div id="report-message" class="notice" role="status" hidden></div>
+      <form id="report-form" enctype="multipart/form-data" novalidate>
+        <input type="hidden" name="submission_key" value="${escapeHtml(draft.id)}">
+        <fieldset class="report-step"><legend tabindex="-1">Crop and location</legend>
           <div class="two-fields">
-            <div class="field">
-              <label for="barangay_id">Barangay</label>
-              <select id="barangay_id" name="barangay_id" required><option value="">Select a barangay</option>
-                ${barangays.map(({ id, name }) => `<option value="${id}">${escapeHtml(name)}</option>`).join('')}</select>
-              <p class="field-error" data-error="barangay_id" id="barangay_id-error" hidden></p>
-            </div>
-            <div class="field">
-              <label for="crop">Crop name</label>
-              <input id="crop" name="crop" placeholder="e.g. Rice or eggplant" minlength="2" maxlength="80" required>
-              <p class="field-error" data-error="crop" id="crop-error" hidden></p>
-            </div>
+            ${inputField('crop', 'maxlength="80" list="crop-examples" required placeholder="e.g. Rice or eggplant"')}
+            ${inputField('observed_on', 'type="date" min="1900-01-01" required')}
           </div>
+          <datalist id="crop-examples">${resourceCrops.map((crop) => '<option value="' + escapeHtml(crop) + '"></option>').join('')}</datalist>
+          ${locationFields(legacyArea)}
+          ${inputField('location_notes', 'maxlength="300" placeholder="Optional landmark or general area"')}
+          <p class="hint">Keep location notes approximate. CropWatch does not need your farm’s exact coordinates.</p>
+        </fieldset>
+        <fieldset class="report-step" hidden><legend tabindex="-1">Symptoms and evidence</legend>
           <div class="two-fields">
-            <div class="field">
-              <label for="observed_on">Date observed</label>
-              <input id="observed_on" name="observed_on" type="date" min="1900-01-01" required>
-              <p class="field-error" data-error="observed_on" id="observed_on-error" hidden></p>
-            </div>
-            <div class="field">
-              <label for="suspected_type">What do you suspect?</label>
-              <select id="suspected_type" name="suspected_type" required><option value="">Choose an option</option>
-                <option>Possible pest</option><option>Possible disease</option><option>Not sure</option></select>
-              <p class="field-error" data-error="suspected_type" id="suspected_type-error" hidden></p>
-            </div>
+            <div class="field"><label for="suspected_type">What do you suspect?</label>
+              <select id="suspected_type" name="suspected_type" required><option value="">Choose a category</option>
+                <option>Possible pest</option><option>Possible disease</option><option value="Not sure">Unknown / Not Sure</option></select>
+              <p class="field-error" data-error="suspected_type" id="suspected_type-error" hidden></p></div>
+            <div class="field"><label for="suspected_choice">Suspected issue <span class="hint">(optional)</span></label>
+              <select id="suspected_choice" name="suspected_choice"></select>
+              <p class="hint">Choose an example only if you suspect it.</p></div>
           </div>
+          <div id="other-suspected-issue" hidden>${inputField('suspected_issue', 'maxlength="120" placeholder="Describe the other issue"')}</div>
+          ${inputField('symptoms', 'maxlength="500" placeholder="Optional, e.g. spots or wilting"')}
+          ${textArea('description', 'maxlength="2000" minlength="10" required placeholder="What changed, when did you notice it, and how much of the crop was affected?"')}
           <div class="field">
-            <label for="description">What did you see?</label>
-            <textarea id="description" name="description" placeholder="e.g. Some rice leaves had brown spots that spread over three days." maxlength="2000" required aria-describedby="description-help"></textarea>
-            <p class="hint" id="description-help">Describe what changed and how much of the crop was affected. Use 10–2,000 characters.</p>
-            <p class="field-error" data-error="description" id="description-error" hidden></p>
-          </div>
-          <div class="field">
-            <div class="photo-picker">
-              <input id="photo" name="photo" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help">
-              <label for="photo"><span class="panel-icon">${icon('photo')}</span><span><strong>Choose a photo</strong><small>Optional</small></span></label>
-            </div>
-            <p class="hint" id="photo-help">One JPG, PNG, or WebP photo up to 5 MB. Choose a sample crop photo without people or private information.</p>
+            <div class="photo-picker"><input id="photo" name="photo" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="photo-help">
+            <label for="photo"><span class="panel-icon">${icon('photo')}</span><span><strong>Choose photos</strong><small>Optional</small></span></label></div>
+            <p class="hint" id="photo-help">Up to 3 JPG, PNG or WebP photos, each up to 5 MB. Focus on the affected crop.</p>
             <p class="field-error" data-error="photo" id="photo-error" hidden></p>
-            <figure id="preview" class="photo-preview" hidden>
-              <img alt="Selected crop photo preview">
-              <figcaption><span></span><button class="button outline" type="button">Remove photo</button></figcaption>
-            </figure>
+            <div class="report-preview-grid" id="preview"></div>
+            <button id="remove-photos" class="button outline" type="button" hidden>Remove photos</button>
           </div>
-          <div class="form-footer">
-            <button class="button primary" type="submit">Submit suspected incident <span aria-hidden="true">→</span></button>
-            <a class="text-link" href="/farmer/reports">Go to My Reports</a>
-          </div>
-        </form>
-      </section>
-      <aside class="panel report-aside">
-        <span class="panel-icon">${icon('reports')}</span>
-        <h2>Before you send</h2>
-        <ul><li>Describe symptoms as you saw them.</li><li>Include the first date you noticed the change.</li><li>Keep your reference number after submission.</li></ul>
-        <p>An assigned agricultural technician can record an assessment after reviewing the case.</p>
-      </aside>
-    </div>`;
+        </fieldset>
+        <fieldset class="report-step" hidden><legend tabindex="-1">Review your report</legend>
+          <p class="muted">Check the information the agriculture office will receive.</p><div class="report-review" id="report-review"></div>
+        </fieldset>
+        <div class="form-footer">
+          <button type="button" class="button outline" id="step-back" hidden>Back</button>
+          <button type="submit" class="button primary" id="step-next">Continue</button>
+          <button type="button" class="button quiet" id="save-draft">Save draft</button>
+          <button type="button" class="button quiet" id="discard-draft" hidden>Discard draft</button>
+        </div>
+      </form>
+    </section><aside class="panel report-aside"><span class="panel-icon">${icon('reports')}</span><h2>Before you send</h2>
+      <ul><li>Describe symptoms as you saw them.</li><li>Choose Unknown / Not Sure if you don’t know the cause.</li>
+      <li>Keep the reference number after submission.</li></ul>
+      <p><a class="text-link" href="/knowledge">Browse reporting and crop guides</a></p>
+    </aside></div>`;
 
   const form = main.querySelector('#report-form');
   const feedback = main.querySelector('#report-message');
-  const photo = form.elements.photo;
+  const photos = form.elements.photo;
   const preview = main.querySelector('#preview');
-  const previewImage = preview.querySelector('img');
-  const button = form.querySelector('[type=submit]');
+  const button = form.querySelector('#step-next');
+  const discard = form.querySelector('#discard-draft');
+  const remove = form.querySelector('#remove-photos');
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' });
+  const sections = [...form.querySelectorAll('.report-step')];
+  const picker = bindLocationPicker(form, catalog, draft.values, legacyArea);
+  const issueSelect = form.elements.suspected_choice;
+  const otherIssue = form.querySelector('#other-suspected-issue');
+  let step = 0;
+  let submitting = false;
+  let previewUrls = [];
   form.elements.observed_on.max = today;
   form.elements.observed_on.value = today;
-  for (const name of fields) {
-    if (Object.hasOwn(draft.values, name)) form.elements.namedItem(name).value = draft.values[name];
+  for (const name of Object.keys(fields)) if (typeof draft.values[name] === 'string') form.elements[name].value = draft.values[name];
+  function showOtherIssue() {
+    otherIssue.hidden = issueSelect.value !== 'other';
+    form.elements.suspected_issue.disabled = otherIssue.hidden;
   }
+  function refreshIssues(initial = false) {
+    const options = issueExamples(form.elements.crop.value, form.elements.suspected_type.value);
+    const savedIssue = draft.values.suspected_issue;
+    const choice = initial ? draft.values.suspected_choice || (savedIssue && (options.includes(savedIssue) ? savedIssue : 'other')) : issueSelect.value;
+    issueSelect.replaceChildren(new Option('Unknown / Not Sure', ''),
+      ...options.map((issue) => new Option(issue, issue)), new Option('Others', 'other'));
+    issueSelect.value = choice === 'other' || options.includes(choice) ? choice : '';
+    showOtherIssue();
+  }
+  refreshIssues(true);
+  discard.hidden = !savedToDevice && !Object.keys(draft.values).length;
   if (draftMessage) notice(feedback, draftMessage, 'warning');
-  let previewUrl;
 
   function updateDraft() {
-    draft.values = Object.fromEntries(fields.map((name) => [name, form.elements.namedItem(name).value]));
-    save();
+    const choice = issueSelect.value;
+    draft.values = {
+      ...Object.fromEntries(Object.keys(fields).map((name) => [name, form.elements[name].value])),
+      ...picker.values(),
+      suspected_choice: choice,
+      suspected_issue: choice === 'other' ? form.elements.suspected_issue.value.trim() : choice,
+    };
+    return save();
   }
 
-  function showPhoto() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = null;
-    preview.hidden = true;
-    previewImage.removeAttribute('src');
-    const file = photo.files[0];
-    if (!file) return;
-    const message = photoError(file);
-    if (message) return fieldErrors(form, { photo: message });
-    previewUrl = URL.createObjectURL(file);
-    previewImage.src = previewUrl;
-    preview.querySelector('figcaption span').textContent = file.name;
-    preview.hidden = false;
+  function revokePreviews() {
+    previewUrls.forEach((url) => URL.revokeObjectURL(url));
+    previewUrls = [];
   }
 
-  form.addEventListener('input', updateDraft);
-  photo.addEventListener('change', () => {
-    fieldErrors(form);
-    showPhoto();
+  function showPhotos() {
+    revokePreviews();
+    preview.replaceChildren();
+    const files = [...photos.files];
+    const error = photoError(files);
+    remove.hidden = !files.length;
+    fieldErrors(form, error ? { photo: error } : {});
+    if (error) return;
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      previewUrls.push(url);
+      const card = document.createElement('figure');
+      card.innerHTML = '<img alt="Selected crop photo"><figcaption></figcaption>';
+      card.querySelector('img').src = url;
+      card.querySelector('figcaption').textContent = file.name;
+      preview.append(card);
+    }
+  }
+
+  function showStep(next, focus = true) {
+    step = next;
+    sections.forEach((section, index) => { section.hidden = index !== next; });
+    main.querySelectorAll('.report-steps li').forEach((item, index) => {
+      if (next === index) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+    });
+    form.querySelector('#step-back').hidden = step === 0;
+    button.textContent = step === 2 ? 'Submit report' : 'Continue';
+    if (step === 2) {
+      const facts = [['Location', picker.label()], ['Suspected issue', draft.values.suspected_issue || 'Unknown / Not Sure'],
+        ...Object.entries(fields).filter(([key]) => key !== 'suspected_issue').map(([key, label]) => [label, draft.values[key]]),
+        ['Photos', [...photos.files].map((file) => file.name).join(', ') || 'No photos']];
+      form.querySelector('#report-review').innerHTML = '<dl>' + facts.filter(([,value]) => value)
+        .map(([label,value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value) + '</dd></div>').join('') + '</dl>';
+    }
+    if (focus) sections[step].querySelector('legend').focus();
+  }
+
+  form.addEventListener('input', () => { updateDraft(); discard.hidden = false; });
+  form.addEventListener('locationchange', () => { updateDraft(); discard.hidden = false; });
+  form.elements.crop.addEventListener('input', () => refreshIssues());
+  form.elements.suspected_type.addEventListener('input', () => refreshIssues());
+  issueSelect.addEventListener('input', showOtherIssue);
+  photos.addEventListener('change', showPhotos);
+  remove.addEventListener('click', () => { photos.value = ''; showPhotos(); photos.focus(); });
+  form.querySelector('#step-back').addEventListener('click', () => { notice(feedback); showStep(step - 1); });
+  form.querySelector('#save-draft').addEventListener('click', async () => {
+    if (!savedToDevice && !await confirmAction('Save a draft on this device?', 'CropWatch can restore the text in this browser for 14 days. Save on a device where you can keep the draft private.', 'Save draft')) return;
+    savedToDevice = true;
+    const saved = updateDraft();
+    discard.hidden = false;
+    notice(feedback, saved ? 'Draft saved on this device. You’ll need to reattach any photos.' : 'This browser could not save the draft on this device.', saved ? '' : 'error');
   });
-  preview.querySelector('button').addEventListener('click', () => {
-    photo.value = '';
-    fieldErrors(form);
-    showPhoto();
-    photo.focus();
+  discard.addEventListener('click', async () => {
+    if (draft.attempted) {
+      try { return receipt((await api('/api/submissions/' + encodeURIComponent(draft.id))).report); }
+      catch (error) {
+        if (error.status !== 404) {
+          notice(feedback, 'CropWatch could not check your previous submission. Keep the draft and check My Reports before discarding it.', 'warning');
+          return;
+        }
+      }
+    }
+    if (!await confirmAction('Discard this draft?', 'This clears the unsent text and selected photos from the form.', 'Discard draft')) return;
+    removeDraft(localStorage, key);
+    removeDraft(sessionStorage, key);
+    revokePreviews();
+    renderReport(main, profile);
   });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (button.disabled) return;
+    if (submitting) return;
+    notice(feedback);
     updateDraft();
-    const errors = validate(draft.values, photo.files[0], today);
-    fieldErrors(form, errors);
+    const files = [...photos.files];
+    const errors = validation(draft.values, files, today, step);
     if (Object.keys(errors).length) {
-      notice(feedback, 'Check the marked fields and try again.', 'error');
+      if (step === 2) showStep(firstStep.includes(Object.keys(errors)[0]) ? 0 : 1, false);
+      fieldErrors(form, errors);
+      notice(feedback, 'Check the marked fields.', 'error');
+      return;
+    }
+    if (step < 2) return showStep(step + 1);
+    submitting = true;
+    if (!await confirmAction('Submit this suspected incident?', 'The agriculture office can review the report after you send it.', 'Submit report')) {
+      submitting = false;
       return;
     }
     draft.attempted = true;
-    draft.hadPhoto = Boolean(photo.files[0]);
+    draft.hadPhoto = Boolean(files.length);
     save();
-    const formData = new FormData(form);
-    if (!photo.files.length) formData.delete('photo');
-    notice(feedback, 'Sending your report. Keep this page open until the reference number appears.');
+    const body = new FormData();
+    body.set('submission_key', draft.id);
+    for (const name of [...Object.keys(fields), 'barangay_id', 'province_code', 'municipality_code', 'barangay_code', 'barangay_name']) {
+      if (draft.values[name]) body.set(name, draft.values[name]);
+    }
+    for (const photo of files) body.append('photo', photo);
     busy(button, true, 'Submitting…');
+    notice(feedback, 'Sending the report. Keep this page open until the reference number appears.');
     try {
-      const data = await api('/api/incidents', { method: 'POST', body: formData });
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const data = await api('/api/incidents', { method: 'POST', body });
+      revokePreviews();
       receipt(data.report);
     } catch (error) {
-      if (!error.status || error.status === 409 || error.status === 503) {
+      if (!error.status || [409, 503].includes(error.status)) {
         try {
-          const saved = await api(`/api/submissions/${encodeURIComponent(draft.id)}`);
-          if (previewUrl) URL.revokeObjectURL(previewUrl);
-          return receipt(saved.report);
-        } catch { /* Leave the draft and submission key available to retry. */ }
+          const result = await api('/api/submissions/' + encodeURIComponent(draft.id));
+          revokePreviews();
+          return receipt(result.report);
+        } catch { /* Keep the submission key and inputs for a retry. */ }
       }
+      if (error.fields) showStep(firstStep.includes(Object.keys(error.fields)[0]) ? 0 : 1, false);
       notice(feedback, error.message, 'error');
       fieldErrors(form, error.fields);
     } finally {
-      busy(button, false);
+      submitting = false;
+      if (button.isConnected) { busy(button, false); button.textContent = step === 2 ? 'Submit report' : 'Continue'; }
     }
   });
-}
-
-function loadDraft(key) {
-  try {
-    const draft = JSON.parse(sessionStorage.getItem(key));
-    return draft?.id && draft.values && typeof draft.values === 'object' ? draft : null;
-  } catch {
-    return null;
-  }
-}
-
-function photoError(file) {
-  if (!file) return '';
-  if (!photoTypes.includes(file.type)) return 'Choose a JPG, PNG or WebP image.';
-  if (!file.size || file.size > maxPhotoSize) return 'Choose a photo that is 5 MB or smaller.';
-  return '';
-}
-
-function validate(values, file, today) {
-  const errors = {};
-  if (!values.barangay_id) errors.barangay_id = 'Select a barangay.';
-  if (values.crop.trim().length < 2) errors.crop = 'Enter at least 2 characters.';
-  if (!values.observed_on || values.observed_on < '1900-01-01' || values.observed_on > today) errors.observed_on = 'Enter a date on or before today.';
-  if (!values.suspected_type) errors.suspected_type = 'Choose an option. Select Not sure if needed.';
-  if (values.description.trim().length < 10) errors.description = 'Describe what you observed in at least 10 characters.';
-  if (photoError(file)) errors.photo = photoError(file);
-  return errors;
+  showStep(0, false);
 }

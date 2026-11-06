@@ -14,14 +14,14 @@ const inputFormats = {
 
 export const acceptPhoto = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_PHOTO_BYTES + 1, files: 1, fields: 6, fieldSize: 12000, parts: 9 },
+  limits: { fileSize: MAX_PHOTO_BYTES + 1, files: 3, fields: 14, fieldSize: 12000, parts: 18 },
   fileFilter: (req, file, done) => {
     if (!Object.hasOwn(inputFormats, file.mimetype)) {
       return done(invalidPhoto('Choose a JPG, PNG or WebP image.'));
     }
     done(null, true);
   },
-}).single('photo');
+}).array('photo', 3);
 
 function invalidPhoto(message, status = 422) {
   return new HttpError(status, message, { photo: message });

@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
 import { encodePhoto, storePhoto } from '../src/photos.js';
+import { reportCsv, reportFilters } from '../src/routes/report-filters.js';
 import { validateReport } from '../src/validation.js';
 
 test('Express shell, protected URLs and origin checks', async (t) => {
@@ -13,11 +14,17 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   await once(server, 'listening');
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
-  for (const path of ['/', '/sign-in', '/register', '/assets/styles.css', '/healthz']) {
+  for (const path of ['/', '/sign-in', '/register', '/assets/styles.css', '/assets/theme.css', '/knowledge', '/knowledge/corn-fall-armyworm',
+    '/coverage', '/assets/geography/caraga.json', '/privacy', '/terms', '/forgot-password', '/reset-password', '/healthz']) {
     assert.equal((await fetch(base + path)).status, 200);
   }
   assert.equal((await fetch(base + '/workspace.html')).status, 404);
+  assert.equal((await fetch(base + '/knowledge/unknown-resource')).status, 404);
   assert.equal((await fetch(base + '/api/incidents')).status, 401);
+  assert.equal((await (await fetch(base + '/api/context')).json()).profile, null);
+  for (const url of ['/api/admin/users', '/api/account', '/api/notifications', '/api/monitoring', '/api/incidents/export']) {
+    assert.equal((await fetch(base + url)).status, 401);
+  }
   const response = await fetch(base + '/farmer/report', { redirect: 'manual' });
   assert.equal(response.status, 303);
   assert.equal(response.headers.get('location'), '/sign-in?reason=session&next=report');
@@ -53,4 +60,21 @@ test('The reporting form validates real dates and required fields', () => {
   assert.equal(validateReport(input).barangay_id, 1);
   assert.throws(() => validateReport({ ...input, observed_on: '2025-02-30' }), { status: 422 });
   assert.throws(() => validateReport({ ...input, crop: ' ' }), { status: 422 });
+  const location = { barangay_id: '', province_code: '1630400000', municipality_code: '1630400000', barangay_name: 'Brgy. ampayon' };
+  const matched = validateReport({ ...input, ...location });
+  assert.deepEqual([matched.province_code, matched.barangay_id, matched.barangay_code, matched.barangay_name], [null, null, '1630400007', 'Ampayon']);
+  const manual = validateReport({ ...input, ...location, barangay_name: 'Unmatched Area' });
+  assert.equal(manual.barangay_code, null);
+  assert.throws(() => validateReport({ ...input, ...location, barangay_code: '1600201001' }), { status: 422 });
+  assert.throws(() => validateReport({ ...input, ...location, province_code: '1600200000' }), { status: 422 });
+});
+
+test('Report filters reject malformed dates and exported user text cannot start a formula', () => {
+  assert.throws(() => reportFilters({ from: '2026-02-30' }), { status: 422 });
+  assert.throws(() => reportFilters({ q: 'rice*,status' }), { status: 422 });
+  assert.throws(() => reportFilters({ municipality: '1630400000', province: '1600200000' }), { status: 422 });
+  assert.equal(reportFilters({ crop: 'Rice', sort: 'newest', page: '2' }).page, 2);
+  const csv = reportCsv([{ crop: '=1+1', suspected_issue: 'A "quoted" term' }]);
+  assert.ok(csv.includes(`"'=1+1"`));
+  assert.ok(csv.includes('"A ""quoted"" term"'));
 });

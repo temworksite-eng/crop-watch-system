@@ -1,63 +1,56 @@
-import { api, busy, escapeHtml, icon, notice, roleLabels, rolePaths } from './ui.js';
-import { renderOverview } from './overview.js';
-import { renderReport } from './report.js';
-import { renderCase } from './case.js';
+import { escapeHtml, icon, roleLabels, rolePaths } from './ui.js';
+import { siteContext } from './site.js';
+import { label } from './locale.js';
 
 const main = document.querySelector('#main');
-const currentPath = location.pathname.replace(/\/$/, '');
+const path = location.pathname.replace(/\/$/, '');
 
-function navigation(profile) {
-  const farmer = profile.role === 'farmer';
-  const links = farmer
-    ? [['/farmer', 'Overview', 'dashboard'], ['/farmer/report', 'Report an incident', 'plus'], ['/farmer/reports', 'My Reports', 'reports']]
-    : [[rolePaths[profile.role], profile.role === 'administrator' ? 'Case queue' : 'My assignments', 'queue']];
-  const current = currentPath.startsWith('/incidents/') && farmer ? '/farmer/reports' : currentPath;
-
-  document.querySelector('#work-account').innerHTML = `
-    <div class="account-control">
-      <div class="account-identity"><span class="avatar" aria-hidden="true">${escapeHtml(Array.from(profile.full_name)[0])}</span>
-        <div><strong>${escapeHtml(profile.full_name)}</strong><small>${roleLabels[profile.role]}</small></div></div>
-      <button id="sign-out" class="button outline" type="button">Sign out</button>
-    </div>
-    <p id="sign-out-message" class="notice" role="status" hidden></p>`;
-  document.querySelector('#work-sidebar').innerHTML = `
-    <div class="side-inner">
-      <p class="eyebrow"><span class="dash"></span> ${farmer ? 'Farmer workspace' : 'MAO workspace'}</p>
-      <nav aria-label="Workspace navigation">${links.map(([href, label, symbol]) => `
-        <a class="side-link" href="${href}" ${href === current ? 'aria-current="page"' : ''}>
-          <span class="nav-icon">${icon(symbol)}</span> ${label}
-        </a>`).join('')}</nav>
-      <div class="side-note"><span class="indicator"></span><div><strong>Capstone Prototype</strong><p>For instructor review and MAO validation. Use fictional information.</p></div></div>
-    </div>`;
-
-  document.querySelector('#sign-out').addEventListener('click', async (event) => {
-    const button = event.currentTarget;
-    const feedback = document.querySelector('#sign-out-message');
-    notice(feedback);
-    busy(button, true, 'Signing out…');
-    try {
-      await api('/api/auth/sign-out', { method: 'POST' });
-      location.assign('/sign-in?reason=signed-out');
-    } catch (error) {
-      notice(feedback, error.message, 'error');
-      busy(button, false);
-    }
-  });
+function navigation(profile, language) {
+  const l = (key) => label(key, language);
+  const links = [
+    ['/', l('home'), 'home'], [rolePaths[profile.role], l('dashboard'), 'dashboard'],
+    ...(profile.role === 'farmer' ? [
+      ['/farmer/report', l('report'), 'plus'], ['/farmer/reports', l('reports'), 'reports'],
+    ] : [
+      [rolePaths[profile.role] + '/reports', 'Review Reports', 'queue'], ['/monitoring', 'Monitoring Map', 'map'],
+    ]),
+    ...(profile.role === 'administrator' ? [
+      ['/administrator/users', 'Manage Users', 'user'], ['/administrator/audit', 'Audit Log', 'lock'],
+      ['/administrator/settings', 'Reporting Areas', 'settings'],
+    ] : []),
+    ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/account', l('account'), 'settings'],
+  ];
+  const active = path.startsWith('/incidents/') ? rolePaths[profile.role] + '/reports' : path;
+  const sidebar = document.querySelector('#work-sidebar');
+  sidebar.innerHTML = `<div class="side-inner"><p class="eyebrow">${escapeHtml(roleLabels[profile.role])}</p>
+    <details class="workspace-menu"><summary>Workspace navigation ${icon('chevron')}</summary>
+    <nav aria-label="Workspace navigation">${links.map(([href, name, symbol]) => `<a class="side-link" href="${href}" ${active === href ? 'aria-current="page"' : ''}>
+      <span class="nav-icon">${icon(symbol)}</span> ${escapeHtml(name)}</a>`).join('')}</nav></details></div>`;
+  const menu = sidebar.querySelector('.workspace-menu');
+  const wide = matchMedia('(min-width: 741px)');
+  const sync = () => { menu.open = wide.matches; };
+  sync();
+  wide.addEventListener('change', sync);
 }
 
 try {
-  const { profile } = await api('/api/session');
-  navigation(profile);
-  if (currentPath === '/farmer/report') await renderReport(main, profile);
-  else if (currentPath.startsWith('/incidents/')) await renderCase(main, profile, currentPath.split('/')[2]);
-  else renderOverview(main, profile, currentPath === '/farmer/reports');
+  const { profile, language } = await siteContext;
+  if (!profile) {
+    location.replace('/sign-in?reason=session' + (path === '/farmer/report' ? '&next=report' : ''));
+  } else {
+    navigation(profile, language);
+    if (path === '/farmer/report') await (await import('./report.js')).renderReport(main, profile);
+    else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
+    else if (path === '/account') await (await import('./settings.js')).renderAccount(main);
+    else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
+    else if (path === '/monitoring') (await import('./monitoring.js')).renderMonitoring(main, profile);
+    else if (path === '/administrator/users') (await import('./admin.js')).renderUsers(main);
+    else if (path === '/administrator/audit') (await import('./admin.js')).renderAudit(main);
+    else if (path === '/administrator/settings') (await import('./admin.js')).renderAdminSettings(main);
+    else (await import('./overview.js')).renderOverview(main, profile, path.endsWith('/reports'));
+  }
 } catch (error) {
-  main.innerHTML = `<div class="panel padded"><h1>Workspace unavailable</h1>
+  main.innerHTML = `<section class="panel padded"><h1>Workspace unavailable</h1>
     <p class="notice error" role="status">${escapeHtml(error.message)}</p>
-    <div class="button-row"><a class="button primary" href="/dashboard">Try my workspace again</a>
-    <a class="button outline" href="/">Return home</a></div></div>`;
+    <div class="button-row"><a class="button primary" href="/dashboard">Try my dashboard again</a><a class="button outline" href="/">Return home</a></div></section>`;
 }
-
-addEventListener('pageshow', (event) => {
-  if (event.persisted) location.reload();
-});

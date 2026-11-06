@@ -1,4 +1,4 @@
-export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Resolved', 'Rejected'];
+export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Needs More Information', 'Verified', 'Resolved', 'Rejected', 'Closed'];
 export const roleLabels = { farmer: 'Farmer', administrator: 'MAO administrator', technician: 'Agricultural technician' };
 export const rolePaths = { farmer: '/farmer', administrator: '/administrator', technician: '/technician' };
 
@@ -9,11 +9,24 @@ export function escapeHtml(value) {
 
 export function statusBadge(status) {
   const classes = { Submitted: 'submitted', 'Under Review': 'review', Assigned: 'assigned',
-    'Under Investigation': 'investigation', Resolved: 'resolved', Rejected: 'rejected' };
+    'Under Investigation': 'investigation', 'Needs More Information': 'needs-info', Verified: 'verified', Resolved: 'resolved', Rejected: 'rejected', Closed: 'closed' };
   return `<span class="status-badge ${classes[status] || ''}"><span aria-hidden="true"></span>${escapeHtml(status)}</span>`;
 }
 
 const paths = {
+  home: '<path d="m3 11 9-8 9 8v9H6v-9m3 9v-6h6v6"/>',
+  book: '<path d="M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3zm9 2v14"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9m-9 12a3 3 0 0 0 6 0"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+  map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zm6-3v15m6-12v15"/>',
+  pin: '<path d="M20 10c0 5-8 10-8 10s-8-5-8-10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+  leaf: '<path d="M20 4c-9 0-15 4-15 11a4 4 0 0 0 4 4c7 0 11-6 11-15ZM4 21l9-9"/>',
+  chart: '<path d="M4 3v17h17M8 16v-4m5 4V8m5 8V5"/>',
+  search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  settings: '<path d="M4 7h16m-16 10h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>',
   dashboard: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/>',
   reports: '<path d="M7 3h7l5 5v13H5V3h2Zm6 0v6h6M8 13h8m-8 4h6"/>',
@@ -25,7 +38,7 @@ const paths = {
 };
 
 export function icon(name) {
-  return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[name] || ''}</svg>`;
+  return `<svg class="app-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[name] || ''}</svg>`;
 }
 
 export function loading(text = 'Loading…') {
@@ -105,4 +118,19 @@ export function dateText(value, withTime = false) {
   const date = new Date(value.length === 10 ? `${value}T00:00:00+08:00` : value);
   if (Number.isNaN(date.valueOf())) return '—';
   return (withTime ? timeLabel : dateLabel).format(date);
+}
+
+export async function confirmAction(title, message, label = 'Confirm') {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'app-dialog';
+  dialog.setAttribute('aria-label', title);
+  dialog.innerHTML = '<form method="dialog"><h2>' + escapeHtml(title) + '</h2><p>' + escapeHtml(message)
+    + '</p><div class="button-row"><button class="button outline" value="cancel" autofocus>Cancel</button>'
+    + '<button class="button primary" value="confirm">' + escapeHtml(label) + '</button></div></form>';
+  document.body.append(dialog);
+  const done = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true }));
+  dialog.showModal();
+  const accepted = await done;
+  dialog.remove();
+  return accepted;
 }

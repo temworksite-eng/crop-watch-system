@@ -7,7 +7,7 @@ export function createClients(config) {
   if (!config.ready) return null;
   return {
     service: createClient(config.supabaseUrl, config.secretKey, { auth: authOptions }),
-    auth: () => createClient(config.supabaseUrl, config.publishableKey, { auth: authOptions }),
+    auth: (options = {}) => createClient(config.supabaseUrl, config.publishableKey, { auth: { ...authOptions, ...options } }),
     scoped: (token) => createClient(config.supabaseUrl, config.publishableKey, {
       accessToken: async () => token,
     }),

@@ -1,149 +1,272 @@
-import { api, dateText, escapeHtml, icon, loading, notice, statuses, statusBadge } from './ui.js';
+import { api, busy, dateText, escapeHtml, icon, loading, notice, statuses, statusBadge } from './ui.js';
+import { notificationItems, recentNotifications } from './site.js';
+import { loadCaraga, locationGroups } from './location-data.js';
 
-const view = {
-  farmer: ['Farmer workspace', 'Field dashboard', 'Report a suspected incident and follow the agriculture office’s response.', 'All reports', 'In progress', 'Closed reports'],
-  administrator: ['Municipal Agriculture Office', 'Case queue', 'Review submitted reports and assign cases for investigation.', 'All cases', 'Waiting for review', 'Closed cases'],
-  technician: ['Municipal Agriculture Office', 'My assignments', 'Open an assigned case to record findings, release a farmer update, or document the outcome.', 'Assigned to me', 'Open assignments', 'Resolved cases'],
+const roleView = {
+  farmer: {
+    label: 'Farmer workspace', headline: 'Field dashboard', description: 'Report a suspected crop incident and follow the agriculture office’s response.',
+    action: ['/farmer/report', 'Report an incident'], list: 'Recently updated reports',
+    metrics: [['total', 'Submitted reports'], ['awaiting', 'Awaiting review'], ['more_info', 'Needs information'], ['closed', 'Completed cases']],
+  },
+  technician: {
+    label: 'Municipal Agriculture Office', headline: 'Monitoring dashboard', description: 'Review your assigned cases, request details, and record investigation and verification outcomes.',
+    action: ['/technician/reports', 'Review reports'], list: 'Assigned report activity',
+    metrics: [['total', 'Assigned reports'], ['queued', 'Awaiting investigation'], ['more_info', 'Needs information'], ['verified', 'Verified incidents']],
+  },
+  administrator: {
+    label: 'Administration', headline: 'System overview', description: 'Manage account access and monitor case triage, assignments, and verification activity.',
+    action: ['/administrator/users', 'Manage users'], list: 'Incoming and recent reports',
+    metrics: [['total', 'Submitted reports'], ['awaiting', 'Awaiting review'], ['more_info', 'Needs information'], ['verified', 'Verified incidents']],
+  },
 };
 
-export function renderOverview(main, profile, reportsOnly) {
-  const [eyebrow, title, lead, ...metrics] = view[profile.role];
+const filterFields = ['q', 'crop', 'status', 'suspected', 'barangay', 'from', 'to', 'sort'];
+const areaFields = ['province', 'municipality', 'manual'];
+const months = new Intl.DateTimeFormat('en-PH', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const monthLabel = (label) => months.format(new Date(label + '-15T00:00:00Z'));
+
+function metricCards(metrics, summary) {
+  const symbols = ['reports', 'clock', 'queue', 'check'];
+  return metrics.map(([key, label], index) => `<article class="metric"><span class="panel-icon">${icon(symbols[index % symbols.length])}</span>
+    <div><strong>${escapeHtml(summary[key])}</strong><p>${label}</p></div></article>`).join('');
+}
+
+function chart(title, values, empty, format = (value) => value) {
+  const max = Math.max(1, ...values.map((row) => row.count));
+  return `<article class="panel padded"><h2>${title}</h2>${values.some((row) => row.count) ?
+    `<ul class="chart-list">${values.map(({ label, count }) => `<li><span>${escapeHtml(format(label))}</span>
+      <meter min="0" max="${max}" value="${count}" aria-label="${escapeHtml(format(label) + ': ' + count + ' reports')}"></meter><strong>${count}</strong></li>`).join('')}</ul>`
+    : `<p class="muted">${empty}</p>`}</article>`;
+}
+
+async function renderInsights(main, profile, view) {
+  const metrics = main.querySelector('#metrics');
+  const insight = main.querySelector('#reporting-insights');
   const farmer = profile.role === 'farmer';
-  const heading = reportsOnly ? 'My Reports' : title;
-  document.title = `${heading} | CropWatch`;
+  const admin = profile.role === 'administrator';
+  try {
+    const summary = await api('/api/overview');
+    metrics.innerHTML = metricCards(view.metrics, summary);
+    if (farmer) {
+      insight.innerHTML = `<article class="panel padded"><h2>Recent notifications</h2><div id="dashboard-notifications">${loading()}</div>
+        <a class="text-link" href="/notifications">View all notifications</a></article>
+        <article class="panel padded"><p class="eyebrow">Field knowledge</p><h2>Get ready to report</h2><p class="muted">Find guides on visible symptoms and preparing a clear report.</p>
+        <a class="text-link" href="/knowledge">Browse crop resources ${icon('arrow')}</a></article>`;
+      recentNotifications().then(({ items }) => {
+        insight.querySelector('#dashboard-notifications').innerHTML = notificationItems(items, true);
+      }).catch((error) => { insight.querySelector('#dashboard-notifications').textContent = error.message; });
+      return;
+    }
+
+    insight.innerHTML =
+      chart('Reports by status', summary.by_status, 'Statuses appear as reports are received.')
+      + chart('Reports submitted per month', summary.by_month, 'No reports were submitted in the last six months.', monthLabel)
+      + chart('Reports by crop', summary.by_crop, 'No crop reports in your current scope.')
+      + `<article class="panel padded"><p class="eyebrow">Geographic monitoring</p><h2>Reporting areas</h2>
+        <p class="muted">Compare barangay totals, filter by crop and status, and open the related report list.</p>
+        <a class="button outline" href="/monitoring">Open monitoring map ${icon('map')}</a></article>`
+      + (admin ? `<article class="panel padded"><h2>Registered accounts</h2><div id="user-stats">${loading()}</div>
+        <a class="text-link" href="/administrator/users">Open user management</a></article>
+        <article class="panel padded"><h2>Security and activity</h2><p class="muted">Review the actor, reason, and timestamp of account and reporting area changes.</p>
+        <div id="recent-audit">${loading()}</div><a class="text-link" href="/administrator/audit">Open audit log</a></article>` : '');
+    if (admin) {
+      const people = insight.querySelector('#user-stats');
+      const activity = insight.querySelector('#recent-audit');
+      const labels = { farmer: 'Farmers', technician: 'Technicians', administrator: 'Administrators' };
+      api('/api/admin/summary').then(({ roles }) => {
+        people.innerHTML = `<p><strong>${roles.reduce((total, row) => total + row.count, 0)}</strong> accounts</p><ul>${roles.map((row) =>
+          '<li>' + labels[row.role] + ': ' + escapeHtml(row.count) + '</li>').join('')}</ul>`;
+      }).catch((error) => { people.textContent = error.message; });
+      api('/api/admin/audit').then(({ items }) => {
+        activity.innerHTML = items.length ? '<ul>' + items.slice(0, 3).map((item) =>
+          '<li>' + escapeHtml(item.action.replaceAll('_', ' ')) + ' · ' + dateText(item.created_at, true) + '</li>').join('') + '</ul>'
+          : '<p class="hint">No administrative changes have been recorded.</p>';
+      }).catch((error) => { activity.textContent = error.message; });
+    }
+  } catch (error) {
+    metrics.innerHTML = `<p class="notice error">${escapeHtml(error.message)}</p><button class="button outline" type="button">Retry totals</button>`;
+    insight.replaceChildren();
+    metrics.querySelector('button').addEventListener('click', () => renderInsights(main, profile, view));
+  }
+}
+
+function reportTable(rows) {
+  return `<table class="case-table"><thead><tr><th scope="col">Report</th><th scope="col">Status</th><th scope="col">Updated</th><th scope="col"><span class="visually-hidden">Open report</span></th></tr></thead>
+    <tbody>${rows.map((incident) => {
+      const href = '/incidents/' + encodeURIComponent(incident.id);
+      return `<tr><td><span class="case-ref">${escapeHtml(incident.reference_number)}</span>
+      <a class="case-link" href="${href}">${escapeHtml(incident.crop)}</a>
+      <span class="case-place">${escapeHtml(incident.location.label)} · ${escapeHtml(incident.suspected_type)}</span></td>
+      <td>${statusBadge(incident.status)}${incident.verified_at ? '<small class="case-place">Verified ' + dateText(incident.verified_at) + '</small>' : ''}</td>
+      <td><span class="mobile-cell-label">Updated </span>${dateText(incident.updated_at)}</td>
+      <td><a class="button outline" href="${href}" aria-label="Open ${escapeHtml(incident.reference_number)}">Open ${icon('arrow')}</a></td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+export function renderOverview(main, profile, reportsOnly = false) {
+  const view = roleView[profile.role];
+  const farmer = profile.role === 'farmer';
+  const heading = reportsOnly ? farmer ? 'My Reports' : 'Review Reports' : view.headline;
+  document.title = heading + ' | CropWatch';
   main.innerHTML = `
-    <div class="work-heading">
-      <div><p class="eyebrow"><span class="dash"></span> ${eyebrow}</p><h1>${heading}</h1>
-      <p>${reportsOnly ? 'Find your reference numbers, see the latest status, and read updates from your technician.' : lead}</p></div>
-      ${farmer && reportsOnly ? '<a class="button primary" href="/farmer/report">Report an incident <span aria-hidden="true">→</span></a>' : ''}
-    </div>
-    ${farmer && !reportsOnly ? `<section class="report-banner"><div><p class="eyebrow"><span class="indicator"></span> Farmer reporting</p>
-      <h2>Notice a change in your crops?</h2><p>Describe what you saw and add a photo if you have one.</p>
-      <a class="button light" href="/farmer/report">Report an incident <span aria-hidden="true">→</span></a></div></section>` : ''}
-    ${!reportsOnly ? '<div id="metrics" class="metrics" aria-live="polite">' + loading('Loading case totals…') + '</div>' : ''}
+    ${reportsOnly ? `<div class="work-heading"><div><p class="eyebrow">${view.label}</p><h1>${heading}</h1>
+      <p>Search by crop, reference number, status, or reporting area.</p></div>
+      ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
+    : `<section class="dashboard-hero"><div><p class="eyebrow">${view.label} · ${escapeHtml(profile.full_name)}</p>
+      <h1>${heading}</h1><p>${view.description}</p></div>
+      <a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a></section>
+      <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
+      <div id="reporting-insights" class="overview-bento"></div>`}
     <section class="panel list-panel" aria-labelledby="list-title">
-      <div class="list-heading"><div><h2 id="list-title">${farmer ? 'Reported incidents' : 'Work queue'}</h2>
-        <p class="muted">${farmer ? 'Search by crop or reference number.' : 'Open a case to see its status and available actions.'}</p></div></div>
-      <form id="case-filters" class="filters">
-        <div class="field"><label for="search">Search reports</label><input id="search" name="q" type="search" maxlength="60" placeholder="e.g. rice or CW-1001"></div>
-        <div class="field"><label for="status">Status</label><select id="status" name="status"><option value="">All statuses</option>
-          ${statuses.map((status) => `<option>${status}</option>`).join('')}</select></div>
+      <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
+        <p class="muted">Open an authorized case to see the timeline and available actions.</p></div></div>
+      <div class="case-area-filter" id="case-area-filter" hidden><p><strong>Area filter:</strong> <span></span></p>
+        <button class="button outline" type="button">Clear area filter</button></div>
+      <form id="case-filters" class="filters advanced-filters">
+        <div class="field"><label for="search">Search reports</label><input id="search" name="q" type="search" maxlength="60" placeholder="e.g. CW-1001"></div>
+        <div class="field"><label for="crop-filter">Crop</label><input id="crop-filter" name="crop" maxlength="60" placeholder="e.g. rice"></div>
+        <div class="field"><label for="status">Case status</label><select id="status" name="status"><option value="">All statuses</option>
+          ${statuses.map((status) => '<option>' + status + '</option>').join('')}</select></div>
+        <div class="field"><label for="suspected-filter">Suspected category</label><select id="suspected-filter" name="suspected"><option value="">All categories</option><option>Possible pest</option><option>Possible disease</option><option>Not sure</option></select></div>
+        <div class="field"><label for="barangay-filter">Barangay</label><select id="barangay-filter" name="barangay"><option value="">All areas</option></select></div>
+        <div class="field"><label for="sort-filter">Sort by</label><select id="sort-filter" name="sort"><option value="updated">Recently updated</option>
+          <option value="newest">Newest submitted</option><option value="oldest">Oldest submitted</option><option value="crop">Crop name</option></select></div>
+        <div class="field"><label for="date-from">Submitted from</label><input id="date-from" name="from" type="date"></div>
+        <div class="field"><label for="date-to">Submitted to</label><input id="date-to" name="to" type="date"></div>
         <div class="filter-buttons"><button class="button primary" type="submit">Apply filters</button>
-          <button class="button quiet" id="clear-filters" type="button">Clear</button></div>
+          <button class="button quiet" id="clear-filters" type="button">Clear</button>
+          ${farmer ? '' : '<button class="button outline" id="export-reports" type="button">Export CSV</button>'}</div>
       </form>
       <p id="queue-message" class="notice" role="status" hidden></p>
       <div id="case-list" aria-live="polite"></div>
       <div id="pager" class="pager" hidden></div>
     </section>`;
 
-  if (!reportsOnly) loadMetrics(metrics);
-  const form = document.querySelector('#case-filters');
-  const list = document.querySelector('#case-list');
-  const feedback = document.querySelector('#queue-message');
-  const pager = document.querySelector('#pager');
-  let filters = new URLSearchParams(location.search);
-  let page = Number(filters.get('page')) || 1;
-  let fetchNumber = 0;
-  form.elements.q.value = filters.get('q') || '';
-  form.elements.status.value = filters.get('status') || '';
-
-  async function loadList() {
-    const request = ++fetchNumber;
-    pager.hidden = true;
-    notice(feedback);
-    list.innerHTML = loading('Loading reports…');
-    filters.set('page', String(page));
-    try {
-      const data = await api(`/api/incidents?${filters}`);
-      if (request !== fetchNumber) return;
-      if (!data.incidents.length && page > 1) {
-        page = 1;
-        return loadList();
-      }
-      if (!data.incidents.length) {
-        const filtered = Boolean(filters.get('status') || filters.get('q'));
-        list.innerHTML = `<div class="empty-state"><span class="panel-icon">${icon('reports')}</span>
-          <h3>${filtered ? 'No matching reports' : farmer ? 'No reports yet' : 'No cases in your queue'}</h3>
-          <p>${filtered ? 'Try a different crop, reference number, or status.' : farmer
-            ? 'When you send a suspected incident report, it will appear here.'
-            : 'Cases you have access to will appear here when they are available.'}</p>
-          ${!filtered && farmer ? '<a class="button outline" href="/farmer/report">Start a report</a>' : ''}</div>`;
-        return;
-      }
-      list.innerHTML = `<ul class="case-list">${data.incidents.map(caseRow).join('')}</ul>`;
-      pager.hidden = false;
-      pager.innerHTML = `<p>${data.total} ${data.total === 1 ? 'case' : 'cases'} · Page ${data.page} of ${data.pages}</p>
-        <div class="button-row">
-          <button class="button outline" type="button" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Previous</button>
-          <button class="button outline" type="button" data-page="${page + 1}" ${page >= data.pages ? 'disabled' : ''}>Next</button>
-        </div>`;
-    } catch (error) {
-      if (request !== fetchNumber) return;
-      list.innerHTML = '<button class="button outline" type="button">Retry loading reports</button>';
-      list.querySelector('button').addEventListener('click', loadList);
-      notice(feedback, error.message, 'error');
-    }
+  if (!reportsOnly) {
+    renderInsights(main, profile, view).then(() => {
+      if (location.hash === '#reporting-insights') main.querySelector('#reporting-insights').scrollIntoView();
+    });
   }
+  const form = main.querySelector('#case-filters');
+  const list = main.querySelector('#case-list');
+  const feedback = main.querySelector('#queue-message');
+  const pager = main.querySelector('#pager');
+  const areaFilter = main.querySelector('#case-area-filter');
+  const legacyFilter = form.elements.barangay.closest('.field');
+  const initial = new URLSearchParams(location.search);
+  let filters = new URLSearchParams([...initial].filter(([name]) => filterFields.includes(name) || areaFields.includes(name)));
+  let page = /^[1-9]\d{0,5}$/.test(initial.get('page')) ? Number(initial.get('page')) : 1;
+  let requestNumber = 0;
+  for (const name of filterFields) if (filters.has(name) && name !== 'barangay') form.elements[name].value = filters.get(name);
+  api('/api/report-areas').then(({ areas }) => {
+    for (const area of areas) form.elements.barangay.add(new Option(area.name, area.id));
+    form.elements.barangay.value = filters.get('barangay') || '';
+  }).catch(() => { form.elements.barangay.options[0].textContent = 'Areas unavailable'; });
+
+  const hasCaragaArea = () => areaFields.some((key) => filters.has(key)) || /^16\d{8}$/.test(filters.get('barangay') || '');
+  function showAreaFilter() {
+    const visible = hasCaragaArea();
+    areaFilter.hidden = !visible;
+    legacyFilter.hidden = visible;
+    if (!visible) return;
+    const label = areaFilter.querySelector('span');
+    const applied = filters.toString();
+    label.textContent = filters.get('manual') || 'Caraga reporting area';
+    loadCaraga().then((catalog) => {
+      if (applied !== filters.toString()) return;
+      const group = locationGroups(catalog).find(({ code }) => code === filters.get('province'));
+      const city = catalog.municipalities.find(({ code }) => code === filters.get('municipality'));
+      const barangay = catalog.barangays.find(({ code }) => code === filters.get('barangay'));
+      label.textContent = [barangay?.name || filters.get('manual'), city?.name, group?.code !== city?.code && group?.name]
+        .filter(Boolean).join(' · ') || 'Caraga reporting area';
+    }).catch(() => {});
+  }
+  showAreaFilter();
 
   function updateUrl() {
     const params = new URLSearchParams(filters);
     if (page > 1) params.set('page', page);
-    else params.delete('page');
-    history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''));
+    history.replaceState(null, '', location.pathname + (params.size ? '?' + params : '') + location.hash);
+  }
+
+  async function load() {
+    const request = ++requestNumber;
+    const query = new URLSearchParams(filters);
+    query.set('page', page);
+    list.innerHTML = loading('Loading reports…');
+    pager.hidden = true;
+    notice(feedback);
+    try {
+      const result = await api('/api/incidents?' + query);
+      if (request !== requestNumber) return;
+      if (!result.incidents.length && page > 1) { page = 1; updateUrl(); return load(); }
+      if (!result.incidents.length) {
+        list.innerHTML = `<div class="empty-state"><span class="panel-icon">${icon('reports')}</span>
+          <h3>${filters.size ? 'No matching reports' : 'No reports to show'}</h3>
+          <p>${filters.size ? 'Try changing the filters.' : 'Reports you have access to will appear here.'}</p>
+          ${farmer && !filters.size ? '<a class="button outline" href="/farmer/report">Start a report</a>' : ''}</div>`;
+        return;
+      }
+      list.innerHTML = reportTable(result.incidents);
+      pager.hidden = false;
+      pager.innerHTML = `<p>${result.total} reports · Page ${result.page} of ${result.pages}</p>
+        <div class="button-row"><button class="button outline" data-page="${page - 1}" type="button" ${page <= 1 ? 'disabled' : ''}>Previous</button>
+        <button class="button outline" data-page="${page + 1}" type="button" ${page >= result.pages ? 'disabled' : ''}>Next</button></div>`;
+    } catch (error) {
+      if (request !== requestNumber) return;
+      notice(feedback, error.message, 'error');
+      list.innerHTML = '<button class="button outline" type="button">Retry reports</button>';
+      list.querySelector('button').addEventListener('click', load);
+    }
   }
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    filters = new URLSearchParams();
-    for (const [key, value] of new FormData(form)) {
-      if (value.trim()) filters.set(key, value.trim());
+    const preserveArea = hasCaragaArea();
+    const next = new URLSearchParams([...new FormData(form)].filter(([key, value]) => value.trim()
+      && (key !== 'sort' || value !== 'updated') && (key !== 'barangay' || !preserveArea)));
+    if (preserveArea) {
+      for (const key of [...areaFields, 'barangay']) if (filters.has(key)) next.set(key, filters.get(key));
     }
+    filters = next;
     page = 1;
     updateUrl();
-    loadList();
+    showAreaFilter();
+    load();
   });
-
-  document.querySelector('#clear-filters').addEventListener('click', () => {
-    form.reset();
-    filters = new URLSearchParams();
+  form.querySelector('#clear-filters').addEventListener('click', () => {
+    form.reset(); filters = new URLSearchParams(); page = 1; updateUrl(); showAreaFilter(); load();
+  });
+  areaFilter.querySelector('button').addEventListener('click', () => {
+    for (const key of [...areaFields, 'barangay']) filters.delete(key);
+    form.elements.barangay.value = '';
     page = 1;
     updateUrl();
-    loadList();
+    showAreaFilter();
+    form.elements.q.focus();
+    load();
   });
-
   pager.addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-page]');
-    if (!button || button.disabled) return;
-    page = Number(button.dataset.page);
-    updateUrl();
-    loadList();
+    const button = event.target.closest('[data-page]');
+    if (button && !button.disabled) { page = Number(button.dataset.page); updateUrl(); load(); }
   });
 
-  loadList();
-}
-
-async function loadMetrics(labels) {
-  const container = document.querySelector('#metrics');
-  try {
-    const { total, active, closed } = await api('/api/overview');
-    const symbols = ['reports', 'clock', 'check'];
-    container.innerHTML = [total, active, closed].map((number, index) => `
-      <div class="metric"><span class="panel-icon">${icon(symbols[index])}</span>
-      <div><strong>${number ?? 0}</strong><p>${labels[index]}</p></div></div>`).join('');
-  } catch (error) {
-    container.innerHTML = `<div class="metric"><p>${escapeHtml(error.message)}</p><button class="button outline" type="button">Retry totals</button></div>`;
-    container.querySelector('button').addEventListener('click', () => loadMetrics(labels));
-  }
-}
-
-function caseRow(incident) {
-  const href = `/incidents/${encodeURIComponent(incident.id)}`;
-  return `<li class="case-row">
-    <div class="case-name"><span class="case-ref">${escapeHtml(incident.reference_number)}</span>
-      <a class="case-link" href="${href}">${escapeHtml(incident.crop)}</a>
-      <span class="case-place">${escapeHtml(incident.barangay?.name)} · ${escapeHtml(incident.suspected_type)}</span></div>
-    <div class="case-row-status">${statusBadge(incident.status)}</div>
-    <div class="case-updated"><small>Updated</small><span>${dateText(incident.updated_at)}</span></div>
-    <a class="button outline case-open" href="${href}" aria-label="Open report ${escapeHtml(incident.reference_number)}">Open <span aria-hidden="true">→</span></a>
-  </li>`;
+  const exportButton = form.querySelector('#export-reports');
+  exportButton?.addEventListener('click', async () => {
+    busy(exportButton, true, 'Exporting…');
+    notice(feedback);
+    try {
+      const response = await fetch('/api/incidents/export?' + filters, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000) });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'The reports could not be exported.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = Object.assign(document.createElement('a'), { href: url, download: 'cropwatch-reports.csv' });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { notice(feedback, error.message, 'error'); }
+    finally { busy(exportButton, false); }
+  });
+  load();
 }

@@ -38,7 +38,7 @@ export async function createDemoAccount(service, identity, suffix) {
   if (profile.error || profile.data?.role !== identity.role) {
     const removed = await service.auth.admin.deleteUser(id);
     const extra = removed.error ? ` Remove the partial demo account ${email} in Supabase Authentication.` : '';
-    throw new Error(`Could not set the ${identity.slug} role. Check both migrations and the Data API settings.${extra}`);
+    throw new Error(`Could not set the ${identity.slug} role. Check the CropWatch migrations and Data API settings.${extra}`);
   }
   return { ...identity, id, email, password };
 }

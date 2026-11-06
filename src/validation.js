@@ -1,6 +1,7 @@
 import { HttpError } from './errors.js';
+import { validateLocation } from './geography.js';
 
-export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Resolved', 'Rejected'];
+export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Needs More Information', 'Verified', 'Resolved', 'Rejected', 'Closed'];
 export const suspectedTypes = ['Possible pest', 'Possible disease', 'Not sure'];
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value) => typeof value === 'string' && uuidPattern.test(value);
@@ -17,9 +18,15 @@ export function validateReport(body = {}) {
     suspected_type: trim(body.suspected_type),
     description: trim(body.description),
   };
+  const optional = { suspected_issue: 120, symptoms: 500, location_notes: 300 };
   const fields = {};
+  for (const [key, max] of Object.entries(optional)) {
+    const value = trim(body[key]);
+    if (length(value) > max) fields[key] = 'Use ' + max + ' characters or fewer.';
+    if (value) input[key] = value;
+  }
   if (!isUuid(input.submission_key)) fields.submission_key = 'Reload the form before submitting.';
-  if (!Number.isInteger(input.barangay_id) || input.barangay_id < 1 || input.barangay_id > 32767) fields.barangay_id = 'Select a barangay.';
+  validateLocation(body, input, fields);
   if (length(input.crop) < 2 || length(input.crop) > 80) fields.crop = 'Enter a crop name between 2 and 80 characters.';
   const date = new Date(`${input.observed_on}T00:00:00Z`);
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' });
@@ -35,22 +42,25 @@ export function validateReport(body = {}) {
 }
 
 const actionRoles = {
-  review: 'administrator', assign: 'administrator', reject: 'administrator',
-  investigate: 'technician', assessment: 'technician', release_update: 'technician', resolve: 'technician',
+  review: ['administrator'], assign: ['administrator'], transfer: ['administrator'],
+  reject: ['administrator', 'technician'], request_info: ['administrator', 'technician'],
+  review_note: ['administrator'], close: ['administrator'], clarify: ['farmer'],
+  investigate: ['technician'], assessment: ['technician'], release_update: ['technician'], resolve: ['technician'], verify: ['technician'],
 };
 
 export function validateAction(body, role) {
   const action = trim(body?.action);
   if (!Object.hasOwn(actionRoles, action)) throw new HttpError(422, 'Choose a valid case action.');
-  if (actionRoles[action] !== role) throw new HttpError(403, 'Your role cannot take this action.');
+  if (!actionRoles[action].includes(role)) throw new HttpError(403, 'Your role cannot take this action.');
 
   const message = trim(body.message);
   const recommendations = trim(body.recommendations);
   const technician = trim(body.technician_id);
   const fields = {};
-  if (action === 'assign' && !isUuid(technician)) fields.technician_id = 'Select a technician.';
-  const max = ['assign', 'reject'].includes(action) ? 1000 : 2000;
-  const requiresMessage = ['reject', 'assessment', 'release_update', 'resolve'].includes(action);
+  const assignment = ['assign', 'transfer'].includes(action);
+  if (assignment && !isUuid(technician)) fields.technician_id = 'Select a technician.';
+  const max = ['assign', 'transfer', 'reject'].includes(action) ? 1000 : 2000;
+  const requiresMessage = ['reject', 'transfer', 'assessment', 'release_update', 'resolve', 'request_info', 'clarify', 'review_note', 'verify', 'close'].includes(action);
   if ((requiresMessage && length(message) < 3) || length(message) > max) {
     fields.message = requiresMessage ? `Enter 3 to ${max.toLocaleString('en-US')} characters.` : 'Use 1,000 characters or fewer.';
   }
@@ -58,7 +68,7 @@ export function validateAction(body, role) {
   if (Object.keys(fields).length) throw new HttpError(422, 'Check the marked fields and try again.', fields);
   return {
     p_action: action,
-    p_technician: action === 'assign' ? technician : null,
+    p_technician: assignment ? technician : null,
     p_message: message || null,
     p_recommendations: action === 'assessment' ? recommendations || null : null,
   };

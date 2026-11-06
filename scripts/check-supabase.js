@@ -57,8 +57,10 @@ try {
     assert.equal((await expected('/dashboard', 303, { account })).headers.get('location'), `/${account.role}`);
   }
 
-  const barangays = (await (await expected('/api/barangays', 200, { account: farmer })).json()).barangays;
-  assert.ok(barangays.length);
+  const place = {
+    province_code: '1630400000', municipality_code: '1630400000',
+    barangay_code: '1630400007', barangay_name: 'Ampayon',
+  };
   const key = randomUUID();
   const png = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#436a3e' } }).png().toBuffer();
   const encoded = await encodePhoto({ buffer: png, size: png.length, mimetype: 'image/png' });
@@ -67,7 +69,7 @@ try {
   const form = (submissionKey, file = png, type = 'image/png') => {
     const body = new FormData();
     for (const [name, value] of Object.entries({
-      submission_key: submissionKey, barangay_id: barangays[0].id, crop: 'Fictional rice',
+      submission_key: submissionKey, ...place, crop: 'Fictional rice',
       observed_on: '2025-01-01', suspected_type: 'Possible disease',
       description: 'Fictional brown marks across several rice leaves in a sample plot.',
     })) body.set(name, String(value));
@@ -98,6 +100,8 @@ try {
   await expected(page, 200, { account: farmer });
   const original = await read(farmer);
   assert.equal(original.incident.status, 'Submitted');
+  assert.equal(original.incident.location.barangayCode, place.barangay_code);
+  assert.equal(original.incident.location.provinceCode, null);
   assert.equal(original.photos.length, 1);
   const photo = `${detail}/photos/${original.photos[0].id}`;
   const downloaded = await expected(photo, 200, { account: farmer });
@@ -116,7 +120,14 @@ try {
   assert.equal((await list(tech)).find((row) => row.id === report.id).status, 'Assigned');
   await expected(photo, 200, { account: tech });
   await expected(photo, 200, { account: admin });
-  console.log('PASS administrator assignment and technician queue');
+  const map = '/api/monitoring?province=1630400000&municipality=1630400000&status=Assigned';
+  const areas = (await (await expected(map, 200, { account: tech })).json()).areas;
+  assert.equal(areas.length, 1);
+  assert.equal(areas[0].barangayCode, place.barangay_code);
+  assert.ok(Number.isFinite(areas[0].latitude) && Number.isFinite(areas[0].longitude));
+  await expected(map, 403, { account: farmer });
+  assert.deepEqual((await (await expected(map, 200, { account: otherTech })).json()).areas, []);
+  console.log('PASS administrator assignment, technician queue and permission-scoped map');
 
   for (const denied of [otherFarmer, otherTech]) {
     await expected(detail, 404, { account: denied });

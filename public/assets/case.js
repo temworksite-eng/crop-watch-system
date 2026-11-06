@@ -1,4 +1,4 @@
-import { api, busy, dateText, escapeHtml, fieldErrors, icon, loading, notice, rolePaths, statusBadge } from './ui.js';
+import { api, busy, confirmAction, dateText, escapeHtml, fieldErrors, icon, loading, notice, roleLabels, rolePaths, statusBadge } from './ui.js';
 
 const outcomeLabels = { update: 'Farmer update', outcome: 'Case outcome' };
 const success = {
@@ -9,13 +9,19 @@ const success = {
   assessment: 'The internal assessment was saved for authorized staff.',
   release_update: 'Your update is now visible to the reporting farmer.',
   resolve: 'The case was resolved. The farmer can see the outcome.',
+  request_info: 'The clarification request was shared with the farmer.',
+  clarify: 'Your response was sent. The case returned to its previous review stage.',
+  review_note: 'Your internal review note was saved.',
+  verify: 'The case is verified. The farmer can read the recorded reason.',
+  close: 'The resolved case was closed.',
+  transfer: 'The case was reassigned.',
 };
 
 export async function renderCase(main, profile, id) {
   main.innerHTML = loading('Loading the case record…');
   const base = `/api/incidents/${encodeURIComponent(id)}`;
   const farmer = profile.role === 'farmer';
-  const back = farmer ? '/farmer/reports' : rolePaths[profile.role];
+  const back = farmer ? '/farmer/reports' : rolePaths[profile.role] + '/reports';
   const backLabel = farmer ? 'My Reports' : profile.role === 'technician' ? 'My assignments' : 'Case queue';
 
   let data;
@@ -23,7 +29,7 @@ export async function renderCase(main, profile, id) {
     const current = await api(base);
     let technicians = [];
     let directoryError = '';
-    if (profile.role === 'administrator' && current.incident.status === 'Under Review') {
+    if (profile.role === 'administrator' && (current.incident.status === 'Under Review' || (current.assignment && openAssignment(current.incident.status)))) {
       try {
         ({ technicians } = await api('/api/technicians'));
       } catch (error) {
@@ -45,15 +51,20 @@ export async function renderCase(main, profile, id) {
   }
 
   function draw(message = '') {
-    const { incident, reporter, assignment, photos, history, findings } = data;
+    const { incident, reporter, assignment, photos, history, findings, notes } = data;
     document.title = `${incident.reference_number} | CropWatch`;
     const updates = findings.filter((finding) => finding.kind !== 'assessment');
     const assessments = findings.filter((finding) => finding.kind === 'assessment');
+    const timeline = [...history, ...updates.map((finding) => ({
+      to_status: outcomeLabels[finding.kind], created_at: finding.created_at, remarks: finding.farmer_message,
+      actor_role: 'technician',
+    }))].sort((a, b) => a.created_at.localeCompare(b.created_at));
     main.innerHTML = `
       <div class="work-heading case-heading"><div>
         <a class="back-link" href="${back}">← ${backLabel}</a>
-        <p class="eyebrow"><span class="dash"></span> Suspected incident · ${escapeHtml(incident.reference_number)}</p>
-        <h1>${escapeHtml(incident.crop)}</h1><p>${escapeHtml(incident.barangay?.name)} · ${escapeHtml(incident.suspected_type)}</p>
+        <p class="eyebrow">${incident.verified_at ? 'Verified incident' : 'Suspected incident'} · ${escapeHtml(incident.reference_number)}</p>
+        <h1>${escapeHtml(incident.crop)}</h1><p>${escapeHtml(incident.location.label)} · ${escapeHtml(incident.suspected_type)}</p>
+        ${incident.location.match === 'pending' ? '<p class="case-location-note">Location needs verification</p>' : ''}
       </div>${statusBadge(incident.status)}</div>
       <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
       <div class="detail-layout">
@@ -63,29 +74,29 @@ export async function renderCase(main, profile, id) {
             <dl class="detail-facts">
               <div><dt>Date observed</dt><dd>${dateText(incident.observed_on)}</dd></div>
               <div><dt>Submitted</dt><dd>${dateText(incident.created_at, true)}</dd></div>
+              ${incident.verified_at ? `<div><dt>Verified</dt><dd>${dateText(incident.verified_at, true)}</dd></div>` : ''}
+              ${incident.suspected_issue ? `<div><dt>Suspected issue</dt><dd>${escapeHtml(incident.suspected_issue)}</dd></div>` : ''}
+              ${incident.location_notes ? `<div><dt>Approximate area</dt><dd>${escapeHtml(incident.location_notes)}</dd></div>` : ''}
               ${reporter ? `<div><dt>Reported by</dt><dd>${escapeHtml(reporter)}</dd></div>` : ''}
             </dl>
+            ${incident.symptoms ? `<h3>Observed symptoms</h3><p class="long-text">${escapeHtml(incident.symptoms)}</p>` : ''}
             <h3>What the farmer observed</h3>
             <p class="long-text">${escapeHtml(incident.description)}</p>
             ${photos.map((photo) => photoCard(base, photo)).join('')}
             ${photos.length ? '' : '<p class="hint photo-empty">No photo was attached.</p>'}
           </section>
-          <section class="panel padded">
-            <h2>Updates for the farmer</h2>
-            ${updates.length ? updates.map((finding) => findingCard(outcomeLabels[finding.kind], finding.farmer_message, finding.created_at)).join('')
-              : '<p class="muted">No farmer updates have been released for this case yet.</p>'}
-          </section>
           ${farmer ? '' : `<section class="panel padded">
             <div class="heading-with-icon"><span class="panel-icon">${icon('lock')}</span><div><h2>Internal assessments</h2><p class="hint">Visible to authorized staff on this case.</p></div></div>
             ${assessments.length ? assessments.map((finding) => findingCard('Technician assessment', finding.assessment, finding.created_at, finding.recommendations)).join('')
               : '<p class="muted">No internal assessment has been recorded yet.</p>'}
+            ${notes.length ? '<h3>Review notes</h3>' + notes.map((note) => findingCard('Review note · ' + (note.author_name || 'Authorized staff'), note.message, note.created_at)).join('') : ''}
           </section>`}
         </div>
         <div class="detail-stack">
           ${assignment ? assignmentCard(assignment) : ''}
           ${actions(data, profile, assessments.length > 0)}
-          <section class="panel padded"><h2>Status history</h2>
-            ${history.length ? `<ol class="timeline">${history.map(timelineItem).join('')}</ol>` : '<p class="muted">No status changes to display.</p>'}
+          <section class="panel padded"><h2>Case timeline</h2>
+            ${timeline.length ? `<ol class="timeline">${timeline.map(timelineItem).join('')}</ol>` : '<p class="muted">No activity to display.</p>'}
           </section>
         </div>
       </div>`;
@@ -128,6 +139,8 @@ export async function renderCase(main, profile, id) {
         busy(button, true, 'Saving…');
         let saved = false;
         try {
+          if (['reject', 'close', 'verify'].includes(payload.action)
+              && !await confirmAction('Confirm case decision', 'This decision and its explanation will appear in the case timeline.', 'Record decision')) return;
           await api(`${base}/actions`, { method: 'POST', body: payload });
           saved = true;
           data = await getCase();
@@ -153,7 +166,8 @@ export async function renderCase(main, profile, id) {
 function timelineItem(entry) {
   return `<li><span class="timeline-dot" aria-hidden="true"></span><div>
     <strong>${escapeHtml(entry.to_status)}</strong><time datetime="${escapeHtml(entry.created_at)}">${dateText(entry.created_at, true)}</time>
-    ${entry.rejection_reason ? `<p class="long-text">${escapeHtml(entry.rejection_reason)}</p>` : ''}</div></li>`;
+    ${entry.actor_name || entry.actor_role ? `<p class="hint">${escapeHtml(entry.actor_name || roleLabels[entry.actor_role])}</p>` : ''}
+    ${entry.rejection_reason || entry.remarks ? `<p class="long-text">${escapeHtml(entry.rejection_reason || entry.remarks)}</p>` : ''}</div></li>`;
 }
 
 function photoCard(base, photo) {
@@ -170,43 +184,67 @@ function assignmentCard(assignment) {
 }
 
 function findingCard(label, message, timestamp, recommendation) {
-  return `<article class="finding"><div><h3>${label}</h3><time datetime="${escapeHtml(timestamp)}">${dateText(timestamp, true)}</time></div>
+  return `<article class="finding"><div><h3>${escapeHtml(label)}</h3><time datetime="${escapeHtml(timestamp)}">${dateText(timestamp, true)}</time></div>
     <p class="long-text">${escapeHtml(message)}</p>
     ${recommendation ? `<h4>Recommendations</h4><p class="long-text">${escapeHtml(recommendation)}</p>` : ''}</article>`;
 }
 
+function openAssignment(status) {
+  return ['Assigned', 'Under Investigation', 'Needs More Information', 'Verified'].includes(status);
+}
+
+function actionDetails(title, content) {
+  return `<details class="action-details"><summary>${title}</summary>${content}</details>`;
+}
+
+function technicianDirectory(data, action) {
+  const choices = data.technicians.filter(({ id }) => id !== data.assignment?.technician_id);
+  if (data.directoryError) return `<p class="notice error">${escapeHtml(data.directoryError)}</p><button class="button outline" id="retry-directory" type="button">Retry technician list</button>`;
+  if (!choices.length) return '<p class="muted">No other active technicians are available.</p>';
+  const transfer = action === 'transfer';
+  const directory = `<div class="field"><label for="${action}-technician">Agricultural technician</label>
+    <select id="${action}-technician" name="technician_id" required><option value="">Select a technician</option>
+    ${choices.map(({ id, full_name }) => `<option value="${escapeHtml(id)}">${escapeHtml(full_name)}</option>`).join('')}</select>
+    <p class="field-error" data-error="technician_id" id="${action}-technician-error" hidden></p></div>`;
+  return actionForm(action, transfer ? 'Reassign technician' : 'Assign technician',
+    directory + textField(action, transfer ? 'Reason for reassignment' : 'Internal assignment remarks (optional)', 1000, transfer));
+}
+
 function actions(data, profile, assessed) {
-  const status = data.incident.status;
+  const { status } = data.incident;
+  const reject = () => actionDetails('Reject this report', '<p class="hint">The farmer can see the reason.</p>'
+    + actionForm('reject', 'Reject report', textField('reject', 'Reason for rejection', 1000), 'danger'));
+  const request = () => actionDetails('Request more information',
+    actionForm('request_info', 'Send request', textField('request_info', 'What details should the farmer add?', 2000)));
   let content = '';
-  if (profile.role === 'administrator' && status === 'Submitted') {
-    content = `<p>Mark the report Under Review before assigning it or recording a rejection.</p>
-      ${actionForm('review', 'Start review')}`;
-  } else if (profile.role === 'administrator' && status === 'Under Review') {
-    const directory = data.technicians.length ? `
-      <div class="field"><label for="technician_id">Agricultural technician</label>
-      <select id="technician_id" name="technician_id" required><option value="">Select a technician</option>
-      ${data.technicians.map(({ id, full_name }) => `<option value="${escapeHtml(id)}">${escapeHtml(full_name)}</option>`).join('')}</select>
-      <p class="field-error" data-error="technician_id" id="technician_id-error" hidden></p></div>` : '';
-    content = `
-      <h3>Assign this case</h3>
-      ${data.directoryError ? `<p class="notice error">${escapeHtml(data.directoryError)}</p><button class="button outline" id="retry-directory" type="button">Retry technician list</button>`
-        : data.technicians.length ? actionForm('assign', 'Assign technician', directory + textField('assign', 'Internal assignment remarks (optional)', 1000, false))
-          : '<p class="muted">No technicians are available. Ask your project lead to set up a fictional technician account.</p>'}
-      <details class="action-details"><summary>Reject this report</summary>
-        <p class="hint">The farmer will see the reason. Rejection closes the case.</p>
-        ${actionForm('reject', 'Reject report', textField('reject', 'Reason for rejection', 1000), 'danger')}</details>`;
-  } else if (profile.role === 'technician' && status === 'Assigned') {
-    content = `<p>Start the investigation to add an assessment and share case updates.</p>${actionForm('investigate', 'Start investigation')}`;
-  } else if (profile.role === 'technician' && status === 'Under Investigation') {
-    content = `
-      <h3>Record an internal assessment</h3><p class="hint">Authorized staff can read these notes.</p>
-      ${actionForm('assessment', 'Save internal assessment', textField('assessment', 'Assessment', 2000) + textField('assessment', 'Recommendations (optional)', 2000, false, 'recommendations'))}
-      <details class="action-details" open><summary>Release a farmer update</summary>
-        <p class="hint">Share only the information you want the farmer to see.</p>
-        ${actionForm('release_update', 'Release update', textField('release_update', 'Update for the farmer', 2000))}</details>
-      <details class="action-details"><summary>Resolve this case</summary>
-        <p class="hint">${assessed ? 'The farmer can read the documented outcome after you resolve the case.' : 'Record an internal assessment first, then enter the outcome to close the case.'}</p>
-        ${assessed ? actionForm('resolve', 'Resolve case', textField('resolve', 'Documented outcome for the farmer', 2000)) : ''}</details>`;
+
+  if (profile.role === 'farmer' && status === 'Needs More Information') {
+    content = '<p>Read the clarification request in the case timeline and reply below.</p>'
+      + actionForm('clarify', 'Send additional information', textField('clarify', 'Your response', 2000));
+  } else if (profile.role === 'administrator') {
+    if (status === 'Submitted') content = '<p>Mark the report Under Review to begin triage.</p>' + actionForm('review', 'Start review');
+    if (status === 'Under Review') content = '<h3>Assign this case</h3>' + technicianDirectory(data, 'assign') + request() + reject();
+    if (['Under Review', 'Needs More Information'].includes(status)) content += actionDetails('Add internal review note',
+      actionForm('review_note', 'Save note', textField('review_note', 'Staff-only note', 2000)));
+    if (data.assignment && openAssignment(status)) content += actionDetails('Reassign this case', technicianDirectory(data, 'transfer'));
+    if (status === 'Resolved') content = actionDetails('Close resolved case',
+      actionForm('close', 'Close case', textField('close', 'Reason for closure', 2000)));
+  } else if (profile.role === 'technician') {
+    if (status === 'Assigned') content = '<p>Start investigating to add an assessment and share updates.</p>' + actionForm('investigate', 'Start investigation');
+    if (['Under Investigation', 'Verified'].includes(status)) {
+      content = '<h3>Record an internal assessment</h3><p class="hint">Authorized staff can read these notes.</p>'
+        + actionForm('assessment', 'Save assessment', textField('assessment', 'Assessment', 2000)
+          + textField('assessment', 'Recommendations (optional)', 2000, false, 'recommendations'))
+        + actionDetails('Release a farmer update', actionForm('release_update', 'Release update', textField('release_update', 'Update for the farmer', 2000)));
+      if (status === 'Under Investigation') {
+        content += request() + reject() + actionDetails('Verify this incident', assessed
+          ? actionForm('verify', 'Verify incident', textField('verify', 'Evidence and reason for verification', 2000))
+          : '<p class="muted">Record an internal assessment before verifying.</p>');
+      }
+      content += actionDetails('Resolve this case', assessed
+        ? actionForm('resolve', 'Resolve case', textField('resolve', 'Documented outcome for the farmer', 2000))
+        : '<p class="muted">Record an internal assessment before resolving.</p>');
+    }
   }
   return content ? `<section class="panel padded case-actions"><h2>Case actions</h2>${content}</section>` : '';
 }

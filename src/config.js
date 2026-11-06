@@ -17,5 +17,9 @@ export function readConfig(env = process.env) {
     throw new Error('Set an HTTPS APP_ORIGIN and the dedicated Supabase credentials before starting in production.');
   }
 
-  return { port, origin: origin.origin, secure, ready, supabaseUrl, publishableKey, secretKey };
+  const facebook = ready && env.ENABLE_FACEBOOK_AUTH === '1';
+  return {
+    port, origin: origin.origin, secure, ready, supabaseUrl, publishableKey, secretKey, facebook,
+    facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
+  };
 }
