@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import sharp from 'sharp';
+import { createApp } from '../src/app.js';
+import { encodePhoto } from '../src/photos.js';
+import { PHOTO_BUCKET } from '../src/supabase.js';
+import { createDemoAccount, demoIdentities, demoSetup, demoSuffix } from './demo-support.js';
+
+const accounts = [];
+const storagePaths = [];
+let server;
+let service;
+
+try {
+  const setup = demoSetup();
+  service = setup.clients.service;
+  const config = { ...setup.config, secure: false };
+  server = createApp(config).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  config.origin = `http://127.0.0.1:${server.address().port}`;
+  const suffix = demoSuffix();
+  for (const identity of demoIdentities(true)) accounts.push(await createDemoAccount(service, identity, suffix));
+  const [farmer, admin, tech, otherFarmer, otherTech] = accounts;
+
+  const http = (path, { account, method = 'GET', body, cookie } = {}) => {
+    const json = body && !(body instanceof FormData);
+    return fetch(config.origin + path, {
+      method,
+      redirect: 'manual',
+      headers: {
+        ...(method !== 'GET' && { Origin: config.origin }),
+        ...(cookie || account?.cookie ? { Cookie: cookie || account.cookie } : {}),
+        ...(json && { 'Content-Type': 'application/json' }),
+      },
+      body: json ? JSON.stringify(body) : body,
+      signal: AbortSignal.timeout(45000),
+    });
+  };
+
+  async function expected(path, status, options) {
+    const response = await http(path, options);
+    if (response.status !== status) {
+      const details = response.headers.get('content-type')?.includes('json') ? (await response.json()).error : null;
+      assert.fail(`${options?.method || 'GET'} ${path} returned ${response.status}, expected ${status}${details ? ` (${details})` : ''}`);
+    }
+    return response;
+  }
+
+  for (const account of accounts) {
+    const signedIn = await expected('/api/auth/sign-in', 200, {
+      method: 'POST', body: { email: account.email, password: account.password },
+    });
+    account.cookie = signedIn.headers.get('set-cookie').split(';')[0];
+    const actual = await (await expected('/api/session', 200, { account })).json();
+    assert.equal(actual.profile.role, account.role);
+    assert.equal((await expected('/dashboard', 303, { account })).headers.get('location'), `/${account.role}`);
+  }
+
+  const barangays = (await (await expected('/api/barangays', 200, { account: farmer })).json()).barangays;
+  assert.ok(barangays.length);
+  const key = randomUUID();
+  const png = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#436a3e' } }).png().toBuffer();
+  const encoded = await encodePhoto({ buffer: png, size: png.length, mimetype: 'image/png' });
+  const storagePath = `${farmer.id}/${key}/${encoded.hash}.webp`;
+  storagePaths.push(storagePath);
+  const form = (submissionKey, file = png, type = 'image/png') => {
+    const body = new FormData();
+    for (const [name, value] of Object.entries({
+      submission_key: submissionKey, barangay_id: barangays[0].id, crop: 'Fictional rice',
+      observed_on: '2025-01-01', suspected_type: 'Possible disease',
+      description: 'Fictional brown marks across several rice leaves in a sample plot.',
+    })) body.set(name, String(value));
+    body.set('photo', new Blob([file], { type }), 'demo-photo.png');
+    return body;
+  };
+  const submit = (body) => ({ account: farmer, method: 'POST', body });
+  const badKey = randomUUID();
+  const invalid = await expected('/api/incidents', 422, submit(form(badKey, Buffer.from('not an image'))));
+  assert.ok((await invalid.json()).fields.photo);
+  await expected(`/api/submissions/${badKey}`, 404, { account: farmer });
+
+  const submissions = await Promise.all([
+    http('/api/incidents', submit(form(key))), http('/api/incidents', submit(form(key))),
+  ]);
+  assert.deepEqual(submissions.map((response) => response.status).sort(), [200, 201]);
+  const [{ report }, repeat] = await Promise.all(submissions.map((response) => response.json()));
+  assert.equal(report.id, repeat.report.id);
+  assert.match(report.reference_number, /^CW-\d+$/);
+  const recovered = await (await expected(`/api/submissions/${key}`, 200, { account: farmer })).json();
+  assert.equal(recovered.report.id, report.id);
+
+  const detail = `/api/incidents/${report.id}`;
+  const page = `/incidents/${report.id}`;
+  const list = async (account) => (await (await expected('/api/incidents', 200, { account })).json()).incidents;
+  const read = async (account) => (await expected(detail, 200, { account })).json();
+  assert.ok((await list(farmer)).some((row) => row.id === report.id));
+  await expected(page, 200, { account: farmer });
+  const original = await read(farmer);
+  assert.equal(original.incident.status, 'Submitted');
+  assert.equal(original.photos.length, 1);
+  const photo = `${detail}/photos/${original.photos[0].id}`;
+  const downloaded = await expected(photo, 200, { account: farmer });
+  assert.equal(downloaded.headers.get('content-type'), 'image/webp');
+  assert.equal((await sharp(Buffer.from(await downloaded.arrayBuffer())).metadata()).format, 'webp');
+  assert.match(downloaded.headers.get('cache-control'), /no-store/);
+  assert.equal((await list(tech)).length, 0);
+  console.log('PASS farmer sign-in, upload, receipt, concurrent duplicate, saved report and invalid upload');
+
+  const action = (account, name, fields = {}, status = 200) => expected(`${detail}/actions`, status, {
+    account, method: 'POST', body: { action: name, ...fields },
+  });
+  await action(admin, 'assign', { technician_id: tech.id }, 409);
+  await action(admin, 'review');
+  await action(admin, 'assign', { technician_id: tech.id, message: 'Fictional assignment note.' });
+  assert.equal((await list(tech)).find((row) => row.id === report.id).status, 'Assigned');
+  await expected(photo, 200, { account: tech });
+  await expected(photo, 200, { account: admin });
+  console.log('PASS administrator assignment and technician queue');
+
+  for (const denied of [otherFarmer, otherTech]) {
+    await expected(detail, 404, { account: denied });
+    await expected(page, 404, { account: denied });
+    await expected(photo, 404, { account: denied });
+    const token = decodeURIComponent(denied.cookie.split('=')[1]);
+    const scoped = setup.clients.scoped(token);
+    for (const [table, column] of [['incidents', 'id'], ['incident_photos', 'incident_id'], ['status_history', 'incident_id']]) {
+      const result = await scoped.from(table).select('id').eq(column, report.id);
+      assert.ifError(result.error);
+      assert.deepEqual(result.data, []);
+    }
+    const direct = await scoped.storage.from(PHOTO_BUCKET).createSignedUrl(storagePath, 30);
+    assert.ok(direct.error);
+  }
+  console.log('PASS other farmer and unassigned technician denied at HTML, API, Data API and Storage');
+
+  await action(tech, 'investigate');
+  await action(tech, 'resolve', { message: 'Premature fictional outcome.' }, 409);
+  await action(tech, 'assessment', { message: 'Fictional internal observations.', recommendations: 'Keep notes on the sample plot.' });
+  await action(tech, 'release_update', { message: 'The sample investigation is underway.' });
+  await action(tech, 'resolve', {}, 422);
+  await action(tech, 'resolve', { message: 'The sample review is complete.' });
+  const farmerView = await read(farmer);
+  assert.equal(farmerView.incident.status, 'Resolved');
+  assert.deepEqual(farmerView.findings.map((finding) => finding.kind).sort(), ['outcome', 'update']);
+  assert.ok(farmerView.findings.every((finding) => finding.assessment === null && finding.recommendations === null));
+  assert.deepEqual(farmerView.history.map((entry) => entry.to_status), ['Resolved', 'Under Investigation', 'Assigned', 'Under Review', 'Submitted']);
+  assert.ok((await read(admin)).findings.some((finding) => finding.kind === 'assessment'));
+
+  await expected('/api/auth/sign-out', 204, { account: farmer, method: 'POST' });
+  await expected('/api/session', 401, { account: farmer });
+  const expiredCookie = farmer.cookie.replace(/=.*/, '=expired-prototype-session');
+  await expected('/api/session', 401, { cookie: expiredCookie });
+  console.log('PASS investigation, findings, farmer update, resolution, history and session handling');
+} catch (error) {
+  console.error(`FAIL ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  if (service && accounts.length) {
+    let cleanupFailed = false;
+    for (const account of accounts.filter((item) => item.role === 'farmer')) {
+      const { error } = await service.from('incidents').delete().eq('farmer_id', account.id);
+      cleanupFailed ||= Boolean(error);
+    }
+    if (storagePaths.length) {
+      const { error } = await service.storage.from(PHOTO_BUCKET).remove(storagePaths);
+      cleanupFailed ||= Boolean(error);
+    }
+    for (const account of accounts) {
+      const { error } = await service.auth.admin.deleteUser(account.id);
+      cleanupFailed ||= Boolean(error);
+    }
+    if (cleanupFailed) {
+      console.error(`Some generated test records could not be removed. Inspect only these demo accounts: ${accounts.map(({ email }) => email).join(', ')}`);
+      process.exitCode = 1;
+    }
+  }
+}

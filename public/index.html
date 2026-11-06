@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="CropWatch is a capstone prototype for reporting suspected crop pest and disease incidents and following up with agriculture staff.">
+  <title>CropWatch | Crop incident reporting</title>
+  <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body class="landing">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell site-nav">
+      <a class="brand" href="/" aria-label="CropWatch home">
+        <img src="/assets/brand.svg" width="42" height="42" alt="">
+        <span>CropWatch<small>Crop incident reporting</small></span>
+      </a>
+      <nav class="landing-nav" aria-label="Main navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href="#for-staff">For MAO staff</a>
+      </nav>
+      <a class="button outline" href="/sign-in">Sign in <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="shell hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow prototype"><span class="indicator"></span> Capstone Prototype</p>
+        <h1 id="hero-title">Protect what<br>you <em>grow.</em></h1>
+        <p class="hero-intro">Report a suspected crop pest or disease incident and follow the case as your Municipal Agriculture Office reviews it.</p>
+        <div class="button-row">
+          <a class="button primary" href="/farmer/report">Report an incident <span aria-hidden="true">→</span></a>
+          <a class="button quiet" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="micro-note">For instructor review and MAO validation. Use fictional data.</p>
+      </div>
+      <figure class="field-image">
+        <img src="/assets/field.webp" width="1320" height="880" alt="A farmer checking rice plants in a green field at dawn" fetchpriority="high">
+        <figcaption><span class="indicator"></span><span><strong>From the field to the MAO</strong><small>A shared record of each suspected incident</small></span></figcaption>
+      </figure>
+    </section>
+
+    <section id="how-it-works" class="process" aria-labelledby="process-title">
+      <div class="shell section-inner">
+        <p class="eyebrow"><span class="dash"></span> How it works</p>
+        <h2 id="process-title">What happens after you report?</h2>
+        <div class="steps">
+          <article class="step">
+            <div class="step-top"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3h7l5 5v13H5V3h2Zm6 0v6h6M8 13h8m-8 4h6"/></svg><span>01</span></div>
+            <h3>Report what you see</h3>
+            <p>Choose a barangay, name the crop, and describe what changed. Add a clear photo if you have one.</p>
+          </article>
+          <article class="step">
+            <div class="step-top"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5m-12-9 2 2 3-4"/></svg><span>02</span></div>
+            <h3>The MAO reviews the case</h3>
+            <p>An administrator checks the report and can assign it to an agricultural technician for investigation.</p>
+          </article>
+          <article class="step">
+            <div class="step-top"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5"/></svg><span>03</span></div>
+            <h3>Follow your report</h3>
+            <p>Keep your reference number. Open My Reports to check the status and read updates released by your technician.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="for-staff" class="shell section-inner staff-section" aria-labelledby="staff-title">
+      <div class="staff-intro">
+        <p class="eyebrow"><span class="dash"></span> For the agriculture office</p>
+        <h2 id="staff-title">A shared case record for MAO staff</h2>
+        <p>Administrators review and assign incoming reports. Assigned agricultural technicians document assessments, record outcomes, and decide what update to release to the farmer.</p>
+        <a class="button outline" href="/sign-in">Open staff sign-in <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="questions">
+        <details open>
+          <summary>Who can see a report and its photo?</summary>
+          <p>The reporting farmer, MAO administrators, and the assigned technician can open the case. Staff assessments are private to authorized staff.</p>
+        </details>
+        <details>
+          <summary>Can I send in a real incident?</summary>
+          <p>Use fictional reports and accounts while this college prototype is pending instructor approval and MAO validation.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <a class="brand" href="/"><img src="/assets/brand.svg" width="34" height="34" alt=""><span>CropWatch</span></a>
+      <p>Capstone Prototype · Municipal Agriculture Office workflow</p>
+    </div>
+  </footer>
+</body>
+</html>
