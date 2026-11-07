@@ -10,6 +10,9 @@ if (location.hash) history.replaceState(null, '', location.pathname + location.s
 const messages = {
   session: ['Sign in to continue. Your previous session may have expired.', 'warning'],
   'signed-out': ['You signed out of CropWatch.', ''],
+  'facebook-cancelled': ['Facebook sign-in was cancelled. You can try again or use email and password.', 'warning'],
+  'facebook-email': ['Facebook must share a verified email address. Allow the email permission when you retry, or use email and password.', 'warning'],
+  'facebook-existing': ['Use your existing sign-in method. If available, connect Facebook from Account settings after signing in.', 'warning'],
   'facebook-failed': ['Facebook sign-in did not finish. Try again or use email and password.', 'error'],
   'invalid-link': ['This reset link is invalid, expired, or was opened in another browser. Request a new link.', 'error'],
   'confirmation-link': ['If you already confirmed your email, sign in. Otherwise, enter your address and request a new link to open in this browser.', 'warning'],

@@ -63,7 +63,7 @@ function headerMarkup(context, pending) {
   const home = navLink('/', l('home'), 'glass-home');
   const learn = navLink('/knowledge', l('knowledge'));
   const nav = publicHeader
-    ? home + navLink('/#how-it-works', l('how')) + learn + explore(profile, l('explore'))
+    ? `<details class="public-nav-menu"><summary>${l('menu')} ${icon('chevron')}</summary><div class="public-nav-links">${home + navLink('/#how-it-works', l('how')) + learn + explore(profile, l('explore'))}${!profile ? navLink('/register', l('register'), 'mobile-register') : ''}</div></details>`
     : `${home}<span class="glass-wide">${profile ? navLink(rolePaths[profile.role], l('dashboard')) : ''}${learn}</span>`;
   const account = profile ? `
     ${drop('notifications', icon('bell') + '<span class="visually-hidden">Notifications</span><span class="bell-count" hidden></span>',
@@ -105,15 +105,13 @@ function renderFooter(profile) {
       <div class="credits-grid">
         <section><span class="panel-icon">${icon('photo')}</span><h3>Farm scenes</h3><ul>
           <li><a href="https://commons.wikimedia.org/wiki/File:Rice_harvesting_in_Dipolog_-_Flickr.jpg">Dipolog rice harvest</a> · Ronnie, CC BY 2.0. Cropped and animated.</li>
-          <li><a href="https://www.pexels.com/video/drone-footage-of-rice-fields-5022421/">Philippine rice-terrace footage</a> · SwissHumanity Stories, Pexels License.</li>
-          <li><a href="https://www.pexels.com/video/close-up-view-of-a-rice-field-5222303/">Rice field close-up footage</a> · Srini B, Pexels License. Location not verified as Philippine.</li>
           <li><a href="https://commons.wikimedia.org/wiki/File:Banana_Plantations_01.jpg">Tagum banana plantation</a> · Rosalialina, CC BY-SA 4.0. Resized and cropped.</li>
-          <li><a href="https://www.pexels.com/video/early-morning-sunraise-aerial-footage-coconut-farm-in-the-philippines-27558367/">Philippine coconut farm footage</a> · Adventist Asia, Pexels License. Trimmed and resized.</li>
           <li><a href="https://commons.wikimedia.org/wiki/File:Aerial_view_of_Surigao_del_Norte.jpg">Surigao del Norte fields</a> · Peter V. Sanchez, CC BY-SA 3.0. Cropped and resized.</li>
         </ul></section>
         <section><span class="panel-icon">${icon('map')}</span><h3>Maps and location data</h3><ul>
           <li><a href="https://psa.gov.ph/classification/psgc/summary">Philippine Statistics Authority</a> · PSGC names, codes, and hierarchy, 30 September 2026.</li>
           <li><a href="https://data.humdata.org/dataset/cod-ab-phl">NAMRIA and PSA via OCHA HDX</a> · Indicative boundaries, CC BY 3.0 IGO. GeoJSON conversion by James Faeldon, MIT.</li>
+          <li><a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · Street tiles and geographic data. <a href="https://operations.osmfoundation.org/policies/tiles/">Tile usage policy</a>.</li>
           <li><a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a> · Public domain coast, river, and major road data.</li>
         </ul></section>
       </div>
@@ -123,6 +121,19 @@ function renderFooter(profile) {
 }
 
 function bindDropdowns() {
+  const publicMenu = header.querySelector('.public-nav-menu');
+  if (publicMenu) {
+    const wide = matchMedia('(min-width: 1001px)');
+    const sync = () => { publicMenu.open = wide.matches; };
+    sync(); wide.addEventListener('change', sync);
+    publicMenu.addEventListener('click', (event) => { if (event.target.closest('a') && !wide.matches) publicMenu.open = false; });
+    document.addEventListener('pointerdown', (event) => { if (!publicMenu.contains(event.target) && !wide.matches) publicMenu.open = false; });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && publicMenu.open && !wide.matches) {
+        publicMenu.open = false; publicMenu.querySelector('summary').focus();
+      }
+    });
+  }
   const menus = [...header.querySelectorAll('.glass-drop')];
   for (const menu of menus) {
     menu.addEventListener('toggle', () => {
@@ -180,6 +191,7 @@ function bindAccount() {
 if (header) {
   header.classList.toggle('public-header', publicHeader);
   header.innerHTML = headerMarkup({}, true);
+  new ResizeObserver(() => document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px')).observe(header);
   const update = () => header.classList.toggle('is-scrolled', scrollY > 24);
   update();
   addEventListener('scroll', update, { passive: true });

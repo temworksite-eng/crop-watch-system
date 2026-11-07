@@ -92,158 +92,33 @@ async function renderHome(profile, offline = false) {
 
 siteContext.then(({ profile }) => renderHome(profile)).catch(() => renderHome(null, true));
 
-// Keep the existing Dipolog motion first. Other scenes are filmed video,
-// not still-image slides or artificial parallax. All sources are credited.
-const scenes = [
-  { name: 'Mindanao rice field', src: '/assets/mindanao-field.mp4' },
-  { name: 'Philippine rice terraces panorama', src: 'https://videos.pexels.com/video-files/5022421/5022421-hd_1920_1080_30fps.mp4' },
-  { name: 'Rice plants at ground level', src: 'https://videos.pexels.com/video-files/5222303/5222303-uhd_3840_2160_30fps.mp4' },
-  { name: 'Philippine coconut farm', src: '/assets/philippine-coconut-motion.mp4' },
-];
 const field = document.querySelector('#landing-field');
-const videos = [document.querySelector('#field-motion'), document.querySelector('#field-motion-next')];
-const motion = document.querySelector('#field-motion-toggle');
-const playSlide = document.querySelector('#slide-toggle');
+const video = document.querySelector('#field-motion');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let current = 0;
-let activeLayer = 0;
-let inView = true;
-let rotationEnabled = !reduced.matches;
-let motionEnabled = !reduced.matches;
-let transitioning = false;
+let visible = true;
 let generation = 0;
-let timer;
-const failed = new Set();
-const duration = 9500;
-const transitionMs = 1450;
 
-function mediaControl(button, title, symbol) {
-  button.setAttribute('aria-label', title);
-  button.title = title;
-  button.querySelector('use').setAttribute('href', '#landing-' + symbol);
-}
-function syncControls() {
-  mediaControl(playSlide, rotationEnabled ? 'Pause slideshow' : 'Play slideshow', rotationEnabled ? 'pause' : 'play');
-  motion.setAttribute('aria-pressed', String(motionEnabled));
-  motion.setAttribute('aria-label', motionEnabled ? 'Pause field videos' : 'Play field videos');
-  motion.title = motionEnabled ? 'Pause field videos' : 'Play field videos';
-}
-function canMove() { return motionEnabled && inView && !document.hidden; }
-function schedule() {
-  clearTimeout(timer);
-  timer = undefined;
-  if (rotationEnabled && canMove()) timer = setTimeout(() => { void advance(); }, duration);
-}
-function waitForMedia(video, timeout = 9000) {
-  if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const end = () => { video.removeEventListener('loadeddata', ready); video.removeEventListener('error', fail); clearTimeout(deadline); };
-    const ready = () => { end(); resolve(); };
-    const fail = () => { end(); reject(new Error('The scene could not load.')); };
-    const deadline = setTimeout(fail, timeout);
-    video.addEventListener('loadeddata', ready, { once: true });
-    video.addEventListener('error', fail, { once: true });
-  });
-}
-async function prepare(video, scene) {
-  video.dataset.scene = scene.name;
-  if (video.dataset.source !== scene.src) {
+async function syncFieldMotion() {
+  const request = ++generation;
+  if (reduced.matches || document.hidden || !visible) {
     video.pause();
-    video.dataset.source = scene.src;
-    video.src = scene.src;
-    video.load();
+    if (reduced.matches) field.classList.remove('is-playing');
+    return;
   }
-  await waitForMedia(video);
-}
-async function start() {
-  syncControls();
-  if (!canMove()) return;
-  const video = videos[activeLayer];
-  const scene = scenes[current];
-  const request = ++generation;
+  if (!video.hasAttribute('src')) video.src = '/assets/mindanao-field.mp4';
   try {
-    await prepare(video, scene);
-    if (request !== generation || !canMove()) return;
     await video.play();
-    if (request !== generation || !canMove()) { video.pause(); return; }
-    video.classList.add('is-current');
-    field.classList.add('is-playing');
+    if (request === generation) field.classList.add('is-playing');
+    else if (reduced.matches || document.hidden || !visible) video.pause();
   } catch {
-    failed.add(scene.src);
-    // The original still is kept behind the videos only as an accessible fallback.
-    if (request === generation) field.classList.remove('is-playing');
+    field.classList.remove('is-playing');
   }
-  schedule();
 }
-async function advance() {
-  if (!rotationEnabled || !canMove() || transitioning) return;
-  transitioning = true;
-  clearTimeout(timer);
-  timer = undefined;
-  const request = ++generation;
-  const incomingLayer = 1 - activeLayer;
-  const incoming = videos[incomingLayer];
-  const previous = videos[activeLayer];
-  let succeeded = false;
-  for (let distance = 1; distance < scenes.length; distance++) {
-    const index = (current + distance) % scenes.length;
-    const scene = scenes[index];
-    if (failed.has(scene.src)) continue;
-    try {
-      await prepare(incoming, scene);
-      if (request !== generation || !canMove()) break;
-      await incoming.play();
-      if (request !== generation || !canMove()) { incoming.pause(); break; }
-      // Both videos play while CSS crossfades. Only after the fade does
-      // the old layer pause; this prevents empty frames between clips.
-      incoming.classList.add('is-current');
-      previous.classList.remove('is-current');
-      field.classList.add('is-playing');
-      current = index;
-      activeLayer = incomingLayer;
-      succeeded = true;
-      setTimeout(() => {
-        if (request === generation) previous.pause();
-      }, transitionMs);
-      break;
-    } catch {
-      failed.add(scene.src);
-      incoming.pause();
-    }
-  }
-  transitioning = false;
-  if (!succeeded && canMove() && !previous.paused) previous.play().catch(() => {});
-  schedule();
-}
-function syncPlayback() {
-  ++generation;
-  clearTimeout(timer);
-  if (!canMove()) {
-    for (const video of videos) video.pause();
-  } else {
-    const video = videos[activeLayer];
-    if (video.dataset.source === scenes[current].src && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-      video.play().then(() => { video.classList.add('is-current'); field.classList.add('is-playing'); }).catch(() => start());
-      schedule();
-    } else {
-      void start();
-    }
-  }
-  syncControls();
-}
-motion.addEventListener('click', () => { motionEnabled = !motionEnabled; syncPlayback(); });
-playSlide.addEventListener('click', () => { rotationEnabled = !rotationEnabled; syncControls(); schedule(); });
-reduced.addEventListener('change', () => {
-  motionEnabled = !reduced.matches;
-  rotationEnabled = !reduced.matches;
-  syncPlayback();
-});
-document.addEventListener('visibilitychange', syncPlayback);
-if ('IntersectionObserver' in window) {
-  new IntersectionObserver(([entry]) => {
-    const visible = entry.isIntersecting;
-    if (visible !== inView) { inView = visible; syncPlayback(); }
-  }, { threshold: 0.08 }).observe(field);
-}
-// Reduced-motion visitors see the original photo unless they choose Play.
-syncPlayback();
+video.addEventListener('error', () => field.classList.remove('is-playing'));
+reduced.addEventListener('change', syncFieldMotion);
+document.addEventListener('visibilitychange', syncFieldMotion);
+if ('IntersectionObserver' in window) new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting;
+  void syncFieldMotion();
+}).observe(field);
+void syncFieldMotion();

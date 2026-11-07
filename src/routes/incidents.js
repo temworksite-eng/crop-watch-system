@@ -55,6 +55,19 @@ export function incidentRoutes(clients, requireSession) {
     res.json(dataOf(await req.db.rpc('cw_dashboard_summary')));
   });
 
+  router.get('/work-summary', requireSession, async (req, res) => {
+    const choices = req.actor.role === 'farmer' ? ['needs-info']
+      : req.actor.role === 'administrator' ? ['action', 'unassigned', 'unmatched', 'follow-up', 'needs-info']
+      : ['action', 'follow-up', 'needs-info'];
+    const totals = await Promise.all(choices.map(async (work) => {
+      const result = await filteredReports(req.db.from('incidents').select('id', { count: 'exact', head: true }),
+        reportFilters({ work }), req.actor.role);
+      dataOf(result);
+      return [work, result.count];
+    }));
+    res.json({ totals: Object.fromEntries(totals) });
+  });
+
   router.get('/report-areas', requireSession, async (req, res) => {
     const columns = req.actor.role === 'administrator' ? 'id, name, active, latitude, longitude' : 'id, name';
     const areas = dataOf(await req.db.from('barangays').select(columns).order('name'));
@@ -81,7 +94,7 @@ export function incidentRoutes(clients, requireSession) {
   });
 
   router.get('/incidents/export', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {
-    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), reportFilters(req.query));
+    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), reportFilters(req.query), req.actor.role);
     const result = await query.limit(500);
     const incidents = dataOf(result);
     if (result.count > 500) throw new HttpError(422, 'Narrow the filters to export 500 or fewer reports.');
@@ -92,7 +105,7 @@ export function incidentRoutes(clients, requireSession) {
     const filters = reportFilters(req.query);
     const { page } = filters;
     const start = (page - 1) * PAGE_SIZE;
-    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), filters);
+    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), filters, req.actor.role);
     const result = await query.range(start, start + PAGE_SIZE - 1);
     if (result.error?.code === 'PGRST103' && page > 1) {
       return res.json({ incidents: [], page, pages: 1, total: 0 });

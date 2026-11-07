@@ -22,23 +22,14 @@ test('public signup ignores attempted staff roles', () => {
   assert.match(authFlow, /data\.user\.identities/);
 });
 
-test('hero uses 4 video scenes; no extra static image slides or eyebrow', () => {
+test('hero retains only the original local field motion and its still fallback', () => {
   const js = get('public/assets/landing.js');
   const html = get('public/index.html');
-  const scenes = js.match(/\{ name: '[^']+', src: '[^']+\.mp4' \}/g) || [];
-  assert.equal(scenes.length, 4);
-  assert.match(js, /duration = 9500/);
-  assert.match(js, /motionEnabled = !reduced\.matches/);
-  assert.match(js, /await incoming\.play\(\)/);
-  assert.doesNotMatch(js, /landscape-drift|slidePicture\(/);
-  assert.doesNotMatch(html, /id="hero-label"|Caraga field reporting<\/p>/);
-  assert.match(html, /id="field-motion-next"/);
-});
-
-test('external footage is credited, and media access is explicitly allowed', () => {
-  const credits = get('public/assets/homepage-credits.txt');
-  const app = get('src/app.js');
-  assert.match(credits, /5022421/);
-  assert.match(credits, /5222303/);
-  assert.match(app, /mediaSrc: \[/);
+  assert.equal((html.match(/<video /g) || []).length, 1);
+  assert.match(html, /id="field-motion"[^>]*autoplay muted playsinline loop/);
+  assert.match(html, /mindanao-field-small\.webp/);
+  assert.match(js, /video.src = '\/assets\/mindanao-field\.mp4'/);
+  assert.doesNotMatch(js, /videos\.pexels|setTimeout|scenes =|advance\(/);
+  assert.doesNotMatch(html, /field-motion-next|slide-toggle|field-motion-toggle|hero-label/);
+  assert.match(js, /reduced.matches \|\| document.hidden \|\| !visible/);
 });

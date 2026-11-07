@@ -28,8 +28,8 @@ export function createApp(config = readConfig()) {
   if (config.secure) app.set('trust proxy', 1);
   app.use(helmet({
     contentSecurityPolicy: { directives: {
-      defaultSrc: ["'self'"], imgSrc: ["'self'", 'blob:', 'data:'],
-      mediaSrc: ["'self'", 'https://videos.pexels.com'],
+      defaultSrc: ["'self'"], imgSrc: ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org'],
+      mediaSrc: ["'self'"],
       formAction: ["'self'"], frameAncestors: ["'none'"], upgradeInsecureRequests: config.secure ? [] : null,
     } },
     strictTransportSecurity: config.secure ? undefined : false,
@@ -43,6 +43,10 @@ export function createApp(config = readConfig()) {
       if (/\.(?:css|js|html)$/.test(path)) res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     },
   }));
+  app.use(['/coverage', '/monitoring'], (req, res, next) => {
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
 
   app.use('/api', (req, res, next) => {

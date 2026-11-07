@@ -1,5 +1,7 @@
 # CropWatch Caraga update
 
+**Current usability update:** follow [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md). It adds no SQL migration. Keep all four existing migration files; do not rerun files that have already succeeded. The historical Caraga setup below still applies to a database that has not yet received migration 4. See [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md) for the exact current production provider setup.
+
 ## Update an existing Windows clone
 
 1. In GitHub Desktop, open the private CropWatch repository and pull your latest commit. Commit or back up any local edits you want to keep.
@@ -57,7 +59,7 @@
 
 - The report form uses the PSA PSGC catalog as of 30 September 2026. It includes the five Caraga provinces and the City of Butuan, which is listed separately. Select a city or municipality and type its barangay name.
 - Matching barangays use a representative point derived from published administrative boundaries. Manually entered locations with no match are marked **Location needs verification**. They appear in the staff area list without a pin. Cases using the old reporting areas keep their original labels and remain accessible in the queue.
-- The public map shows geographic coverage. Administrators see report totals across the queue. Technicians see assigned cases only. The map and drill-down use the same row permissions as report details. All points are approximate barangay locations. The browser uses bundled boundaries, coastlines, a river layer, and major roads without a third-party tile service or map key.
+- The public map shows geographic coverage. Administrators see report totals across the queue. Technicians see assigned cases only. The map and drill-down use the same row permissions as report details. All points are approximate barangay locations. The browser uses bundled geographic layers and an OpenStreetMap street basemap with visible attribution. No tile key is needed for ordinary interactive viewing. Geographic map and the reporting-area list remain available if street tiles fail; unmatched areas have no invented pin.
 - The photo bucket stays private. Draft text can be saved in the browser. CSV exports follow staff access and retain the 500-report limit.
 
 [PSA PSGC summary](https://psa.gov.ph/classification/psgc/summary) · [Local geographic data credits](public/assets/geography/SOURCES.txt)
@@ -72,7 +74,7 @@
 | Structured reporting and monitoring | `public/assets/report.js`, `location-picker.js`, `location-data.js`, `monitoring.js`, `caraga-map.js`, `overview.js`, `case.js`, `src/geography.js`, `src/routes/incidents.js`, `report-filters.js`, and migration 4 |
 | Legal and setup | `public/privacy.html`, `public/terms.html`, `README.md`, `UPGRADE.md` |
 
-The update keeps the same Express and Supabase architecture. Leaflet and its marker clustering plugin are bundled with their license files. There are no npm dependency changes. The interface supports English, Filipino, and Cebuano navigation labels. Forms and guide text currently use English, with selected links to Cebuano guides. The coconut footage is credited to a Philippine farm whose province is unspecified.
+The update keeps the same Express and Supabase architecture. Leaflet and its marker clustering plugin are bundled with their license files. There are no npm dependency changes. The interface supports English, Filipino, and Cebuano navigation labels. Forms and guide text currently use English, with selected links to Cebuano guides. The hero now uses only the original local field-motion video and its still fallback; the slideshow and media icon buttons are removed.
 
 ## Check your installation
 

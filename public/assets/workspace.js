@@ -12,22 +12,27 @@ function navigation(profile, language) {
     ...(profile.role === 'farmer' ? [
       ['/farmer/report', l('report'), 'plus'], ['/farmer/reports', l('reports'), 'reports'],
     ] : [
-      [rolePaths[profile.role] + '/reports', 'Review Reports', 'queue'], ['/monitoring', 'Monitoring Map', 'map'],
+      [rolePaths[profile.role] + '/reports', l('review'), 'queue'], ['/monitoring', l('map'), 'map'],
     ]),
     ...(profile.role === 'administrator' ? [
-      ['/administrator/users', 'Manage Users', 'user'], ['/administrator/audit', 'Audit Log', 'lock'],
-      ['/administrator/settings', 'Reporting Areas', 'settings'],
+      ['/administrator/users', l('users'), 'user'], ['/administrator/audit', l('audit'), 'lock'],
+      ['/administrator/settings', l('areas'), 'settings'],
     ] : []),
     ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/account', l('account'), 'settings'],
   ];
+  const primary = profile.role === 'farmer'
+    ? [[rolePaths[profile.role], l('dashboard'), 'dashboard'], ['/farmer/report', l('reportShort'), 'plus'], ['/farmer/reports', l('reports'), 'reports']]
+    : [[rolePaths[profile.role], l('dashboard'), 'dashboard'], [rolePaths[profile.role] + '/reports', l('queue'), 'queue'],
+      profile.role === 'administrator' ? ['/administrator/users', l('users'), 'user'] : ['/monitoring', l('map'), 'map']];
   const active = path.startsWith('/incidents/') ? rolePaths[profile.role] + '/reports' : path;
   const sidebar = document.querySelector('#work-sidebar');
   sidebar.innerHTML = `<div class="side-inner"><p class="eyebrow">${escapeHtml(roleLabels[profile.role])}</p>
-    <details class="workspace-menu"><summary>Workspace navigation ${icon('chevron')}</summary>
-    <nav aria-label="Workspace navigation">${links.map(([href, name, symbol]) => `<a class="side-link" href="${href}" ${active === href ? 'aria-current="page"' : ''}>
+    <nav class="mobile-work-actions" aria-label="${escapeHtml(l('primaryNavigation'))}">${primary.map(([href, name, symbol]) => `<a href="${href}" ${path === href ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('')}</nav>
+    <details class="workspace-menu"><summary>${escapeHtml(l('moreOptions'))} ${icon('chevron')}</summary>
+    <nav aria-label="Workspace navigation">${links.map(([href, name, symbol]) => `<a class="side-link ${primary.some(([url]) => url === href) ? 'primary-work-link' : ''}" href="${href}" ${active === href ? 'aria-current="page"' : ''}>
       <span class="nav-icon">${icon(symbol)}</span> ${escapeHtml(name)}</a>`).join('')}</nav></details></div>`;
   const menu = sidebar.querySelector('.workspace-menu');
-  const wide = matchMedia('(min-width: 741px)');
+  const wide = matchMedia('(min-width: 1001px)');
   const sync = () => { menu.open = wide.matches; };
   sync();
   wide.addEventListener('change', sync);

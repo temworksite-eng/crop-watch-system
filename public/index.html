@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/assets/landing.css?v=2">
   <script type="module" src="/assets/landing.js"></script>
+  <link rel="stylesheet" href="/assets/usability.css">
 </head>
 <body class="landing" id="top">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -23,9 +24,6 @@
     <symbol id="landing-review" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5m-12-9 2 2 3-4"/></symbol>
     <symbol id="landing-update" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5"/></symbol>
     <symbol id="landing-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
-    <symbol id="landing-wind" viewBox="0 0 24 24"><path d="M3 8h12a2.5 2.5 0 1 0-2.5-2.5M2 12h17a2.5 2.5 0 1 0-2.5-2.5M4 16h9a2.5 2.5 0 1 1-2.5 2.5"/></symbol>
-    <symbol id="landing-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
-    <symbol id="landing-play" viewBox="0 0 24 24"><path d="m9 5 12 7-12 7z"/></symbol>
     <symbol id="landing-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 10-8 10s-8-5-8-10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
     <symbol id="landing-account" viewBox="0 0 24 24"><circle cx="10" cy="7" r="3"/><path d="M4 20v-2a6 6 0 0 1 10-4m4-1v7m-3.5-3.5h7"/></symbol>
     <symbol id="landing-camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="3"/></symbol>
@@ -41,8 +39,7 @@
           <source media="(max-width: 680px)" srcset="/assets/mindanao-field-small.webp">
           <img src="/assets/mindanao-field.webp" width="2304" height="1440" alt="Farmers harvesting rice in Dipolog City, Mindanao, Philippines" fetchpriority="high">
         </picture>
-        <video id="field-motion" class="field-video" muted playsinline loop preload="none" aria-hidden="true" disablepictureinpicture></video>
-        <video id="field-motion-next" class="field-video" muted playsinline loop preload="none" aria-hidden="true" disablepictureinpicture></video>
+        <video id="field-motion" class="field-video" autoplay muted playsinline loop preload="none" aria-hidden="true" disablepictureinpicture></video>
       </div>
 
       <div class="landing-hero-copy">
@@ -60,14 +57,6 @@
 
       <div class="landing-field-bar">
         <a class="landing-scroll" href="#how-it-works"><svg class="landing-icon" aria-hidden="true"><use href="#landing-down"/></svg> Scroll to explore</a>
-        <div class="field-controls" role="group" aria-label="Hero media">
-          <button class="field-control" type="button" id="slide-toggle" aria-label="Pause slideshow" title="Pause slideshow">
-            <svg class="landing-icon" aria-hidden="true"><use href="#landing-pause"/></svg>
-          </button>
-          <button class="field-control" id="field-motion-toggle" type="button" aria-label="Field motion" aria-pressed="false" title="Play field motion">
-            <svg class="landing-icon" aria-hidden="true"><use href="#landing-wind"/></svg>
-          </button>
-        </div>
       </div>
     </section>
 

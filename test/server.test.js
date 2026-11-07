@@ -18,6 +18,14 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     '/coverage', '/assets/geography/caraga.json', '/privacy', '/terms', '/forgot-password', '/reset-password', '/healthz']) {
     assert.equal((await fetch(base + path)).status, 200);
   }
+  const coverage = await fetch(base + '/coverage');
+  assert.equal(coverage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.match(coverage.headers.get('content-security-policy'), /img-src[^;]*https:\/\/tile\.openstreetmap\.org/);
+  assert.match(coverage.headers.get('content-security-policy'), /media-src 'self'/);
+  assert.equal((await fetch(base + '/monitoring', { redirect: 'manual' })).headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal((await fetch(base + '/auth/facebook/callback', { redirect: 'manual' })).headers.get('referrer-policy'), 'no-referrer');
+  assert.equal((await fetch(base + '/sign-in')).headers.get('referrer-policy'), 'no-referrer');
+  assert.equal((await fetch(base + '/api/work-summary')).status, 401);
   assert.equal((await fetch(base + '/workspace.html')).status, 404);
   assert.equal((await fetch(base + '/knowledge/unknown-resource')).status, 404);
   assert.equal((await fetch(base + '/api/incidents')).status, 401);

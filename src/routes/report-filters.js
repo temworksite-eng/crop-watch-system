@@ -17,8 +17,8 @@ function validDay(value) {
 
 export function reportFilters(query) {
   const { q = '', crop = '', status = '', suspected = '', barangay = '', province = '', municipality = '',
-    manual = '', from = '', to = '', sort = 'updated', page = '1' } = query;
-  const strings = [q, crop, status, suspected, barangay, province, municipality, manual, from, to, sort, page];
+    manual = '', from = '', to = '', sort = 'updated', work = '', page = '1' } = query;
+  const strings = [q, crop, status, suspected, barangay, province, municipality, manual, from, to, sort, work, page];
   const legacy = /^[1-9]\d{0,4}$/.test(barangay) && +barangay <= 32767;
   const city = municipalities.get(municipality);
   const place = barangays.get(barangay);
@@ -30,14 +30,22 @@ export function reportFilters(query) {
       || (place && municipality && place.municipalityCode !== municipality)
       || (manual && (!city || barangay || !barangayNamePattern.test(manual)))
       || (from && !validDay(from)) || (to && !validDay(to)) || (from && to && from > to)
+      || !['', 'action', 'needs-info', 'unassigned', 'unmatched', 'follow-up'].includes(work)
       || !Object.hasOwn(sortOptions, sort) || !/^[1-9]\d{0,5}$/.test(page)) {
     throw new HttpError(422, 'Check the search text, filters, and date range.');
   }
-  return { q: q.trim(), crop: crop.trim(), status, suspected, barangay, province, municipality, manual, from, to, sort, page: Number(page) };
+  return { q: q.trim(), crop: crop.trim(), status, suspected, barangay, province, municipality, manual, from, to, sort, work, page: Number(page) };
 }
 
-export function filteredReports(query, filters) {
-  const { q, crop, status, suspected, barangay, province, municipality, manual, from, to, sort } = filters;
+export function filteredReports(query, filters, role) {
+  const { q, crop, status, suspected, barangay, province, municipality, manual, from, to, sort, work } = filters;
+  if (work === 'needs-info') query = query.eq('status', 'Needs More Information');
+  if (work === 'unassigned') query = query.in('status', ['Submitted', 'Under Review']);
+  if (work === 'unmatched') query = query.is('barangay_code', null);
+  if (work === 'action') query = query.in('status', role === 'technician'
+    ? ['Assigned', 'Under Investigation', 'Verified'] : ['Submitted', 'Under Review', 'Resolved']);
+  if (work === 'follow-up') query = query.in('status', ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Verified'])
+    .lte('updated_at', new Date(Date.now() - 7 * 86400000).toISOString());
   if (q) query = query.or('reference_number.ilike.*' + q + '*,crop.ilike.*' + q + '*,suspected_issue.ilike.*' + q + '*,barangay_name.ilike.*' + q + '*');
   if (crop) query = query.ilike('crop', '%' + crop + '%');
   if (status) query = query.eq('status', status);

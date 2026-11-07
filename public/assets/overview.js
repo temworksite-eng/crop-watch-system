@@ -1,6 +1,7 @@
 import { api, busy, dateText, escapeHtml, icon, loading, notice, statuses, statusBadge } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
+import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
 
 const roleView = {
   farmer: {
@@ -20,7 +21,7 @@ const roleView = {
   },
 };
 
-const filterFields = ['q', 'crop', 'status', 'suspected', 'barangay', 'from', 'to', 'sort'];
+const filterFields = ['q', 'crop', 'status', 'suspected', 'barangay', 'from', 'to', 'sort', 'work'];
 const areaFields = ['province', 'municipality', 'manual'];
 const months = new Intl.DateTimeFormat('en-PH', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const monthLabel = (label) => months.format(new Date(label + '-15T00:00:00Z'));
@@ -90,17 +91,43 @@ async function renderInsights(main, profile, view) {
   }
 }
 
-function reportTable(rows) {
-  return `<table class="case-table"><thead><tr><th scope="col">Report</th><th scope="col">Status</th><th scope="col">Updated</th><th scope="col"><span class="visually-hidden">Open report</span></th></tr></thead>
+function reportTable(rows, role) {
+  return `<table class="case-table"><thead><tr><th scope="col">Report</th><th scope="col">Status</th><th scope="col">Submitted</th><th scope="col">Next action</th></tr></thead>
     <tbody>${rows.map((incident) => {
-      const href = '/incidents/' + encodeURIComponent(incident.id);
-      return `<tr><td><span class="case-ref">${escapeHtml(incident.reference_number)}</span>
+      const reply = role === 'farmer' && incident.status === 'Needs More Information';
+      const href = '/incidents/' + encodeURIComponent(incident.id) + (reply ? '#case-actions' : '');
+      const guidance = role === 'farmer' ? farmerGuidance(incident.status) : null;
+      return `<tr class="${reply ? 'reply-needed' : ''}"><td><span class="case-ref">${escapeHtml(incident.reference_number)}</span>
       <a class="case-link" href="${href}">${escapeHtml(incident.crop)}</a>
-      <span class="case-place">${escapeHtml(incident.location.label)} · ${escapeHtml(incident.suspected_type)}</span></td>
-      <td>${statusBadge(incident.status)}${incident.verified_at ? '<small class="case-place">Verified ' + dateText(incident.verified_at) + '</small>' : ''}</td>
-      <td><span class="mobile-cell-label">Updated </span>${dateText(incident.updated_at)}</td>
-      <td><a class="button outline" href="${href}" aria-label="Open ${escapeHtml(incident.reference_number)}">Open ${icon('arrow')}</a></td></tr>`;
+      <span class="case-place">${escapeHtml(incident.location.label)}</span>
+      <span class="case-place">${incident.verified_at ? 'Staff verification recorded' : 'Suspected incident'} · ${escapeHtml(incident.suspected_type)}</span></td>
+      <td>${statusBadge(incident.status)}${guidance ? `<p class="case-status-meaning">${escapeHtml(guidance.title)}</p>` : ''}</td>
+      <td><span class="mobile-cell-label">Submitted </span>${dateText(incident.created_at)}<small class="case-place">Updated ${dateText(incident.updated_at)}</small></td>
+      <td><a class="button ${reply ? 'primary' : 'outline'}" href="${href}" aria-label="${escapeHtml(nextAction(incident.status, role) + ' — ' + incident.reference_number)}">${escapeHtml(nextAction(incident.status, role))} ${icon('arrow')}</a></td></tr>`;
     }).join('')}</tbody></table>`;
+}
+
+async function workAttention(main, role) {
+  const area = main.querySelector('#work-attention');
+  const root = role === 'administrator' ? '/administrator' : role === 'technician' ? '/technician' : '/farmer';
+  try {
+    const { totals } = await api('/api/work-summary');
+    const entries = role === 'farmer'
+      ? [['needs-info', 'Your reply needed', 'Read the office’s question and send a response.']]
+      : role === 'administrator'
+        ? [['unassigned', 'Unassigned reports', 'Start review or assign a technician.'], ['unmatched', 'Reports needing location review', 'Review the unmatched reporting area.'], ['follow-up', 'May need follow-up', 'Open reports with no update in 7 days.']]
+        : [['action', 'Ready for staff action', 'Investigate, document findings, or record an outcome.'], ['follow-up', 'May need follow-up', 'Open cases with no update in 7 days.']];
+    area.innerHTML = entries.map(([work, title, message]) => `<a class="attention-card ${work === 'needs-info' && totals[work] ? 'attention-urgent' : ''}" href="${root}/reports?work=${work}">
+      <span class="attention-count">${escapeHtml(totals[work])}</span><span><strong>${title}</strong><small>${message}</small></span>${icon('arrow')}</a>`).join('');
+    if (role === 'administrator') {
+      const { inactive, recent } = await api('/api/admin/summary');
+      area.insertAdjacentHTML('beforeend', `<a class="attention-card" href="/administrator/users?access=inactive"><span class="attention-count">${inactive}</span><span><strong>Inactive accounts</strong><small>Review account access and its recorded reason.</small></span>${icon('arrow')}</a>
+        <a class="attention-card" href="/administrator/users?joined=recent"><span class="attention-count">${recent}</span><span><strong>New accounts</strong><small>Joined in the last 7 days. Public signups are Farmers.</small></span>${icon('arrow')}</a>`);
+    }
+  } catch (error) {
+    area.innerHTML = `<p class="notice error">${escapeHtml(error.message)}</p><button class="button outline" type="button">Retry work summary</button>`;
+    area.querySelector('button').addEventListener('click', () => workAttention(main, role));
+  }
 }
 
 export function renderOverview(main, profile, reportsOnly = false) {
@@ -114,14 +141,18 @@ export function renderOverview(main, profile, reportsOnly = false) {
       ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
     : `<section class="dashboard-hero"><div><p class="eyebrow">${view.label} · ${escapeHtml(profile.full_name)}</p>
       <h1>${heading}</h1><p>${view.description}</p></div>
-      <a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a></section>
+      <div class="button-row"><a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a>
+        ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
-      <div id="reporting-insights" class="overview-bento"></div>`}
+      <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
         <p class="muted">Open an authorized case to see the timeline and available actions.</p></div></div>
       <div class="case-area-filter" id="case-area-filter" hidden><p><strong>Area filter:</strong> <span></span></p>
         <button class="button outline" type="button">Clear area filter</button></div>
+      <nav class="queue-tabs" aria-label="Report queues">${queueChoices(profile.role).map(([value, label]) =>
+        `<button class="button outline" type="button" data-work="${value}">${label}</button>`).join('')}</nav>
+      <details class="filter-disclosure"><summary>Search and filter reports <span id="filter-count"></span>${icon('chevron')}</summary>
       <form id="case-filters" class="filters advanced-filters">
         <div class="field"><label for="search">Search reports</label><input id="search" name="q" type="search" maxlength="60" placeholder="e.g. CW-1001"></div>
         <div class="field"><label for="crop-filter">Crop</label><input id="crop-filter" name="crop" maxlength="60" placeholder="e.g. rice"></div>
@@ -136,13 +167,15 @@ export function renderOverview(main, profile, reportsOnly = false) {
         <div class="filter-buttons"><button class="button primary" type="submit">Apply filters</button>
           <button class="button quiet" id="clear-filters" type="button">Clear</button>
           ${farmer ? '' : '<button class="button outline" id="export-reports" type="button">Export CSV</button>'}</div>
-      </form>
+      </form></details>
       <p id="queue-message" class="notice" role="status" hidden></p>
       <div id="case-list" aria-live="polite"></div>
       <div id="pager" class="pager" hidden></div>
-    </section>`;
+    </section>${!reportsOnly ? `<details class="dashboard-insights"><summary>${farmer ? 'Notifications and field guides' : 'Reporting insights'} ${icon('chevron')}</summary><div id="reporting-insights" class="overview-bento"></div></details>` : ''}`;
 
   if (!reportsOnly) {
+    main.querySelector('.dashboard-insights').open = matchMedia('(min-width: 1000px)').matches || location.hash === '#reporting-insights';
+    workAttention(main, profile.role);
     renderInsights(main, profile, view).then(() => {
       if (location.hash === '#reporting-insights') main.querySelector('#reporting-insights').scrollIntoView();
     });
@@ -154,10 +187,11 @@ export function renderOverview(main, profile, reportsOnly = false) {
   const areaFilter = main.querySelector('#case-area-filter');
   const legacyFilter = form.elements.barangay.closest('.field');
   const initial = new URLSearchParams(location.search);
+  if (!farmer && !initial.size) { initial.set('work', 'action'); initial.set('sort', 'newest'); }
   let filters = new URLSearchParams([...initial].filter(([name]) => filterFields.includes(name) || areaFields.includes(name)));
   let page = /^[1-9]\d{0,5}$/.test(initial.get('page')) ? Number(initial.get('page')) : 1;
   let requestNumber = 0;
-  for (const name of filterFields) if (filters.has(name) && name !== 'barangay') form.elements[name].value = filters.get(name);
+  for (const name of filterFields) if (filters.has(name) && !['barangay', 'work'].includes(name)) form.elements[name].value = filters.get(name);
   api('/api/report-areas').then(({ areas }) => {
     for (const area of areas) form.elements.barangay.add(new Option(area.name, area.id));
     form.elements.barangay.value = filters.get('barangay') || '';
@@ -184,6 +218,9 @@ export function renderOverview(main, profile, reportsOnly = false) {
   showAreaFilter();
 
   function updateUrl() {
+    for (const button of main.querySelectorAll('[data-work]')) button.setAttribute('aria-pressed', String((filters.get('work') || '') === button.dataset.work));
+    const applied = [...filters].filter(([key]) => !['work', 'sort'].includes(key)).length;
+    main.querySelector('#filter-count').textContent = applied ? '(' + applied + ' applied)' : '';
     const params = new URLSearchParams(filters);
     if (page > 1) params.set('page', page);
     history.replaceState(null, '', location.pathname + (params.size ? '?' + params : '') + location.hash);
@@ -207,7 +244,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
           ${farmer && !filters.size ? '<a class="button outline" href="/farmer/report">Start a report</a>' : ''}</div>`;
         return;
       }
-      list.innerHTML = reportTable(result.incidents);
+      list.innerHTML = reportTable(result.incidents, profile.role);
       pager.hidden = false;
       pager.innerHTML = `<p>${result.total} reports · Page ${result.page} of ${result.pages}</p>
         <div class="button-row"><button class="button outline" data-page="${page - 1}" type="button" ${page <= 1 ? 'disabled' : ''}>Previous</button>
@@ -225,6 +262,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
     const preserveArea = hasCaragaArea();
     const next = new URLSearchParams([...new FormData(form)].filter(([key, value]) => value.trim()
       && (key !== 'sort' || value !== 'updated') && (key !== 'barangay' || !preserveArea)));
+    if (filters.get('work')) next.set('work', filters.get('work'));
     if (preserveArea) {
       for (const key of [...areaFields, 'barangay']) if (filters.has(key)) next.set(key, filters.get(key));
     }
@@ -268,5 +306,16 @@ export function renderOverview(main, profile, reportsOnly = false) {
     } catch (error) { notice(feedback, error.message, 'error'); }
     finally { busy(exportButton, false); }
   });
+  main.querySelector('.filter-disclosure').open = matchMedia('(min-width: 1000px)').matches
+    || [...filters].some(([key]) => !['work', 'sort'].includes(key));
+  main.querySelector('.queue-tabs').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-work]');
+    if (!button) return;
+    if (button.dataset.work) filters.set('work', button.dataset.work); else filters.delete('work');
+    page = 1;
+    updateUrl();
+    load();
+  });
+  updateUrl();
   load();
 }

@@ -87,6 +87,17 @@ export async function rehydrateAuth(auth, session) {
   return auth;
 }
 
+function facebookFailure(query) {
+  const code = typeof query.error_code === 'string' ? query.error_code : query.error;
+  if (code === 'access_denied') return 'facebook-cancelled';
+  if (['provider_email_needs_verification', 'email_not_confirmed', 'email_address_not_authorized'].includes(code)) return 'facebook-email';
+  if (['identity_already_exists', 'email_exists', 'user_already_exists'].includes(code)) return 'facebook-existing';
+  // Facebook's missing-email failure sometimes uses only a generic OAuth code.
+  const description = typeof query.error_description === 'string' ? query.error_description.slice(0, 500) : '';
+  if (/email/i.test(description) && /missing|not found|not provided|permission/i.test(description)) return 'facebook-email';
+  return 'facebook-failed';
+}
+
 export function authFlowRoutes(config, clients, sessions, limit) {
   const router = Router();
   const configured = () => {
@@ -98,8 +109,9 @@ export function authFlowRoutes(config, clients, sessions, limit) {
     configured();
     const linking = flow === 'facebook-link';
     if (!config.facebook || (linking && !config.facebookLinking)) throw new HttpError(403, 'Facebook access is not enabled.');
+    if (!await clients.facebookAvailable()) throw new HttpError(503, 'Facebook sign-in is unavailable. Use email and password, or try again later.');
     const { auth, verifiers } = flowClient(clients);
-    const options = { redirectTo: callbackUrl(flow), scopes: 'email', skipBrowserRedirect: true };
+    const options = { redirectTo: callbackUrl(flow), scopes: 'email,public_profile', skipBrowserRedirect: true };
     const result = linking
       ? await (await rehydrateAuth(auth, req.authSession)).linkIdentity({ provider: 'facebook', options })
       : await auth.signInWithOAuth({ provider: 'facebook', options });
@@ -170,6 +182,7 @@ export function authFlowRoutes(config, clients, sessions, limit) {
       : linking ? '/account?result=facebook-failed'
       : recovery ? '/forgot-password?reason=invalid-link' : '/sign-in?reason=facebook-failed';
     const saved = takeTicket(req, res, config, flow);
+    if (flow === 'facebook' && req.query.error) return res.redirect(303, '/sign-in?reason=' + facebookFailure(req.query));
     const { code, sb_flow_id: flowId } = req.query;
     if (!clients || !saved || typeof code !== 'string' || code.length > 512 || req.query.error
         || (!confirmation && !recovery && !config.facebook) || (linking && !config.facebookLinking)) return res.redirect(303, fallback);
@@ -181,6 +194,11 @@ export function authFlowRoutes(config, clients, sessions, limit) {
         || (recovery && !data.user?.id)
         || ((confirmation || recovery) && saved.email && data.user?.email?.trim().toLowerCase() !== saved.email)) {
       return res.redirect(303, fallback);
+    }
+    if ((flow === 'facebook' || linking) && (!data.user?.email || !emailPattern.test(data.user.email)
+        || !data.user.identities?.some((identity) => identity.provider === 'facebook'))) {
+      await clients.service.auth.admin.signOut(data.session.access_token, 'local');
+      return res.redirect(303, linking ? '/account?result=facebook-failed' : '/sign-in?reason=facebook-email');
     }
     if (recovery) {
       putTicket(res, config, 'password-reset', { token: data.session.access_token }, recoveryWindow);

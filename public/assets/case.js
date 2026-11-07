@@ -1,5 +1,7 @@
 import { api, busy, confirmAction, dateText, escapeHtml, fieldErrors, icon, loading, notice, roleLabels, rolePaths, statusBadge } from './ui.js';
 
+import { farmerGuidance } from './report-guidance.js';
+
 const outcomeLabels = { update: 'Farmer update', outcome: 'Case outcome' };
 const success = {
   review: 'The report is now Under Review.',
@@ -53,6 +55,8 @@ export async function renderCase(main, profile, id) {
   function draw(message = '') {
     const { incident, reporter, assignment, photos, history, findings, notes } = data;
     document.title = `${incident.reference_number} | CropWatch`;
+    const guidance = farmerGuidance(incident.status);
+    const question = history.find((entry) => entry.to_status === 'Needs More Information');
     const updates = findings.filter((finding) => finding.kind !== 'assessment');
     const assessments = findings.filter((finding) => finding.kind === 'assessment');
     const timeline = [...history, ...updates.map((finding) => ({
@@ -66,6 +70,10 @@ export async function renderCase(main, profile, id) {
         <h1>${escapeHtml(incident.crop)}</h1><p>${escapeHtml(incident.location.label)} · ${escapeHtml(incident.suspected_type)}</p>
         ${incident.location.match === 'pending' ? '<p class="case-location-note">Location needs verification</p>' : ''}
       </div>${statusBadge(incident.status)}</div>
+      ${farmer ? `<section class="status-guidance ${incident.status === 'Needs More Information' ? 'attention-urgent' : ''}" aria-label="What happens next">
+        <h2>${escapeHtml(guidance.title)}</h2><p>${escapeHtml(guidance.message)}</p>
+        ${incident.status === 'Needs More Information' ? `<blockquote class="long-text">${escapeHtml(question?.remarks || 'Read the latest request in the timeline below.')}</blockquote><a class="button primary" href="#case-actions">Reply to MAO ${icon('arrow')}</a>` : ''}
+      </section>` : ''}
       <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
       <div class="detail-layout">
         <div class="detail-stack">
@@ -161,6 +169,7 @@ export async function renderCase(main, profile, id) {
   }
 
   draw();
+  if (location.hash === '#case-actions') main.querySelector('#case-actions')?.focus();
 }
 
 function timelineItem(entry) {
@@ -246,7 +255,7 @@ function actions(data, profile, assessed) {
         : '<p class="muted">Record an internal assessment before resolving.</p>');
     }
   }
-  return content ? `<section class="panel padded case-actions"><h2>Case actions</h2>${content}</section>` : '';
+  return content ? `<section class="panel padded case-actions" id="case-actions" tabindex="-1"><h2>Case actions</h2>${content}</section>` : '';
 }
 
 function actionForm(action, label, content = '', style = 'primary') {

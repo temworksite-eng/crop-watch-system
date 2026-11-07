@@ -360,7 +360,7 @@ export async function renderReport(main, profile) {
         } catch { /* Keep the submission key and inputs for a retry. */ }
       }
       if (error.fields) showStep(firstStep.includes(Object.keys(error.fields)[0]) ? 0 : 1, false);
-      notice(feedback, error.message, 'error');
+      notice(feedback, error.message + ' Your entries are still here. Retry from this form with the same draft. If you reopen a saved draft, reattach your photos when asked. Check My Reports if you are unsure whether it was sent.', 'error');
       fieldErrors(form, error.fields);
     } finally {
       submitting = false;

@@ -1,28 +1,20 @@
 CropWatch media, map and type credits
 
-Hero scenes
+Hero background
 - Rice harvesting in Dipolog, by Ronnie. CC BY 2.0.
   https://commons.wikimedia.org/wiki/File:Rice_harvesting_in_Dipolog_-_Flickr.jpg
   https://creativecommons.org/licenses/by/2.0/
   Cropped and resized. The rice-field motion is an animation of the photograph.
-- Philippine rice terraces drone footage, by SwissHumanity Stories. Pexels License.
-  https://www.pexels.com/video/drone-footage-of-rice-fields-5022421/
-  https://www.pexels.com/license/
-  Streamed from Pexels' video CDN; exact province not identified.
-- Ground-level rice plants moving naturally, by Srini B. Pexels License.
-  https://www.pexels.com/video/close-up-view-of-a-rice-field-5222303/
-  https://www.pexels.com/license/
-  Location not confirmed as Philippines. Streamed from Pexels' video CDN.
+Other retained agricultural stills (not rotating hero scenes)
 - Banana Plantations 01, Tagum, by Rosalialina. CC BY-SA 4.0.
   https://commons.wikimedia.org/wiki/File:Banana_Plantations_01.jpg
   https://creativecommons.org/licenses/by-sa/4.0/
   Resized and cropped. Derivatives carry the same license.
-- Early morning coconut farm aerial in the Philippines, by Adventist Asia.
+Retained unused media (not loaded by the homepage)
+- Philippine coconut farm footage, by Adventist Asia. Pexels License.
   https://www.pexels.com/video/early-morning-sunraise-aerial-footage-coconut-farm-in-the-philippines-27558367/
   https://www.pexels.com/license/
-  Trimmed, resized, compressed, and used to extract a matching poster.
-  The source identifies the Philippines. The province is unspecified.
-
+  The old local MP4/posters remain as unused assets for source continuity.
 Coverage, account and dashboard imagery
 - Aerial view of Surigao del Norte, by Peter V. Sanchez. CC BY-SA 3.0.
   https://commons.wikimedia.org/wiki/File:Aerial_view_of_Surigao_del_Norte.jpg
@@ -55,3 +47,12 @@ Type
   See league-gothic-LICENSE.txt.
 - Manrope, Mikhail Sharanda. See manrope-LICENSE.txt.
 - Heathergreen and Conthic Thin are used when installed on the visitor's device.
+
+Current map basemap
+- © OpenStreetMap contributors. https://www.openstreetmap.org/copyright
+  Street tiles: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+  Policy: https://operations.osmfoundation.org/policies/tiles/
+  Only the current viewport is fetched. No offline tile download or prefetch.
+- Natural Earth 1:50m country boundary, public domain. The Philippine outline
+  is extracted without changing its coordinates from the official repository.
+  https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson

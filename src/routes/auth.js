@@ -20,7 +20,8 @@ export function authRoutes(config, clients, sessions) {
     const preferences = profile
       ? dataOf(await req.db.from('account_preferences').select('language').eq('profile_id', profile.id).maybeSingle())
       : null;
-    res.json({ profile, language: preferences?.language || 'en', facebook: Boolean(config.facebook), facebookLinking: Boolean(config.facebookLinking) });
+    const facebook = clients ? await clients.facebookAvailable() : false;
+    res.json({ profile, language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking) });
   });
 
   router.post('/auth/sign-in', limit, async (req, res) => {

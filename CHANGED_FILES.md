@@ -1,0 +1,54 @@
+# Changed files
+
+Compared with the supplied CropWatch-Caraga(2).zip. No npm dependencies or SQL migrations changed. See CROPWATCH_REVISION_NOTES.md for testing and FACEBOOK_SETUP.md for provider configuration.
+
+| File | Change |
+| --- | --- |
+| `.env.example` | Updated |
+| `CHANGED_FILES.md` | New |
+| `CROPWATCH_REVISION_NOTES.md` | Updated |
+| `FACEBOOK_SETUP.md` | New |
+| `README.md` | Updated |
+| `UPGRADE.md` | Updated |
+| `public/assets/admin.js` | Updated |
+| `public/assets/auth.js` | Updated |
+| `public/assets/caraga-map.js` | Updated |
+| `public/assets/case.js` | Updated |
+| `public/assets/geography/philippines-outline.geojson` | New |
+| `public/assets/homepage-credits.txt` | Updated |
+| `public/assets/landing.css` | Updated |
+| `public/assets/landing.js` | Updated |
+| `public/assets/locale.js` | Updated |
+| `public/assets/map-basemap.js` | New |
+| `public/assets/monitoring.js` | Updated |
+| `public/assets/overview.js` | Updated |
+| `public/assets/report-guidance.js` | New |
+| `public/assets/report.js` | Updated |
+| `public/assets/settings.js` | Updated |
+| `public/assets/site.js` | Updated |
+| `public/assets/usability.css` | New |
+| `public/assets/workspace.js` | Updated |
+| `public/coverage.html` | Updated |
+| `public/error.html` | Updated |
+| `public/forgot-password.html` | Updated |
+| `public/index.html` | Updated |
+| `public/knowledge-resource.html` | Updated |
+| `public/knowledge.html` | Updated |
+| `public/privacy.html` | Updated |
+| `public/register.html` | Updated |
+| `public/reset-password.html` | Updated |
+| `public/sign-in.html` | Updated |
+| `public/terms.html` | Updated |
+| `public/workspace.html` | Updated |
+| `scripts/check-supabase.js` | Updated |
+| `src/app.js` | Updated |
+| `src/auth-providers.js` | New |
+| `src/routes/accounts.js` | Updated |
+| `src/routes/auth-flow.js` | Updated |
+| `src/routes/auth.js` | Updated |
+| `src/routes/incidents.js` | Updated |
+| `src/routes/report-filters.js` | Updated |
+| `src/supabase.js` | Updated |
+| `test/auth-hero-update.test.js` | Updated |
+| `test/server.test.js` | Updated |
+| `test/usability.test.js` | New |

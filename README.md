@@ -6,7 +6,7 @@ CropWatch is a college proposal pending instructor approval and validation with 
 
 If you already run CropWatch, see [UPGRADE.md](UPGRADE.md) for the existing clone and migration steps.
 
-For the later authentication and four-scene hero update, read [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md). The update archive is meant to be merged into the original repository.
+For the current mobile usability, role queues, map, Facebook and single-video hero update, read [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md) and [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md). Merge the update into your existing repository; keep your local `.env` and all applied migrations.
 
 ## 1. Open the project on Windows
 
@@ -145,4 +145,4 @@ In the service environment, set `NODE_ENV=production`, `NODE_VERSION=24.22.1`, t
 | `test/` | Local HTTP, upload validation, and SQL workflow checks |
 | `render.yaml` | Dedicated Render service configuration |
 
-The homepage includes credited rice-field and coconut-farm footage with a static fallback, and optional video streamed from Pexels. The original rice-field MP4 is an animation of a photograph, and should not be described as filmed vegetation movement. See `public/assets/homepage-credits.txt` for photo and map sources. League Gothic, Manrope, and Newsreader have SIL Open Font License files in `public/assets/`.
+The homepage plays only the original local rice-field MP4 with a static fallback and reduced-motion support. The original MP4 is an animation of a photograph and should not be described as filmed vegetation movement. No external hero video is requested. See `public/assets/homepage-credits.txt` for photo and map sources. League Gothic, Manrope, and Newsreader have SIL Open Font License files in `public/assets/`.

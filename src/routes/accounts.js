@@ -36,7 +36,7 @@ export function accountRoutes(config, clients, requireSession) {
       email: user.email || null, created_at: user.created_at,
       providers: [...new Set((user.identities || []).map(({ provider }) => provider))],
       profile: req.actor, preferences: preferences || { phone: null, language: 'en', case_updates: true },
-      facebookLinking: Boolean(config.facebookLinking),
+      facebookLinking: Boolean(config.facebookLinking) && await clients.facebookAvailable(),
     });
   });
 
@@ -105,15 +105,18 @@ export function accountRoutes(config, clients, requireSession) {
   });
 
   router.get('/admin/users', requireSession, admin, async (req, res) => {
-    const { q = '', role = '' } = req.query;
+    const { q = '', role = '', access = '', joined = '' } = req.query;
     if (typeof q !== 'string' || !/^[\p{L}\p{N} .'-]{0,60}$/u.test(q) || typeof role !== 'string'
-        || (role && ![...permissions, 'administrator'].includes(role))) throw new HttpError(422, 'Choose valid directory filters.');
+        || (role && ![...permissions, 'administrator'].includes(role))
+        || !['', 'active', 'inactive'].includes(access) || !['', 'recent'].includes(joined)) throw new HttpError(422, 'Choose valid directory filters.');
     const page = pageNumber(req.query.page);
     const start = (page - 1) * pageSize;
     let query = req.db.from('profiles').select('id, full_name, role, active, created_at', { count: 'exact' })
       .order('full_name').order('id').range(start, start + pageSize - 1);
     if (q.trim()) query = query.ilike('full_name', '%' + q.trim() + '%');
     if (role) query = query.eq('role', role);
+    if (access) query = query.eq('active', access === 'active');
+    if (joined === 'recent') query = query.gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString());
     res.json(paginated(await query, page));
   });
 
@@ -134,7 +137,12 @@ export function accountRoutes(config, clients, requireSession) {
     const roles = ['farmer', 'technician', 'administrator'];
     const counts = await Promise.all(roles.map((role) => req.db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', role)));
     counts.forEach((entry) => dataOf(entry));
-    res.json({ roles: roles.map((role, i) => ({ role, count: counts[i].count })) });
+    const [inactive, recent] = await Promise.all([
+      req.db.from('profiles').select('id', { count: 'exact', head: true }).eq('active', false),
+      req.db.from('profiles').select('id', { count: 'exact', head: true }).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()),
+    ]);
+    dataOf(inactive); dataOf(recent);
+    res.json({ roles: roles.map((role, i) => ({ role, count: counts[i].count })), inactive: inactive.count, recent: recent.count });
   });
 
   router.get('/admin/audit', requireSession, admin, async (req, res) => {

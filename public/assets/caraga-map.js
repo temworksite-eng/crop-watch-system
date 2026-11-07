@@ -1,3 +1,5 @@
+import { addStreetBasemap } from './map-basemap.js';
+
 const vendor = '/assets/vendor/leaflet/';
 const mapLimits = [[7.85, 124.75], [10.6, 127.05]];
 let leaflet;
@@ -45,12 +47,12 @@ function loadMapData(filename) {
 export async function createCaragaMap(stage, feedback, { clustering = false } = {}) {
   const L = await mapLibrary(clustering);
   const map = L.map(stage, {
-    minZoom: 6, maxZoom: 14, scrollWheelZoom: false, maxBounds: [[7.05, 123.55], [11.2, 127.65]],
+    minZoom: 5, maxZoom: 18, scrollWheelZoom: false, maxBounds: [[3, 114], [23, 130]], maxBoundsViscosity: .7,
     attributionControl: false,
   });
   const credits = L.control.attribution({ prefix: false }).addTo(map);
   credits.addAttribution('<a href="https://data.humdata.org/dataset/cod-ab-phl">PSA / NAMRIA boundaries</a>');
-  map.createPane('regionalContext').style.zIndex = '250';
+  map.createPane('regionalContext').style.zIndex = '150';
   let selected = '';
   let outlines = null;
   const style = (feature) => {
@@ -60,7 +62,7 @@ export async function createCaragaMap(stage, feedback, { clustering = false } = 
       color: highlight ? '#824c1d' : province ? '#315a43' : '#739080',
       weight: highlight ? 2.8 : province ? 1.5 : .8,
       fillColor: highlight ? '#efc477' : '#b2c9a7',
-      fillOpacity: highlight ? .32 : province ? .21 : .14,
+      fillOpacity: highlight ? .2 : province ? .06 : .025,
       interactive: false,
     };
   };
@@ -78,7 +80,11 @@ export async function createCaragaMap(stage, feedback, { clustering = false } = 
     river: { color: '#6898a4', weight: 2, opacity: .65 },
     road: { color: '#a27a49', weight: 1.15, opacity: .55 },
   };
-  const drawContext = loadMapData('caraga-context.geojson').then((data) => {
+  const national = loadMapData('philippines-outline.geojson').then((data) => {
+    L.geoJSON(data, { pane: 'regionalContext', interactive: false,
+      style: { color: '#738b7b', weight: 1, fillColor: '#f3f1e4', fillOpacity: 1 } }).addTo(map);
+  });
+  const drawContext = national.catch(() => {}).then(() => loadMapData('caraga-context.geojson')).then((data) => {
     L.geoJSON(data, { pane: 'regionalContext', interactive: false,
       style: (feature) => regionalStyles[feature.properties.kind] }).addTo(map);
     credits.addAttribution('<a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>');
@@ -87,12 +93,27 @@ export async function createCaragaMap(stage, feedback, { clustering = false } = 
     outlines = L.geoJSON(data, { style, interactive: false }).addTo(map);
     focus(selected);
   });
-  Promise.allSettled([drawContext, drawOutlines]).then((results) => {
+  Promise.allSettled([national, drawContext, drawOutlines]).then((results) => {
     if (results.some((result) => result.status === 'rejected')) {
-      feedback.textContent = 'Some geographic layers could not load. You can still use the area directory.';
+      feedback.textContent = 'Some geographic layers could not load. Use the reporting areas directory to continue.';
       feedback.hidden = false;
     }
   });
+  const basemap = addStreetBasemap(L, map, feedback);
+  const toolbar = document.createElement('div');
+  toolbar.className = 'map-view-options';
+  toolbar.setAttribute('role', 'group');
+  toolbar.setAttribute('aria-label', 'Map view');
+  for (const [label, action] of [
+    ['Philippines', () => fit([[4.4, 116.8], [21.2, 126.8]], 6)],
+    ['Caraga', () => focus()],
+    ['Geographic map', () => basemap.fallback()],
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button outline'; button.textContent = label;
+    button.addEventListener('click', action); toolbar.append(button);
+  }
+  stage.before(toolbar);
   new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(stage);
   return { L, map, focus };
 }

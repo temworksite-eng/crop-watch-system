@@ -1,13 +1,14 @@
 import { api, busy, escapeHtml, icon, loading, notice, statusBadge, statuses } from './ui.js';
 import { loadCaraga, locationGroups, municipalityOptions } from './location-data.js';
 import { createCaragaMap } from './caraga-map.js';
+import { verifiedBarangayPoint } from './map-basemap.js';
 
 const number = new Intl.NumberFormat('en-PH');
 const listPageSize = 12;
 const countLabel = (count, noun) => number.format(count) + ' ' + noun + (Number(count) === 1 ? '' : 's');
 const pinLabel = (area) => area.match === 'pending' ? 'Needs location verification'
   : area.match === 'legacy' ? 'Earlier reporting area' : 'Approximate barangay location';
-const canPin = (area) => area.latitude != null && area.longitude != null;
+const canPin = verifiedBarangayPoint;
 
 function caseLinks(incidents) {
   return incidents.length ? '<ul class="map-case-links">' + incidents.slice(0, 5).map((item) =>

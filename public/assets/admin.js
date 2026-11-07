@@ -44,8 +44,12 @@ export function renderUsers(main) {
     `<form class="filters" id="user-filters"><div class="field"><label for="user-q">Search by name</label>
     <input id="user-q" name="q" type="search" maxlength="60"></div>
     <div class="field"><label for="user-role">Role</label><select id="user-role" name="role"><option value="">All roles</option>
-    ${options([...roleChoices, ['administrator', 'Administrator']])}</select></div><button class="button primary" type="submit">Search</button></form>`);
+    ${options([...roleChoices, ['administrator', 'Administrator']])}</select></div>
+    <div class="field"><label for="user-access">Account access</label><select id="user-access" name="access"><option value="">All accounts</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+    <div class="field"><label for="user-joined">Joined</label><select id="user-joined" name="joined"><option value="">Any date</option><option value="recent">Last 7 days</option></select></div><button class="button primary" type="submit">Search</button></form>`);
   const filters = main.querySelector('#user-filters');
+  const initial = new URLSearchParams(location.search);
+  for (const key of ['q', 'role', 'access', 'joined']) if (initial.has(key)) filters.elements[key].value = initial.get(key);
   let page = 1;
   let rows = [];
   let version = 0;
@@ -61,9 +65,9 @@ export function renderUsers(main) {
       rows = result.items;
       data.innerHTML = (rows.length ? `<div class="table-wrap"><table class="workspace-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th>
         <th scope="col">Access</th><th scope="col">Joined</th><th scope="col">Actions</th></tr></thead><tbody>
-        ${rows.map((user) => `<tr><td><strong>${escapeHtml(user.full_name)}</strong></td><td>${escapeHtml(roleLabels[user.role])}</td>
-        <td>${user.active ? 'Active' : 'Inactive'}</td><td>${dateText(user.created_at)}</td>
-        <td>${user.role === 'administrator' ? '<span class="hint">Protected</span>' : `<button class="button outline" type="button" data-user="${escapeHtml(user.id)}" aria-label="Manage ${escapeHtml(user.full_name)}">Manage</button>`}</td></tr>`).join('')}
+        ${rows.map((user) => `<tr><td><strong>${escapeHtml(user.full_name)}</strong></td><td data-label="Role">${escapeHtml(roleLabels[user.role])}</td>
+        <td data-label="Access">${user.active ? 'Active' : 'Inactive'}</td><td data-label="Joined">${dateText(user.created_at)}</td>
+        <td data-label="Actions">${user.role === 'administrator' ? '<span class="hint">Protected</span>' : `<button class="button outline" type="button" data-user="${escapeHtml(user.id)}" aria-label="Manage ${escapeHtml(user.full_name)}">Manage</button>`}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">No accounts match these filters.</p>')
         + pageControls(result.page, result.pages, result.total);
     } catch (error) {
@@ -139,9 +143,9 @@ export function renderAdminSettings(main) {
       ({ areas } = await api('/api/report-areas'));
       data.innerHTML = areas.length ? `<div class="table-wrap"><table class="workspace-table"><thead><tr><th scope="col">Barangay</th>
         <th scope="col">Reporting</th><th scope="col">Saved center</th><th scope="col">Actions</th></tr></thead><tbody>
-        ${areas.map((area) => `<tr><td>${escapeHtml(area.name)}</td><td>${area.active ? 'Open' : 'Inactive'}</td>
-        <td>${area.latitude == null ? 'Not set' : escapeHtml(area.latitude + ', ' + area.longitude)}</td>
-        <td><button class="button outline" type="button" data-area="${area.id}" aria-label="Edit ${escapeHtml(area.name)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`
+        ${areas.map((area) => `<tr><td>${escapeHtml(area.name)}</td><td data-label="Reporting">${area.active ? 'Open' : 'Inactive'}</td>
+        <td data-label="Saved center">${area.latitude == null ? 'Not set' : escapeHtml(area.latitude + ', ' + area.longitude)}</td>
+        <td data-label="Actions"><button class="button outline" type="button" data-area="${area.id}" aria-label="Edit ${escapeHtml(area.name)}">Edit</button></td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">No earlier reporting areas are configured.</p>';
     } catch (error) { notice(feedback, error.message, 'error'); data.innerHTML = '<button class="button outline" data-retry type="button">Retry</button>'; }
   }

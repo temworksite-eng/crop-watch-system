@@ -127,7 +127,29 @@ try {
   assert.ok(Number.isFinite(areas[0].latitude) && Number.isFinite(areas[0].longitude));
   await expected(map, 403, { account: farmer });
   assert.deepEqual((await (await expected(map, 200, { account: otherTech })).json()).areas, []);
-  console.log('PASS administrator assignment, technician queue and permission-scoped map');
+  assert.equal(areas[0].match, 'catalog');
+  const workSummary = async (account) => (await (await expected('/api/work-summary', 200, { account })).json()).totals;
+  assert.equal((await workSummary(tech)).action, 1);
+  assert.equal((await workSummary(otherTech)).action, 0);
+  const staffQueue = await (await expected('/api/incidents?work=action&sort=newest', 200, { account: tech })).json();
+  assert.equal(staffQueue.incidents[0].id, report.id);
+  await expected('/api/admin/summary', 403, { account: tech });
+  await expected('/api/admin/users?access=inactive', 403, { account: farmer });
+  await expected('/api/admin/users?access=unknown', 422, { account: admin });
+  const manualForm = form(randomUUID());
+  manualForm.delete('photo');
+  manualForm.delete('barangay_code');
+  manualForm.set('barangay_name', 'Fictional unmatched reporting area');
+  const manualReport = (await (await expected('/api/incidents', 201, submit(manualForm))).json()).report;
+  const unmatched = await (await expected('/api/incidents?work=unmatched', 200, { account: admin })).json();
+  assert.ok(unmatched.incidents.some((row) => row.id === manualReport.id));
+  const unmappedAreas = (await (await expected('/api/monitoring?status=Submitted', 200, { account: admin })).json()).areas;
+  const unmatchedArea = unmappedAreas.find((area) => area.barangay === 'Fictional unmatched reporting area');
+  assert.ok(unmatchedArea);
+  assert.equal(unmatchedArea.match, 'pending');
+  assert.equal(unmatchedArea.latitude, null);
+  assert.equal(unmatchedArea.longitude, null);
+  console.log('PASS administrator assignment, role-scoped action queues, permission-scoped map, and unmapped list entries');
 
   for (const denied of [otherFarmer, otherTech]) {
     await expected(detail, 404, { account: denied });
@@ -147,6 +169,12 @@ try {
 
   await action(tech, 'investigate');
   await action(tech, 'resolve', { message: 'Premature fictional outcome.' }, 409);
+  await action(tech, 'request_info', { message: 'Fictional clarification: describe the affected leaves.' });
+  assert.equal((await workSummary(farmer))['needs-info'], 1);
+  assert.equal((await workSummary(otherFarmer))['needs-info'], 0);
+  assert.equal((await read(farmer)).incident.status, 'Needs More Information');
+  await action(farmer, 'clarify', { message: 'Fictional reply describing affected leaves in two rows.' });
+  assert.equal((await workSummary(farmer))['needs-info'], 0);
   await action(tech, 'assessment', { message: 'Fictional internal observations.', recommendations: 'Keep notes on the sample plot.' });
   await action(tech, 'release_update', { message: 'The sample investigation is underway.' });
   await action(tech, 'resolve', {}, 422);
@@ -155,7 +183,7 @@ try {
   assert.equal(farmerView.incident.status, 'Resolved');
   assert.deepEqual(farmerView.findings.map((finding) => finding.kind).sort(), ['outcome', 'update']);
   assert.ok(farmerView.findings.every((finding) => finding.assessment === null && finding.recommendations === null));
-  assert.deepEqual(farmerView.history.map((entry) => entry.to_status), ['Resolved', 'Under Investigation', 'Assigned', 'Under Review', 'Submitted']);
+  assert.deepEqual(farmerView.history.map((entry) => entry.to_status), ['Resolved', 'Under Investigation', 'Needs More Information', 'Under Investigation', 'Assigned', 'Under Review', 'Submitted']);
   assert.ok((await read(admin)).findings.some((finding) => finding.kind === 'assessment'));
 
   await expected('/api/auth/sign-out', 204, { account: farmer, method: 'POST' });
