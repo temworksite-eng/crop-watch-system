@@ -227,7 +227,7 @@ test('Expanded workflow preserves privacy for verification, notifications, accou
     await action(secondTech, report.id, 'resolve', 'The case follow-up was documented.');
     await action(admin, report.id, 'close', 'Follow-up complete.');
     await db.query('select public.cw_save_area($1,1::smallint,$2,true,8.15,125.12)', [admin.id, 'Fictional QA reporting area']);
-    await db.query('select public.cw_save_account($1,$2,$3,$4,false)', [farmer.id, 'Updated farmer', '+6300000000', 'ceb']);
+    await db.query('select public.cw_save_account($1,$2,$3,$4,false)', [farmer.id, 'Updated farmer', '+639191234567', 'ceb']);
   });
 
   await inRole('authenticated', farmer, async () => {

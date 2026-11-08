@@ -103,7 +103,7 @@ create policy cropwatch_case_media_read on public.case_media for select to authe
 
 -- Old notices stay intact. Each NEW event has a stable notification key to avoid
 -- delivery duplicates even if an app request is retried after a lost response.
-alter table public.notifications add column event_key text;
+alter table public.notifications add column if not exists event_key text;
 create unique index notifications_recipient_event_key_idx on public.notifications (recipient_id, event_key)
   where event_key is not null;
 

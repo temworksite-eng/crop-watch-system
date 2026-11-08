@@ -17,7 +17,7 @@ async function setup(t) {
 test('profile cards, private pictures and contact data follow current case access, including after reassignment',async t=>{
  const {db,identity,as,service}=await setup(t),farmer=await identity('farmer'),other=await identity('farmer'),admin=await identity('administrator'),tech=await identity('technician'),tech2=await identity('technician');
  const scope=randomUUID();
- const report=(await service(()=>db.query('select * from cw_submit_report_media($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10)',[farmer.id,scope,'a'.repeat(64),'Rice','2026-01-01','Others','Fictional leaves appear different.',{municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon',suspected_issue:'Flooding observed'},[],[]]))).rows[0];
+ const report=(await service(()=>db.query('select * from cw_submit_report_media($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10::uuid[])',[farmer.id,scope,'a'.repeat(64),'Rice','2026-01-01','Others','Fictional leaves appear different.',{municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon',suspected_issue:'Flooding observed'},[],[]]))).rows[0];
  const action=(type,technician=null)=>service(()=>db.query('select * from cw_case_action($1,$2,$3,$4,$5,$6,$7,null,null,$8)',[admin.id,report.id,randomUUID(),'b'.repeat(64),type,technician,'Fictional case action',[]]));
  await action('review');await action('assign',tech.id);
  const path=farmer.id+'/'+randomUUID()+'.webp';await db.query("insert into storage.objects values('cropwatch-profile-pictures',$1)",[path]);
