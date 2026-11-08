@@ -24,10 +24,10 @@ export async function renderAccount(main) {
         <div><dt>Joined</dt><dd>${dateText(created_at)}</dd></div></dl>
       <form id="profile-form">
         <div class="field"><label for="profile-name">Display name</label><input id="profile-name" name="full_name" value="${escapeHtml(profile.full_name)}" autocomplete="name" minlength="2" maxlength="80" required></div>
-        <div class="field"><label for="profile-phone">Contact phone (optional)</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="30"></div>
+        <div class="field"><label for="profile-phone">Mobile number (required)</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="20" placeholder="0917 123 4567" required></div>
         <div class="field"><label for="profile-language">Navigation language</label><select id="profile-language" name="language">
           <option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano / Bisaya</option></select>
-          <p class="hint">This changes the navigation labels. Forms and field guides use English. Filipino and Cebuano wording is proposed for review by Farmers and MAO personnel.</p></div>
+          <p class="hint">Your selected language is saved after refresh. Filipino and Cebuano translations remain subject to review by fluent speakers.</p></div>
         <label class="checkbox-line"><input name="case_updates" type="checkbox" ${preferences.case_updates ? 'checked' : ''}> Receive in-app case updates</label>
         <div class="button-row"><button type="submit" class="button primary">Save profile</button></div>
       </form>

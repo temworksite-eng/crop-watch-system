@@ -11,14 +11,16 @@ test('new farmers confirm their password on both client and server', () => {
   assert.match(html, /name="confirm_password"[^>]+required/);
   assert.match(js, /mode === 'register' \|\| mode === 'reset-password'/);
   assert.match(route, /fields\.confirm_password/);
-  assert.match(route, /startRegistration\(res, config, clients, \{ name, email, password \}\)/);
+  assert.match(route, /startRegistration\(res, config, clients, \{ name, email, password, phone \}\)/);
+  assert.match(html, /name="phone"[^>]+required/);
 });
 
 test('public signup ignores attempted staff roles', () => {
   const route = get('src/routes/auth.js');
   const authFlow = get('src/routes/auth-flow.js');
   assert.doesNotMatch(route, /req\.body\?\.role/);
-  assert.match(authFlow, /data: \{ full_name: name \}/);
+  assert.match(authFlow, /data: \{ full_name: name, phone \}/);
+  assert.doesNotMatch(authFlow, /data: \{[^}]*role/);
   assert.match(authFlow, /data\.user\.identities/);
 });
 

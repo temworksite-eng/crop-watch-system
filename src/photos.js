@@ -45,8 +45,8 @@ export async function encodePhoto(file) {
   }
 }
 
-export async function storePhoto(bucket, path, bytes) {
-  const { error } = await bucket.upload(path, bytes, { contentType: 'image/webp', upsert: false });
+export async function storePhoto(bucket, path, bytes, contentType = 'image/webp') {
+  const { error } = await bucket.upload(path, bytes, { contentType, upsert: false });
   if (!error) return;
   // A duplicate click or a lost response can leave the exact same private object.
   const { data, error: lookupError } = await bucket.info(path);

@@ -1,6 +1,6 @@
 # CropWatch Caraga update
 
-**Current usability update:** follow [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md). It adds no SQL migration. Keep all four existing migration files; do not rerun files that have already succeeded. The historical Caraga setup below still applies to a database that has not yet received migration 4. See [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md) for the exact current production provider setup.
+**Latest mobile and case communication update:** see [CROPWATCH_2026_MOBILE_HANDOFF.md](CROPWATCH_2026_MOBILE_HANDOFF.md). It adds migration 5; apply it to projects already using migrations 1–4 and do not rerun files that have already succeeded. The historical Caraga setup below still applies to a database that has not yet received migration 4. See [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md) for the exact current production provider setup.
 
 ## Update an existing Windows clone
 

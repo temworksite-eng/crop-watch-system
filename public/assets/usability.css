@@ -180,3 +180,91 @@ h1, h2, h3, .button, summary, .status-badge, .detail-facts dd { overflow-wrap: a
 @media (max-width: 1000px) {
   .workspace .mobile-work-actions { display: grid; }
 }
+
+/* Case evidence and contact actions retain the existing field/pine palette. */
+.case-media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: .65rem; margin-block: .65rem; }
+.case-media-card, .case-photo { min-width: 0; margin: 0; padding: .45rem; background: #fffef9; border: 1px solid var(--line); border-radius: 11px; }
+.case-media-card :is(img,video), .case-photo img { display: block; width: 100%; max-height: 230px; aspect-ratio: 4/3; object-fit: contain; background: #edf0e8; border-radius: 8px; }
+.case-media-card figcaption, .case-photo figcaption { font-size: .78rem; overflow-wrap: anywhere; margin-top: .35rem; }
+.reply-highlights { margin-block: 1.1rem 0; padding-top: .75rem; border-top: 1px solid var(--line); }
+.reply-highlight { padding: .75rem; background: #f2f5ea; border: 1px solid #c6d5bf; border-radius: 10px; margin-block: .55rem; }
+.reply-highlight .hint { margin-block: 0 .4rem; }
+.reply-highlight .long-text { margin: .15rem 0; }
+.contact-links { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.contact-links :is(a) { min-height: 42px; display: inline-flex; align-items: center; padding: .4rem .72rem; border-radius: 9px; border: 1px solid #87a28b; background: #edf4e9; font-weight: 700; }
+.case-actions form { padding-block: .75rem; border-top: 1px solid var(--line); }
+.case-actions form .action-file-preview p { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem; padding: .25rem 0; font-size: .78rem; overflow-wrap: anywhere; }
+.upload-progress { margin-block: .6rem; font-size: .78rem; font-weight: 650; }
+.upload-progress[hidden] { display: none; }
+.upload-progress progress { display: block; width: 100%; height: 12px; accent-color: #3c7550; margin-block: .3rem; }
+.report-preview-grid :is(img,video) { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #ecf2ea; border-radius: 9px; }
+.report-preview-grid figure { min-width: 0; margin: 0; padding: .38rem; border: 1px solid var(--line); border-radius: 10px; }
+.report-preview-grid figcaption { margin: .25rem 0; }
+.report-preview-grid .button, .action-file-preview .button { min-height: 36px; padding: .28rem .58rem; }
+.report-preview-grid .button { width: 100%; }
+.case-heading, .detail-layout .panel { animation: case-enter .22s ease-out both; }
+@keyframes case-enter { from { opacity: .4; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Content-shaped loading states rather than large spinning empty panels. */
+.skeleton-shell { min-width: 0; }
+.skeleton-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: .7rem; margin-block: .7rem; }
+.skeleton-tile { min-height: 76px; border-radius: 12px; background: linear-gradient(100deg,#e4ebdd 8%,#f6f8f0 18%,#e4ebdd 33%); background-size: 230% 100%; animation: skeleton-wave 1.8s ease-in-out infinite; }
+.skeleton-tile:nth-child(2) { min-height: 108px; }
+.skeleton-tile:nth-child(3) { min-height: 80px; }
+@keyframes skeleton-wave { to { background-position-x: -200%; } }
+
+/* A short scrollable sheet is more legible than a tiny map pin popup on phones. */
+.map-area-sheet { width: min(100%, 620px); max-height: min(72dvh, 650px); margin: auto auto 0; padding: 1rem; overflow-y: auto; border: 1px solid #b4c7b1; border-radius: 19px 19px 0 0; background: #fffef8; color: var(--ink); box-shadow: 0 -9px 35px #1a351d40; }
+.map-area-sheet::backdrop { background: #0f251e66; }
+.map-area-sheet-header { display: flex; justify-content: space-between; align-items: center; gap: .6rem; border-bottom: 1px solid var(--line); margin-bottom: .65rem; }
+.map-area-sheet .map-selected { margin: 0; }
+
+@media (min-width: 720px) {
+  /* Side-by-side fields only when the registration card actually has space. */
+  .account-card:has(form[data-mode=register]) { max-width: 640px; width: 100%; }
+  .account-card form[data-mode=register] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem 1rem; }
+  .account-card form[data-mode=register] > :last-child { grid-column: 1/-1; }
+  .account-page .account-layout { grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); max-width: 1150px; }
+}
+@media (max-width: 600px) {
+  .account-page .account-layout { padding-top: calc(var(--header-height, 68px) + 24px); }
+  .account-card { padding: .9rem 1rem; }
+  .account-card form .field { margin-bottom: .5rem; }
+  .account-card .hint { margin-block: .2rem; }
+  .account-card :is(input,button) { min-height: 45px; }
+  .work-heading h1, .dashboard-hero h1 { font-size: clamp(2rem, 7.1vw, 2.55rem); }
+  .landing .landing-hero h1 { font-size: clamp(2.65rem, 10.4vw, 4rem); }
+  .metrics { gap: .5rem; }
+  .metric { min-height: 70px; padding: .65rem; }
+  .metric strong { font-size: clamp(1.65rem, 7vw, 2.15rem); }
+  .work-main :is(.panel,.case-actions,.reply-highlight) { min-width: 0; }
+  .case-media-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .case-media-grid :is(img,video) { max-height: 175px; }
+  .case-heading, .detail-layout .panel { animation-duration: .16s; }
+  .status-guidance h2 { font-size: 1.6rem; }
+  .map-area-sheet { max-height: 65dvh; }
+  .map-area-sheet .button { min-height: 44px; }
+}
+@media (max-width: 385px) {
+  .case-media-grid { grid-template-columns: minmax(0,1fr); }
+  .workspace .work-layout { padding-inline: 10px; }
+  .workspace .mobile-work-actions { gap: .15rem; }
+  .workspace .mobile-work-actions a { font-size: .73rem; }
+  .account-card { padding: .8rem; }
+  .report-step > legend { font-size: 1.7rem; }
+  .report-preview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .glass-header .brand-mark span { font-size: 1.35rem; }
+  .map-stage { height: 310px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .case-heading, .detail-layout .panel, .skeleton-tile { animation: none !important; }
+  .action-details, .button { transition: none !important; }
+}
+
+/* Visible, compact language choice, with keyboard focus and comfortable taps. */
+.site-language { flex: 0 0 auto; max-width: 102px; min-height: 40px; padding: 6px 5px;
+  border: 1px solid var(--line, #d5dfd4); border-radius: 10px; background: var(--surface, #fff);
+  color: var(--ink, #213627); font: inherit; font-size: 12px; }
+.site-language:focus-visible { outline: 3px solid #f7a84e; outline-offset: 2px; }
+@media (max-width: 420px) { .site-language { max-width: 82px; font-size: 11px; min-height: 42px; }
+  .glass-account { gap: 5px; } }

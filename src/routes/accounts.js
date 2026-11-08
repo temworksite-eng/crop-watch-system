@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
+import { normalizePhone } from '../phone.js';
 import { isUuid } from '../validation.js';
 import { accountError, passwordAllowed, rehydrateAuth } from './auth-flow.js';
 
@@ -42,14 +43,22 @@ export function accountRoutes(config, clients, requireSession) {
 
   router.patch('/account', requireSession, async (req, res) => {
     const name = text(req.body?.full_name);
-    const phone = text(req.body?.phone);
+    const phone = normalizePhone(req.body?.phone);
     const language = req.body?.language;
     const caseUpdates = req.body?.case_updates;
     if (name.length < 2 || name.length > 80) throw new HttpError(422, 'Enter a name between 2 and 80 characters.');
-    if (phone && (!/^[+0-9 ()-]{5,30}$/.test(phone) || !/\d/.test(phone))) throw new HttpError(422, 'Enter a valid contact phone number.');
+    if (!phone) throw new HttpError(422, 'Enter your Philippine mobile number (e.g. 09171234567).', { phone: 'A valid mobile number is required.' });
     if (!languageKeys.includes(language) || typeof caseUpdates !== 'boolean') throw new HttpError(422, 'Choose valid account preferences.');
     mutationData(await clients.service.rpc('cw_save_account', {
-      p_actor: req.actor.id, p_name: name, p_phone: phone || null, p_language: language, p_case_updates: caseUpdates,
+      p_actor: req.actor.id, p_name: name, p_phone: phone, p_language: language, p_case_updates: caseUpdates,
+    }));
+    res.sendStatus(204);
+  });
+
+  router.patch('/account/language', requireSession, async (req, res) => {
+    if (!languageKeys.includes(req.body?.language)) throw new HttpError(422, 'Choose English, Filipino or Cebuano.');
+    mutationData(await clients.service.rpc('cw_update_language', {
+      p_actor: req.actor.id, p_language: req.body.language,
     }));
     res.sendStatus(204);
   });
@@ -127,7 +136,7 @@ export function accountRoutes(config, clients, requireSession) {
         || text(reason).length < 3 || text(reason).length > 500 || req.body.confirmed !== true) {
       throw new HttpError(422, 'Choose the allowed role and account state, enter a reason, and confirm the change.');
     }
-    mutationData(await clients.service.rpc('cw_manage_account', {
+    mutationData(await clients.service.rpc('cw_manage_account_with_phone', {
       p_actor: req.actor.id, p_target: target, p_role: role, p_active: active, p_reason: text(reason),
     }));
     res.sendStatus(204);

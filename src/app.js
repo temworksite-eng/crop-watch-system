@@ -29,7 +29,7 @@ export function createApp(config = readConfig()) {
   app.use(helmet({
     contentSecurityPolicy: { directives: {
       defaultSrc: ["'self'"], imgSrc: ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org'],
-      mediaSrc: ["'self'"],
+      mediaSrc: ["'self'", 'blob:'],
       formAction: ["'self'"], frameAncestors: ["'none'"], upgradeInsecureRequests: config.secure ? [] : null,
     } },
     strictTransportSecurity: config.secure ? undefined : false,
@@ -101,8 +101,8 @@ export function createApp(config = readConfig()) {
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     let problem = error;
-    if (error.code === 'LIMIT_FILE_SIZE') problem = new HttpError(413, 'Choose a photo that is 5 MB or smaller.', { photo: 'The selected photo is too large.' });
-    else if (error.name === 'MulterError') problem = new HttpError(422, 'Attach up to three photos and check the form fields.', { photo: 'Choose up to three JPG, PNG or WebP photos.' });
+    if (error.code === 'LIMIT_FILE_SIZE') problem = new HttpError(413, 'Choose images under 5 MB and videos under 20 MB.');
+    else if (error.name === 'MulterError') problem = new HttpError(422, 'Attach up to three photos and two videos per report, or five files per case action.');
     else if (error.type === 'entity.too.large') problem = new HttpError(413, 'The request is too large.');
     else if (error.type === 'entity.parse.failed' || error instanceof URIError) problem = new HttpError(400, 'CropWatch could not read this request.');
     else if (!(error instanceof HttpError)) {

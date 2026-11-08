@@ -5,7 +5,18 @@ const path = location.pathname.replace(/\/$/, '') || '/';
 const publicHeader = !document.body.classList.contains('workspace');
 const header = document.querySelector('[data-site-header]');
 const footer = document.querySelector('[data-site-footer]');
-export const siteContext = api('/api/context', { redirectOnAuth: false });
+const languageKey = 'cropwatch:language';
+export const siteContext = api('/api/context', { redirectOnAuth: false }).then((context) => {
+  // Account preferences are authoritative for signed-in users. On the public
+  // pages, keep the chosen language in the browser without requiring sign-in.
+  if (!context.profile) {
+    let stored = 'en';
+    try { stored = localStorage.getItem(languageKey) || 'en'; } catch { /* Private browsing may block storage. */ }
+    context.language = ['en', 'fil', 'ceb'].includes(stored) ? stored : 'en';
+  }
+  document.documentElement.lang = context.language || 'en';
+  return context;
+});
 let notificationRequest;
 
 export function recentNotifications(refresh = false) {
@@ -77,7 +88,12 @@ function headerMarkup(context, pending) {
        <p id="site-sign-out-message" class="notice" role="status" hidden></p>`, 'glass-profile')}`
     : pending ? '<span class="header-loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Checking session</span></span>'
       : navLink('/sign-in', l('signIn'), 'glass-sign-in') + navLink('/register', l('register'), 'button primary glass-register');
-  return `${brand(path === '/' ? '#top' : '/')}<nav class="glass-nav" aria-label="Main navigation">${nav}</nav><div class="glass-account">${account}</div>`;
+  const languages = [['en','English'], ['fil','Filipino'], ['ceb','Cebuano']];
+  const selector = `<label for="site-language" class="visually-hidden">Website language</label>
+    <select id="site-language" class="site-language" aria-label="Website language">
+      ${languages.map(([code,name]) => `<option value="${code}" ${language === code ? 'selected' : ''}>${name}</option>`).join('')}
+    </select>`;
+  return `${brand(path === '/' ? '#top' : '/')}<nav class="glass-nav" aria-label="Main navigation">${nav}</nav><div class="glass-account">${selector}${account}</div>`;
 }
 
 function renderFooter(profile) {
@@ -154,6 +170,26 @@ function bindDropdowns() {
   });
 }
 
+function bindLanguage(profile) {
+  const selector = header?.querySelector('#site-language');
+  if (!selector) return;
+  const previous = selector.value;
+  selector.addEventListener('change', async () => {
+    const chosen = selector.value;
+    selector.disabled = true;
+    try {
+      if (profile) await api('/api/account/language', { method: 'PATCH', body: { language: chosen } });
+      else localStorage.setItem(languageKey, chosen);
+      location.reload();
+    } catch (error) {
+      selector.value = previous;
+      selector.disabled = false;
+      // The user's previous preference is preserved on a failed request.
+      alert(error.message || 'Unable to save the language preference.');
+    }
+  });
+}
+
 function bindAccount() {
   const signOut = header.querySelector('#site-sign-out');
   if (!signOut) return;
@@ -201,12 +237,14 @@ siteContext.then(({ profile, language }) => {
     header.innerHTML = headerMarkup({ profile, language });
     bindDropdowns();
     bindAccount();
+    bindLanguage(profile);
   }
   renderFooter(profile);
 }).catch(() => {
   if (header) {
     header.innerHTML = headerMarkup({});
     bindDropdowns();
+    bindLanguage(null);
   }
   renderFooter(null);
 });

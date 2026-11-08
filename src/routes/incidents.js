@@ -3,8 +3,11 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
-import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
+import { digest, encodePhoto, storePhoto } from '../photos.js';
+import { acceptReportMedia, acceptActionMedia, prepareMedia, uploadMedia } from '../media.js';
 import { PHOTO_BUCKET } from '../supabase.js';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { isUuid, validateAction, validateReport } from '../validation.js';
 import { filteredReports, reportCsv, reportFilters } from './report-filters.js';
 import { reportLocation } from '../geography.js';
@@ -122,11 +125,13 @@ export function incidentRoutes(clients, requireSession) {
     res.json({ report: receiptResult(receipt) });
   });
 
-  router.post('/incidents', requireSession, farmerOnly, limitSubmissions, acceptPhoto, async (req, res) => {
+  router.post('/incidents', requireSession, farmerOnly, limitSubmissions, acceptReportMedia, async (req, res) => {
     const input = validateReport(req.body);
-    const files = req.files || [];
+    const files = req.files?.photo || [];
+    const videoFiles = req.files?.video || [];
+    const media = await prepareMedia(videoFiles);
     const hashes = files.map((file) => digest(file.buffer));
-    const fingerprint = digest(JSON.stringify([input, hashes.length > 1 ? hashes : hashes[0] ?? null]));
+    const fingerprint = digest(JSON.stringify([input, hashes.length > 1 ? hashes : hashes[0] ?? null, media.map((item) => item.hash)]));
     const existing = await findSubmission(req, input.submission_key);
     if (existing) {
       if (existing.submission_hash !== fingerprint) {
@@ -151,7 +156,8 @@ export function incidentRoutes(clients, requireSession) {
       const path = req.actor.id + '/' + input.submission_key + '/' + photo.hash + '.webp';
       await storePhoto(bucket, path, photo.bytes);
     }
-    const [result] = mutationData(await clients.service.rpc('cw_submit_report', {
+    const mediaRefs = await uploadMedia(clients.service.storage.from('cropwatch-case-media'), req.actor.id, input.submission_key, media);
+    const [result] = mutationData(await clients.service.rpc('cw_submit_report_media', {
       p_farmer: req.actor.id, p_key: input.submission_key, p_hash: fingerprint, p_barangay: input.barangay_id,
       p_crop: input.crop, p_observed_on: input.observed_on, p_suspected_type: input.suspected_type, p_description: input.description,
       p_details: {
@@ -160,6 +166,7 @@ export function incidentRoutes(clients, requireSession) {
         barangay_name: input.barangay_name,
       },
       p_photos: photos.map((photo) => ({ digest: photo.hash, bytes: photo.bytes.length })),
+      p_media: mediaRefs,
     }));
     res.status(result.replayed ? 200 : 201).json({ report: receiptResult(result), replayed: result.replayed });
   });
@@ -167,7 +174,7 @@ export function incidentRoutes(clients, requireSession) {
   router.get('/incidents/:id', requireSession, async (req, res) => {
     const incident = await readCase(req, req.params.id);
     const staff = req.actor.role !== 'farmer';
-    const [photoResult, historyResult, findingResult, assignmentResult, noteResult] = await Promise.all([
+    const [photoResult, historyResult, findingResult, assignmentResult, noteResult, eventResult, mediaResult] = await Promise.all([
       req.db.from('incident_photos').select('id, created_at').eq('incident_id', incident.id).order('created_at').order('id'),
       req.db.from('status_history').select('from_status, to_status, rejection_reason, remarks, actor_role, changed_by, created_at')
         .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
@@ -177,37 +184,90 @@ export function incidentRoutes(clients, requireSession) {
         .eq('incident_id', incident.id).maybeSingle() : { data: null, error: null },
       staff ? req.db.from('case_notes').select('author_id, message, created_at').eq('incident_id', incident.id)
         .order('created_at', { ascending: false }) : { data: [], error: null },
+      req.db.from('case_events').select('id, actor_id, action, message, recommendations, created_at, visibility')
+        .eq('incident_id', incident.id).order('created_at', { ascending: false }),
+      req.db.from('case_media').select('id, event_id, content_type, size_bytes, created_at')
+        .eq('incident_id', incident.id).order('created_at'),
     ]);
     const history = dataOf(historyResult);
     const notes = dataOf(noteResult);
     const assignment = dataOf(assignmentResult);
+    const events = dataOf(eventResult);
+    const media = dataOf(mediaResult);
     let reporter = null;
+    const contacts = { farmer: null, technician: null };
     if (staff) {
       const ids = [...new Set([incident.farmer_id, assignment?.technician_id, assignment?.assigned_by,
-        ...history.map((entry) => entry.changed_by), ...notes.map((entry) => entry.author_id)].filter(Boolean))];
+        ...history.map((entry) => entry.changed_by), ...notes.map((entry) => entry.author_id), ...events.map((entry) => entry.actor_id)].filter(Boolean))];
       const people = dataOf(await clients.service.from('profiles').select('id, full_name').in('id', ids));
       const names = new Map(people.map((person) => [person.id, person.full_name]));
       reporter = names.get(incident.farmer_id);
       history.forEach((entry) => { entry.actor_name = names.get(entry.changed_by); });
       notes.forEach((entry) => { entry.author_name = names.get(entry.author_id); });
+      events.forEach((entry) => { entry.author_name = names.get(entry.actor_id); });
       if (assignment) {
         assignment.technician_name = names.get(assignment.technician_id);
         assignment.administrator_name = names.get(assignment.assigned_by);
       }
     }
+    const phoneIds = [staff ? incident.farmer_id : null, assignment?.technician_id].filter(Boolean);
+    if (phoneIds.length) {
+      const numbers = dataOf(await clients.service.from('account_preferences').select('profile_id, phone').in('profile_id', phoneIds));
+      const byUser = new Map(numbers.map(({ profile_id, phone }) => [profile_id, phone]));
+      if (staff) contacts.farmer = byUser.get(incident.farmer_id) || null;
+      if (assignment) contacts.technician = byUser.get(assignment.technician_id) || null;
+    }
     res.json({
-      incident, reporter, assignment, photos: dataOf(photoResult),
+      incident, reporter, contacts, assignment, photos: dataOf(photoResult), media, events,
       history, notes, findings: dataOf(findingResult),
     });
   });
 
-  router.post('/incidents/:id/actions', requireSession, async (req, res) => {
+  router.post('/incidents/:id/actions', requireSession, acceptActionMedia, async (req, res) => {
     const action = validateAction(req.body, req.actor.role);
     const incident = await readCase(req, req.params.id);
-    const status = mutationData(await clients.service.rpc('cw_staff_action', {
-      p_actor: req.actor.id, p_incident: incident.id, ...action,
+    const key = req.body?.action_key || randomUUID();
+    if (!isUuid(key)) throw new HttpError(422, 'The case action key is invalid. Refresh and try again.');
+    const media = await prepareMedia(req.files || []);
+    const mediaRefs = await uploadMedia(clients.service.storage.from('cropwatch-case-media'), req.actor.id, key, media);
+    const status = mutationData(await clients.service.rpc('cw_record_case_action', {
+      p_actor: req.actor.id, p_incident: incident.id, ...action, p_key: key, p_media: mediaRefs,
     }));
     res.json({ status });
+  });
+
+
+  // Media never gets a public Storage URL. Re-check the active caller's case
+  // membership using RLS before fetching the private object server-side.
+  router.get('/incidents/:id/media/:mediaId', requireSession, async (req, res) => {
+    const incident = await readCase(req, req.params.id);
+    if (!isUuid(req.params.mediaId)) throw unavailable();
+    const visible = dataOf(await req.db.from('case_media').select('id, content_type')
+      .eq('incident_id', incident.id).eq('id', req.params.mediaId).maybeSingle());
+    if (!visible) throw unavailable();
+    const item = dataOf(await clients.service.from('case_media').select('object_path, content_type')
+      .eq('incident_id', incident.id).eq('id', visible.id).maybeSingle());
+    if (!item) throw unavailable();
+    const signed = dataOf(await clients.service.storage.from('cropwatch-case-media').createSignedUrl(item.object_path, 60));
+    const requestedRange = req.get('range');
+    if (requestedRange && !/^bytes=\d*-\d*$/.test(requestedRange)) {
+      return res.status(416).end();
+    }
+    let upstream;
+    try {
+      upstream = await fetch(signed.signedUrl, { redirect: 'error', signal: AbortSignal.timeout(45000),
+        headers: requestedRange ? { Range: requestedRange } : {} });
+      if (![200, 206].includes(upstream.status) || !upstream.body) throw new Error('Storage media unavailable');
+    } catch { throw new HttpError(503, 'This attachment could not be opened. Try again.'); }
+    res.set({ 'Content-Type': visible.content_type, 'Cache-Control': 'private, no-store',
+      'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'inline' });
+    for (const header of ['content-range', 'content-length']) {
+      if (upstream.headers.has(header)) res.set(header, upstream.headers.get(header));
+    }
+    res.status(upstream.status);
+    try { await pipeline(Readable.fromWeb(upstream.body), res); }
+    catch (error) { if (!res.headersSent) throw error; else res.destroy(error); }
   });
 
   router.get('/incidents/:id/photos/:photoId', requireSession, async (req, res) => {

@@ -4,7 +4,7 @@
 
 CropWatch is a college proposal pending instructor approval and validation with a Municipal Agriculture Office (MAO). Use fictional accounts and observations when demonstrating the app. The report form uses real Caraga geography from the PSA PSGC. Monitoring shows role-scoped report counts at approximate barangay points. The project does not collect farm GPS coordinates or provide automated diagnosis, pesticide prescriptions, SMS, or visit scheduling.
 
-If you already run CropWatch, see [UPGRADE.md](UPGRADE.md) for the existing clone and migration steps.
+If you already run CropWatch, see [UPGRADE.md](UPGRADE.md) and **[CROPWATCH_2026_MOBILE_HANDOFF.md](CROPWATCH_2026_MOBILE_HANDOFF.md)** for the latest migration, testing and deployment details.
 
 For the current mobile usability, role queues, map, Facebook and single-video hero update, read [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md) and [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md). Merge the update into your existing repository; keep your local `.env` and all applied migrations.
 
@@ -33,6 +33,7 @@ For the current mobile usability, role queues, map, Facebook and single-video he
    | 2 | `supabase/migrations/20261106023440_cropwatch_permissions_and_workflow.sql` | Profile trigger, row permissions, Storage restrictions, and atomic case operations |
    | 3 | `supabase/migrations/20261106170515_cropwatch_workspace_upgrade.sql` | Expanded cases, notifications, account preferences, auditing, and reporting aggregates |
    | 4 | `supabase/migrations/20261106194648_cropwatch_caraga_locations.sql` | Structured Caraga incident locations, compatible submission, and geographic monitoring filters |
+   | 5 | `supabase/migrations/20261108093000_cropwatch_contacts_case_events_media.sql` | Contact validation, private media bucket, per-action evidence, notification events, messaging, language, and RLS |
 
 3. Use the project **Connect** dialog for the project URL and publishable key. Get a dedicated secret key under **Settings > API Keys**. In VS Code, edit `.env` with your own values.
 
@@ -47,13 +48,13 @@ For the current mobile usability, role queues, map, Facebook and single-video he
 
 4. In **Authentication**, enable Email/password and new user sign-ups. Keep anonymous sign-ins disabled. Follow [account provider setup](UPGRADE.md#account-provider-setup) for confirmation, recovery, public email delivery with custom SMTP, and optional Facebook access.
 
-Supabase stores report rows in PostgreSQL, account credentials in Auth, and re-encoded photos in the private `cropwatch-incident-photos` bucket. Keep the secret key in `.env` on your machine or in the Render environment settings. The frontend receives neither Supabase key.
+Supabase stores report rows in PostgreSQL, account credentials in Auth, and media in the private `cropwatch-incident-photos` and `cropwatch-case-media` buckets. Keep the secret key in `.env` on your machine or in the Render environment settings. The frontend receives neither Supabase key.
 
 [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) · [Storage buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals)
 
 ## 3. Generate fictional accounts and run
 
-Run the account command once with `ENABLE_DEMO_TOOLS=1`. It prints an email address and a randomly generated password per role in your VS Code terminal.
+Run the account command once with `ENABLE_DEMO_TOOLS=1`. It prints an email address and a randomly generated password per role in your VS Code terminal. Demo-only, fictional contact numbers are assigned; never call or text those numbers.
 
 ```powershell
 npm.cmd run demo:accounts
@@ -90,7 +91,7 @@ A farmer sees their own reports, a technician sees assigned cases, and an admini
 
 Remember Me makes the HTTP-only refresh cookie persistent for 30 days after issue or renewal, subject to Supabase session settings. Without it, session cookies are used. Sign-out revokes the current session and clears the cookies.
 
-A report accepts up to three optional JPG, PNG, or WebP photos of up to 5 MB each. The server validates the actual image, re-encodes it to WebP without metadata, and serves it through a case-authorized route. Save Draft stores text on the current device. Reattach photos when reopening a draft.
+A report accepts up to three optional JPG, PNG, or WebP photos of up to 5 MB each, plus two MP4/WebM videos of up to 20 MB each. Case actions accept up to five combined image/video files. The server validates the actual image, re-encodes it to WebP without metadata, and serves it through a case-authorized route. Save Draft stores text on the current device. Reattach media when reopening a draft.
 
 Each report attempt has a submission key. A retry with the same payload can recover the original reference. If Storage fails, the case and receipt are withheld. If Storage accepts a file and the subsequent database request fails, retry with the same draft. An abandoned attempt can leave an unlinked private object. If you need to remove an abandoned object, stop report submissions, compare its full path to `public.incident_photos.object_path` in the SQL Editor, and remove only confirmed unlinked objects through the Storage dashboard.
 
@@ -101,8 +102,8 @@ npm.cmd test
 npm.cmd run test:supabase
 ```
 
-- `npm.cmd test` runs without Supabase credentials. It uses local PostgreSQL WASM for the real migrations and SQL permissions, along with small Auth and Storage table fixtures. It also tests Express access handling, upload validation, and recovery from a failed Storage write.
-- `npm.cmd run test:supabase` requires all four migrations, the configured `.env`, and `ENABLE_DEMO_TOOLS=1`. It starts its own local Express instance on an unused port. It creates five temporary fictional accounts, verifies the complete workflow and Caraga monitoring, tests concurrent submission, and checks denied access at the page, API, Data API, and Storage layers. It attempts to remove only the test accounts, reports, and photos that it created.
+- `npm.cmd test` runs without Supabase credentials, provided native image dependencies are installed for your OS. It uses local PostgreSQL WASM for the real migrations and SQL permissions, along with small Auth and Storage table fixtures. It also tests Express access handling, upload validation, and recovery from a failed Storage write.
+- `npm.cmd run test:supabase` requires all five migrations, the configured `.env`, and `ENABLE_DEMO_TOOLS=1`. It starts its own local Express instance on an unused port. It creates five temporary fictional accounts, verifies the complete workflow and Caraga monitoring, tests concurrent submission, and checks denied access at the page, API, Data API, and Storage layers. It attempts to remove only the test accounts, reports, and photos that it created.
 - In Brave, open DevTools with **Ctrl+Shift+I** and toggle the device toolbar with **Ctrl+Shift+M**. At a phone width such as 390 px and at desktop width, try the report form and queues. Check the selected photo preview, keyboard focus, text status labels, and case cards on a narrow screen. Use a text file or an image over 5 MB to check inline errors. Refresh My Reports after a valid submission.
 - For a manual access check, copy the case URL and the **Open photo** URL while signed in as the original farmer. Sign out and try both URLs as the second farmer and the unassigned technician. Both accounts should be denied.
 
@@ -145,4 +146,4 @@ In the service environment, set `NODE_ENV=production`, `NODE_VERSION=24.22.1`, t
 | `test/` | Local HTTP, upload validation, and SQL workflow checks |
 | `render.yaml` | Dedicated Render service configuration |
 
-The homepage plays only the original local rice-field MP4 with a static fallback and reduced-motion support. The original MP4 is an animation of a photograph and should not be described as filmed vegetation movement. No external hero video is requested. See `public/assets/homepage-credits.txt` for photo and map sources. League Gothic, Manrope, and Newsreader have SIL Open Font License files in `public/assets/`.
+The homepage plays only the original local rice-field MP4 with a static fallback and reduced-motion support. The original MP4 is an animation of a photograph and should not be described as filmed vegetation movement. No external hero video is requested. See `public/assets/homepage-credits.txt` for photo and map sources. League Gothic, Manrope, and Newsreader were bundled under the SIL Open Font License in the original source; to restore their precise appearance, copy the four `.woff2` files from your own original CropWatch ZIP (see the handoff notes).

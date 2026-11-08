@@ -44,15 +44,15 @@ try {
     location.replace('/sign-in?reason=session' + (path === '/farmer/report' ? '&next=report' : ''));
   } else {
     navigation(profile, language);
-    if (path === '/farmer/report') await (await import('./report.js')).renderReport(main, profile);
-    else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
+    if (path === '/farmer/report') await (await import('./report.js')).renderReport(main, profile, language);
+    else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2], language);
     else if (path === '/account') await (await import('./settings.js')).renderAccount(main);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
     else if (path === '/monitoring') (await import('./monitoring.js')).renderMonitoring(main, profile);
     else if (path === '/administrator/users') (await import('./admin.js')).renderUsers(main);
     else if (path === '/administrator/audit') (await import('./admin.js')).renderAudit(main);
     else if (path === '/administrator/settings') (await import('./admin.js')).renderAdminSettings(main);
-    else (await import('./overview.js')).renderOverview(main, profile, path.endsWith('/reports'));
+    else (await import('./overview.js')).renderOverview(main, profile, path.endsWith('/reports'), language);
   }
 } catch (error) {
   main.innerHTML = `<section class="panel padded"><h1>Workspace unavailable</h1>

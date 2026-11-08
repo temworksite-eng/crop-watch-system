@@ -47,10 +47,10 @@ function flowClient(clients, saved = []) {
 const confirmationPath = '/auth/confirmation/callback';
 const confirmationMessage = 'Check your inbox and spam folder. Open the latest confirmation link in this browser to finish signing up.';
 
-export async function startRegistration(res, config, clients, { name, email, password }) {
+export async function startRegistration(res, config, clients, { name, email, password, phone }) {
   const { auth, verifiers } = flowClient(clients);
   const { data, error } = await auth.signUp({
-    email, password, options: { data: { full_name: name }, emailRedirectTo: config.origin + confirmationPath },
+    email, password, options: { data: { full_name: name, phone }, emailRedirectTo: config.origin + confirmationPath },
   });
   if (error?.code === 'weak_password') {
     throw new HttpError(422, 'Choose a stronger password.', { password: 'Try a longer password with mixed characters.' });
