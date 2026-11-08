@@ -99,7 +99,7 @@ function renderArticle(main) {
     ...similar.filter((item) => item.crop !== article.crop && item.topic === article.topic),
     ...similar.filter((item) => item.crop !== article.crop && item.topic !== article.topic)].slice(0, 2);
   document.title = article.title + ' | CropWatch';
-  main.innerHTML = `<article class="panel prose resource-article">
+  main.innerHTML = `<article class="panel prose resource-article" data-no-translate>
     <a class="back-link" href="${back}">← Back to Knowledge Center</a>
     <p class="eyebrow">${escapeHtml(article.crop)} · ${escapeHtml(article.topic)}</p>
     <h1>${escapeHtml(article.title)}</h1><p class="article-lead">${escapeHtml(article.description)}</p>

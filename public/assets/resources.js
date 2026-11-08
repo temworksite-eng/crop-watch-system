@@ -2,7 +2,7 @@ import { escapeHtml, icon } from './ui.js';
 import { resources } from './resource-catalog.js';
 
 export function resourceCards(items, query = '') {
-  return items.map((item) => `<article class="panel resource-card">
+  return items.map((item) => `<article class="panel resource-card" data-no-translate>
     ${item.image ? `<img class="resource-image" src="/assets/${item.image[0]}" alt="${escapeHtml(item.image[1])}" width="640" height="320" loading="lazy">` : ''}
     <div class="resource-card-body"><div class="resource-card-meta">
       <span class="panel-icon">${icon(item.icon)}</span><span class="eyebrow">${escapeHtml(item.crop)} · ${escapeHtml(item.topic)}</span></div>

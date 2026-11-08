@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { normalizePhone, phoneHelp } from '../contact.js';
 import { dataOf, HttpError } from '../errors.js';
-import { normalizePhone } from '../phone.js';
 import { authUnavailable, clearSession, setSession } from '../middleware/session.js';
 import { accountError, authFlowRoutes, clearAuthFlows, emailPattern, passwordAllowed, startRegistration } from './auth-flow.js';
 
@@ -19,10 +19,10 @@ export function authRoutes(config, clients, sessions) {
   router.get('/context', async (req, res) => {
     const profile = await sessions.read(req, res);
     const preferences = profile
-      ? dataOf(await req.db.from('account_preferences').select('language').eq('profile_id', profile.id).maybeSingle())
+      ? dataOf(await req.db.from('account_preferences').select('language, phone').eq('profile_id', profile.id).maybeSingle())
       : null;
     const facebook = clients ? await clients.facebookAvailable() : false;
-    res.json({ profile, language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking) });
+    res.json({ profile, contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)), language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking) });
   });
 
   router.post('/auth/sign-in', limit, async (req, res) => {
@@ -59,8 +59,8 @@ export function authRoutes(config, clients, sessions) {
     const confirmation = req.body?.confirm_password;
     const phone = normalizePhone(req.body?.phone);
     const fields = {};
-    if (!phone) fields.phone = 'Enter a Philippine mobile number (e.g. 09171234567).';
     if (name.length < 2 || name.length > 80) fields.full_name = 'Enter a name between 2 and 80 characters.';
+    if (!phone) fields.phone = phoneHelp;
     if (!emailPattern.test(email) || email.length > 254) fields.email = 'Enter a valid email address.';
     if (!passwordAllowed(password)) fields.password = 'Use at least 10 characters and no more than 72 bytes.';
     if (typeof confirmation !== 'string' || confirmation !== password) {

@@ -1,22 +1,12 @@
 import { api, busy, dateText, escapeHtml, icon, loading, notice, roleLabels, rolePaths } from './ui.js';
+import { getLanguage, initializeLanguage, saveLanguage, tr } from './i18n.js';
 import { label } from './locale.js';
 
 const path = location.pathname.replace(/\/$/, '') || '/';
 const publicHeader = !document.body.classList.contains('workspace');
 const header = document.querySelector('[data-site-header]');
 const footer = document.querySelector('[data-site-footer]');
-const languageKey = 'cropwatch:language';
-export const siteContext = api('/api/context', { redirectOnAuth: false }).then((context) => {
-  // Account preferences are authoritative for signed-in users. On the public
-  // pages, keep the chosen language in the browser without requiring sign-in.
-  if (!context.profile) {
-    let stored = 'en';
-    try { stored = localStorage.getItem(languageKey) || 'en'; } catch { /* Private browsing may block storage. */ }
-    context.language = ['en', 'fil', 'ceb'].includes(stored) ? stored : 'en';
-  }
-  document.documentElement.lang = context.language || 'en';
-  return context;
-});
+export const siteContext = api('/api/context', { redirectOnAuth: false });
 let notificationRequest;
 
 export function recentNotifications(refresh = false) {
@@ -31,11 +21,11 @@ export function recentNotifications(refresh = false) {
 
 export function notificationItems(items, compact = false) {
   return items.length ? '<ul class="notification-list">' + items.map((item) => {
-    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) : '/account';
+    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '') : '/account';
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.message)}</span>
       <time datetime="${escapeHtml(item.created_at)}">${dateText(item.created_at, true)}</time></a>
-      ${!compact && !item.read_at ? `<button class="button quiet" data-mark-read="${escapeHtml(item.id)}" type="button">Mark as read</button>` : ''}</li>`;
+      ${!compact ? `<button class="button quiet" ${item.read_at ? 'data-mark-unread' : 'data-mark-read'}="${escapeHtml(item.id)}" type="button">${item.read_at ? 'Mark unread' : 'Mark as read'}</button>` : ''}</li>`;
   }).join('') + '</ul>' : '<p class="muted notification-empty">You have no notifications yet.</p>';
 }
 
@@ -70,7 +60,7 @@ function explore(profile, title) {
 
 function headerMarkup(context, pending) {
   const { profile, language } = context;
-  const l = (key) => label(key, language);
+  const l = (key) => label(key, 'en');
   const home = navLink('/', l('home'), 'glass-home');
   const learn = navLink('/knowledge', l('knowledge'));
   const nav = publicHeader
@@ -81,19 +71,16 @@ function headerMarkup(context, pending) {
       '<h2>Notifications</h2><div id="header-notifications">' + loading('Loading notifications…') + '</div>' + navLink('/notifications', 'View all notifications'),
       'glass-bell')}
     ${drop('profile', `<span class="avatar" aria-hidden="true">${escapeHtml(Array.from(profile.full_name)[0])}</span>
-      <span class="profile-button-name">${escapeHtml(profile.full_name)}</span><span class="visually-hidden">Account menu</span>${icon('chevron')}`,
-      `<div class="drop-identity"><strong>${escapeHtml(profile.full_name)}</strong><span>${escapeHtml(roleLabels[profile.role])}</span></div>
+      <span class="profile-button-name" data-user-content>${escapeHtml(profile.full_name)}</span><span class="visually-hidden">Account menu</span>${icon('chevron')}`,
+      `<div class="drop-identity"><strong data-user-content>${escapeHtml(profile.full_name)}</strong><span>${escapeHtml(roleLabels[profile.role])}</span></div>
        ${navLink(rolePaths[profile.role], l('dashboard'))}${learn}${navLink('/account', l('account'))}
        <button id="site-sign-out" type="button">${escapeHtml(l('signOut'))}</button>
        <p id="site-sign-out-message" class="notice" role="status" hidden></p>`, 'glass-profile')}`
     : pending ? '<span class="header-loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Checking session</span></span>'
       : navLink('/sign-in', l('signIn'), 'glass-sign-in') + navLink('/register', l('register'), 'button primary glass-register');
-  const languages = [['en','English'], ['fil','Filipino'], ['ceb','Cebuano']];
-  const selector = `<label for="site-language" class="visually-hidden">Website language</label>
-    <select id="site-language" class="site-language" aria-label="Website language">
-      ${languages.map(([code,name]) => `<option value="${code}" ${language === code ? 'selected' : ''}>${name}</option>`).join('')}
-    </select>`;
-  return `${brand(path === '/' ? '#top' : '/')}<nav class="glass-nav" aria-label="Main navigation">${nav}</nav><div class="glass-account">${selector}${account}</div>`;
+  const languageMenu = drop('language', '<span data-language-tag data-user-content>' + (getLanguage() === 'en' ? 'EN' : getLanguage() === 'fil' ? 'FIL' : 'CEB') + '</span><span class="visually-hidden">Language</span>',
+    '<label class="language-select">Language<select data-interface-language><option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano / Bisaya</option></select></label><small class="language-review-note">Filipino and Cebuano wording is awaiting review by Farmers and MAO personnel.</small><p class="notice" data-language-feedback role="status" hidden></p>', 'glass-language');
+  return `${brand(path === '/' ? '#top' : '/')}<nav class="glass-nav" aria-label="Main navigation">${nav}</nav><div class="glass-account">${languageMenu}${account}</div>`;
 }
 
 function renderFooter(profile) {
@@ -171,22 +158,13 @@ function bindDropdowns() {
 }
 
 function bindLanguage(profile) {
-  const selector = header?.querySelector('#site-language');
-  if (!selector) return;
-  const previous = selector.value;
-  selector.addEventListener('change', async () => {
-    const chosen = selector.value;
-    selector.disabled = true;
-    try {
-      if (profile) await api('/api/account/language', { method: 'PATCH', body: { language: chosen } });
-      else localStorage.setItem(languageKey, chosen);
-      location.reload();
-    } catch (error) {
-      selector.value = previous;
-      selector.disabled = false;
-      // The user's previous preference is preserved on a failed request.
-      alert(error.message || 'Unable to save the language preference.');
-    }
+  const control = header.querySelector('[data-interface-language]');
+  control.value = getLanguage();
+  control.addEventListener('change', async () => {
+    const feedback = header.querySelector('[data-language-feedback]');
+    notice(feedback);
+    try { await saveLanguage(control.value, profile); }
+    catch(error) { notice(feedback, error.message, 'warning'); }
   });
 }
 
@@ -222,6 +200,8 @@ function bindAccount() {
   refresh();
   bell.addEventListener('toggle', () => { if (bell.open) refresh(true); });
   addEventListener('cropwatch:notifications-read', () => refresh(true));
+  setInterval(() => { if (!document.hidden && navigator.onLine) refresh(true); }, 45000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
 }
 
 if (header) {
@@ -232,12 +212,14 @@ if (header) {
   update();
   addEventListener('scroll', update, { passive: true });
 }
-siteContext.then(({ profile, language }) => {
+siteContext.then(context => {
+  const { profile, language } = context;
+  initializeLanguage(context);
   if (header) {
     header.innerHTML = headerMarkup({ profile, language });
     bindDropdowns();
-    bindAccount();
     bindLanguage(profile);
+    bindAccount();
   }
   renderFooter(profile);
 }).catch(() => {

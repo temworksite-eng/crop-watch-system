@@ -84,12 +84,13 @@ export function renderUsers(main) {
     if (!user) return;
     const form = editDialog('Manage ' + user.full_name,
       `<div class="field"><label for="edit-role">Role</label><select id="edit-role" name="role">${options(roleChoices)}</select></div>
+      <div class="field"><label for="edit-phone">Contact phone number</label><input id="edit-phone" name="phone" type="tel" autocomplete="tel" required maxlength="40" value="${escapeHtml(user.phone)}"></div>
       <label class="checkbox-line"><input name="active" type="checkbox" ${user.active ? 'checked' : ''}> Account is active</label>
       <p class="hint">Deactivating the account ends its current sessions. Reports and audit records are retained.</p>
       <div class="field"><label for="edit-reason">Reason for change</label><textarea id="edit-reason" name="reason" minlength="3" maxlength="500" required></textarea></div>
       <label class="checkbox-line"><input name="confirmed" type="checkbox" required> I confirm this access change</label>`,
       (form, values) => api('/api/admin/users/' + encodeURIComponent(user.id), {
-        method: 'PATCH', body: { role: values.role, reason: values.reason, active: form.elements.active.checked, confirmed: form.elements.confirmed.checked },
+        method: 'PATCH', body: { role: values.role, phone: values.phone, reason: values.reason, active: form.elements.active.checked, confirmed: form.elements.confirmed.checked },
       }),
       () => { notice(feedback, 'Account changes saved and recorded in the audit log.'); load(); });
     form.elements.role.value = user.role;
@@ -97,11 +98,12 @@ export function renderUsers(main) {
   load();
 }
 
-const auditLabels = { account_changed: 'Account access changed', case_reassigned: 'Case reassigned', reporting_area_saved: 'Reporting area saved' };
+const auditLabels = { contact_updated: 'Contact information updated', account_changed: 'Account access changed', case_reassigned: 'Case reassigned', reporting_area_saved: 'Reporting area saved' };
 function auditDetails(item) {
   const { action, details: d } = item;
   if (action === 'account_changed') return (roleLabels[d.old_role] || d.old_role) + ' → ' + (roleLabels[d.new_role] || d.new_role)
     + ' · ' + (d.active ? 'Active' : 'Inactive') + ' · ' + d.reason;
+  if (action === 'contact_updated') return d.reason;
   if (action === 'case_reassigned') return d.case + ' · ' + d.reason;
   if (action === 'reporting_area_saved') return d.name + ' · ' + (d.active ? 'Open for reporting' : 'Inactive') + ' · ' + (d.mapped ? 'Mapped' : 'No coordinates');
   return '';

@@ -1,4 +1,5 @@
 import { api, busy, fieldErrors, notice } from './ui.js';
+import { normalizePhone } from './phone.js';
 import { siteContext } from './site.js';
 
 const form = document.querySelector('#account-form');
@@ -81,6 +82,11 @@ form.addEventListener('submit', async (event) => {
   if ((mode === 'register' || mode === 'reset-password') && body.password !== body.confirm_password) {
     fieldErrors(form, { confirm_password: 'Enter the same password again.' });
     return;
+  }
+  if (mode === 'register') {
+    const phone = normalizePhone(body.phone);
+    if (!phone) { fieldErrors(form, { phone: 'Enter a Philippine mobile number such as 09XXXXXXXXX, or an international number beginning with +.' }); return; }
+    body.phone = phone;
   }
   if (mode !== 'register') delete body.confirm_password;
   if (mode === 'register' && new TextEncoder().encode(body.password).length > 72) {

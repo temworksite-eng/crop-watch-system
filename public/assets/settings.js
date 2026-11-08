@@ -1,4 +1,5 @@
-import { api, busy, confirmAction, dateText, escapeHtml, icon, loading, notice, roleLabels } from './ui.js';
+import { api, busy, confirmAction, dateText, escapeHtml, icon, loading, notice, fieldErrors, roleLabels } from './ui.js';
+import { saveLanguage } from './i18n.js';
 import { notificationItems } from './site.js';
 
 export function workHeading(title, description, label = 'Workspace') {
@@ -18,17 +19,17 @@ export async function renderAccount(main) {
   const { profile, email, created_at, providers, preferences, facebookLinking } = data;
   main.innerHTML = workHeading('Account Settings', 'Manage your profile, preferences, and sign-in methods.', 'My account')
     + `<p id="settings-message" class="notice" role="status" tabindex="-1" hidden></p><div class="settings-grid">
-    <section class="panel padded"><h2>Profile and preferences</h2>
+    <section class="panel padded"><h2>Profile and preferences</h2>${new URLSearchParams(location.search).get('required') === 'phone' || !preferences.phone ? '<p class="notice warning">Add your contact phone number before submitting reports or case actions.</p>' : ''}
       <dl class="detail-facts"><div><dt>Role</dt><dd>${escapeHtml(roleLabels[profile.role])}</dd></div>
         <div><dt>Account email</dt><dd>${escapeHtml(email || 'No email provided')}</dd></div>
         <div><dt>Joined</dt><dd>${dateText(created_at)}</dd></div></dl>
       <form id="profile-form">
         <div class="field"><label for="profile-name">Display name</label><input id="profile-name" name="full_name" value="${escapeHtml(profile.full_name)}" autocomplete="name" minlength="2" maxlength="80" required></div>
-        <div class="field"><label for="profile-phone">Mobile number (required)</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="20" placeholder="0917 123 4567" required></div>
-        <div class="field"><label for="profile-language">Navigation language</label><select id="profile-language" name="language">
+        <div class="field"><label for="profile-phone">Contact phone number</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="40" required placeholder="09XXXXXXXXX or +country code"><p class="field-error" data-error="phone" id="profile-phone-error" hidden></p><p class="hint">Only authorized people involved in your case can see your number.</p></div>
+        <div class="field"><label for="profile-language">Interface language</label><select id="profile-language" name="language">
           <option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano / Bisaya</option></select>
-          <p class="hint">Your selected language is saved after refresh. Filipino and Cebuano translations remain subject to review by fluent speakers.</p></div>
-        <label class="checkbox-line"><input name="case_updates" type="checkbox" ${preferences.case_updates ? 'checked' : ''}> Receive in-app case updates</label>
+          <p class="hint">This changes the core Farmer interface. Agricultural guides and user-written messages keep their original language. Filipino and Cebuano wording needs review by Farmers and MAO personnel.</p></div>
+        <p class="hint">Case notifications are always available in your in-app inbox. CropWatch does not send email, SMS, or push case alerts.</p>
         <div class="button-row"><button type="submit" class="button primary">Save profile</button></div>
       </form>
     </section>
@@ -58,10 +59,12 @@ export async function renderAccount(main) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(form));
-    body.case_updates = form.elements.case_updates.checked;
+    body.case_updates = preferences.case_updates;
     await runAction(form.querySelector('[type=submit]'), feedback, async () => {
-      await api('/api/account', { method: 'PATCH', body });
-      location.assign('/account?result=saved');
+      try { await api('/api/account', { method: 'PATCH', body }); }
+      catch(error) { fieldErrors(form, error.fields); throw error; }
+      await saveLanguage(body.language, profile);
+      location.assign(new URLSearchParams(location.search).get('required') === 'phone' ? '/dashboard' : '/account?result=saved');
     });
   });
   main.querySelector('#change-password')?.addEventListener('submit', async (event) => {
@@ -100,7 +103,7 @@ export async function runAction(button, feedback, action) {
 
 export function renderNotifications(main) {
   main.innerHTML = workHeading('Notifications', 'Follow changes to your cases and your account.', 'My account')
-    + `<section class="panel padded"><div class="list-heading"><h2>Activity inbox</h2>
+    + `<section class="panel padded"><div class="list-heading"><h2>Activity inbox</h2><button class="button outline" id="refresh-inbox" type="button">Refresh</button>
       <button class="button outline" id="read-all" type="button" disabled>Mark all as read</button></div>
       <p id="notification-feedback" class="notice" role="status" hidden></p><div id="notifications-feed" aria-live="polite"></div></section>`;
   const feed = main.querySelector('#notifications-feed');
@@ -120,6 +123,7 @@ export function renderNotifications(main) {
       feed.innerHTML = '<button type="button" class="button outline" data-page="1">Retry</button>';
     }
   }
+  main.querySelector('#refresh-inbox').addEventListener('click', load);
   const mark = (button, body) => runAction(button, feedback, async () => {
     await api('/api/notifications/read', { method: 'POST', body });
     dispatchEvent(new Event('cropwatch:notifications-read'));
@@ -138,6 +142,7 @@ export function renderNotifications(main) {
     const button = event.target.closest('button');
     if (button?.dataset.page) { page = Number(button.dataset.page); load(); }
     if (button?.dataset.markRead) mark(button, { id: button.dataset.markRead });
+    if (button?.dataset.markUnread) mark(button, { id: button.dataset.markUnread, read: false });
   });
   load();
 }

@@ -44,7 +44,7 @@ export function validateReport(body = {}) {
 const actionRoles = {
   review: ['administrator'], assign: ['administrator'], transfer: ['administrator'],
   reject: ['administrator', 'technician'], request_info: ['administrator', 'technician'],
-  review_note: ['administrator'], staff_message: ['administrator','technician'], close: ['administrator'], clarify: ['farmer'],
+  review_note: ['administrator'], staff_message: ['administrator', 'technician'], work_request: ['administrator'], work_complete: ['technician'], close: ['administrator'], clarify: ['farmer'],
   investigate: ['technician'], assessment: ['technician'], release_update: ['technician'], resolve: ['technician'], verify: ['technician'],
 };
 
@@ -60,10 +60,12 @@ export function validateAction(body, role) {
   const assignment = ['assign', 'transfer'].includes(action);
   if (assignment && !isUuid(technician)) fields.technician_id = 'Select a technician.';
   const max = ['assign', 'transfer', 'reject'].includes(action) ? 1000 : 2000;
-  const requiresMessage = ['reject', 'transfer', 'assessment', 'release_update', 'resolve', 'request_info', 'clarify', 'review_note', 'verify', 'close', 'staff_message'].includes(action);
+  const requiresMessage = ['reject', 'transfer', 'assessment', 'release_update', 'resolve', 'request_info', 'clarify', 'review_note', 'verify', 'close', 'staff_message', 'work_request', 'work_complete'].includes(action);
   if ((requiresMessage && length(message) < 3) || length(message) > max) {
     fields.message = requiresMessage ? `Enter 3 to ${max.toLocaleString('en-US')} characters.` : 'Use 1,000 characters or fewer.';
   }
+  if (body.related_action_id && !isUuid(body.related_action_id)) fields.related_action_id = 'Choose an available staff message.';
+  if (action === 'work_complete' && !isUuid(body.related_action_id)) fields.related_action_id = 'Choose the work request to complete.';
   if (length(recommendations) > 2000) fields.recommendations = 'Use 2,000 characters or fewer.';
   if (Object.keys(fields).length) throw new HttpError(422, 'Check the marked fields and try again.', fields);
   return {

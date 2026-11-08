@@ -1,3 +1,4 @@
+import { getLanguage } from './i18n.js';
 export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Needs More Information', 'Verified', 'Resolved', 'Rejected', 'Closed'];
 export const roleLabels = { farmer: 'Farmer', administrator: 'MAO administrator', technician: 'Agricultural technician' };
 export const rolePaths = { farmer: '/farmer', administrator: '/administrator', technician: '/technician' };
@@ -41,14 +42,8 @@ export function icon(name) {
   return `<svg class="app-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[name] || ''}</svg>`;
 }
 
-export function skeleton(kind = 'list', text = 'Loading records…') {
-  const count = kind === 'metrics' ? 4 : kind === 'form' ? 3 : 2;
-  return `<div class="skeleton-shell" role="status"><p class="muted">${escapeHtml(text)}</p>
-    <div class="skeleton-grid" aria-hidden="true">${Array.from({ length: count }, () => '<div class="skeleton-tile"></div>').join('')}</div></div>`;
-}
-
 export function loading(text = 'Loading…') {
-  return `<p class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span> ${escapeHtml(text)}</p>`;
+  return `<div class="loading-skeleton" role="status" aria-busy="true"><span class="visually-hidden">${escapeHtml(text)}</span><div aria-hidden="true"><span></span><span></span><span></span></div></div>`;
 }
 
 export function notice(node, text = '', kind = '') {
@@ -65,16 +60,13 @@ export function fieldErrors(form, errors = {}) {
     const message = errors[error.dataset.error];
     error.textContent = message || '';
     error.hidden = !message;
-    const hints = (control.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== error.id);
-    if (message) {
-      hints.push(error.id);
-      control.setAttribute('aria-invalid', 'true');
-      firstField ||= control;
-    } else {
-      control.removeAttribute('aria-invalid');
+    const controls = control instanceof RadioNodeList ? [...control] : [control];
+    for (const item of controls) {
+      const hints = (item.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== error.id);
+      if (message) { hints.push(error.id); item.setAttribute('aria-invalid','true'); firstField ||= item; }
+      else item.removeAttribute('aria-invalid');
+      if (hints.length) item.setAttribute('aria-describedby',hints.join(' ')); else item.removeAttribute('aria-describedby');
     }
-    if (hints.length) control.setAttribute('aria-describedby', hints.join(' '));
-    else control.removeAttribute('aria-describedby');
   }
   if (firstField) firstField.focus();
 }
@@ -123,7 +115,9 @@ export function dateText(value, withTime = false) {
   if (!value) return '—';
   const date = new Date(value.length === 10 ? `${value}T00:00:00+08:00` : value);
   if (Number.isNaN(date.valueOf())) return '—';
-  return (withTime ? timeLabel : dateLabel).format(date);
+  const language = getLanguage();
+  if (language === 'en') return (withTime ? timeLabel : dateLabel).format(date);
+  return new Intl.DateTimeFormat(language === 'fil' ? 'fil-PH' : 'ceb-PH', { dateStyle: 'medium', ...(withTime ? { timeStyle: 'short' } : {}), timeZone: 'Asia/Manila' }).format(date);
 }
 
 export async function confirmAction(title, message, label = 'Confirm') {
@@ -139,36 +133,4 @@ export async function confirmAction(title, message, label = 'Confirm') {
   const accepted = await done;
   dialog.remove();
   return accepted;
-}
-
-// Multipart form uploads need browser upload-progress events; fetch does not
-// expose these portably. This reports bytes sent to Express, not confirmation
-// that Supabase has committed the report/action afterward.
-export function uploadApi(path, form, onProgress = () => {}) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', path);
-    xhr.withCredentials = true;
-    xhr.timeout = 180000;
-    xhr.upload.addEventListener('progress', (event) => {
-      if (event.lengthComputable) onProgress(Math.round(100 * event.loaded / event.total));
-    });
-    xhr.addEventListener('load', () => {
-      let result = {};
-      try { result = JSON.parse(xhr.responseText || '{}'); } catch { /* Keep error generic. */ }
-      if (xhr.status === 401) {
-        location.assign('/sign-in?reason=session');
-      }
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(result);
-      const error = new Error(result.error || 'The upload did not finish. Keep the files selected and retry.');
-      error.status = xhr.status;
-      error.fields = result.fields;
-      reject(error);
-    });
-    const networkFailure = () => reject(new Error('Upload interrupted. Your form is still here. Retry using the same form.'));
-    xhr.addEventListener('error', networkFailure);
-    xhr.addEventListener('timeout', networkFailure);
-    xhr.addEventListener('abort', networkFailure);
-    xhr.send(form);
-  });
 }

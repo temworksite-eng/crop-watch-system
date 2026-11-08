@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
-import { normalizePhone } from '../phone.js';
+import { normalizePhone, phoneHelp, requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
 import { accountError, passwordAllowed, rehydrateAuth } from './auth-flow.js';
 
@@ -47,19 +47,17 @@ export function accountRoutes(config, clients, requireSession) {
     const language = req.body?.language;
     const caseUpdates = req.body?.case_updates;
     if (name.length < 2 || name.length > 80) throw new HttpError(422, 'Enter a name between 2 and 80 characters.');
-    if (!phone) throw new HttpError(422, 'Enter your Philippine mobile number (e.g. 09171234567).', { phone: 'A valid mobile number is required.' });
+    if (!phone) throw new HttpError(422, phoneHelp, { phone: phoneHelp });
     if (!languageKeys.includes(language) || typeof caseUpdates !== 'boolean') throw new HttpError(422, 'Choose valid account preferences.');
     mutationData(await clients.service.rpc('cw_save_account', {
-      p_actor: req.actor.id, p_name: name, p_phone: phone, p_language: language, p_case_updates: caseUpdates,
+      p_actor: req.actor.id, p_name: name, p_phone: phone || null, p_language: language, p_case_updates: caseUpdates,
     }));
     res.sendStatus(204);
   });
 
   router.patch('/account/language', requireSession, async (req, res) => {
-    if (!languageKeys.includes(req.body?.language)) throw new HttpError(422, 'Choose English, Filipino or Cebuano.');
-    mutationData(await clients.service.rpc('cw_update_language', {
-      p_actor: req.actor.id, p_language: req.body.language,
-    }));
+    if (!languageKeys.includes(req.body?.language)) throw new HttpError(422, 'Choose an available language.');
+    mutationData(await clients.service.rpc('cw_set_language', { p_actor: req.actor.id, p_language: req.body.language }));
     res.sendStatus(204);
   });
 
@@ -96,7 +94,7 @@ export function accountRoutes(config, clients, requireSession) {
     const page = pageNumber(req.query.page);
     const compact = req.query.compact === '1';
     const start = (page - 1) * pageSize;
-    const list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at', { count: 'exact' })
+    const list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id', { count: 'exact' })
       .order('created_at', { ascending: false }).order('id').range(start, start + (compact ? 3 : pageSize - 1));
     const unread = req.db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
     const [items, count] = await Promise.all([list, unread]);
@@ -107,9 +105,12 @@ export function accountRoutes(config, clients, requireSession) {
   router.post('/notifications/read', requireSession, async (req, res) => {
     const id = req.body?.id;
     if (id !== undefined && !isUuid(id)) throw new HttpError(422, 'Choose a valid notification.');
-    let update = req.db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
-    if (id) update = update.eq('id', id);
-    dataOf(await update);
+    const unread = req.body?.read === false;
+    if (unread && !id) throw new HttpError(422, 'Choose one notification to mark unread.');
+    let update = req.db.from('notifications').update({ read_at: unread ? null : new Date().toISOString() });
+    if (id) update = update.eq('id', id); else update = update.is('read_at', null);
+    const updated = dataOf(await update.select('id'));
+    if (id && !updated.length) throw new HttpError(404, 'This notification is unavailable.');
     res.sendStatus(204);
   });
 
@@ -126,18 +127,23 @@ export function accountRoutes(config, clients, requireSession) {
     if (role) query = query.eq('role', role);
     if (access) query = query.eq('active', access === 'active');
     if (joined === 'recent') query = query.gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString());
-    res.json(paginated(await query, page));
+    const result = paginated(await query, page);
+    const contacts = result.items.length ? dataOf(await clients.service.from('account_preferences').select('profile_id,phone').in('profile_id', result.items.map(row => row.id))) : [];
+    const phones = new Map(contacts.map(row => [row.profile_id, row.phone]));
+    res.json({ ...result, items: result.items.map(row => ({ ...row, phone: phones.get(row.id) || null })) });
   });
 
-  router.patch('/admin/users/:id', requireSession, admin, async (req, res) => {
+  router.patch('/admin/users/:id', requireSession, admin, requireContact, async (req, res) => {
     const target = req.params.id;
     const { role, active, reason } = req.body || {};
+    const phone = normalizePhone(req.body?.phone);
+    if (!phone) throw new HttpError(422, phoneHelp, { phone: phoneHelp });
     if (!isUuid(target) || !permissions.includes(role) || typeof active !== 'boolean'
         || text(reason).length < 3 || text(reason).length > 500 || req.body.confirmed !== true) {
       throw new HttpError(422, 'Choose the allowed role and account state, enter a reason, and confirm the change.');
     }
-    mutationData(await clients.service.rpc('cw_manage_account_with_phone', {
-      p_actor: req.actor.id, p_target: target, p_role: role, p_active: active, p_reason: text(reason),
+    mutationData(await clients.service.rpc('cw_manage_contact', {
+      p_actor: req.actor.id, p_target: target, p_role: role, p_active: active, p_reason: text(reason), p_phone: phone,
     }));
     res.sendStatus(204);
   });

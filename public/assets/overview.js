@@ -1,8 +1,7 @@
-import { api, busy, dateText, escapeHtml, icon, loading, skeleton, notice, statuses, statusBadge } from './ui.js';
+import { api, busy, dateText, escapeHtml, icon, loading, notice, statuses, statusBadge } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
 import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
-import { translateFarmer } from './farmer-copy.js';
 
 const roleView = {
   farmer: {
@@ -41,7 +40,7 @@ function chart(title, values, empty, format = (value) => value) {
     : `<p class="muted">${empty}</p>`}</article>`;
 }
 
-async function renderInsights(main, profile, view, language = 'en') {
+async function renderInsights(main, profile, view) {
   const metrics = main.querySelector('#metrics');
   const insight = main.querySelector('#reporting-insights');
   const farmer = profile.role === 'farmer';
@@ -54,10 +53,8 @@ async function renderInsights(main, profile, view, language = 'en') {
         <a class="text-link" href="/notifications">View all notifications</a></article>
         <article class="panel padded"><p class="eyebrow">Field knowledge</p><h2>Get ready to report</h2><p class="muted">Find guides on visible symptoms and preparing a clear report.</p>
         <a class="text-link" href="/knowledge">Browse crop resources ${icon('arrow')}</a></article>`;
-      translateFarmer(insight, language);
       recentNotifications().then(({ items }) => {
         insight.querySelector('#dashboard-notifications').innerHTML = notificationItems(items, true);
-        translateFarmer(insight.querySelector('#dashboard-notifications'), language);
       }).catch((error) => { insight.querySelector('#dashboard-notifications').textContent = error.message; });
       return;
     }
@@ -90,7 +87,7 @@ async function renderInsights(main, profile, view, language = 'en') {
   } catch (error) {
     metrics.innerHTML = `<p class="notice error">${escapeHtml(error.message)}</p><button class="button outline" type="button">Retry totals</button>`;
     insight.replaceChildren();
-    metrics.querySelector('button').addEventListener('click', () => renderInsights(main, profile, view, language));
+    metrics.querySelector('button').addEventListener('click', () => renderInsights(main, profile, view));
   }
 }
 
@@ -101,8 +98,8 @@ function reportTable(rows, role) {
       const href = '/incidents/' + encodeURIComponent(incident.id) + (reply ? '#case-actions' : '');
       const guidance = role === 'farmer' ? farmerGuidance(incident.status) : null;
       return `<tr class="${reply ? 'reply-needed' : ''}"><td><span class="case-ref">${escapeHtml(incident.reference_number)}</span>
-      <a class="case-link" href="${href}">${escapeHtml(incident.crop)}</a>
-      <span class="case-place">${escapeHtml(incident.location.label)}</span>
+      <a class="case-link" data-user-content href="${href}">${escapeHtml(incident.crop)}</a>
+      <span class="case-place" data-user-content>${escapeHtml(incident.location.label)}</span>
       <span class="case-place">${incident.verified_at ? 'Staff verification recorded' : 'Suspected incident'} · ${escapeHtml(incident.suspected_type)}</span></td>
       <td>${statusBadge(incident.status)}${guidance ? `<p class="case-status-meaning">${escapeHtml(guidance.title)}</p>` : ''}</td>
       <td><span class="mobile-cell-label">Submitted </span>${dateText(incident.created_at)}<small class="case-place">Updated ${dateText(incident.updated_at)}</small></td>
@@ -110,7 +107,7 @@ function reportTable(rows, role) {
     }).join('')}</tbody></table>`;
 }
 
-async function workAttention(main, role, language = 'en') {
+async function workAttention(main, role) {
   const area = main.querySelector('#work-attention');
   const root = role === 'administrator' ? '/administrator' : role === 'technician' ? '/technician' : '/farmer';
   try {
@@ -122,7 +119,6 @@ async function workAttention(main, role, language = 'en') {
         : [['action', 'Ready for staff action', 'Investigate, document findings, or record an outcome.'], ['follow-up', 'May need follow-up', 'Open cases with no update in 7 days.']];
     area.innerHTML = entries.map(([work, title, message]) => `<a class="attention-card ${work === 'needs-info' && totals[work] ? 'attention-urgent' : ''}" href="${root}/reports?work=${work}">
       <span class="attention-count">${escapeHtml(totals[work])}</span><span><strong>${title}</strong><small>${message}</small></span>${icon('arrow')}</a>`).join('');
-    if (role === 'farmer') translateFarmer(area, language);
     if (role === 'administrator') {
       const { inactive, recent } = await api('/api/admin/summary');
       area.insertAdjacentHTML('beforeend', `<a class="attention-card" href="/administrator/users?access=inactive"><span class="attention-count">${inactive}</span><span><strong>Inactive accounts</strong><small>Review account access and its recorded reason.</small></span>${icon('arrow')}</a>
@@ -134,7 +130,7 @@ async function workAttention(main, role, language = 'en') {
   }
 }
 
-export function renderOverview(main, profile, reportsOnly = false, language = 'en') {
+export function renderOverview(main, profile, reportsOnly = false) {
   const view = roleView[profile.role];
   const farmer = profile.role === 'farmer';
   const heading = reportsOnly ? farmer ? 'My Reports' : 'Review Reports' : view.headline;
@@ -143,11 +139,11 @@ export function renderOverview(main, profile, reportsOnly = false, language = 'e
     ${reportsOnly ? `<div class="work-heading"><div><p class="eyebrow">${view.label}</p><h1>${heading}</h1>
       <p>Search by crop, reference number, status, or reporting area.</p></div>
       ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
-    : `<section class="dashboard-hero"><div><p class="eyebrow">${view.label} · ${escapeHtml(profile.full_name)}</p>
+    : `<section class="dashboard-hero"><div><p class="eyebrow"><span>${view.label}</span> · <span data-user-content>${escapeHtml(profile.full_name)}</span></p>
       <h1>${heading}</h1><p>${view.description}</p></div>
       <div class="button-row"><a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a>
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></section>
-      <div id="metrics" class="metrics" aria-live="polite">${skeleton('metrics', 'Loading case totals…')}</div>
+      <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
@@ -177,11 +173,10 @@ export function renderOverview(main, profile, reportsOnly = false, language = 'e
       <div id="pager" class="pager" hidden></div>
     </section>${!reportsOnly ? `<details class="dashboard-insights"><summary>${farmer ? 'Notifications and field guides' : 'Reporting insights'} ${icon('chevron')}</summary><div id="reporting-insights" class="overview-bento"></div></details>` : ''}`;
 
-  if (farmer) translateFarmer(main, language);
   if (!reportsOnly) {
     main.querySelector('.dashboard-insights').open = matchMedia('(min-width: 1000px)').matches || location.hash === '#reporting-insights';
-    workAttention(main, profile.role, language);
-    renderInsights(main, profile, view, language).then(() => {
+    workAttention(main, profile.role);
+    renderInsights(main, profile, view).then(() => {
       if (location.hash === '#reporting-insights') main.querySelector('#reporting-insights').scrollIntoView();
     });
   }
@@ -235,7 +230,7 @@ export function renderOverview(main, profile, reportsOnly = false, language = 'e
     const request = ++requestNumber;
     const query = new URLSearchParams(filters);
     query.set('page', page);
-    list.innerHTML = skeleton('list', 'Loading reports…');
+    list.innerHTML = loading('Loading reports…');
     pager.hidden = true;
     notice(feedback);
     try {
@@ -250,7 +245,6 @@ export function renderOverview(main, profile, reportsOnly = false, language = 'e
         return;
       }
       list.innerHTML = reportTable(result.incidents, profile.role);
-      if (farmer) translateFarmer(list, language);
       pager.hidden = false;
       pager.innerHTML = `<p>${result.total} reports · Page ${result.page} of ${result.pages}</p>
         <div class="button-row"><button class="button outline" data-page="${page - 1}" type="button" ${page <= 1 ? 'disabled' : ''}>Previous</button>

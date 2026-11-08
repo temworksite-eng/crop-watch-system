@@ -10,6 +10,8 @@ import { dashboardPaths, requireSameOrigin, roleRequired, sessionReader } from '
 import { authRoutes } from './routes/auth.js';
 import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
+import { mediaRoutes } from './routes/media.js';
+import { normalizePhone } from './contact.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
@@ -29,7 +31,7 @@ export function createApp(config = readConfig()) {
   app.use(helmet({
     contentSecurityPolicy: { directives: {
       defaultSrc: ["'self'"], imgSrc: ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org'],
-      mediaSrc: ["'self'", 'blob:'],
+      mediaSrc: ["'self'", "blob:"],
       formAction: ["'self'"], frameAncestors: ["'none'"], upgradeInsecureRequests: config.secure ? [] : null,
     } },
     strictTransportSecurity: config.secure ? undefined : false,
@@ -55,6 +57,7 @@ export function createApp(config = readConfig()) {
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
   app.use('/api', accountRoutes(config, clients, requireSession));
+  app.use('/api', mediaRoutes(clients, requireSession));
   app.use('/api', incidentRoutes(clients, requireSession));
   app.use('/api', (req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
 
@@ -81,7 +84,10 @@ export function createApp(config = readConfig()) {
       next(error);
     });
   };
-  app.get('/dashboard', protectedPage, (req, res) => {
+  app.get('/dashboard', protectedPage, async (req, res) => {
+    const preferences = await req.db.from('account_preferences').select('phone').eq('profile_id', req.actor.id).maybeSingle();
+    if (preferences.error) throw new HttpError(503, 'CropWatch could not load your contact details. Please try again.');
+    if (!normalizePhone(preferences.data?.phone)) return res.redirect(303, '/account?required=phone');
     const report = req.query.next === 'report' && req.actor.role === 'farmer';
     res.redirect(303, report ? '/farmer/report' : dashboardPaths[req.actor.role]);
   });
@@ -101,8 +107,12 @@ export function createApp(config = readConfig()) {
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     let problem = error;
-    if (error.code === 'LIMIT_FILE_SIZE') problem = new HttpError(413, 'Choose images under 5 MB and videos under 20 MB.');
-    else if (error.name === 'MulterError') problem = new HttpError(422, 'Attach up to three photos and two videos per report, or five files per case action.');
+    if (error.code === 'LIMIT_FILE_SIZE') problem = req.path === '/api/media/stage'
+      ? new HttpError(413, 'Each video must be 20 MB or smaller. Images must be 5 MB or smaller.', { media: 'Choose a smaller attachment.' })
+      : new HttpError(413, 'Choose a photo that is 5 MB or smaller.', { photo: 'The selected photo is too large.' });
+    else if (error.name === 'MulterError') problem = req.path === '/api/media/stage'
+      ? new HttpError(422, 'An attachment could not be read. Check supported formats and retry.', { media: 'Retry the selected attachments from this form.' })
+      : new HttpError(422, 'Attach up to three photos and check the form fields.', { photo: 'Choose up to three JPG, PNG or WebP photos.' });
     else if (error.type === 'entity.too.large') problem = new HttpError(413, 'The request is too large.');
     else if (error.type === 'entity.parse.failed' || error instanceof URIError) problem = new HttpError(400, 'CropWatch could not read this request.');
     else if (!(error instanceof HttpError)) {

@@ -1,5 +1,4 @@
 import { escapeHtml, icon } from './ui.js';
-import { farmerText } from './farmer-copy.js';
 import { barangayNamePattern, locationGroups, municipalityOptions, normalizePlace, resolveBarangay } from './location-data.js';
 
 function field(name, label, placeholder, hint = '') {
@@ -60,17 +59,14 @@ function attachCombobox(form, name, { entries = [], selectedCode, value, manual 
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
       option.dataset.index = String(index);
-      option.textContent = entry.manual
-        ? (document.documentElement.lang === 'fil' ? `Gamitin ang “${entry.name}” para ma-verify`
-          : document.documentElement.lang === 'ceb' ? `Gamita ang “${entry.name}” aron mapamatud-an`
-          : 'Use “' + entry.name + '” for verification') : entry.name;
+      option.textContent = entry.manual ? 'Use “' + entry.name + '” for verification' : entry.name;
       return option;
     }));
     if (!shown.length) {
       const empty = document.createElement('li');
       empty.setAttribute('role', 'presentation');
       empty.className = 'location-no-match';
-      empty.textContent = farmerText('No matching places. Check the spelling.', document.documentElement.lang);
+      empty.textContent = 'No matching places. Check the spelling.';
       list.append(empty);
     }
     list.hidden = false;
@@ -155,7 +151,7 @@ export function bindLocationPicker(form, catalog, values, legacy) {
     const name = barangay.input.value.trim();
     const message = cityCode && barangayNamePattern.test(name) && normalizePlace(name)
       ? barangay.selected ? 'PSGC match: ' + barangay.selected.name + '. The map uses the approximate barangay area.'
-        : farmerText('This name will be sent for location verification.', document.documentElement.lang)
+        : 'This name will be sent for location verification.'
       : '';
     if (result.textContent !== message) result.textContent = message;
     result.hidden = !message;

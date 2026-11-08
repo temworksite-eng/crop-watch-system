@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { MEDIA_BUCKET } from '../src/media.js';
 import { once } from 'node:events';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
@@ -9,6 +11,7 @@ import { createDemoAccount, demoIdentities, demoSetup, demoSuffix } from './demo
 
 const accounts = [];
 const storagePaths = [];
+const mediaPaths = [];
 let server;
 let service;
 
@@ -63,6 +66,20 @@ try {
   };
   const key = randomUUID();
   const png = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#436a3e' } }).png().toBuffer();
+  async function stage(account, scope, bytes, type, incident = null) {
+    const body = new FormData(); body.set('scope_key', scope);
+    if (incident) body.set('incident_id', incident);
+    body.set('file', new Blob([bytes], { type }), type.startsWith('video/') ? 'fictional-video.mp4' : 'fictional-image.png');
+    const response = await http('/api/media/stage', { account, method: 'POST', body });
+    // Include reservations even after an interrupted Storage call, for test cleanup.
+    const staged = await service.rpc('cw_staged_media', { p_actor: account.id, p_scope: scope });
+    assert.ifError(staged.error); for (const row of staged.data || []) if (!mediaPaths.includes(row.object_path)) mediaPaths.push(row.object_path);
+    assert.equal(response.status, 201, 'New media staging failed');
+    return (await response.json()).media;
+  }
+  const videoBytes = await readFile(new URL('../test/fixtures/sample-video.mp4', import.meta.url));
+  const reportImage = await stage(farmer, key, png, 'image/png');
+  const reportVideo = await stage(farmer, key, videoBytes, 'video/mp4');
   const encoded = await encodePhoto({ buffer: png, size: png.length, mimetype: 'image/png' });
   const storagePath = `${farmer.id}/${key}/${encoded.hash}.webp`;
   storagePaths.push(storagePath);
@@ -74,6 +91,7 @@ try {
       description: 'Fictional brown marks across several rice leaves in a sample plot.',
     })) body.set(name, String(value));
     body.set('photo', new Blob([file], { type }), 'demo-photo.png');
+    if (submissionKey === key) body.set('media_ids', JSON.stringify([reportImage.id, reportVideo.id]));
     return body;
   };
   const submit = (body) => ({ account: farmer, method: 'POST', body });
@@ -103,6 +121,14 @@ try {
   assert.equal(original.incident.location.barangayCode, place.barangay_code);
   assert.equal(original.incident.location.provinceCode, null);
   assert.equal(original.photos.length, 1);
+  assert.equal(original.attachments.length, 2);
+  const videoUrl = `${detail}/media/${reportVideo.id}`;
+  const played = await expected(videoUrl, 200, { account: farmer });
+  assert.equal(played.headers.get('content-type'), 'video/mp4');
+  assert.equal((await played.arrayBuffer()).byteLength, videoBytes.length);
+  const range = await fetch(config.origin + videoUrl, { headers: { Cookie: farmer.cookie, Range: 'bytes=0-31' } });
+  assert.equal(range.status, 206); assert.equal((await range.arrayBuffer()).byteLength, 32);
+
   const photo = `${detail}/photos/${original.photos[0].id}`;
   const downloaded = await expected(photo, 200, { account: farmer });
   assert.equal(downloaded.headers.get('content-type'), 'image/webp');
@@ -112,7 +138,7 @@ try {
   console.log('PASS farmer sign-in, upload, receipt, concurrent duplicate, saved report and invalid upload');
 
   const action = (account, name, fields = {}, status = 200) => expected(`${detail}/actions`, status, {
-    account, method: 'POST', body: { action: name, ...fields },
+    account, method: 'POST', body: { action: name, action_key: randomUUID(), ...fields },
   });
   await action(admin, 'assign', { technician_id: tech.id }, 409);
   await action(admin, 'review');
@@ -155,9 +181,10 @@ try {
     await expected(detail, 404, { account: denied });
     await expected(page, 404, { account: denied });
     await expected(photo, 404, { account: denied });
+    await expected(videoUrl, 404, { account: denied });
     const token = decodeURIComponent(denied.cookie.split('=')[1]);
     const scoped = setup.clients.scoped(token);
-    for (const [table, column] of [['incidents', 'id'], ['incident_photos', 'incident_id'], ['status_history', 'incident_id']]) {
+    for (const [table, column] of [['incidents', 'id'], ['incident_photos', 'incident_id'], ['status_history', 'incident_id'], ['case_actions', 'incident_id'], ['case_attachments', 'incident_id']]) {
       const result = await scoped.from(table).select('id').eq(column, report.id);
       assert.ifError(result.error);
       assert.deepEqual(result.data, []);
@@ -167,13 +194,33 @@ try {
   }
   console.log('PASS other farmer and unassigned technician denied at HTML, API, Data API and Storage');
 
+  const contact = (await read(admin)).contacts.find(row => row.id === farmer.id);
+  assert.ok(contact?.phone, 'Authorized staff can read the reporting Farmer contact');
+  await action(admin, 'work_request', { message: 'Fictional work request.' });
+  const work = (await read(tech)).actions.find(row => row.action_type === 'work_request');
+  await action(tech, 'staff_message', { message: 'Fictional response to the Administrator.', related_action_id: work.id });
+  await action(admin, 'staff_message', { message: 'Fictional reply to the Technician.' });
+  await action(tech, 'work_complete', { message: 'Fictional requested action completed.', related_action_id: work.id });
+  assert.ok(!(await read(farmer)).actions.some(row => row.visibility === 'staff'));
   await action(tech, 'investigate');
   await action(tech, 'resolve', { message: 'Premature fictional outcome.' }, 409);
   await action(tech, 'request_info', { message: 'Fictional clarification: describe the affected leaves.' });
   assert.equal((await workSummary(farmer))['needs-info'], 1);
   assert.equal((await workSummary(otherFarmer))['needs-info'], 0);
   assert.equal((await read(farmer)).incident.status, 'Needs More Information');
-  await action(farmer, 'clarify', { message: 'Fictional reply describing affected leaves in two rows.' });
+  const replyKey = randomUUID();
+  const replyEvidence = await stage(farmer, replyKey, videoBytes, 'video/mp4', report.id);
+  const replyPayload = { action: 'clarify', action_key: replyKey, message: 'Fictional reply describing affected leaves in two rows.', media_ids: [replyEvidence.id] };
+  for (let retry = 0; retry < 2; retry++) await expected(`${detail}/actions`, 200, { account: farmer, method: 'POST', body: replyPayload });
+  for (const recipient of [admin, tech]) {
+    const notices = (await (await expected('/api/notifications', 200, { account: recipient })).json()).items;
+    assert.equal(notices.filter(row => row.incident_id === report.id && row.event_type === 'farmer_reply').length, 1);
+    const notice = notices.find(row => row.incident_id === report.id && row.event_type === 'farmer_reply');
+    await expected('/api/notifications/read', 204, { account: recipient, method: 'POST', body: { id: notice.id } });
+    await expected('/api/notifications/read', 204, { account: recipient, method: 'POST', body: { id: notice.id, read: false } });
+  }
+  console.log('PASS private videos, action evidence, scoped contacts, staff requests/replies/completion and durable deduplicated notifications');
+
   assert.equal((await workSummary(farmer))['needs-info'], 0);
   await action(tech, 'assessment', { message: 'Fictional internal observations.', recommendations: 'Keep notes on the sample plot.' });
   await action(tech, 'release_update', { message: 'The sample investigation is underway.' });
@@ -200,6 +247,10 @@ try {
     let cleanupFailed = false;
     for (const account of accounts.filter((item) => item.role === 'farmer')) {
       const { error } = await service.from('incidents').delete().eq('farmer_id', account.id);
+      cleanupFailed ||= Boolean(error);
+    }
+    if (mediaPaths.length) {
+      const { error } = await service.storage.from(MEDIA_BUCKET).remove(mediaPaths);
       cleanupFailed ||= Boolean(error);
     }
     if (storagePaths.length) {

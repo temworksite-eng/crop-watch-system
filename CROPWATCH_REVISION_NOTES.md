@@ -1,5 +1,7 @@
 # CropWatch Caraga usability update
 
+> Latest release: see [COMMUNICATION_UPDATE.md](COMMUNICATION_UPDATE.md). If the four existing migrations already ran, apply only the new `20261107233735_cropwatch_case_communication_media.sql` migration once. The latest notes supersede earlier phone, attachment and language descriptions. Preserve all earlier migrations and records.
+
 Prepared from the uploaded `CropWatch-Caraga(2).zip`. This is an update to the existing Express/Supabase project for the user's existing GitHub and Render workflow. No deployment or live Supabase changes were performed.
 
 ## What changed

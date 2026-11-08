@@ -29,11 +29,8 @@ export function demoIdentities(withAccessTests = false) {
 export async function createDemoAccount(service, identity, suffix) {
   const email = `${identity.slug}.${suffix}@example.com`;
   const password = `Cw!${randomBytes(16).toString('base64url')}7a`;
-  // Fictional demonstration contact ONLY. Never use it to place actual calls.
-  // Live Farmer and staff accounts must provide their real, consented numbers.
-  const demoPhone = '+63900000000' + (['farmer','administrator','technician','other-farmer','other-technician'].indexOf(identity.slug) + 1);
   const { data, error } = await service.auth.admin.createUser({
-    email, password, email_confirm: true, user_metadata: { full_name: identity.fullName, phone: demoPhone },
+    email, password, email_confirm: true, user_metadata: { full_name: identity.fullName, contact_phone: identity.phone || '+12025550101' },
   });
   if (error) throw new Error(`Could not create the ${identity.slug} demo account: ${error.message}`);
   const id = data.user.id;
@@ -43,14 +40,7 @@ export async function createDemoAccount(service, identity, suffix) {
     const extra = removed.error ? ` Remove the partial demo account ${email} in Supabase Authentication.` : '';
     throw new Error(`Could not set the ${identity.slug} role. Check the CropWatch migrations and Data API settings.${extra}`);
   }
-  // Verify the private contact row exists even when an older trigger version
-  // was used while provisioning. This script is limited to the demo project.
-  const savedPhone = await service.from('account_preferences').upsert({ profile_id: id, phone: demoPhone }, { onConflict: 'profile_id' });
-  if (savedPhone.error) {
-    await service.auth.admin.deleteUser(id);
-    throw new Error(`Could not save the ${identity.slug} demo phone number. Apply the latest migration before continuing.`);
-  }
-  return { ...identity, id, email, password, demoPhone };
+  return { ...identity, id, email, password };
 }
 
 export const demoSuffix = () => randomBytes(5).toString('hex');

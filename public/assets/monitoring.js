@@ -1,6 +1,7 @@
-import { api, busy, escapeHtml, icon, loading, skeleton, notice, statusBadge, statuses } from './ui.js';
+import { api, busy, escapeHtml, icon, loading, notice, statusBadge, statuses } from './ui.js';
 import { loadCaraga, locationGroups, municipalityOptions } from './location-data.js';
 import { createCaragaMap } from './caraga-map.js';
+import { openSheet } from './sheets.js';
 import { verifiedBarangayPoint } from './map-basemap.js';
 
 const number = new Intl.NumberFormat('en-PH');
@@ -47,11 +48,6 @@ export async function renderMonitoring(main, profile) {
           <div id="map-area-detail" aria-live="polite"></div>
         </section>
       </div>
-      <dialog id="map-area-sheet" class="map-area-sheet" aria-labelledby="map-area-sheet-title">
-        <div class="map-area-sheet-header"><h2 id="map-area-sheet-title">Area details</h2>
-          <form method="dialog"><button class="button outline" type="submit" aria-label="Close area details">Close</button></form></div>
-        <div id="map-area-sheet-content"></div>
-      </dialog>
     </section>`;
 
   const form = main.querySelector('form');
@@ -62,9 +58,6 @@ export async function renderMonitoring(main, profile) {
   const count = main.querySelector('#map-count');
   const list = main.querySelector('#map-areas');
   const detail = main.querySelector('#map-area-detail');
-  const sheet = main.querySelector('#map-area-sheet');
-  const sheetContent = sheet.querySelector('#map-area-sheet-content');
-  sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });
   const reset = main.querySelector('#map-reset');
   const reportList = profile.role === 'administrator' ? '/administrator/reports' : '/technician/reports';
   let regions;
@@ -106,16 +99,16 @@ export async function renderMonitoring(main, profile) {
     const link = `<a class="text-link" href="${reportList}?${escapeHtml(query.toString())}">Open filtered reports ${icon('arrow')}</a>`;
     const title = `<h3>${escapeHtml(area.barangay)}</h3><p class="hint">${escapeHtml(area.municipality || '')}
       ${area.municipality ? ' · ' : ''}${pinLabel(area)} · ${countLabel(area.report_count, 'report')}</p>`;
-    const loadingContent = skeleton('list', 'Loading area reports…');
-    const mobile = matchMedia('(max-width: 600px)').matches;
-    if (mobile) { mapView?.map.closePopup(); if (!sheet.open) sheet.showModal(); }
+    const loadingContent = loading('Loading area reports…');
     const display = (content) => {
-      const markup = '<div class="map-selected">' + title + content + link + '</div>';
-      detail.innerHTML = markup;
-      if (mobile) sheetContent.innerHTML = markup;
-      else if (popup) popup.setContent(title + content + link);
+      detail.innerHTML = '<div class="map-selected">' + title + content + link + '</div>';
+      if (popup) popup.setContent(title + content + link);
     };
     display(loadingContent);
+    if (matchMedia('(max-width: 600px)').matches) {
+      if (popup) mapView.map.closePopup();
+      openSheet('Reporting area', detail, list.querySelector('[data-area="' + index + '"]'));
+    }
     try {
       const { incidents } = await api('/api/incidents?' + query);
       if (request === detailRequest) display(caseLinks(incidents));
@@ -151,8 +144,7 @@ export async function renderMonitoring(main, profile) {
     selected = -1;
     visibleAreas = listPageSize;
     detail.replaceChildren();
-    if (sheet.open) sheet.close();
-    list.innerHTML = skeleton('list', 'Loading reporting areas…');
+    list.innerHTML = loading('Loading reporting areas…');
     count.textContent = '';
     notice(feedback);
     try {
