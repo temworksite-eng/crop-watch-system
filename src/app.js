@@ -20,6 +20,32 @@ const file = (res, name) => res.sendFile(name, { root: publicRoot });
 
 export function createApp(config = readConfig()) {
   const app = express();
+
+  // Log incoming HTTP requests and responses
+  app.use((req, res, next) => {
+    const started = Date.now();
+    const ray = req.get('cf-ray') || '-';
+
+    console.log(`[HTTP IN] ${req.method} ${req.path} ray=${ray}`);
+
+    res.on('finish', () => {
+      console.log(
+        `[HTTP OUT] ${req.method} ${req.path} ` +
+        `${res.statusCode} ${Date.now() - started}ms ray=${ray}`
+      );
+    });
+
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        console.warn(
+          `[HTTP ABORT] ${req.method} ${req.path} ray=${ray}`
+        );
+      }
+    });
+
+    next();
+  });
+
   const clients = createClients(config);
   const sessions = sessionReader(config, clients);
   const requireSession = sessions.required;
