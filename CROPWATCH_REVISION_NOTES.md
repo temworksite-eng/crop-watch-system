@@ -7,7 +7,29 @@ Prepared from the uploaded `CropWatch-Caraga(2).zip`. This is an update to the e
 - Added a shared responsive stylesheet with compact phone/tablet headings, spacing and report cards; readable form text, visible focus, accessible tap targets, stronger panel borders/backgrounds, wrapping status labels and constrained dialogs. Kept the green/cream identity and existing typefaces.
 - Kept the three report steps, optional photos, location selection, draft mechanism, review and submission keys. Improved the failure message so a Farmer knows to retry with the same submission or check My Reports.
 - Made Report an Incident and My Reports prominent. Added plain-language case meanings/next steps and an obvious clarification request/reply link.
-- Added permission-scoped queue shortcuts and counts. MAO Staff can open cases needing their action; Administrators can open unassigned reports, unmatched areas, inactive accounts, recent accounts and possible follow-ups. Values come from accessible database rows. Recent accounts means created in seven days, not a new approval workflow. Follow-up means an open case without an update for seven days, not an official response deadline.
+- Added permission-scoped queue shortcuts and counts. MAO Staff can open cases needing their action; Administrators can open unassigned reports, unmatched areas, inactive accounts, recent accounts and possible follow-ups. Values come fr
+
+The isolated QA services, test credentials, fixtures and browser role-switch helper are **not** part of the delivered project.
+
+## Still requires the owner
+
+- Run the live checks using the dedicated CropWatch configuration. This task did not access the live database, existing records, SMTP delivery or Render environment.
+- Verify actual confirmation/recovery messages reach two email accounts you control, including spam, and that they return to the correct production origin.
+- Complete Meta setup and test Facebook with a real role-account, then a real ordinary public account. No real Facebook login was performed here.
+- Verify hosted private Storage uploads/signed photo access and the full role workflow. The optional `npm.cmd run test:supabase` requires `ENABLE_DEMO_TOOLS=1` and the existing four migrations. It creates only temporary fictional accounts/reports/photos, then attempts to clean up those test items. Run it only in the dedicated project you intend to test. Keep demo tools disabled on Render.
+- Verify OSM tiles in a normal Brave session on Render. Public tiles have no availability guarantee; do not bulk download, prefetch or proxy around an access block. The local geographic map remains available. If needed, choose another licensed tile provider and update the URL, attribution and server CSP together.
+- Have Farmers/MAO personnel review proposed Filipino/Cebuano navigation and next-step wording. Test at least one actual low-end phone and a slow connection.
+
+## Map privacy and operations
+
+Public coverage contains geography, not private case data. Authorized monitoring and report drill-down use the same RLS scope. Every marker is an **Approximate barangay location**, never a farm GPS point. Catalog coordinates are representative published barangay points, not field-verified farm visits.
+
+OSM requests go directly from the browser to `tile.openstreetmap.org`; they expose IP/browser details, site origin and the geographic viewport. Case content/photos are not sent. No tile key is required for ordinary interactive viewing. Attribution is visible, browser caching is respected, extra buffering/retina fetches are disabled, and the application does not provide offline/bulk tile downloads. Only map pages allow an origin referrer; authentication pages/callbacks retain `no-referrer`. See [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) and the updated on-site Privacy Policy.
+
+## Dependencies and preserved data
+
+No npm dependencies were added or changed. `package.json`, `package-lock.json` and all four SQL migrations are unchanged. No user, report, photo, audit record or production authentication setting was deleted or reset. The ZIP excludes `.env`, `.git`, `node_modules` and QA-only files. `CHANGED_FILES.md` lists the source files to review.
+om accessible database rows. Recent accounts means created in seven days, not a new approval workflow. Follow-up means an open case without an update for seven days, not an official response deadline.
 - Added a real OpenStreetMap street-tile layer with visible attribution, Philippines/Caraga controls and a bundled Philippine outline. Existing clustering, counts, filters and report links remain. Only catalog-matched approximate barangay coordinates receive pins. Manual/unmatched and old reporting areas remain in the list.
 - Completed the existing Facebook provider availability check and callback error handling. Buttons require both the feature flag and the Supabase provider setting. PKCE/signed flow cookies, server sessions, role redirects and existing identity handling remain in use. Missing email, cancellation, identity conflict and failures have specific guidance.
 - Reduced the hero to the original local rice-field MP4 and still fallback. Removed extra active scenes, automatic rotation and media icon buttons. Added graceful autoplay failure, visibility pause and reduced-motion handling. The original file is preserved byte-for-byte; its source is photo animation, not newly filmed vegetation.
@@ -44,24 +66,3 @@ Prepared from the uploaded `CropWatch-Caraga(2).zip`. This is an update to the e
 | Map browser checks | Staff map fits narrow/tablet/desktop widths. Approximate marker/count and unmatched list/report link work. Forced tile failure and retry retain the geographic map and list. An ordinary OSM request displayed a provider access-policy notice in this test browser; successful street-tile rendering on the Render origin remains unverified. Choose Geographic map if tiles show a notice. |
 | Hero browser checks | One original video plays in the test browser. Reduced-motion and blocked-media checks retain the still image. No slideshow or hero media buttons. |
 | Logs | No unresolved application JavaScript or server errors in the final valid local test runs. Expected errors from deliberately blocked video/tiles and denied permissions are test fixtures. Early test-database concurrency errors in the browser harness were resolved in the harness. |
-
-The isolated QA services, test credentials, fixtures and browser role-switch helper are **not** part of the delivered project.
-
-## Still requires the owner
-
-- Run the live checks using the dedicated CropWatch configuration. This task did not access the live database, existing records, SMTP delivery or Render environment.
-- Verify actual confirmation/recovery messages reach two email accounts you control, including spam, and that they return to the correct production origin.
-- Complete Meta setup and test Facebook with a real role-account, then a real ordinary public account. No real Facebook login was performed here.
-- Verify hosted private Storage uploads/signed photo access and the full role workflow. The optional `npm.cmd run test:supabase` requires `ENABLE_DEMO_TOOLS=1` and the existing four migrations. It creates only temporary fictional accounts/reports/photos, then attempts to clean up those test items. Run it only in the dedicated project you intend to test. Keep demo tools disabled on Render.
-- Verify OSM tiles in a normal Brave session on Render. Public tiles have no availability guarantee; do not bulk download, prefetch or proxy around an access block. The local geographic map remains available. If needed, choose another licensed tile provider and update the URL, attribution and server CSP together.
-- Have Farmers/MAO personnel review proposed Filipino/Cebuano navigation and next-step wording. Test at least one actual low-end phone and a slow connection.
-
-## Map privacy and operations
-
-Public coverage contains geography, not private case data. Authorized monitoring and report drill-down use the same RLS scope. Every marker is an **Approximate barangay location**, never a farm GPS point. Catalog coordinates are representative published barangay points, not field-verified farm visits.
-
-OSM requests go directly from the browser to `tile.openstreetmap.org`; they expose IP/browser details, site origin and the geographic viewport. Case content/photos are not sent. No tile key is required for ordinary interactive viewing. Attribution is visible, browser caching is respected, extra buffering/retina fetches are disabled, and the application does not provide offline/bulk tile downloads. Only map pages allow an origin referrer; authentication pages/callbacks retain `no-referrer`. See [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) and the updated on-site Privacy Policy.
-
-## Dependencies and preserved data
-
-No npm dependencies were added or changed. `package.json`, `package-lock.json` and all four SQL migrations are unchanged. No user, report, photo, audit record or production authentication setting was deleted or reset. The ZIP excludes `.env`, `.git`, `node_modules` and QA-only files. `CHANGED_FILES.md` lists the source files to review.
