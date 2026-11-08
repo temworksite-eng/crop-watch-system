@@ -257,7 +257,7 @@ test('Expanded workflow preserves privacy for verification, notifications, accou
   await inRole('authenticated', admin, async () => assert.equal((await db.query('select id from public.audit_events')).rows.length, 2));
 
   await inRole('service_role', null, async () => {
-    await assert.rejects(db.query('select public.cw_manage_account($1,$1,$2,false,$3)', [admin.id, 'farmer', 'Cannot change self']), { code: '42501' });
+    await assert.rejects(db.query('select public.cw_manage_account($1,$1,$2,false,$3)', [admin.id, 'farmer', 'Cannot change self']), { code: 'CW409' });
     await db.query('select public.cw_manage_account($1,$2,$3,false,$4)', [admin.id, secondTech.id, 'farmer', 'Completed assignments']);
   });
   await inRole('authenticated', secondTech, async () => {

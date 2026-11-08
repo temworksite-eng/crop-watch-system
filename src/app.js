@@ -8,6 +8,7 @@ import { HttpError } from './errors.js';
 import { createClients } from './supabase.js';
 import { dashboardPaths, requireSameOrigin, roleRequired, sessionReader } from './middleware/session.js';
 import { authRoutes } from './routes/auth.js';
+import { profileRoutes } from './routes/profiles.js';
 import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
 import { mediaRoutes } from './routes/media.js';
@@ -56,6 +57,7 @@ export function createApp(config = readConfig()) {
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
+  app.use('/api', profileRoutes(clients, requireSession));
   app.use('/api', accountRoutes(config, clients, requireSession));
   app.use('/api', mediaRoutes(clients, requireSession));
   app.use('/api', incidentRoutes(clients, requireSession));
@@ -87,13 +89,18 @@ export function createApp(config = readConfig()) {
   app.get('/dashboard', protectedPage, async (req, res) => {
     const preferences = await req.db.from('account_preferences').select('phone').eq('profile_id', req.actor.id).maybeSingle();
     if (preferences.error) throw new HttpError(503, 'CropWatch could not load your contact details. Please try again.');
-    if (!normalizePhone(preferences.data?.phone)) return res.redirect(303, '/account?required=phone');
+    if (!normalizePhone(preferences.data?.phone)) return res.redirect(303, '/profile?required=phone');
     const report = req.query.next === 'report' && req.actor.role === 'farmer';
     res.redirect(303, report ? '/farmer/report' : dashboardPaths[req.actor.role]);
   });
   app.get(['/farmer', '/farmer/report', '/farmer/reports'], protectedPage, roleRequired('farmer'),
     (req, res) => file(res, 'workspace.html'));
-  app.get(['/account', '/notifications'], protectedPage, (req, res) => file(res, 'workspace.html'));
+  app.get('/account', protectedPage, (req,res) => res.redirect(303, '/profile' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '')));
+  app.get('/profiles/:id', protectedPage, async(req,res) => {
+    const { profileCard } = await import('./routes/profiles.js');
+    await profileCard(req,req.params.id); file(res,'workspace.html');
+  });
+  app.get(['/profile', '/notifications'], protectedPage, (req, res) => file(res, 'workspace.html'));
   app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit', '/administrator/settings'],
     protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
   app.get('/monitoring', protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));

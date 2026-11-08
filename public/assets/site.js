@@ -1,5 +1,6 @@
 import { api, busy, dateText, escapeHtml, icon, loading, notice, roleLabels, rolePaths } from './ui.js';
 import { getLanguage, initializeLanguage, saveLanguage, tr } from './i18n.js';
+import { avatar } from './profiles.js';
 import { label } from './locale.js';
 
 const path = location.pathname.replace(/\/$/, '') || '/';
@@ -21,7 +22,7 @@ export function recentNotifications(refresh = false) {
 
 export function notificationItems(items, compact = false) {
   return items.length ? '<ul class="notification-list">' + items.map((item) => {
-    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '') : '/account';
+    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '') : '/profile';
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.message)}</span>
       <time datetime="${escapeHtml(item.created_at)}">${dateText(item.created_at, true)}</time></a>
@@ -70,16 +71,21 @@ function headerMarkup(context, pending) {
     ${drop('notifications', icon('bell') + '<span class="visually-hidden">Notifications</span><span class="bell-count" hidden></span>',
       '<h2>Notifications</h2><div id="header-notifications">' + loading('Loading notifications…') + '</div>' + navLink('/notifications', 'View all notifications'),
       'glass-bell')}
-    ${drop('profile', `<span class="avatar" aria-hidden="true">${escapeHtml(Array.from(profile.full_name)[0])}</span>
+    ${drop('profile', `${avatar(profile)}
       <span class="profile-button-name" data-user-content>${escapeHtml(profile.full_name)}</span><span class="visually-hidden">Account menu</span>${icon('chevron')}`,
       `<div class="drop-identity"><strong data-user-content>${escapeHtml(profile.full_name)}</strong><span>${escapeHtml(roleLabels[profile.role])}</span></div>
-       ${navLink(rolePaths[profile.role], l('dashboard'))}${learn}${navLink('/account', l('account'))}
+       <div class="profile-mobile-shortcuts">${[
+        [rolePaths[profile.role], l('dashboard'), 'dashboard'],
+        ...(profile.role === 'farmer' ? [['/farmer/report', l('reportShort'), 'plus'], ['/farmer/reports', l('reports'), 'reports']]
+          : [[rolePaths[profile.role]+'/reports', l('queue'), 'queue'], profile.role === 'administrator' ? ['/administrator/users', l('users'), 'user'] : ['/monitoring', l('map'), 'map']]),
+       ].map(([href,name,symbol])=>`<a href="${href}" ${path===href?'aria-current="page"':''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('')}</div>
+       <div class="profile-desktop-dashboard">${navLink(rolePaths[profile.role], l('dashboard'))}</div>${learn}${navLink('/profile', l('account'))}
        <button id="site-sign-out" type="button">${escapeHtml(l('signOut'))}</button>
        <p id="site-sign-out-message" class="notice" role="status" hidden></p>`, 'glass-profile')}`
     : pending ? '<span class="header-loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Checking session</span></span>'
       : navLink('/sign-in', l('signIn'), 'glass-sign-in') + navLink('/register', l('register'), 'button primary glass-register');
   const languageMenu = drop('language', '<span data-language-tag data-user-content>' + (getLanguage() === 'en' ? 'EN' : getLanguage() === 'fil' ? 'FIL' : 'CEB') + '</span><span class="visually-hidden">Language</span>',
-    '<label class="language-select">Language<select data-interface-language><option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano / Bisaya</option></select></label><small class="language-review-note">Filipino and Cebuano wording is awaiting review by Farmers and MAO personnel.</small><p class="notice" data-language-feedback role="status" hidden></p>', 'glass-language');
+    '<fieldset class="language-choices"><legend>Interface language</legend>' + [['en','English'],['fil','Filipino'],['ceb','Cebuano / Bisaya']].map(([value,name])=>`<label><input type="radio" name="interface-language" data-interface-language value="${value}" ${getLanguage()===value?'checked':''}><span>${name}</span></label>`).join('') + '</fieldset><small class="language-review-note">Filipino and Cebuano wording is awaiting review by Farmers and MAO personnel.</small><p class="notice" data-language-feedback role="status" hidden></p>' , 'glass-language');
   return `${brand(path === '/' ? '#top' : '/')}<nav class="glass-nav" aria-label="Main navigation">${nav}</nav><div class="glass-account">${languageMenu}${account}</div>`;
 }
 
@@ -92,7 +98,7 @@ function renderFooter(profile) {
       <div class="button-row"><a class="button light" href="${profile ? rolePaths[profile.role] : '/register'}">${profile ? 'Open dashboard' : 'Get started'} ${icon('arrow')}</a>
       <a class="button footer-outline" href="/knowledge">Explore resources</a></div></div>
     <div class="footer-directory"><div class="footer-brand">${brand()}<p>A reporting and monitoring workspace for suspected crop pest and disease incidents.</p></div>
-      <div><h3>Platform</h3>${navLink('/', 'Home')}${navLink('/#how-it-works', 'How it works')}${navLink(profile ? '/account' : '/sign-in', profile ? 'Account settings' : 'Sign in')}</div>
+      <div><h3>Platform</h3>${navLink('/', 'Home')}${navLink('/#how-it-works', 'How it works')}${navLink(profile ? '/profile' : '/sign-in', profile ? 'Profile' : 'Sign in')}</div>
       <div><h3>Resources</h3>${navLink('/knowledge', 'Knowledge Center')}${navLink('/coverage', 'Caraga coverage')}${navLink('/#questions', 'Common questions')}</div>
       <div><h3>About</h3>${navLink('/privacy', 'Privacy Policy')}${navLink('/terms', 'Terms of Use')}
         <button type="button" class="footer-credits">Media and map credits</button></div>
@@ -139,8 +145,8 @@ function bindDropdowns() {
   }
   const menus = [...header.querySelectorAll('.glass-drop')];
   for (const menu of menus) {
-    menu.addEventListener('toggle', () => {
-      if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+    menu.querySelector('summary').addEventListener('click', () => {
+      if (!menu.open) for (const other of menus) if (other !== menu) other.open = false;
     });
     menu.addEventListener('click', (event) => { if (event.target.closest('a')) menu.open = false; });
   }
@@ -158,14 +164,13 @@ function bindDropdowns() {
 }
 
 function bindLanguage(profile) {
-  const control = header.querySelector('[data-interface-language]');
-  control.value = getLanguage();
-  control.addEventListener('change', async () => {
-    const feedback = header.querySelector('[data-language-feedback]');
-    notice(feedback);
-    try { await saveLanguage(control.value, profile); }
-    catch(error) { notice(feedback, error.message, 'warning'); }
-  });
+  for (const control of header.querySelectorAll('[data-interface-language]')) {
+    control.addEventListener('change', async () => {
+      const feedback = header.querySelector('[data-language-feedback]'); notice(feedback);
+      try { await saveLanguage(control.value, profile); }
+      catch(error) { notice(feedback,error.message,'warning'); }
+    });
+  }
 }
 
 function bindAccount() {
@@ -232,3 +237,6 @@ siteContext.then(context => {
 });
 
 addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+
+// Retain initials if an authorized picture temporarily cannot load.
+document.addEventListener('error', event => { if (event.target.matches?.('.person-avatar img')) event.target.hidden = true; }, true);

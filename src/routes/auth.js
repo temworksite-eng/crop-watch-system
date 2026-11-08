@@ -21,6 +21,7 @@ export function authRoutes(config, clients, sessions) {
     const preferences = profile
       ? dataOf(await req.db.from('account_preferences').select('language, phone').eq('profile_id', profile.id).maybeSingle())
       : null;
+    if (profile) { const card = dataOf(await req.db.rpc('cw_profile_card', {p_target:profile.id}))[0]; profile.avatar_updated_at = card?.avatar_updated_at || null; }
     const facebook = clients ? await clients.facebookAvailable() : false;
     res.json({ profile, contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)), language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking) });
   });

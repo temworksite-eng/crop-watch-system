@@ -177,8 +177,7 @@ export function incidentRoutes(clients, requireSession) {
         .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
       req.db.from('findings').select('kind, assessment, recommendations, farmer_message, created_at, case_action_id')
         .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
-      staff ? req.db.from('assignments').select('technician_id, assigned_by, remarks, assigned_at')
-        .eq('incident_id', incident.id).maybeSingle() : { data: null, error: null },
+      req.db.rpc('cw_case_assignment', {p_incident:incident.id}),
       staff ? req.db.from('case_notes').select('author_id, message, created_at, case_action_id').eq('incident_id', incident.id)
         .order('created_at', { ascending: false }) : { data: [], error: null },
       req.db.from('case_actions').select('id,actor_id,actor_role,action_type,visibility,message,recommendations,related_action_id,target_id,status_before,status_after,created_at').eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id'),
@@ -187,7 +186,7 @@ export function incidentRoutes(clients, requireSession) {
     ]);
     const history = dataOf(historyResult);
     const notes = dataOf(noteResult);
-    const assignment = dataOf(assignmentResult);
+    const assignment = dataOf(assignmentResult)[0] || null;
     const actions = dataOf(actionResult);
     const contacts = dataOf(contactResult);
     const actorIds = [...new Set(actions.map(row => row.actor_id))];
@@ -208,8 +207,11 @@ export function incidentRoutes(clients, requireSession) {
         assignment.administrator_name = names.get(assignment.assigned_by);
       }
     }
+    const relatedIds = [...new Set([incident.farmer_id, assignment?.technician_id, assignment?.assigned_by].filter(Boolean))];
+    const people = (await Promise.all(relatedIds.map(async id => dataOf(await req.db.rpc('cw_profile_card', {p_target:id}))[0] || null))).filter(Boolean);
+    if (assignment) { assignment.technician_name = people.find(p=>p.id===assignment.technician_id)?.full_name || 'Technician unavailable'; assignment.administrator_name = people.find(p=>p.id===assignment.assigned_by)?.full_name || 'Administrator unavailable'; }
     res.json({
-      incident, reporter, assignment, photos: dataOf(photoResult),
+      people, incident, reporter, assignment, photos: dataOf(photoResult),
       history, notes, findings: dataOf(findingResult), actions, attachments: dataOf(attachmentResult), contacts,
     });
   });

@@ -62,7 +62,9 @@ export function setLanguage(language){
   selected=language;try{localStorage.setItem('cropwatch:language',language);}catch{}
   if(typeof document!=='undefined'){
     document.documentElement.lang=language;document.documentElement.dataset.language=language;translateInterface(document.body);
-    for(const control of document.querySelectorAll('[data-interface-language]'))control.value=language;
+    for(const control of document.querySelectorAll('[data-interface-language]')) {
+      if (control.type === 'radio') control.checked = control.value === language; else control.value = language;
+    }
     for(const tag of document.querySelectorAll('[data-language-tag]'))tag.textContent=language==='en'?'EN':language==='fil'?'FIL':'CEB';
     dispatchEvent(new CustomEvent('cropwatch:language',{detail:language}));
   }

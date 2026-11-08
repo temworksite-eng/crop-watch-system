@@ -7,7 +7,7 @@ import { isUuid } from '../validation.js';
 import { accountError, passwordAllowed, rehydrateAuth } from './auth-flow.js';
 
 const text = (value) => typeof value === 'string' ? value.trim() : '';
-const permissions = ['farmer', 'technician'];
+const permissions = ['farmer', 'technician', 'administrator'];
 const languageKeys = ['en', 'fil', 'ceb'];
 const pageSize = 20;
 
@@ -128,22 +128,18 @@ export function accountRoutes(config, clients, requireSession) {
     if (access) query = query.eq('active', access === 'active');
     if (joined === 'recent') query = query.gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString());
     const result = paginated(await query, page);
-    const contacts = result.items.length ? dataOf(await clients.service.from('account_preferences').select('profile_id,phone').in('profile_id', result.items.map(row => row.id))) : [];
-    const phones = new Map(contacts.map(row => [row.profile_id, row.phone]));
-    res.json({ ...result, items: result.items.map(row => ({ ...row, phone: phones.get(row.id) || null })) });
+    res.json(result);
   });
 
   router.patch('/admin/users/:id', requireSession, admin, requireContact, async (req, res) => {
     const target = req.params.id;
     const { role, active, reason } = req.body || {};
-    const phone = normalizePhone(req.body?.phone);
-    if (!phone) throw new HttpError(422, phoneHelp, { phone: phoneHelp });
     if (!isUuid(target) || !permissions.includes(role) || typeof active !== 'boolean'
         || text(reason).length < 3 || text(reason).length > 500 || req.body.confirmed !== true) {
       throw new HttpError(422, 'Choose the allowed role and account state, enter a reason, and confirm the change.');
     }
-    mutationData(await clients.service.rpc('cw_manage_contact', {
-      p_actor: req.actor.id, p_target: target, p_role: role, p_active: active, p_reason: text(reason), p_phone: phone,
+    mutationData(await clients.service.rpc('cw_manage_account', {
+      p_actor: req.actor.id, p_target: target, p_role: role, p_active: active, p_reason: text(reason),
     }));
     res.sendStatus(204);
   });

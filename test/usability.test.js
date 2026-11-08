@@ -129,30 +129,20 @@ test('only verified catalog barangays can receive monitoring pins', () => {
     { ...point, latitude: '8.96' }]) assert.equal(verifiedBarangayPoint(area), false);
 });
 
-test('street tile errors switch to the geographic fallback and support an explicit retry', (t) => {
-  const previous = globalThis.document;
-  globalThis.document = { createTextNode: (text) => ({ text }), createElement: () => ({ addEventListener(event, fn) { this[event] = fn; } }) };
-  t.after(() => { globalThis.document = previous; });
-  const handlers = {};
-  const stage = { dataset: {} };
-  const feedback = { replaceChildren(...children) { this.children = children; }, append(node) { this.children.push(node); } };
-  let removed = 0;
-  let settings;
-  const layer = { on: (name, fn) => { handlers[name] = fn; }, addTo: () => {} };
-  const map = { getContainer: () => stage, removeLayer: () => { removed++; }, on: () => {} };
-  const basemap = addStreetBasemap({ tileLayer: (url, options) => { settings = options; return layer; } }, map, feedback);
-  assert.equal(stage.dataset.basemap, 'loading');
-  handlers.tileerror(); handlers.load();
-  assert.equal(stage.dataset.basemap, 'fallback');
-  assert.equal(removed, 1);
-  assert.equal(feedback.hidden, false);
-  assert.equal(settings.keepBuffer, 0);
-  assert.equal(settings.referrerPolicy, 'strict-origin-when-cross-origin');
-  feedback.children[1].click();
-  assert.equal(stage.dataset.basemap, 'loading');
-  handlers.load();
-  assert.equal(stage.dataset.basemap, 'street');
-  assert.equal(feedback.hidden, false);
-  assert.match(feedback.textContent, /access notice, choose Geographic map/);
-  basemap.fallback();
+test('street map initializes automatically, keeps its layer on failure and recovers without view switches', (t) => {
+  const previous = { document:globalThis.document, add:globalThis.addEventListener, remove:globalThis.removeEventListener };
+  globalThis.document = { createTextNode: text => ({text}), createElement:()=>({addEventListener(event,fn){this[event]=fn;}}) };
+  globalThis.addEventListener=()=>{}; globalThis.removeEventListener=()=>{};
+  t.after(()=>{handlers.unload();globalThis.document=previous.document;globalThis.addEventListener=previous.add;globalThis.removeEventListener=previous.remove;});
+  const handlers={},stage={dataset:{}}, feedback={replaceChildren(...children){this.children=children;},append(node){this.children.push(node);}};
+  let settings, added=0, redraws=0;
+  const layer={on(name,fn){handlers[name]=fn;},addTo(){added++;},redraw(){redraws++;}};
+  const map={getContainer:()=>stage,hasLayer:()=>added>0,on(name,fn){handlers[name]=fn;}};
+  addStreetBasemap({tileLayer(url,options){settings=options;return layer;}},map,feedback);
+  assert.equal(stage.dataset.basemap,'loading');assert.equal(added,1);
+  handlers.tileerror();handlers.load();assert.equal(stage.dataset.basemap,'error');
+  assert.equal(feedback.hidden,false);assert.equal(feedback.children[1].textContent,'Reload map');
+  feedback.children[1].click();assert.equal(redraws,1);assert.equal(stage.dataset.basemap,'loading');
+  handlers.load();assert.equal(stage.dataset.basemap,'street');assert.equal(feedback.hidden,true);
+  assert.equal(settings.keepBuffer,0);assert.equal(settings.referrerPolicy,'strict-origin-when-cross-origin');
 });

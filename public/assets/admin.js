@@ -1,7 +1,7 @@
 import { api, busy, dateText, escapeHtml, loading, notice, roleLabels } from './ui.js';
 import { pageControls, workHeading } from './settings.js';
 
-const roleChoices = [['farmer', 'Farmer'], ['technician', 'Agricultural technician']];
+const roleChoices = [['farmer', 'Farmer'], ['technician', 'Agricultural technician'], ['administrator', 'Administrator']];
 const options = (entries) => entries.map(([id, name]) => '<option value="' + id + '">' + name + '</option>').join('');
 
 function adminPanel(main, title, intro, tools = '') {
@@ -11,6 +11,7 @@ function adminPanel(main, title, intro, tools = '') {
 }
 
 function editDialog(title, fields, commit, success) {
+  const previousFocus = document.activeElement;
   const dialog = document.createElement('dialog');
   dialog.className = 'app-dialog';
   dialog.setAttribute('aria-label', title);
@@ -20,7 +21,7 @@ function editDialog(title, fields, commit, success) {
   const form = dialog.querySelector('form');
   const feedback = form.querySelector('.notice');
   form.querySelector('#dialog-cancel').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.addEventListener('close', () => { dialog.remove(); if (previousFocus?.isConnected) previousFocus.focus(); }, { once: true });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = form.querySelector('[type=submit]');
@@ -44,7 +45,7 @@ export function renderUsers(main) {
     `<form class="filters" id="user-filters"><div class="field"><label for="user-q">Search by name</label>
     <input id="user-q" name="q" type="search" maxlength="60"></div>
     <div class="field"><label for="user-role">Role</label><select id="user-role" name="role"><option value="">All roles</option>
-    ${options([...roleChoices, ['administrator', 'Administrator']])}</select></div>
+    ${options(roleChoices)}</select></div>
     <div class="field"><label for="user-access">Account access</label><select id="user-access" name="access"><option value="">All accounts</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
     <div class="field"><label for="user-joined">Joined</label><select id="user-joined" name="joined"><option value="">Any date</option><option value="recent">Last 7 days</option></select></div><button class="button primary" type="submit">Search</button></form>`);
   const filters = main.querySelector('#user-filters');
@@ -67,7 +68,7 @@ export function renderUsers(main) {
         <th scope="col">Access</th><th scope="col">Joined</th><th scope="col">Actions</th></tr></thead><tbody>
         ${rows.map((user) => `<tr><td><strong>${escapeHtml(user.full_name)}</strong></td><td data-label="Role">${escapeHtml(roleLabels[user.role])}</td>
         <td data-label="Access">${user.active ? 'Active' : 'Inactive'}</td><td data-label="Joined">${dateText(user.created_at)}</td>
-        <td data-label="Actions">${user.role === 'administrator' ? '<span class="hint">Protected</span>' : `<button class="button outline" type="button" data-user="${escapeHtml(user.id)}" aria-label="Manage ${escapeHtml(user.full_name)}">Manage</button>`}</td></tr>`).join('')}
+        <td data-label="Actions">${`<button class="button outline" type="button" data-user="${escapeHtml(user.id)}" aria-label="Manage ${escapeHtml(user.full_name)}">Manage</button>`}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">No accounts match these filters.</p>')
         + pageControls(result.page, result.pages, result.total);
     } catch (error) {
@@ -84,13 +85,12 @@ export function renderUsers(main) {
     if (!user) return;
     const form = editDialog('Manage ' + user.full_name,
       `<div class="field"><label for="edit-role">Role</label><select id="edit-role" name="role">${options(roleChoices)}</select></div>
-      <div class="field"><label for="edit-phone">Contact phone number</label><input id="edit-phone" name="phone" type="tel" autocomplete="tel" required maxlength="40" value="${escapeHtml(user.phone)}"></div>
       <label class="checkbox-line"><input name="active" type="checkbox" ${user.active ? 'checked' : ''}> Account is active</label>
-      <p class="hint">Deactivating the account ends its current sessions. Reports and audit records are retained.</p>
+      <p class="hint">Changing role or deactivating the account ends its current sessions. The last active Administrator is protected. Reports and audit records are retained.</p>
       <div class="field"><label for="edit-reason">Reason for change</label><textarea id="edit-reason" name="reason" minlength="3" maxlength="500" required></textarea></div>
       <label class="checkbox-line"><input name="confirmed" type="checkbox" required> I confirm this access change</label>`,
       (form, values) => api('/api/admin/users/' + encodeURIComponent(user.id), {
-        method: 'PATCH', body: { role: values.role, phone: values.phone, reason: values.reason, active: form.elements.active.checked, confirmed: form.elements.confirmed.checked },
+        method: 'PATCH', body: { role: values.role, reason: values.reason, active: form.elements.active.checked, confirmed: form.elements.confirmed.checked },
       }),
       () => { notice(feedback, 'Account changes saved and recorded in the audit log.'); load(); });
     form.elements.role.value = user.role;

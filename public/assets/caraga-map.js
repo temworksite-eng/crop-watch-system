@@ -99,21 +99,7 @@ export async function createCaragaMap(stage, feedback, { clustering = false } = 
       feedback.hidden = false;
     }
   });
-  const basemap = addStreetBasemap(L, map, feedback);
-  const toolbar = document.createElement('div');
-  toolbar.className = 'map-view-options';
-  toolbar.setAttribute('role', 'group');
-  toolbar.setAttribute('aria-label', 'Map view');
-  for (const [label, action] of [
-    ['Philippines', () => fit([[4.4, 116.8], [21.2, 126.8]], 6)],
-    ['Caraga', () => focus()],
-    ['Geographic map', () => basemap.fallback()],
-  ]) {
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'button outline'; button.textContent = label;
-    button.addEventListener('click', action); toolbar.append(button);
-  }
-  stage.before(toolbar);
+  addStreetBasemap(L, map, feedback);
   new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(stage);
   return { L, map, focus };
 }

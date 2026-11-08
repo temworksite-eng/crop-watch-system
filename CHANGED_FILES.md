@@ -1,64 +1,53 @@
-# Files changed in this revision
+# Files changed in the Profile and UI update
 
-The source was checked against the latest uploaded `CropWatch-Caraga-ZIP File.zip`. Application code matched the implementation baseline; the upload’s release notes were retained with a link to the current update. No existing migration, dependency version, original hero clip or hero-motion script changed. No new dependencies.
+See PROFILE_UI_UPDATE.md for behavior and setup. No new dependencies; package.json and package-lock.json are unchanged. The new migration is 20261108051628_cropwatch_profiles_roles_and_interface.sql.
 
-`COMMUNICATION_UPDATE.md` contains the database, Storage, Render, cleanup and live verification instructions. `docs/INTERFACE_TRANSLATIONS.tsv` is for fluent Farmer/MAO review. `TEST_RESULTS.md` separates actual local checks from unverified production checks.
-
-| Status | File |
-| --- | --- |
-| Modified | `CHANGED_FILES.md` |
-| Added | `COMMUNICATION_UPDATE.md` |
-| Modified | `CROPWATCH_REVISION_NOTES.md` |
-| Modified | `README.md` |
-| Added | `TEST_RESULTS.md` |
-| Modified | `UPGRADE.md` |
-| Added | `docs/INTERFACE_TRANSLATIONS.tsv` |
-| Modified | `public/assets/admin.js` |
-| Modified | `public/assets/auth.js` |
-| Modified | `public/assets/case.js` |
-| Added | `public/assets/communication.css` |
-| Added | `public/assets/i18n.js` |
-| Added | `public/assets/ids.js` |
-| Modified | `public/assets/knowledge.js` |
-| Added | `public/assets/media-picker.js` |
-| Modified | `public/assets/monitoring.js` |
-| Modified | `public/assets/overview.js` |
-| Added | `public/assets/phone.js` |
-| Modified | `public/assets/report.js` |
-| Modified | `public/assets/resources.js` |
-| Modified | `public/assets/settings.js` |
-| Added | `public/assets/sheets.js` |
-| Modified | `public/assets/site.js` |
-| Added | `public/assets/translations.js` |
-| Modified | `public/assets/ui.js` |
-| Modified | `public/assets/workspace.js` |
-| Modified | `public/coverage.html` |
-| Modified | `public/error.html` |
-| Modified | `public/forgot-password.html` |
-| Modified | `public/index.html` |
-| Modified | `public/knowledge-resource.html` |
-| Modified | `public/knowledge.html` |
-| Modified | `public/privacy.html` |
-| Modified | `public/register.html` |
-| Modified | `public/reset-password.html` |
-| Modified | `public/sign-in.html` |
-| Modified | `public/terms.html` |
-| Modified | `public/workspace.html` |
-| Modified | `scripts/check-supabase.js` |
-| Added | `scripts/cleanup-unsent-media.js` |
-| Modified | `scripts/demo-support.js` |
-| Modified | `src/app.js` |
-| Added | `src/contact.js` |
-| Added | `src/media.js` |
-| Modified | `src/routes/accounts.js` |
-| Modified | `src/routes/auth-flow.js` |
-| Modified | `src/routes/auth.js` |
-| Modified | `src/routes/incidents.js` |
-| Added | `src/routes/media.js` |
-| Modified | `src/validation.js` |
-| Added | `supabase/migrations/20261107233735_cropwatch_case_communication_media.sql` |
-| Modified | `test/auth-hero-update.test.js` |
-| Added | `test/communication.test.js` |
-| Modified | `test/database.test.js` |
-| Added | `test/fixtures/sample-video.mp4` |
-| Added | `test/fixtures/sample-video.webm` |
+```text
+ M CROPWATCH_REVISION_NOTES.md
+ M README.md
+ M UPGRADE.md
+ M docs/INTERFACE_TRANSLATIONS.tsv
+ M public/assets/admin.js
+ M public/assets/auth.js
+ M public/assets/caraga-map.js
+ M public/assets/case.js
+ M public/assets/i18n.js
+ M public/assets/locale.js
+ M public/assets/map-basemap.js
+ M public/assets/media-picker.js
+ M public/assets/overview.js
+ M public/assets/report-guidance.js
+ M public/assets/report.js
+ M public/assets/settings.js
+ M public/assets/site.js
+ M public/assets/translations.js
+ M public/assets/workspace.js
+ M public/coverage.html
+ M public/error.html
+ M public/forgot-password.html
+ M public/index.html
+ M public/knowledge-resource.html
+ M public/knowledge.html
+ M public/privacy.html
+ M public/register.html
+ M public/reset-password.html
+ M public/sign-in.html
+ M public/terms.html
+ M public/workspace.html
+ M src/app.js
+ M src/contact.js
+ M src/routes/accounts.js
+ M src/routes/auth.js
+ M src/routes/incidents.js
+ M src/validation.js
+ M test/database.test.js
+ M test/usability.test.js
+?? PROFILE_UI_TEST_RESULTS.md
+?? PROFILE_UI_UPDATE.md
+?? docs/PROFILE_UPDATE_CHECK.sql
+?? public/assets/profiles.js
+?? public/assets/refinement.css
+?? src/routes/profiles.js
+?? supabase/migrations/20261108051628_cropwatch_profiles_roles_and_interface.sql
+?? test/profile-refinement.test.js
+```

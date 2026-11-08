@@ -1,5 +1,6 @@
 import { api, busy, confirmAction, dateText, escapeHtml, icon, loading, notice, fieldErrors, roleLabels } from './ui.js';
-import { saveLanguage } from './i18n.js';
+import { avatar, profileHeader, phoneLinks } from './profiles.js';
+import { saveLanguage, getLanguage } from './i18n.js';
 import { notificationItems } from './site.js';
 
 export function workHeading(title, description, label = 'Workspace') {
@@ -13,27 +14,40 @@ export function pageControls(page, pages, total) {
     <button type="button" class="button outline" data-page="${page + 1}" ${page >= pages ? 'disabled' : ''}>Next</button></div></div>`;
 }
 
-export async function renderAccount(main) {
-  main.innerHTML = workHeading('Account Settings', 'Manage your profile, preferences, and sign-in methods.', 'My account') + loading();
+export async function renderAccount(main, viewer, target = null) {
+  if (target && target !== viewer.id) {
+    main.innerHTML = loading('Loading profile…');
+    const {person} = await api('/api/profiles/' + encodeURIComponent(target));
+    document.title = person.full_name + ' | CropWatch';
+    main.innerHTML = `<a class="back-link" href="/dashboard">← Dashboard</a>` + profileHeader(person) + `<section class="panel padded profile-about"><h2>About</h2><dl class="detail-facts"><div><dt>Full name</dt><dd data-user-content>${escapeHtml(person.full_name)}</dd></div><div><dt>Role</dt><dd>${escapeHtml(roleLabels[person.role])}</dd></div><div><dt>Phone number</dt><dd>${phoneLinks(person.phone)}</dd></div></dl></section>`;
+    return;
+  }
+  main.innerHTML = workHeading('Profile', 'Manage your profile, preferences, and sign-in methods.', 'My account') + loading();
   const data = await api('/api/account');
   const { profile, email, created_at, providers, preferences, facebookLinking } = data;
-  main.innerHTML = workHeading('Account Settings', 'Manage your profile, preferences, and sign-in methods.', 'My account')
+  const {person} = await api('/api/profiles/' + profile.id);
+  document.title = 'Profile | CropWatch';
+  main.innerHTML = profileHeader(person, true)
     + `<p id="settings-message" class="notice" role="status" tabindex="-1" hidden></p><div class="settings-grid">
-    <section class="panel padded"><h2>Profile and preferences</h2>${new URLSearchParams(location.search).get('required') === 'phone' || !preferences.phone ? '<p class="notice warning">Add your contact phone number before submitting reports or case actions.</p>' : ''}
+    <section class="panel padded profile-about"><h2>About and preferences</h2>${new URLSearchParams(location.search).get('required') === 'phone' || !preferences.phone ? '<p class="notice warning">Add your contact phone number before submitting reports or case actions.</p>' : ''}
       <dl class="detail-facts"><div><dt>Role</dt><dd>${escapeHtml(roleLabels[profile.role])}</dd></div>
         <div><dt>Account email</dt><dd>${escapeHtml(email || 'No email provided')}</dd></div>
         <div><dt>Joined</dt><dd>${dateText(created_at)}</dd></div></dl>
       <form id="profile-form">
         <div class="field"><label for="profile-name">Display name</label><input id="profile-name" name="full_name" value="${escapeHtml(profile.full_name)}" autocomplete="name" minlength="2" maxlength="80" required></div>
-        <div class="field"><label for="profile-phone">Contact phone number</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="40" required placeholder="09XXXXXXXXX or +country code"><p class="field-error" data-error="phone" id="profile-phone-error" hidden></p><p class="hint">Only authorized people involved in your case can see your number.</p></div>
+        <div class="field"><label for="profile-phone">Contact phone number</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="40" required placeholder="Enter phone number"><p class="field-error" data-error="phone" id="profile-phone-error" hidden></p></div>
         <div class="field"><label for="profile-language">Interface language</label><select id="profile-language" name="language">
           <option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano / Bisaya</option></select>
           <p class="hint">This changes the core Farmer interface. Agricultural guides and user-written messages keep their original language. Filipino and Cebuano wording needs review by Farmers and MAO personnel.</p></div>
-        <p class="hint">Case notifications are always available in your in-app inbox. CropWatch does not send email, SMS, or push case alerts.</p>
         <div class="button-row"><button type="submit" class="button primary">Save profile</button></div>
       </form>
     </section>
-    <section class="panel padded"><h2>Sign-in security</h2>
+    <section class="panel padded profile-security"><h2>Profile picture</h2>
+      <p class="hint">Choose a JPG, PNG or WebP image up to 5 MB. Your picture is cropped to a square and visible only to authorized viewers.</p>
+      <form id="avatar-form"><div class="avatar-preview">${avatar(person,'profile-avatar')}</div>
+      <div class="button-row"><label for="avatar-file" class="button outline">Select picture</label><input id="avatar-file" name="picture" type="file" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+      <button class="button primary" type="submit" disabled>Save picture</button>${person.avatar_updated_at ? '<button class="button quiet" type="button" id="remove-avatar">Remove picture</button>' : ''}</div><p class="hint" id="avatar-filename" data-user-content></p><p class="notice" id="avatar-feedback" role="status" hidden></p></form>
+      <h2>Sign-in security</h2>
       <h3>Connected methods</h3><p class="muted">${providers.length ? providers.map((provider) =>
         escapeHtml(provider === 'email' ? 'Email and password' : provider === 'facebook' ? 'Facebook' : provider)).join(' · ') : 'No connected methods listed.'}</p>
       ${facebookLinking && !providers.includes('facebook') ? '<button class="button outline" type="button" id="link-facebook">Connect Facebook</button>' : ''}
@@ -45,9 +59,35 @@ export async function renderAccount(main) {
         <button class="button primary" type="submit">Change password</button></form>` : ''}
       <p><a class="text-link" href="/forgot-password">Request an email reset link</a></p>
     </section></div>`;
+  const avatarForm = main.querySelector('#avatar-form');
+  const picture = avatarForm.elements.picture, avatarFeedback = main.querySelector('#avatar-feedback');
+  let previewUrl;
+  picture.addEventListener('change', () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const selected = picture.files[0];
+    const valid = selected && ['image/jpeg','image/png','image/webp'].includes(selected.type) && selected.size <= 5*1024*1024;
+    avatarForm.querySelector('[type=submit]').disabled = !valid;
+    main.querySelector('#avatar-filename').textContent = selected?.name || '';
+    notice(avatarFeedback, selected && !valid ? 'Choose a JPG, PNG or WebP image up to 5 MB.' : '', 'error');
+    if (valid) { previewUrl = URL.createObjectURL(selected); const image = document.createElement('img'); image.src = previewUrl; image.alt = 'Selected profile picture'; main.querySelector('.avatar-preview').replaceChildren(image); }
+  });
+  avatarForm.addEventListener('submit', event => {
+    event.preventDefault();
+    runAction(avatarForm.querySelector('[type=submit]'),avatarFeedback,async()=>{
+      const body = new FormData(); body.set('picture',picture.files[0]);
+      await api('/api/account/avatar',{method:'POST',body}); location.assign('/profile?result=picture-saved');
+    });
+  });
+  main.querySelector('#remove-avatar')?.addEventListener('click', async event => {
+    if (!await confirmAction('Remove profile picture?', 'Your profile will show its default avatar.', 'Remove picture')) return;
+    runAction(event.target,avatarFeedback,async()=>{await api('/api/account/avatar',{method:'DELETE'});location.assign('/profile?result=picture-removed');});
+  });
+  main.querySelector('#edit-profile').addEventListener('click',()=>main.querySelector('#profile-name').focus());
   const feedback = main.querySelector('#settings-message');
   const results = {
     saved: ['Your profile was saved.', ''],
+    'picture-saved': ['Your profile picture was saved.', ''],
+    'picture-removed': ['Your profile picture was removed.', ''],
     'facebook-linked': ['Facebook is connected to your account.', ''],
     'facebook-failed': ['Facebook could not be connected. Check that the account isn’t already in use.', 'error'],
     'facebook-unlinked': ['Facebook was disconnected.', ''],
@@ -55,7 +95,8 @@ export async function renderAccount(main) {
   const result = new URLSearchParams(location.search).get('result');
   if (Object.hasOwn(results, result)) notice(feedback, ...results[result]);
   const form = main.querySelector('#profile-form');
-  form.elements.language.value = preferences.language;
+  form.elements.language.value = getLanguage();
+  addEventListener('cropwatch:language', () => { if (form.isConnected) form.elements.language.value = getLanguage(); });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(form));
@@ -64,7 +105,7 @@ export async function renderAccount(main) {
       try { await api('/api/account', { method: 'PATCH', body }); }
       catch(error) { fieldErrors(form, error.fields); throw error; }
       await saveLanguage(body.language, profile);
-      location.assign(new URLSearchParams(location.search).get('required') === 'phone' ? '/dashboard' : '/account?result=saved');
+      location.assign(new URLSearchParams(location.search).get('required') === 'phone' ? '/dashboard' : '/profile?result=saved');
     });
   });
   main.querySelector('#change-password')?.addEventListener('submit', async (event) => {
@@ -87,7 +128,7 @@ export async function renderAccount(main) {
     if (!await confirmAction('Disconnect Facebook?', 'You can still sign in with a remaining connected method.', 'Disconnect')) return;
     await runAction(button, feedback, async () => {
       await api('/api/account/providers/facebook', { method: 'DELETE' });
-      location.assign('/account?result=facebook-unlinked');
+      location.assign('/profile?result=facebook-unlinked');
     });
   });
 }
@@ -103,8 +144,8 @@ export async function runAction(button, feedback, action) {
 
 export function renderNotifications(main) {
   main.innerHTML = workHeading('Notifications', 'Follow changes to your cases and your account.', 'My account')
-    + `<section class="panel padded"><div class="list-heading"><h2>Activity inbox</h2><button class="button outline" id="refresh-inbox" type="button">Refresh</button>
-      <button class="button outline" id="read-all" type="button" disabled>Mark all as read</button></div>
+    + `<section class="panel padded"><div class="list-heading"><h2>Activity inbox</h2><div class="button-row inbox-actions"><button class="button outline" id="refresh-inbox" type="button">Refresh</button>
+      <button class="button outline" id="read-all" type="button" disabled>Mark all as read</button></div></div>
       <p id="notification-feedback" class="notice" role="status" hidden></p><div id="notifications-feed" aria-live="polite"></div></section>`;
   const feed = main.querySelector('#notifications-feed');
   const feedback = main.querySelector('#notification-feedback');

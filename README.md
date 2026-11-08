@@ -1,3 +1,5 @@
+> Latest: see [Profile and UI update](PROFILE_UI_UPDATE.md) and [its test results](PROFILE_UI_TEST_RESULTS.md). For an existing installation with the first five migrations applied, run only the new sixth migration before deploying this version.
+
 # CropWatch
 
 **Capstone Prototype** for the Web-Based Crop Pest and Disease Incident Reporting and Monitoring System for a Municipal Agriculture Office.

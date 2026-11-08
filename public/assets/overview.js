@@ -150,7 +150,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
         <p class="muted">Open an authorized case to see the timeline and available actions.</p></div></div>
       <div class="case-area-filter" id="case-area-filter" hidden><p><strong>Area filter:</strong> <span></span></p>
         <button class="button outline" type="button">Clear area filter</button></div>
-      <nav class="queue-tabs" aria-label="Report queues">${queueChoices(profile.role).map(([value, label]) =>
+      <nav class="queue-tabs" aria-label="Report queues" ${farmer ? 'hidden' : ''}>${queueChoices(profile.role).map(([value, label]) =>
         `<button class="button outline" type="button" data-work="${value}">${label}</button>`).join('')}</nav>
       <details class="filter-disclosure"><summary>Search and filter reports <span id="filter-count"></span>${icon('chevron')}</summary>
       <form id="case-filters" class="filters advanced-filters">
@@ -187,7 +187,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
   const areaFilter = main.querySelector('#case-area-filter');
   const legacyFilter = form.elements.barangay.closest('.field');
   const initial = new URLSearchParams(location.search);
-  if (!farmer && !initial.size) { initial.set('work', 'action'); initial.set('sort', 'newest'); }
+  if (!farmer && !initial.size) initial.set('sort', 'newest');
   let filters = new URLSearchParams([...initial].filter(([name]) => filterFields.includes(name) || areaFields.includes(name)));
   let page = /^[1-9]\d{0,5}$/.test(initial.get('page')) ? Number(initial.get('page')) : 1;
   let requestNumber = 0;
@@ -308,7 +308,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
   });
   main.querySelector('.filter-disclosure').open = matchMedia('(min-width: 1000px)').matches
     || [...filters].some(([key]) => !['work', 'sort'].includes(key));
-  main.querySelector('.queue-tabs').addEventListener('click', (event) => {
+  main.querySelector('.queue-tabs')?.addEventListener('click', (event) => {
     const button = event.target.closest('[data-work]');
     if (!button) return;
     if (button.dataset.work) filters.set('work', button.dataset.work); else filters.delete('work');

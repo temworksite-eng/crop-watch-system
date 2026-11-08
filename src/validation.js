@@ -2,7 +2,7 @@ import { HttpError } from './errors.js';
 import { validateLocation } from './geography.js';
 
 export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Needs More Information', 'Verified', 'Resolved', 'Rejected', 'Closed'];
-export const suspectedTypes = ['Possible pest', 'Possible disease', 'Not sure'];
+export const suspectedTypes = ['Possible pest', 'Possible disease', 'Not sure', 'Others'];
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value) => typeof value === 'string' && uuidPattern.test(value);
 
@@ -36,6 +36,7 @@ export function validateReport(body = {}) {
     fields.observed_on = 'Enter a valid date on or before today.';
   }
   if (!suspectedTypes.includes(input.suspected_type)) fields.suspected_type = 'Choose the closest option, or select Not sure.';
+  if (input.suspected_type === 'Others' && length(input.suspected_issue || '') < 2) fields.suspected_issue = 'Describe the other issue in 2 to 120 characters.';
   if (length(input.description) < 10 || length(input.description) > 2000) fields.description = 'Describe what you observed in 10 to 2,000 characters.';
   if (Object.keys(fields).length) throw new HttpError(422, 'Check the marked fields and try again.', fields);
   return input;

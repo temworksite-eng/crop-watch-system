@@ -12,7 +12,7 @@ const farmerSteps = {
 };
 const staffSteps = {
   Submitted: 'Start review', 'Under Review': 'Review details and assign a technician',
-  Assigned: 'Start investigation', 'Under Investigation': 'Record findings or release an update',
+  Assigned: 'Start investigation', 'Under Investigation': 'Record findings or update the report status.',
   'Needs More Information': 'Waiting for the farmer’s reply', Verified: 'Review findings and record the outcome',
   Resolved: 'Read the outcome', Rejected: 'Read the rejection reason', Closed: 'View case history',
 };
@@ -27,8 +27,8 @@ export function nextAction(status, role) {
   return staffSteps[status] || 'Open report';
 }
 export function queueChoices(role) {
-  if (role === 'farmer') return [['', 'All my reports'], ['needs-info', 'My reply needed']];
-  return [['action', 'Staff action'], ['', 'All reports'], ['needs-info', 'Waiting for farmer'],
+  if (role === 'farmer') return [];
+  return [['', 'All reports'], ['needs-info', 'Waiting for farmer'],
     ...(role === 'administrator' ? [['unassigned', 'Unassigned'], ['unmatched', 'Unmapped areas']] : []),
     ['follow-up', 'No update in 7 days']];
 }

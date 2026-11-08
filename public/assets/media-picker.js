@@ -6,7 +6,7 @@ export function mediaPickerMarkup(id) {
     <label class="button outline media-choose" for="${id}-files">${icon('photo')} Add photos or videos</label>
     <input id="${id}-files" name="media" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple aria-describedby="${id}-help">
     <p class="hint" id="${id}-help">Optional: up to 6 files, 40 MB total. Images up to 5 MB; MP4/WebM videos up to 20 MB and 3 minutes.</p>
-    <p class="hint">Choose existing files. If you choose your device’s camera, it may ask for camera access. No exact GPS location is requested.</p>
+    <p class="hint">Your device may request camera access if you choose to take a new photo. You can also select files from your library.</p>
     <p class="field-error" data-error="media" id="${id}-error" hidden></p><p class="notice" role="status" data-media-feedback hidden></p><div class="media-selection" data-media-list></div>
     <div class="upload-status" data-upload-status hidden><label>Upload progress <progress max="100" value="0"></progress></label><p role="status" aria-live="polite"></p></div>
   </div></div>`;

@@ -73,7 +73,7 @@ function validation(values, files, today, step) {
   }
   if (step !== 0) {
     if (!values.suspected_type) errors.suspected_type = 'Choose a category or select Not sure.';
-    if (values.suspected_choice === 'other' && values.suspected_issue.length < 2) errors.suspected_issue = 'Describe the other issue, or choose Unknown / Not Sure.';
+    if ((values.suspected_type === 'Others' || values.suspected_choice === 'other') && values.suspected_issue.length < 2) errors.suspected_issue = 'Describe the other issue, or choose Unknown / Not Sure.';
     if (values.description.trim().length < 10) errors.description = 'Describe what you observed in at least 10 characters.';
     const issue = photoError(files);
     if (issue) errors.media = issue;
@@ -157,9 +157,10 @@ export async function renderReport(main, profile) {
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Symptoms and evidence</legend>
           <div class="two-fields">
-            <fieldset class="field radio-choice"><legend>What do you suspect?</legend>
-              ${['Possible pest','Possible disease','Not sure'].map(value => `<label class="radio-option"><input type="radio" name="suspected_type" value="${value}" required> <span>${value === 'Not sure' ? 'Unknown / Not Sure' : value}</span></label>`).join('')}
-              <p class="field-error" data-error="suspected_type" id="suspected_type-error" hidden></p></fieldset>
+            <div class="field"><label for="suspected_type">What do you suspect?</label>
+              <select id="suspected_type" name="suspected_type" required><option value="">Select a category</option>
+              ${['Possible pest','Possible disease','Not sure','Others'].map(value => `<option value="${value}">${value === 'Not sure' ? 'Unknown / Not Sure' : value}</option>`).join('')}</select>
+              <p class="field-error" data-error="suspected_type" id="suspected_type-error" hidden></p></div>
             <div class="field"><label for="suspected_choice">Suspected issue <span class="hint">(optional)</span></label>
               <select id="suspected_choice" name="suspected_choice"></select>
               <p class="hint">Choose an example only if you suspect it.</p></div>
@@ -202,13 +203,18 @@ export async function renderReport(main, profile) {
   form.elements.observed_on.value = today;
   for (const name of Object.keys(fields)) if (typeof draft.values[name] === 'string') form.elements[name].value = draft.values[name];
   function showOtherIssue() {
-    otherIssue.hidden = issueSelect.value !== 'other';
+    const other = form.elements.suspected_type.value === 'Others' || issueSelect.value === 'other';
+    otherIssue.hidden = !other;
+    form.elements.suspected_issue.required = other;
+    if (!other) form.elements.suspected_issue.value = '';
+    issueSelect.closest('.field').hidden = form.elements.suspected_type.value === 'Others';
     form.elements.suspected_issue.disabled = otherIssue.hidden;
   }
   function refreshIssues(initial = false) {
     const options = issueExamples(form.elements.crop.value, form.elements.suspected_type.value);
     const savedIssue = draft.values.suspected_issue;
-    const choice = initial ? draft.values.suspected_choice || (savedIssue && (options.includes(savedIssue) ? savedIssue : 'other')) : issueSelect.value;
+    let choice = initial ? draft.values.suspected_choice || (savedIssue && (options.includes(savedIssue) ? savedIssue : 'other')) : issueSelect.value;
+    if (form.elements.suspected_type.value === 'Others') choice = 'other';
     issueSelect.replaceChildren(new Option('Unknown / Not Sure', ''),
       ...options.map((issue) => new Option(issue, issue)), new Option('Others', 'other'));
     issueSelect.value = choice === 'other' || options.includes(choice) ? choice : '';
@@ -252,8 +258,8 @@ export async function renderReport(main, profile) {
   form.addEventListener('input', () => { updateDraft(); discard.hidden = false; });
   form.addEventListener('locationchange', () => { updateDraft(); discard.hidden = false; });
   form.elements.crop.addEventListener('input', () => refreshIssues());
-  form.addEventListener('change', event => { if (event.target.name === 'suspected_type') refreshIssues(); });
-  issueSelect.addEventListener('input', showOtherIssue);
+  form.addEventListener('change', event => { if (event.target.name === 'suspected_type') { issueSelect.value = ''; refreshIssues(); updateDraft(); } });
+  issueSelect.addEventListener('change', () => { showOtherIssue(); updateDraft(); });
   form.querySelector('#step-back').addEventListener('click', () => { notice(feedback); showStep(step - 1); });
   form.querySelector('#save-draft').addEventListener('click', async () => {
     if (!savedToDevice && !await confirmAction('Save a draft on this device?', 'CropWatch can restore the text in this browser for 14 days. Save on a device where you can keep the draft private.', 'Save draft')) return;

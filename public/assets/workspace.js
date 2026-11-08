@@ -18,7 +18,7 @@ function navigation(profile, language) {
       ['/administrator/users', l('users'), 'user'], ['/administrator/audit', l('audit'), 'lock'],
       ['/administrator/settings', l('areas'), 'settings'],
     ] : []),
-    ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/account', l('account'), 'settings'],
+    ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/profile', l('account'), 'user'],
   ];
   const primary = profile.role === 'farmer'
     ? [[rolePaths[profile.role], l('dashboard'), 'dashboard'], ['/farmer/report', l('reportShort'), 'plus'], ['/farmer/reports', l('reports'), 'reports']]
@@ -43,12 +43,12 @@ try {
   if (!profile) {
     location.replace('/sign-in?reason=session' + (path === '/farmer/report' ? '&next=report' : ''));
   } else {
-    if (contactRequired && path !== '/account') { location.replace('/account?required=phone'); }
+    if (contactRequired && path !== '/profile' && !path.startsWith('/profiles/')) { location.replace('/profile?required=phone'); }
     else {
     navigation(profile, language);
     if (path === '/farmer/report') await (await import('./report.js')).renderReport(main, profile);
     else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
-    else if (path === '/account') await (await import('./settings.js')).renderAccount(main);
+    else if (path === '/profile' || path.startsWith('/profiles/')) await (await import('./settings.js')).renderAccount(main, profile, path.startsWith('/profiles/') ? path.split('/')[2] : null);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
     else if (path === '/monitoring') (await import('./monitoring.js')).renderMonitoring(main, profile);
     else if (path === '/administrator/users') (await import('./admin.js')).renderUsers(main);

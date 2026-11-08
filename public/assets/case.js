@@ -1,3 +1,4 @@
+import { personLink, phoneLinks } from './profiles.js';
 import { newKey } from './ids.js';
 import { api, busy, confirmAction, dateText, escapeHtml, fieldErrors, icon, loading, notice, roleLabels, rolePaths, statusBadge } from './ui.js';
 
@@ -60,7 +61,8 @@ export async function renderCase(main, profile, id) {
 
   function draw(message = '') {
     pickers.forEach(picker => picker.dispose()); pickers = [];
-    const { incident, reporter, assignment, photos, history, findings, notes, actions: events = [], attachments = [], contacts = [] } = data;
+    const { incident, reporter, assignment, photos, history, findings, notes, actions: events = [], attachments = [], contacts = [], people = [] } = data;
+    const reportingPerson = people.find(person => person.id === incident.farmer_id);
     document.title = `${incident.reference_number} | CropWatch`;
     const guidance = farmerGuidance(incident.status);
     const question = history.find((entry) => entry.to_status === 'Needs More Information');
@@ -96,12 +98,12 @@ export async function renderCase(main, profile, id) {
               ${incident.verified_at ? `<div><dt>Verified</dt><dd>${dateText(incident.verified_at, true)}</dd></div>` : ''}
               ${incident.suspected_issue ? `<div><dt>Suspected issue</dt><dd data-user-content>${escapeHtml(incident.suspected_issue)}</dd></div>` : ''}
               ${incident.location_notes ? `<div><dt>Approximate area</dt><dd data-user-content>${escapeHtml(incident.location_notes)}</dd></div>` : ''}
-              ${reporter ? `<div><dt>Reported by</dt><dd data-user-content>${escapeHtml(reporter)}</dd></div>` : ''}
+              <div><dt>Reported by</dt><dd>${personLink(reportingPerson, reporter || 'Reporting farmer')}</dd></div>
+              <div><dt>Farmer phone number</dt><dd>${phoneLinks(reportingPerson?.phone)}</dd></div>
             </dl>
             ${incident.symptoms ? `<h3>Observed symptoms</h3><p class="long-text" data-user-content>${escapeHtml(incident.symptoms)}</p>` : ''}
             <h3>What the farmer observed</h3>
             <p class="long-text" data-user-content>${escapeHtml(incident.description)}</p>
-            ${contactsCard(contacts)}
             ${photos.map((photo) => photoCard(base, photo)).join('')}
             ${mediaCards(reportMedia, base)}
             ${photos.length || reportMedia.length ? '' : '<p class="hint photo-empty">No attachment was added.</p>'}
@@ -116,9 +118,8 @@ export async function renderCase(main, profile, id) {
           </section>`}
         </div>
         <div class="detail-stack">
-          ${assignment ? assignmentCard(assignment) : ''}
+          ${assignment ? assignmentCard(assignment, people) : ''}
           ${actions(data, profile, assessments.length > 0)}
-          ${farmer ? '' : communication(data, profile, base)}
           <section class="panel padded"><h2>Case timeline</h2>
             ${timeline.length ? `<ol class="timeline">${timeline.map(entry => timelineItem(entry, mediaCards(entry.attachments || (entry.to_status === 'Submitted' ? reportMedia : []), base))).join('')}</ol>` : '<p class="muted">No activity to display.</p>'}
           </section>
@@ -232,9 +233,11 @@ function photoCard(base, photo) {
     <button type="button" class="button outline" hidden>Retry photo preview</button></figcaption></figure>`;
 }
 
-function assignmentCard(assignment) {
-  return `<section class="panel padded"><h2>Assignment</h2><p><strong>${escapeHtml(assignment.technician_name)}</strong></p>
-    <p class="hint">Assigned by ${escapeHtml(assignment.administrator_name)} · ${dateText(assignment.assigned_at, true)}</p>
+function assignmentCard(assignment, people) {
+  const technician = people.find(person=>person.id===assignment.technician_id);
+  const administrator = people.find(person=>person.id===assignment.assigned_by);
+  return `<section class="panel padded"><h2>Assignment</h2><div class="assignment-person">${personLink(technician, assignment.technician_name)}${phoneLinks(technician?.phone)}</div>
+    <div class="assignment-person"><span class="hint">Assigned by:</span>${personLink(administrator, assignment.administrator_name)}${phoneLinks(administrator?.phone)}</div><p class="hint">${dateText(assignment.assigned_at, true)}</p>
     ${assignment.remarks ? `<p class="long-text">${escapeHtml(assignment.remarks)}</p>` : ''}</section>`;
 }
 
@@ -301,6 +304,16 @@ function actions(data, profile, assessed) {
         : '<p class="muted">Record an internal assessment before resolving.</p>');
     }
   }
+  if (profile.role !== 'farmer') {
+    const messages = (data.actions || []).filter(event => ['staff_message','work_request','work_complete'].includes(event.action_type));
+    const related = `<div class="field"><label for="case-message-related">Reply to (optional)</label><select id="case-message-related" name="related_action_id"><option value="">New message</option>${messages.map(event=>`<option value="${event.id}" data-user-content>${escapeHtml(event.actor_name)} · ${dateText(event.created_at,true)}</option>`).join('')}</select></div>`;
+    content += actionDetails('Message about this report', '<p class="hint">Visible to authorized staff on this report. Messages are recorded in the case timeline.</p>' + actionForm('staff_message','Send message',related+textField('staff_message','Message about this report',2000)));
+    // Older work requests remain actionable without restoring the removed communication panel.
+    for (const request of messages.filter(event=>event.action_type==='work_request' && event.target_id===profile.id)) {
+      if (messages.some(event=>event.action_type==='work_complete' && event.related_action_id===request.id)) continue;
+      content += actionDetails('Respond to an earlier work request', `<a class="text-link" href="#action-${request.id}">Read the request in the timeline</a>`+actionForm('work_complete','Mark work complete',textField('work_complete-'+request.id,'Work response',2000),'primary',request.id));
+    }
+  }
   return content ? `<section class="panel padded case-actions" id="case-actions" tabindex="-1"><h2>Case actions</h2>${content}</section>` : '';
 }
 
@@ -323,28 +336,3 @@ const actionTitles = {
   resolve: 'Case outcome', close: 'Case closed', review_note: 'Internal review note',
   staff_message: 'Staff message', work_request: 'Work request', work_complete: 'Work response',
 };
-function contactsCard(contacts) {
-  if (!contacts.length) return '';
-  return `<section class="case-contacts"><h3>Case contacts</h3><p class="hint">For case follow-up. Call or text opens your device’s normal app; CropWatch does not send SMS.</p>
-    ${contacts.map(person => `<article class="contact-card"><p><strong>${escapeHtml(roleLabels[person.role])}</strong><br><span data-user-content>${escapeHtml(person.full_name)}</span></p>
-      ${person.phone ? `<p class="contact-number" data-user-content>${escapeHtml(person.phone)}</p><div class="button-row"><a class="button outline" href="tel:${escapeHtml(person.phone)}">Call</a><a class="button outline" href="sms:${escapeHtml(person.phone)}">Text</a></div>` : '<p class="hint">Contact number has not been added yet.</p>'}</article>`).join('')}</section>`;
-}
-function communication(data, profile, base) {
-  const events = data.actions || [], attachments = data.attachments || [];
-  const messages = events.filter(event => ['staff_message','work_request','work_complete'].includes(event.action_type));
-  const requestChoices = messages.filter(event => event.action_type !== 'work_complete');
-  const reply = `<div class="field"><label for="staff-message-related">Reply to (optional)</label><select id="staff-message-related" name="related_action_id"><option value="">New message</option>
-    ${requestChoices.map(event => `<option value="${event.id}" data-user-content>${escapeHtml(event.actor_name)} · ${dateText(event.created_at, true)}</option>`).join('')}</select></div>`;
-  return `<section class="panel padded staff-communication" aria-labelledby="staff-communication-title"><h2 id="staff-communication-title">Staff communication</h2><p class="hint">Internal messages and work requests are visible only to authorized staff on this case.</p>
-    ${actionDetails('Send a staff message', actionForm('staff_message','Send staff message',reply + textField('staff_message','Message for staff',2000)))}
-    ${profile.role === 'administrator' && data.assignment ? actionDetails('Request work from the technician',actionForm('work_request','Send work request',textField('work_request','Work requested',2000))) : ''}
-    ${messages.length ? messages.map(event => {
-      const completed = events.some(row => row.action_type === 'work_complete' && row.related_action_id === event.id);
-      const canComplete = profile.role === 'technician' && event.action_type === 'work_request' && event.target_id === profile.id && !completed;
-      return `<article class="staff-message"><h3>${actionTitles[event.action_type]}</h3><p class="hint"><span data-user-content>${escapeHtml(event.actor_name)}</span> · <time>${dateText(event.created_at,true)}</time></p>
-        ${event.related_action_id ? `<a class="text-link" href="#action-${event.related_action_id}">View related message</a>` : ''}
-        <p class="long-text" data-user-content>${escapeHtml(event.message)}</p>${mediaCards(attachments.filter(item => item.action_id === event.id),base)}
-        ${event.action_type === 'work_request' ? `<p class="status-badge">${completed ? 'Work response received' : 'Waiting for a work response'}</p>` : ''}
-        ${canComplete ? actionDetails('Respond to this work request',actionForm('work_complete','Mark work complete',textField('work_complete-'+event.id,'Work response',2000),'primary',event.id)) : ''}</article>`;
-    }).join('') : '<p class="muted">No staff messages yet.</p>'}</section>`;
-}

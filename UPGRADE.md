@@ -1,3 +1,5 @@
+> Latest: see [Profile and UI update](PROFILE_UI_UPDATE.md) and [its test results](PROFILE_UI_TEST_RESULTS.md). For an existing installation with the first five migrations applied, run only the new sixth migration before deploying this version.
+
 # CropWatch Caraga update
 
 > Latest release: see [COMMUNICATION_UPDATE.md](COMMUNICATION_UPDATE.md). If the four existing migrations already ran, apply only the new `20261107233735_cropwatch_case_communication_media.sql` migration once. The latest notes supersede earlier phone, attachment and language descriptions. Preserve all earlier migrations and records.

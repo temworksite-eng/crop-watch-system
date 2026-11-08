@@ -173,7 +173,8 @@ create policy cropwatch_attachments_read on public.case_attachments for select t
   cropwatch_private.can_read_case(incident_id) and (action_id is null or exists(select 1 from public.case_actions a where a.id=action_id))
 );
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('cropwatch-case-media','cropwatch-case-media',false,20971520,array['image/webp','video/mp4','video/webm']);
+values('cropwatch-case-media','cropwatch-case-media',false,20971520,array['image/webp','video/mp4','video/webm'])
+on conflict (id) do nothing;
 -- Restrictive policies also defend against unrelated permissive Storage policies.
 create policy cropwatch_media_anon_denied on storage.objects as restrictive for all to anon
   using(bucket_id<>'cropwatch-case-media') with check(bucket_id<>'cropwatch-case-media');
@@ -295,7 +296,7 @@ begin
 end;
 $$;
 
-alter table public.notifications add column event_key text, add column event_type text,
+alter table public.notifications add column if not exists event_key text, add column event_type text,
   add column case_action_id uuid references public.case_actions(id) on delete cascade;
 create unique index notifications_event_once_idx on public.notifications(recipient_id,event_key) where event_key is not null;
 alter policy cropwatch_notifications_read_update on public.notifications with check(
