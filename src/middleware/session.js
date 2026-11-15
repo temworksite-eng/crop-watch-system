@@ -49,6 +49,15 @@ export function sessionReader(config, clients) {
   }
 
   async function credentials(req, res, rotate = true) {
+    if (req.mobileBearer) {
+      const token = /^Bearer ([\w.-]{1,8192})$/i.exec(req.get('authorization') || '')?.[1];
+      if (!token) return null;
+      if (!clients) throw new HttpError(503, 'CropWatch accounts are not configured for this environment.');
+      const { data, error } = await clients.auth().auth.getUser(token);
+      if (authUnavailable(error)) throw new HttpError(503, 'CropWatch could not check your session. Try again.');
+      if (error || !data?.user || data.user.is_anonymous) return null;
+      return { token, user: data.user };
+    }
     const access = req.cookies[cookieName(config)];
     const cookie = req.cookies[cookieName(config, 'refresh')];
     const matched = typeof cookie === 'string' ? /^(r|s):([^\s:]{1,512})$/.exec(cookie) : null;
@@ -88,7 +97,7 @@ export function sessionReader(config, clients) {
         return profile;
       }
     }
-    if (req.cookies[cookieName(config)] || req.cookies[cookieName(config, 'refresh')]) clearSession(res, config);
+    if (!req.mobileBearer && (req.cookies[cookieName(config)] || req.cookies[cookieName(config, 'refresh')])) clearSession(res, config);
     return null;
   }
 

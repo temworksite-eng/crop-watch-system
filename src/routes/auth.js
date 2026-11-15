@@ -5,6 +5,24 @@ import { dataOf, HttpError } from '../errors.js';
 import { authUnavailable, clearSession, setSession } from '../middleware/session.js';
 import { accountError, authFlowRoutes, clearAuthFlows, emailPattern, passwordAllowed, startRegistration } from './auth-flow.js';
 
+export function registrationInput(body) {
+  const name = typeof body?.full_name === 'string' ? body.full_name.trim() : '';
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = body?.password;
+  const confirmation = body?.confirm_password;
+  const phone = normalizePhone(body?.phone);
+  const fields = {};
+  if (name.length < 2 || name.length > 80) fields.full_name = 'Enter a name between 2 and 80 characters.';
+  if (!phone) fields.phone = phoneHelp;
+  if (!emailPattern.test(email) || email.length > 254) fields.email = 'Enter a valid email address.';
+  if (!passwordAllowed(password)) fields.password = 'Use at least 10 characters and no more than 72 bytes.';
+  if (typeof confirmation !== 'string' || confirmation !== password) {
+    fields.confirm_password = 'Enter the same password again.';
+  }
+  if (Object.keys(fields).length) throw new HttpError(422, 'Check the fields below.', fields);
+  return { name, email, password, phone };
+}
+
 export function authRoutes(config, clients, sessions) {
   const router = Router();
   const limit = rateLimit({
@@ -54,20 +72,7 @@ export function authRoutes(config, clients, sessions) {
 
   router.post('/auth/register', limit, async (req, res) => {
     ensureConfigured();
-    const name = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const password = req.body?.password;
-    const confirmation = req.body?.confirm_password;
-    const phone = normalizePhone(req.body?.phone);
-    const fields = {};
-    if (name.length < 2 || name.length > 80) fields.full_name = 'Enter a name between 2 and 80 characters.';
-    if (!phone) fields.phone = phoneHelp;
-    if (!emailPattern.test(email) || email.length > 254) fields.email = 'Enter a valid email address.';
-    if (!passwordAllowed(password)) fields.password = 'Use at least 10 characters and no more than 72 bytes.';
-    if (typeof confirmation !== 'string' || confirmation !== password) {
-      fields.confirm_password = 'Enter the same password again.';
-    }
-    if (Object.keys(fields).length) throw new HttpError(422, 'Check the fields below.', fields);
+    const { name, email, password, phone } = registrationInput(req.body);
     await startRegistration(res, config, clients, { name, email, password, phone });
   });
 

@@ -12,7 +12,8 @@
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "demo:accounts": "node --env-file-if-exists=.env scripts/demo-accounts.js",
     "test": "node --test",
-    "test:supabase": "node --env-file-if-exists=.env scripts/check-supabase.js"
+    "test:supabase": "node --env-file-if-exists=.env scripts/check-supabase.js",
+    "push:deliver": "node --env-file-if-exists=.env scripts/deliver-mobile-push.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",

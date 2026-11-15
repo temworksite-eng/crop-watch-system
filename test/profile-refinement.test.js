@@ -29,7 +29,7 @@ test('profile cards, private pictures and contact data follow current case acces
  await action('transfer',tech2.id);
  await as(tech,async()=>assert.equal((await db.query('select * from cw_profile_card($1)',[farmer.id])).rows.length,0));
  await as(tech2,async()=>assert.equal((await db.query('select * from cw_profile_card($1)',[farmer.id])).rows.length,1));
- const badScope=randomUUID();await service(()=>assert.rejects(db.query('select * from cw_submit_report_media($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10)',[farmer.id,badScope,'c'.repeat(64),'Rice','2026-01-01','Others','Fictional leaves changed.',{municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon'},[],[]]),{code:'23514'}));
+ const badScope=randomUUID();await service(()=>assert.rejects(db.query('select * from cw_submit_report_media($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10::uuid[])',[farmer.id,badScope,'c'.repeat(64),'Rice','2026-01-01','Others','Fictional leaves changed.',{municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon'},[],[]]),{code:'23514'}));
  assert.equal((await db.query('select count(*)::int n from incidents')).rows[0].n,1);
  await service(()=>db.query('select cw_save_avatar($1,null,null)',[farmer.id]));assert.equal((await db.query('select count(*)::int n from cropwatch_private.profile_pictures')).rows[0].n,0);
 });

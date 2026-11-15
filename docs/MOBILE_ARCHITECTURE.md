@@ -1,0 +1,14 @@
+# CropWatch mobile architecture and migration plan
+
+The uploaded repository contains an Express website, Supabase Auth, case-scoped RLS, private evidence and profile buckets, and seven existing SQL migrations. The current website routes use HTTP-only session cookies and same-origin checks. Incident submissions already use a Farmer-specific UUID and a content fingerprint, with an atomic report and attachment commit in PostgreSQL. Case actions use their own retry keys. The existing notification trigger records each event in a recipient-scoped in-app inbox.
+
+| Stage | Change | Existing behavior retained |
+|---|---|---|
+| 1. Shared application | Build an Android-first Expo client under `mobile/`. Add a bearer-only `/api/mobile` entry point that reuses the Express route handlers with the verified Supabase access token. | Same users, current profile roles, case assignments, evidence, audit trail, status transitions, and Render web app. |
+| 2. Reporting offline | Encrypt drafts and selected evidence on the device. Reuse the existing Caraga area catalog, media stage, submission key, and receipt lookup. Add a private table for explicitly synced mobile drafts, versioned writes, and an atomic version check at report submission. | Neither a retry nor a concurrent edit can create a second report under the same key. The browser can read the final case immediately using its normal permissions. |
+| 3. Push delivery | Add opt-in, session-bound device registrations and a durable delivery queue fed by canonical inbox events. Check current case access immediately before dispatch. Push uses a generic message and an opaque inbox ID. | In-app notifications continue to work independently. Opening a notification rechecks the signed-in account's access. |
+| 4. Research | Document pilot designs and evidence prerequisites for IoT, edge processing, AI, AR, network measurement, and analytics. | Reports continue through the human verification workflow. |
+
+The new migration adds private draft, device and delivery records with restricted privileges. It is compatible with the six-migration profile baseline and with the archive’s seventh historical migration. Existing incident and Storage policies remain in effect. The latest historical migration in the upload also replaced the signup trigger with a different metadata key than the current web form sends. The new migration reconciles both keys for future registrations and keeps the shared contact validation compatible with the Express profile form. It does not fill missing phone numbers on existing profiles.
+
+Apply the new migration to an isolated Supabase project matching the deployed foundation, then verify browser and device workflows before production release. Measure the APK separately from Expo bundle generation. Record live credentials and FCM/Expo signing configuration as deployment prerequisites.

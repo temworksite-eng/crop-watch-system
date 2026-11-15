@@ -12,6 +12,7 @@ import { profileRoutes } from './routes/profiles.js';
 import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
 import { mediaRoutes } from './routes/media.js';
+import { mobileRoutes } from './routes/mobile.js';
 import { normalizePhone } from './contact.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
@@ -78,15 +79,31 @@ export function createApp(config = readConfig()) {
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
 
+  const mobile = express.Router();
+  mobile.use((req, res, next) => {
+    req.mobileBearer = true;
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  }, express.json({ limit: '16kb' }));
+  mobile.use(mobileRoutes(config, clients, requireSession));
+  const sharedApi = [
+    profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
+    mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
+  ];
+  mobile.use(...sharedApi);
+  mobile.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
+  app.use('/api/mobile', mobile);
+  app.get('/auth/mobile-confirmation', (req, res) => {
+    res.set('Cache-Control', 'no-store').redirect(303, '/mobile-confirmation');
+  });
+  app.get('/mobile-confirmation', (req, res) => file(res, 'mobile-confirmation.html'));
+
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
-  app.use('/api', profileRoutes(clients, requireSession));
-  app.use('/api', accountRoutes(config, clients, requireSession));
-  app.use('/api', mediaRoutes(clients, requireSession));
-  app.use('/api', incidentRoutes(clients, requireSession));
+  app.use('/api', ...sharedApi);
   app.use('/api', (req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
 
   app.get('/', (req, res) => file(res, 'index.html'));
@@ -140,10 +157,10 @@ export function createApp(config = readConfig()) {
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     let problem = error;
-    if (error.code === 'LIMIT_FILE_SIZE') problem = req.path === '/api/media/stage'
+    if (error.code === 'LIMIT_FILE_SIZE') problem = ['/api/media/stage', '/api/mobile/media/stage'].includes(req.path)
       ? new HttpError(413, 'Each video must be 20 MB or smaller. Images must be 5 MB or smaller.', { media: 'Choose a smaller attachment.' })
       : new HttpError(413, 'Choose a photo that is 5 MB or smaller.', { photo: 'The selected photo is too large.' });
-    else if (error.name === 'MulterError') problem = req.path === '/api/media/stage'
+    else if (error.name === 'MulterError') problem = ['/api/media/stage', '/api/mobile/media/stage'].includes(req.path)
       ? new HttpError(422, 'An attachment could not be read. Check supported formats and retry.', { media: 'Retry the selected attachments from this form.' })
       : new HttpError(422, 'Attach up to three photos and check the form fields.', { photo: 'Choose up to three JPG, PNG or WebP photos.' });
     else if (error.type === 'entity.too.large') problem = new HttpError(413, 'The request is too large.');

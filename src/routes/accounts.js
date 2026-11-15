@@ -37,7 +37,7 @@ export function accountRoutes(config, clients, requireSession) {
       email: user.email || null, created_at: user.created_at,
       providers: [...new Set((user.identities || []).map(({ provider }) => provider))],
       profile: req.actor, preferences: preferences || { phone: null, language: 'en', case_updates: true },
-      facebookLinking: Boolean(config.facebookLinking) && await clients.facebookAvailable(),
+      facebookLinking: !req.mobileBearer && Boolean(config.facebookLinking) && await clients.facebookAvailable(),
     });
   });
 

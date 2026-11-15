@@ -21,5 +21,7 @@ export function readConfig(env = process.env) {
   return {
     port, origin: origin.origin, secure, ready, supabaseUrl, publishableKey, secretKey, facebook,
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
+    pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
+    pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
   };
 }

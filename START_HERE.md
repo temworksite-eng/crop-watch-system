@@ -1,9 +1,6 @@
-# CropWatch Profile and UI Update — start here
+# CropWatch 2.0 — Start here
 
-1. Merge the `crop-pest-monitoring-system` folder into your existing project. Keep your current `.env` and Git repository. No dependencies or secret files are bundled.
-2. You already installed the first five Supabase migrations. Run **only** `supabase/migrations/20261108051628_cropwatch_profiles_roles_and_interface.sql` once in your CropWatch SQL Editor before deploying this version. Keep the earlier migrations; do not run them again.
-3. The new migration creates the private profile-picture bucket and access rules automatically. No new environment variables or Meta settings are needed.
-4. Run `npm.cmd ci` (with your old dev server stopped), then `npm.cmd test`, then `npm.cmd run dev`. Commit/push the merged code and deploy through your existing Render service.
-5. Read `PROFILE_UI_UPDATE.md` for the full changes and setup, `PROFILE_UI_TEST_RESULTS.md` for verified tests and remaining live checks, and `docs/PROFILE_UPDATE_CHECK.sql` for a read-only schema check.
-
-The ZIP contains the full updated project. There is no patch to apply in this release.
+1. Open [the mobile release guide](docs/MOBILE_RELEASE.md) for the migration and deployment order. Preserve your existing `.env`, Git repository, and applied migrations.
+2. Open [the Android build guide](mobile/README.md) after the updated Express API is available in staging.
+3. Use [the verification report](docs/MOBILE_VERIFICATION.md) to review what passed and what still needs a device or hosted service.
+4. If you are still installing the earlier profile release, see [the profile update notes](PROFILE_UI_UPDATE.md).

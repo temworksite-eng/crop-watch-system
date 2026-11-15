@@ -126,6 +126,10 @@ export function incidentRoutes(clients, requireSession) {
 
   router.post('/incidents', requireSession, farmerOnly, requireContact, limitSubmissions, acceptPhoto, async (req, res) => {
     const input = validateReport(req.body);
+    const version = req.body.draft_version;
+    if (req.mobileBearer && (!Number.isInteger(version) || version < 1 || version >= 2147483647)) {
+      throw new HttpError(422, 'Sync the current version of this draft before submitting.');
+    }
     const files = req.files || [];
     const media = mediaIds(req.body.media_ids);
     if (files.length + media.length > 6) throw new HttpError(422, 'Attach up to 6 files.');
@@ -155,7 +159,7 @@ export function incidentRoutes(clients, requireSession) {
       const path = req.actor.id + '/' + input.submission_key + '/' + photo.hash + '.webp';
       await storePhoto(bucket, path, photo.bytes);
     }
-    const [result] = mutationData(await clients.service.rpc('cw_submit_report_media', {
+    const [result] = mutationData(await clients.service.rpc(req.mobileBearer ? 'cw_mobile_submit_report' : 'cw_submit_report_with_attachments', {
       p_farmer: req.actor.id, p_key: input.submission_key, p_hash: fingerprint, p_barangay: input.barangay_id,
       p_crop: input.crop, p_observed_on: input.observed_on, p_suspected_type: input.suspected_type, p_description: input.description,
       p_details: {
@@ -164,6 +168,7 @@ export function incidentRoutes(clients, requireSession) {
         barangay_name: input.barangay_name,
       },
       p_photos: photos.map((photo) => ({ digest: photo.hash, bytes: photo.bytes.length })), p_media: media,
+      ...(req.mobileBearer ? { p_version: version } : {}),
     }));
     res.status(result.replayed ? 200 : 201).json({ report: receiptResult(result), replayed: result.replayed });
   });

@@ -1,0 +1,82 @@
+/** @typedef {import('./contracts').Draft} Draft */
+/** @typedef {import('./contracts').Receipt} Receipt */
+/** @typedef {import('./contracts').LocalFile} LocalFile */
+
+/**
+ * Run the durable queue for one report. Each callback performs the actual
+ * transport or device write. A retry starts at the last saved file.
+ * @param {Draft} original
+ * @param {{
+ *   persist: (draft: Draft) => Promise<void>,
+ *   receipt: (key: string) => Promise<Receipt | undefined>,
+ *   saveRevision: (draft: Draft) => Promise<number>,
+ *   readyFiles: (key: string) => Promise<Set<string>>,
+ *   upload: (key: string, item: LocalFile) => Promise<string>,
+ *   send: (draft: Draft) => Promise<Receipt>,
+ *   online: () => Promise<boolean>,
+ *   announceSubmit: () => void,
+ *   signal: AbortSignal
+ * }} effects
+ */
+async function runReportQueue(original, effects) {
+  const { persist, receipt, saveRevision, readyFiles, upload, send, online, announceSubmit, signal } = effects;
+  /** @type {Draft} */
+  let draft = { ...original, status: 'submitting', error: undefined };
+  /** @param {Partial<Draft>} updates */
+  async function save(updates) {
+    draft = { ...draft, ...updates };
+    await persist(draft);
+  }
+  /** @param {Receipt} confirmed */
+  async function submitted(confirmed) {
+    if (!confirmed?.reference_number) throw new Error('The server has yet to return a report reference. Retry to check its receipt.');
+    await save({ receipt: confirmed, files: [], pending: false, status: 'submitted', savedAt: new Date().toISOString() });
+  }
+  await persist(draft);
+  try {
+    if (signal.aborted) return;
+    const confirmed = await receipt(draft.id);
+    if (confirmed) {
+      // Replaying the original request asks the server to check its fingerprint.
+      if (draft.attempted) return await submitted(await send(draft));
+      return save({ status: 'conflict', receipt: confirmed,
+        error: 'A report from this draft already exists. Review your saved copy and the submitted report.' });
+    }
+    await save({ version: await saveRevision(draft), pending: false });
+    const ready = await readyFiles(draft.id);
+    for (let index = 0; index < draft.files.length; index++) {
+      if (signal.aborted) return;
+      const item = draft.files[index];
+      if (item.stageId && ready.has(item.stageId)) continue;
+      try {
+        const stageId = await upload(draft.id, item);
+        await save({ files: draft.files.map(file => file.id === item.id ? { ...file, stageId, error: undefined } : file) });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'This file needs uploading.';
+        await save({ files: draft.files.map(file => file.id === item.id ? { ...file, stageId: undefined, error: message } : file) });
+        throw error;
+      }
+    }
+    if (signal.aborted) return;
+    await save({ version: await saveRevision(draft), attempted: true });
+    if (signal.aborted) return;
+    announceSubmit();
+    await submitted(await send(draft));
+  } catch (error) {
+    if (signal.aborted) return;
+    const problem = /** @type {Error & { status?: number, fields?: Record<string, string> }} */ (error);
+    if (problem?.status === 409) {
+      const confirmed = await receipt(draft.id).catch(() => undefined);
+      return save({
+        status: 'conflict', receipt: confirmed,
+        error: confirmed ? 'Another device already submitted this report. Review the submitted case and your saved copy.'
+          : 'The draft changed on another device or an attachment expired. Compare your saved copy with the synced version before sending.',
+      });
+    }
+    const message = error instanceof Error ? error.message : 'The submission did not finish.';
+    await save({ status: await online() ? 'failed' : 'waiting',
+      error: [message, ...Object.values(problem?.fields || {})].filter(Boolean).join(' ') });
+  }
+}
+
+module.exports = { runReportQueue };

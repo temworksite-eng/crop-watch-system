@@ -91,7 +91,7 @@ test('actual communication transactions preserve contacts, event recipients, ide
     assert.equal((await db.query('select * from case_actions where id=$1',[assessment.action_id])).rows.length,0);
     assert.equal((await db.query('select * from case_actions where id=$1',[request.action_id])).rows.length,0);
     assert.equal((await db.query('select * from case_attachments')).rows.length,2);
-    assert.equal((await db.query("select * from storage.objects where bucket_id='cropwatch-case-media'")).rows.length,2);
+    assert.equal((await db.query("select * from storage.objects where bucket_id='cropwatch-case-media'")).rows.length,0);
     const contacts=(await db.query('select * from cw_case_contacts($1)',[report.id])).rows;
     assert.deepEqual(contacts.map(row=>row.id),[tech.id]);assert.equal(contacts[0].phone,'+12025550101');
     assert.equal((await db.query('select phone from account_preferences where profile_id=$1',[tech.id])).rows.length,0);

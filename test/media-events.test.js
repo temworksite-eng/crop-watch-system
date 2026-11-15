@@ -84,8 +84,8 @@ test('case videos, contact validation, notifications, action replay and private-
     incident=(await submit([video])).rows[0];
     assert.equal((await submit([video])).rows[0].replayed,true);
     assert.equal((await db.query('select count(*)::int n from public.case_media')).rows[0].n,1);
-    const adminNotice=(await db.query('select title from public.notifications where recipient_id=$1',[admin.id])).rows;
-    assert.ok(adminNotice.some(({title})=>title==='New farmer report'));
+    const adminNotice=(await db.query('select event_type from public.notifications where recipient_id=$1',[admin.id])).rows;
+    assert.ok(adminNotice.some(({event_type})=>event_type==='report_submitted'));
   });
   const action=(who,name,key,message=null,assign=null,files=[]) => db.query(
     'select public.cw_record_case_action($1,$2,$3,$4,$5,null,$6,$7::jsonb) status',

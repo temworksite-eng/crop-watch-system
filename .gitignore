@@ -8,3 +8,12 @@ supabase/.temp/
 supabase/.branches/
 .DS_Store
 Thumbs.db
+
+mobile/android/
+mobile/ios/
+mobile/.expo/
+mobile/dist/
+mobile/google-services.json
+*.apk
+*.aab
+*.jks

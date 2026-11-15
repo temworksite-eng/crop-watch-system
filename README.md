@@ -1,4 +1,4 @@
-> Latest: see [Profile and UI update](PROFILE_UI_UPDATE.md) and [its test results](PROFILE_UI_TEST_RESULTS.md). For an existing installation with the first five migrations applied, run only the new sixth migration before deploying this version.
+> **CropWatch 2.0** — Follow the [mobile release guide](docs/MOBILE_RELEASE.md) for the current migration and deployment sequence. The [Profile and UI update](PROFILE_UI_UPDATE.md) describes the earlier web release.
 
 # CropWatch
 
@@ -6,16 +6,16 @@
 
 CropWatch is a college proposal pending instructor approval and validation with a Municipal Agriculture Office (MAO). Use fictional accounts and observations when demonstrating the app. The report form uses real Caraga geography from the PSA PSGC. Monitoring shows role-scoped report counts at approximate barangay points. The project does not collect farm GPS coordinates or provide automated diagnosis, pesticide prescriptions, SMS, or visit scheduling.
 
-If you already run CropWatch, see [UPGRADE.md](UPGRADE.md) for the existing clone and migration steps.
+If you already run CropWatch, use the [2.0 release guide](docs/MOBILE_RELEASE.md) for staging and migration. The [previous upgrade notes](UPGRADE.md) still cover website account providers.
 
-For the latest required contacts, case messages/notifications, image/video attachments, Farmer interface languages and mobile refinements, start with [COMMUNICATION_UPDATE.md](COMMUNICATION_UPDATE.md).
+For the website release that added required contacts, case communication, attachments and Farmer interface languages, see [COMMUNICATION_UPDATE.md](COMMUNICATION_UPDATE.md).
 
 For the previous mobile usability, role queues, map, Facebook and single-video hero update, read [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md) and [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md). Merge the update into your existing repository; keep your local `.env` and all applied migrations.
 
 ## 1. Open the project on Windows
 
 1. Install [Node.js 24 LTS](https://nodejs.org/en/download), [Git for Windows](https://git-scm.com/install/windows), [VS Code](https://code.visualstudio.com/download), and [Brave](https://brave.com/download/).
-2. Extract the ZIP. In VS Code, choose **File > Open Folder** and open the extracted `crop-pest-monitoring-system` folder that contains `package.json`.
+2. Extract the ZIP. In VS Code, choose **File > Open Folder** and open the extracted `crop-watch-system` folder that contains `package.json`.
 3. Select **Terminal > New Terminal**. In PowerShell, run these commands.
 
    ```powershell
@@ -38,6 +38,10 @@ For the previous mobile usability, role queues, map, Facebook and single-video h
    | 3 | `supabase/migrations/20261106170515_cropwatch_workspace_upgrade.sql` | Expanded cases, notifications, account preferences, auditing, and reporting aggregates |
    | 4 | `supabase/migrations/20261106194648_cropwatch_caraga_locations.sql` | Structured Caraga incident locations, compatible submission, and geographic monitoring filters |
    | 5 | `supabase/migrations/20261107233735_cropwatch_case_communication_media.sql` | Required contacts, guarded case contacts, action ledger, private media and event notifications |
+   | 6 | `supabase/migrations/20261108051628_cropwatch_profiles_roles_and_interface.sql` | Profiles, private pictures, Administrator role controls, and the Others category |
+   | 7 | `supabase/migrations/20261114151350_cropwatch_mobile_drafts_and_push.sql` | Shared mobile API support, versioned drafts, and queued push |
+
+   The complete uploaded history also contains a parallel case-event migration. See the release guide if it is already installed.
 
 3. Use the project **Connect** dialog for the project URL and publishable key. Get a dedicated secret key under **Settings > API Keys**. In VS Code, edit `.env` with your own values.
 
@@ -52,7 +56,7 @@ For the previous mobile usability, role queues, map, Facebook and single-video h
 
 4. In **Authentication**, enable Email/password and new user sign-ups. Keep anonymous sign-ins disabled. Follow [account provider setup](UPGRADE.md#account-provider-setup) for confirmation, recovery, public email delivery with custom SMTP, and optional Facebook access.
 
-Supabase stores report rows in PostgreSQL, account credentials in Auth, legacy photos in `cropwatch-incident-photos`, and new report/action attachments in `cropwatch-case-media`. Both buckets stay private. Keep the secret key in `.env` on your machine or in the Render environment settings. The frontend receives neither Supabase key.
+Supabase stores report rows in PostgreSQL, account credentials in Auth, legacy photos in `cropwatch-incident-photos`, and new report/action attachments in `cropwatch-case-media`. Profile pictures go into the private `cropwatch-profile-pictures` bucket. Keep the secret key in `.env` on your machine or in Render. The Android app receives the Supabase URL and publishable key.
 
 [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) · [Storage buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals)
 
@@ -107,7 +111,7 @@ npm.cmd run test:supabase
 ```
 
 - `npm.cmd test` runs without Supabase credentials. It uses local PostgreSQL WASM for the real migrations and SQL permissions, along with small Auth and Storage table fixtures. It also tests Express access handling, upload validation, and recovery from a failed Storage write.
-- `npm.cmd run test:supabase` requires all five migrations, the configured `.env`, and `ENABLE_DEMO_TOOLS=1`. It starts its own local Express instance on an unused port. It creates five temporary fictional accounts with reserved fictional contact numbers, verifies workflow, private media, case communication, notifications and Caraga monitoring, tests concurrent submission, and checks denied access at the page, API, Data API, and Storage layers. It attempts to remove only the test accounts, reports, and attachments that it created. Run it locally against the dedicated CropWatch test environment; keep demo tools disabled on Render.
+- `npm.cmd run test:supabase` exercises the website workflow on a dedicated test project with the current schema, a configured `.env`, and `ENABLE_DEMO_TOOLS=1`. It starts its own local Express instance on an unused port. It creates five temporary fictional accounts with reserved fictional contact numbers, verifies workflow, private media, case communication, notifications and Caraga monitoring, tests concurrent submission, and checks denied access at the page, API, Data API, and Storage layers. It attempts to remove only the test accounts, reports, and attachments that it created. Run it locally against the dedicated CropWatch test environment; keep demo tools disabled on Render.
 - In Brave, open DevTools with **Ctrl+Shift+I** and toggle the device toolbar with **Ctrl+Shift+M**. At a phone width such as 390 px and at desktop width, try the report form and queues. Check the selected photo preview, keyboard focus, text status labels, and case cards on a narrow screen. Use a text file or an image over 5 MB to check inline errors. Refresh My Reports after a valid submission.
 - For a manual access check, copy the case URL and the **Open photo** URL while signed in as the original farmer. Sign out and try both URLs as the second farmer and the unassigned technician. Both accounts should be denied.
 
@@ -151,3 +155,9 @@ In the service environment, set `NODE_ENV=production`, `NODE_VERSION=24.22.1`, t
 | `render.yaml` | Dedicated Render service configuration |
 
 The homepage plays only the original local rice-field MP4 with a static fallback and reduced-motion support. The original MP4 is an animation of a photograph and should not be described as filmed vegetation movement. No external hero video is requested. See `public/assets/homepage-credits.txt` for photo and map sources. League Gothic, Manrope, and Newsreader have SIL Open Font License files in `public/assets/`.
+
+## CropWatch 2.0 Android app
+
+The native app is under `mobile/` and connects to the existing CropWatch Express service.
+Start with [the mobile release guide](docs/MOBILE_RELEASE.md) for schema prerequisites,
+configuration, build commands and staging verification.

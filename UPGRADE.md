@@ -1,10 +1,10 @@
-> Latest: see [Profile and UI update](PROFILE_UI_UPDATE.md) and [its test results](PROFILE_UI_TEST_RESULTS.md). For an existing installation with the first five migrations applied, run only the new sixth migration before deploying this version.
+> Follow the [CropWatch 2.0 release guide](docs/MOBILE_RELEASE.md) for the mobile upgrade. This document records earlier website upgrades and the existing account provider setup.
 
 # CropWatch Caraga update
 
-> Latest release: see [COMMUNICATION_UPDATE.md](COMMUNICATION_UPDATE.md). If the four existing migrations already ran, apply only the new `20261107233735_cropwatch_case_communication_media.sql` migration once. The latest notes supersede earlier phone, attachment and language descriptions. Preserve all earlier migrations and records.
+> Case communication release: see [COMMUNICATION_UPDATE.md](COMMUNICATION_UPDATE.md). If the four existing migrations already ran, apply only the new `20261107233735_cropwatch_case_communication_media.sql` migration once. The latest notes supersede earlier phone, attachment and language descriptions. Preserve all earlier migrations and records.
 
-**Current usability update:** follow [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md). It adds no SQL migration. Keep all four existing migration files; do not rerun files that have already succeeded. The historical Caraga setup below still applies to a database that has not yet received migration 4. See [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md) for the exact current production provider setup.
+**Earlier usability update:** follow [CROPWATCH_REVISION_NOTES.md](CROPWATCH_REVISION_NOTES.md). It adds no SQL migration. Keep all four existing migration files; do not rerun files that have already succeeded. The historical Caraga setup below still applies to a database that has not yet received migration 4. See [FACEBOOK_SETUP.md](FACEBOOK_SETUP.md) for the exact current production provider setup.
 
 ## Update an existing Windows clone
 
@@ -16,7 +16,7 @@
    | --- | --- |
    | Schema, permissions, and workspace upgrade (1–3) | `supabase/migrations/20261106194648_cropwatch_caraga_locations.sql` |
    | Schema and permissions (1–2) | `20261106170515_cropwatch_workspace_upgrade.sql`, then `20261106194648_cropwatch_caraga_locations.sql` |
-   | Fresh database | All four files in the order listed in [README.md](README.md#2-set-up-a-dedicated-supabase-project) |
+   | Fresh database | Use the migration list in [README.md](README.md#2-set-up-a-dedicated-supabase-project) for a new CropWatch 2.0 database |
 
    The Caraga migration adds location columns to the existing incidents table. It preserves earlier case records, photos, accounts, and assignments. Run each migration once per Supabase project.
 
