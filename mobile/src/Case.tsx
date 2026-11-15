@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { randomUUID } from 'expo-crypto';
 import { api, apiUrl, ApiError, getAccess } from './api';
 import { eraseFile } from './device';
+import { CaseFields } from './CaseFields';
+import { ReportRow } from './Home';
+import { caseStatuses } from './Map';
 import { Files } from './Files';
 import { uploadFile } from './sync';
-import type { Case, Incident, LocalFile, Profile } from './contracts';
-import { Badge, Busy, Button, Card, Field, Message, Page, Select, Title, dateText, errorText, s, useResource } from './ui';
+import type { Case, Incident, LocalFile, Person, Profile } from './contracts';
+import { Badge, Busy, Button, Card, Field, Message, Page, Select, StatusPill, Title, colors, dateText, errorText, s, useResource } from './ui';
 
 const actionNames: Record<string, string> = {
   assign: 'Assign technician', transfer: 'Reassign technician', review: 'Start review', review_note: 'Add internal review note',
@@ -49,22 +52,24 @@ export function IncidentList({ profile, online, open }: { profile: Profile; onli
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const result = useResource(() => api<{ incidents: Incident[]; pages: number }>(profile.id,
-    '/incidents?page=' + page + '&q=' + encodeURIComponent(query)), [profile.id, page, query, online]);
+  const [status, setStatus] = useState('');
+  const result = useResource(async () => {
+    if (!online) return;
+    return api<{ incidents: Incident[]; pages: number }>(profile.id,
+      '/incidents?' + new URLSearchParams({ page: String(page), status, q: query }).toString());
+  }, [profile.id, page, query, status, online]);
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+    {!online && <Message text="Connect to load reports. Saved drafts remain available on this device." />}
+    <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
+      value={status} onChange={value => { setPage(1); setStatus(value); }} />
     <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
       onSubmitEditing={() => { setPage(1); setQuery(search.trim()); result.refresh(); }} />
     <Button label="Search reports" tone="secondary" onPress={() => { setPage(1); setQuery(search.trim()); result.refresh(); }} />
     {result.loading && <Busy />}
     {result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
-    {result.data?.incidents.map(item => <Card key={item.id} title={item.crop}>
-      <Badge warm={item.status === 'Needs More Information'}>{item.status}</Badge>
-      <Text style={s.label}>{item.reference_number}</Text>
-      <Text style={s.muted}>{item.location.label} · {dateText(item.created_at)}</Text>
-      <Button label={'Open ' + item.reference_number} tone="secondary" onPress={() => open(item.id)} />
-    </Card>)}
+    {online && result.data?.incidents.map(item => <ReportRow key={item.id} item={item} open={open} />)}
     {result.data && !result.data.incidents.length && <Text style={s.muted}>No reports match this view.</Text>}
     {result.data && <View style={s.row}>
       <Button label="Previous page" disabled={page <= 1} tone="quiet" onPress={() => setPage(page - 1)} />
@@ -98,10 +103,48 @@ function Evidence({ owner, items }: { owner: string; items: { uri: string; name:
   </View>;
 }
 
+function CasePeople({ owner, people }: { owner: string; people: Person[] }) {
+  const [selected, setSelected] = useState('');
+  const [message, setMessage] = useState('');
+  const details = useResource(async () => {
+    if (!selected) return;
+    const { person } = await api<{ person: Person }>(owner, '/profiles/' + selected);
+    const session = person.avatar_updated_at ? await getAccess(owner) : undefined;
+    const avatar = session ? { uri: apiUrl('/profiles/' + selected + '/avatar?v=' + encodeURIComponent(person.avatar_updated_at!)),
+      headers: { Authorization: 'Bearer ' + session.access_token } } : undefined;
+    return { person, avatar };
+  }, [owner, selected]);
+  const person = details.data?.person;
+  function contact(kind: 'tel:' | 'sms:') {
+    if (!person?.phone || !/^\+?[0-9]{7,15}$/.test(person.phone)) return;
+    void Linking.openURL(kind + person.phone).catch(() => setMessage('Android could not open the contact action.'));
+  }
+  return <>
+    {people.map(item => <Button key={item.id} label={item.full_name} tone="secondary" icon="profile"
+      onPress={() => { setMessage(''); setSelected(item.id === selected ? '' : item.id); }} />)}
+    {selected && details.loading && <Busy label="Checking profile access…" />}
+    {selected && details.error && <Message text={details.error} error />}
+    {selected && person?.id === selected && <View style={{ gap: 8, backgroundColor: colors.sage, borderRadius: 12, padding: 12 }}>
+      {details.data?.avatar && <Image source={details.data.avatar} cachePolicy="none" accessibilityLabel="Shared profile picture"
+        style={{ width: 56, height: 56, borderRadius: 28 }} />}
+      <Text style={s.label}>{person.full_name}</Text>
+      <Text style={s.text}>{person.phone || 'Contact number unavailable'}</Text>
+      {person.phone && <View style={s.row}>
+        <Button label="Open phone app" tone="quiet" onPress={() => contact('tel:')} />
+        <Button label="Open messaging app" tone="quiet" onPress={() => contact('sms:')} />
+      </View>}
+    </View>}
+    <Message text={message} error />
+  </>;
+}
+
 export function CaseView({ profile, id, online, refreshVersion }: { profile: Profile; id: string; online: boolean; refreshVersion: number }) {
-  const detail = useResource(() => api<Case>(profile.id, '/incidents/' + id), [profile.id, id, online, refreshVersion], true);
+  const detail = useResource(async () => {
+    if (online) return api<Case>(profile.id, '/incidents/' + id);
+  }, [profile.id, id, online, refreshVersion]);
   const [success, setSuccess] = useState('');
-  const data = detail.data;
+  const data = online ? detail.data : undefined;
+  if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." /></Page>;
   if (!data) return <Page><Title title="Report details" />
     {detail.loading ? <Busy /> : <><Message text={detail.error} error /><Button label="Check case access again" onPress={detail.refresh} /></>}
   </Page>;
@@ -110,11 +153,14 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
   const media = (action: string | null) => data.attachments.filter(item => item.action_id === action).map(item =>
     ({ uri: apiUrl(base + '/media/' + item.id), name: item.original_name, type: item.content_type }));
   return <Page>
-    <Title title={incident.crop} subtitle={incident.reference_number} />
-    <Badge warm={incident.status === 'Needs More Information'}>{incident.status}</Badge>
+    <Card>
+      <Title title={incident.reference_number} subtitle={incident.crop + ' · ' + incident.location.label} />
+      <StatusPill status={incident.status} />
+      <Text style={s.muted}>Reported {dateText(incident.created_at)}</Text>
+    </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
-    <Card title="Farmer’s report">
+    <Card title="Farmer’s suspected concern">
       <Text style={s.label}>{incident.location.label}</Text>
       <Text style={s.muted}>Observed {dateText(incident.observed_on)}</Text>
       <Text style={s.label}>Suspected issue · {incident.suspected_type}</Text>
@@ -122,18 +168,14 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
       <Text style={s.text}>{incident.description}</Text>
       {!!incident.symptoms && <Text style={s.muted}>Symptoms · {incident.symptoms}</Text>}
       {!!incident.location_notes && <Text style={s.muted}>Approximate landmark · {incident.location_notes}</Text>}
-      <Text style={s.muted}>{incident.verified_at ? 'Technician verification recorded on ' + dateText(incident.verified_at) + '. See the timeline.'
-        : 'The Farmer’s observations are awaiting staff verification.'}</Text>
       <Evidence owner={profile.id} items={[...media(null), ...data.photos.map((photo, index) => ({
         uri: apiUrl(base + '/photos/' + photo.id), name: 'report photo ' + (index + 1), type: 'image/webp',
       }))]} />
     </Card>
+    <CaseFields data={data} profile={profile} online={online} />
     {(assignment || data.people.length > 0) && <Card title="People on this case">
       {!!assignment && <Text style={s.text}>Assigned to {assignment.technician_name} by {assignment.administrator_name}</Text>}
-      {data.people.map(person => <View key={person.id} style={s.row}>
-        <Text style={s.label}>{person.full_name}</Text>
-        {person.phone && <Text style={s.text}>{person.phone}</Text>}
-      </View>)}
+      <CasePeople owner={profile.id} people={data.people} />
     </Card>}
     {choices(data, profile).length > 0 && <Actions profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
       setSuccess('Case update recorded.'); detail.refresh();

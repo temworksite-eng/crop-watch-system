@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import geography from '../assets/caraga.json';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
+import { useCopy } from './copy';
 import { Files } from './Files';
-import { Badge, Button, Card, Field, Message, Page, Select, Title, dateText, errorText, s } from './ui';
+import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, s } from './ui';
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
 const typeChoices = ['Possible pest', 'Possible disease', 'Not sure', 'Others'];
-const steps = ['Crop and reporting area', 'Symptoms and evidence', 'Review your report'];
+const steps = ['Incident details', 'Photos and videos', 'Review and submit'];
+const crops = ['Rice', 'Corn', 'Banana', 'Coconut', 'Cacao', 'Vegetables'];
 export const statusLabel = {
   saved: 'Saved on this device', waiting: 'Waiting to upload', submitting: 'Submitting', submitted: 'Submitted',
-  failed: 'Failed — retry available', conflict: 'Needs your review',
+  failed: 'Failed — retry available', conflict: 'Conflict requires review',
 };
 
 function validateStep(fields: Fields, step: number) {
@@ -56,13 +58,15 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount }
   </Page>;
 }
 
-export function Report({ owner, draft, online, progress, edit, sync, queue, discard, findServer, useServer, openCase }: {
-  owner: string; draft: Draft; online: boolean; progress?: string;
+export function Report({ owner, draft, online, progress, guideEnabled, edit, sync, queue, discard, findServer, useServer, openCase }: {
+  owner: string; draft: Draft; online: boolean; progress?: string; guideEnabled: boolean;
   edit: (draft: Draft) => Promise<void>; sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
   discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
   useServer: (draft: Draft, server: ServerDraft) => Promise<void>; openCase: (id: string) => void;
 }) {
+  const t = useCopy();
   const [step, setStep] = useState(0);
+  const [otherCrop, setOtherCrop] = useState(!!draft.fields.crop && !crops.includes(draft.fields.crop));
   const [fields, setFields] = useState<Fields>(draft.fields);
   const fieldsRef = useRef(fields);
   const [message, setMessage] = useState('');
@@ -96,7 +100,7 @@ export function Report({ owner, draft, online, progress, edit, sync, queue, disc
     finally { setBusy(false); }
   }
   function next() {
-    const error = validateStep(fields, 0) || (step > 0 && validateStep(fields, 1));
+    const error = validateStep(fields, 0) || validateStep(fields, 1);
     if (error) { setMessage(error); return; }
     setMessage(''); setStep(value => value + 1);
   }
@@ -104,7 +108,7 @@ export function Report({ owner, draft, online, progress, edit, sync, queue, disc
   const changeFiles = (files: LocalFile[]) => edit({ ...draft, fields: fieldsRef.current, files });
 
   return <Page>
-    <Title title={draft.status === 'submitted' ? 'Report received' : 'Incident report'}
+    <Title title={draft.status === 'submitted' ? 'Report received' : 'Report an incident'}
       subtitle={draft.status === 'submitted' ? undefined : draft.version && !draft.pending ? 'Draft synced to your account.' : undefined} />
     <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{statusLabel[draft.status]}</Badge>
     <Message text={message || draft.error} error={Boolean(draft.error || (message && !['Saved on this device.', 'Draft synced to your account.'].includes(message)))} />
@@ -147,11 +151,17 @@ export function Report({ owner, draft, online, progress, edit, sync, queue, disc
         </View>}
       </Card> : <>
         <Card title={steps[step]}>
-          <View style={s.row}>{steps.map((title, index) => <View key={title} accessibilityLabel={title}
-            style={{ height: 5, flex: 1, borderRadius: 5, backgroundColor: index <= step ? '#638469' : '#dce4d6' }} />)}</View>
-          <Text style={s.muted}>Step {step + 1} of 3</Text>
+          <View style={{ flexDirection: 'row', gap: 7, alignItems: 'flex-start' }}>{steps.map((title, index) =>
+            <View key={title} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 31, height: 31, borderRadius: 16, backgroundColor: index === step ? colors.pine : colors.sage,
+                alignItems: 'center', justifyContent: 'center' }}><Text style={[s.label, index === step && { color: colors.white }]}>{index + 1}</Text></View>
+              <Text style={[s.muted, { textAlign: 'center' }]}>{t(title)}</Text>
+            </View>)}</View>
           {step === 0 && <>
-            <Field label="Crop" value={fields.crop || ''} maxLength={80} onChangeText={set('crop')} />
+            <Select label="Crop" value={otherCrop ? 'other' : fields.crop}
+              options={[...crops.map(value => ({ value, label: value })), { value: 'other', label: 'Other crop' }]}
+              onChange={value => { setOtherCrop(value === 'other'); void update({ crop: value === 'other' ? '' : value }); }} />
+            {otherCrop && <Field label="Other crop name" value={fields.crop || ''} maxLength={80} onChangeText={set('crop')} />}
             <Field label="Date observed (YYYY-MM-DD)" value={fields.observed_on || ''} keyboardType="numbers-and-punctuation" maxLength={10} onChangeText={set('observed_on')} placeholder="YYYY-MM-DD" />
             <Select label="Province or Butuan City" value={fields.province_code} options={provinces.map(item => ({ value: item.code, label: item.name }))}
               onChange={value => {
@@ -168,15 +178,16 @@ export function Report({ owner, draft, online, progress, edit, sync, queue, disc
             <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
             <Field label="Approximate landmark (optional)" value={fields.location_notes || ''} maxLength={300} onChangeText={set('location_notes')} />
             <Text style={s.muted}>A barangay and nearby landmark are enough.</Text>
-          </>}
-          {step === 1 && <>
             <Select label="What do you suspect?" options={typeChoices.map(value => ({ value, label: value }))} value={fields.suspected_type}
               onChange={value => { void update({ suspected_type: value, suspected_issue: '' }); }} />
             {fields.suspected_type === 'Others' && <Field label="Describe the other issue" value={fields.suspected_issue || ''} maxLength={120} onChangeText={set('suspected_issue')} />}
+            {fields.suspected_type && fields.suspected_type !== 'Others' && <Field label="Suspected concern (optional)"
+              value={fields.suspected_issue || ''} maxLength={120} onChangeText={set('suspected_issue')} />}
+            <Text style={s.muted}>Describe what you observed. A Technician records verified findings separately.</Text>
             <Field label="Symptoms (optional)" maxLength={500} value={fields.symptoms || ''} onChangeText={set('symptoms')} />
             <Field label="What did you observe?" multiline maxLength={2000} value={fields.description || ''} onChangeText={set('description')} />
-            <Files owner={owner} files={draft.files} change={changeFiles} disabled={busy} />
           </>}
+          {step === 1 && <Files owner={owner} files={draft.files} change={changeFiles} disabled={busy} guideEnabled={guideEnabled} />}
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
             <Text style={s.text}>{displayArea}</Text>
@@ -185,7 +196,10 @@ export function Report({ owner, draft, online, progress, edit, sync, queue, disc
             <Text style={s.text}>{fields.description}</Text>
             {!!fields.symptoms && <Text style={s.muted}>{fields.symptoms}</Text>}
             <Files owner={owner} files={draft.files} change={changeFiles} disabled />
-            <Text style={s.muted}>A technician can verify the suspected issue after review.</Text>
+            <Text style={s.muted}>The agriculture office can review the report and its attachments after receiving them.</Text>
+            <Text style={s.muted}>AI photo research consent is optional and can be reviewed on a submitted case when the research pilot is available.</Text>
+            <Message text={online ? 'CropWatch shows a reference number when the server receives the report.'
+              : 'Offline. This report will wait on this device until CropWatch reconnects.'} />
           </>}
           <View style={s.row}>
             {step > 0 && <Button label="Previous step" tone="quiet" disabled={busy} onPress={() => setStep(value => value - 1)} />}

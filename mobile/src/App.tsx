@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Linking, Pressable, StatusBar, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
@@ -13,7 +13,15 @@ import type { Draft, Profile, ServerDraft } from './contracts';
 import { CaseView, IncidentList } from './Case';
 import { DraftList, Report } from './Report';
 import { Accounts, Audit, Inbox, ProfileView } from './Workspace';
-import { Badge, Busy, Button, Card, Field, Message, Page, Title, colors, errorText, roleName, s } from './ui';
+import { Icon } from './Icons';
+import { CopyLanguage, useCopy } from './copy';
+import { Home } from './Home';
+import { MonitoringMap } from './Map';
+import { ContentPage } from './Content';
+import { Analytics } from './Analytics';
+import { Stations } from './Stations';
+import { ModuleSettings } from './ModuleSettings';
+import { Badge, Busy, Button, Card, Field, Message, Page, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 const field = require('../assets/field.webp');
@@ -36,6 +44,9 @@ function useConnection() {
 
 function Auth({ available, begin, message }: { available: boolean; begin: (session: Session) => void; message?: string }) {
   const [register, setRegister] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [legal, setLegal] = useState<'privacy' | 'terms'>();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -59,6 +70,7 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
       const result = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
       if (result.error) {
         if (result.error.code === 'email_not_confirmed') setResend(true);
+        if (result.error.code === 'user_banned') throw new Error('This account is suspended. Contact your CropWatch Administrator.');
         throw result.error;
       }
       if (!result.data.session) throw new Error('CropWatch could not open a session.');
@@ -66,14 +78,26 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
     } catch (error) { setFeedback(errorText(error)); }
     finally { setBusy(false); }
   }
+  if (legal) return <ContentPage type={legal} back={() => setLegal(undefined)} />;
+  if (recovery) return <Page>
+    <Title title="Forgot password?" subtitle="Request a secure password reset link for your existing CropWatch account." />
+    <Card title="Recover your account">
+      <Text style={s.text}>Open the recovery form in your browser. Request the link and open it in the same browser. Then return here and sign in with your new password.</Text>
+      <Message text={feedback} error />
+      <Button label="Open secure recovery" disabled={!available} onPress={() => {
+        void Linking.openURL(origin + '/forgot-password').catch(() => setFeedback('CropWatch could not open the recovery page.'));
+      }} />
+      <Button label="Back to sign in" tone="quiet" onPress={() => { setFeedback(''); setRecovery(false); }} />
+    </Card>
+  </Page>;
   return <Page>
-    <View style={{ borderRadius: 23, overflow: 'hidden', backgroundColor: colors.dark }}>
-      <Image source={field} accessibilityLabel="Rice fields in Mindanao" contentFit="cover" style={{ width: '100%', height: 148 }} />
-      <View style={{ padding: 17, gap: 7 }}>
-        <Image source={brand} style={{ width: 40, height: 40, borderRadius: 12 }} />
-        <Text style={[s.heading, { color: colors.white }]}>CropWatch Caraga</Text>
-        <Text style={[s.text, { color: colors.sage }]}>Report crop concerns and follow updates from the agriculture office.</Text>
+    <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: colors.sage }}>
+      <View style={{ padding: 19, gap: 7, alignItems: 'center' }}>
+        <Image source={brand} style={{ width: 56, height: 56, borderRadius: 15 }} contentFit="contain" />
+        <Text accessibilityRole="header" style={[s.heading, { color: colors.dark, textAlign: 'center' }]}>CropWatch Caraga</Text>
+        <Text style={[s.muted, { textAlign: 'center' }]}>Report crop concerns and follow updates from your agriculture office.</Text>
       </View>
+      <Image source={field} accessibilityLabel="Rice fields in Mindanao" contentFit="cover" style={{ width: '100%', height: 142 }} />
     </View>
     <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
@@ -83,8 +107,9 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
         <Field label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={40} />
       </>}
       <Field label="Email address" value={email} onChangeText={setEmail} maxLength={254} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
+      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPassword} autoCapitalize="none"
         autoComplete={register ? 'new-password' : 'current-password'} />
+      <Button label={showPassword ? "Hide password" : "Show password"} tone="quiet" onPress={() => setShowPassword(!showPassword)} />
       {register && <Field label="Confirm password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />}
       <Button label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy}
         onPress={() => { void authenticate(); }} />
@@ -92,8 +117,7 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
         setRegister(!register); setFeedback(''); setInfo('');
       }} />
       {!register && <>
-        <Button label="Reset password on the website" tone="quiet"
-          onPress={() => { void Linking.openURL(origin + '/forgot-password').catch(() => setFeedback('Open the CropWatch website to reset your password.')); }} />
+        <Button label="Forgot password?" tone="quiet" onPress={() => { setFeedback(''); setRecovery(true); }} />
         {resend && <Button label="Resend confirmation email" tone="quiet" disabled={!available || busy} onPress={async () => {
           setBusy(true); setFeedback(''); setInfo('');
           try { setInfo((await publicRequest<{ message: string }>('/auth/resend', { method: 'POST', body: { email } })).message); }
@@ -101,11 +125,16 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
         }} />}
       </>}
     </Card>
+    <View style={[s.row, { justifyContent: 'center' }]}>
+      <Button label="Privacy policy" tone="quiet" onPress={() => setLegal('privacy')} />
+      <Button label="Terms of use" tone="quiet" onPress={() => setLegal('terms')} />
+    </View>
   </Page>;
 }
 
-type Screen = { name: 'home' | 'cases' | 'drafts' | 'inbox' | 'profile' | 'accounts' | 'audit' }
-  | { name: 'draft' | 'case'; id: string };
+type Screen = { name: 'home' | 'cases' | 'drafts' | 'inbox' | 'profile' | 'accounts' | 'audit'
+  | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' | 'stations' | 'modules' }
+  | { name: 'draft' | 'case' | 'station'; id: string };
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void> };
 function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps) {
   const owner = profile.id;
@@ -129,14 +158,31 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const [accessVersion, setAccessVersion] = useState(0);
   const lastNotice = useRef('');
   const { width, fontScale } = useWindowDimensions();
+  const t = useCopy();
+  const [keyboard, setKeyboard] = useState(false);
+  const flags = useResource(() => online ? api<{ photoGuide: boolean }>(owner, '/field-tools') : Promise.resolve(undefined), [owner, online]);
+  const guideEnabled = useRef(false);
+  if (flags.data) guideEnabled.current = flags.data.photoGuide;
   const navItems = [
-    { name: 'home', label: 'Home', icon: '⌂' }, { name: 'cases', label: profile.role === 'farmer' ? 'Reports' : 'Cases', icon: '▤' },
-    { name: profile.role === 'farmer' ? 'drafts' : 'inbox', label: profile.role === 'farmer' ? 'Report' : 'Inbox', icon: profile.role === 'farmer' ? '+' : '◉' },
-    { name: profile.role === 'farmer' ? 'inbox' : 'profile', label: profile.role === 'farmer' ? 'Inbox' : 'Profile', icon: profile.role === 'farmer' ? '◉' : '◯' },
+    { name: 'home', label: 'Home', icon: 'home' }, { name: 'cases', label: 'Reports', icon: 'reports' },
+    { name: 'map', label: 'Map', icon: 'map' }, { name: 'inbox', label: 'Inbox', icon: 'inbox' },
+    { name: 'profile', label: 'Profile', icon: 'profile' },
   ] as const;
-
+  const caseReturn = useRef<'home' | 'cases' | 'inbox' | 'map' | 'drafts'>('cases');
   const show = (next: Screen) => { setMessage(''); setScreen(next); };
-  const openCase = (id: string) => show({ name: 'case', id });
+  const openCase = (id: string) => {
+    const previous = screen.name;
+    caseReturn.current = previous === 'home' || previous === 'inbox' || previous === 'map' || previous === 'drafts' ? previous : 'cases';
+    show({ name: 'case', id });
+  };
+  const backScreen = () => show({ name: screen.name === 'draft' ? 'drafts'
+    : screen.name === 'case' ? caseReturn.current : screen.name === 'station' ? 'stations'
+    : ['privacy','terms'].includes(screen.name) ? 'profile' : 'home' });
+  useEffect(() => {
+    const open = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const close = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => { open.remove(); close.remove(); };
+  }, []);
   const persist = useCallback((draft: Draft) => {
     const task = writing.current.then(async () => {
       await storeDraft(owner, draft);
@@ -171,7 +217,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen.name === 'home') return false;
-      show({ name: screen.name === 'draft' ? 'drafts' : screen.name === 'case' ? 'cases' : 'home' });
+      backScreen();
       return true;
     });
     return () => back.remove();
@@ -208,9 +254,13 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     const syncPush = async () => {
       await flushRevocation().catch(() => undefined);
       const record = await activePush(owner);
-      if (record && !(await Notifications.getPermissionsAsync()).granted) {
-        await disablePush(owner).catch(() => undefined);
-        if (current.current) setPushOn(false);
+      if (record) {
+        const permission = await Notifications.getPermissionsAsync();
+        const state = permission.granted ? await api<{ registered: boolean }>(owner, '/push/devices/' + record.id) : { registered: false };
+        if (!state.registered) {
+          await disablePush(owner).catch(() => undefined);
+          if (current.current) setPushOn(false);
+        }
       }
     };
     void syncPush().catch(() => undefined);
@@ -330,21 +380,21 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     await signOut();
   }
   function createDraft() {
+    if (draftsLoading || draftsError) { show({ name: 'drafts' }); return; }
     const initial = newDraft();
     initial.fields.observed_on = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
     void persist(initial).then(() => show({ name: 'draft', id: initial.id })).catch(error => setMessage(errorText(error)));
   }
 
   const draft = screen.name === 'draft' ? getStored(screen.id) : undefined;
-  const primary = profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'View assignments' : 'Review case records';
+  const secondary = !navItems.some(item => item.name === screen.name);
   return <>
-    <View style={{ backgroundColor: colors.dark, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Image source={brand} style={{ width: 34, height: 34, borderRadius: 10 }} />
-      <Text style={{ flex: 1, fontSize: 17, fontWeight: '800', color: colors.white }}>CropWatch Caraga</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Open profile" onPress={() => show({ name: 'profile' })}
-        style={{ padding: 8, borderRadius: 40, minWidth: 42, minHeight: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.sage }}>
-        <Text style={s.label}>{profile.full_name.slice(0, 1).toUpperCase()}</Text>
-      </Pressable>
+    <View style={{ backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.line, minHeight: 54,
+      paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      {secondary ? <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={backScreen}
+        style={{ width: 48, height: 48, justifyContent: 'center', alignItems: 'center' }}><Icon name="back" /></Pressable>
+        : <Image source={brand} style={{ width: 34, height: 34, borderRadius: 10 }} />}
+      <Text style={{ flex: 1, fontSize: 16, fontWeight: '800', color: colors.dark }}>CropWatch Caraga</Text>
     </View>
     {!online && <View style={{ backgroundColor: colors.gold, paddingHorizontal: 18, paddingVertical: 6 }}>
       <Text style={s.label}>Offline · Drafts are available on this device</Text>
@@ -353,54 +403,53 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       <Message text={message || 'Reconnect to open the case from this alert.'} error={!!message} />
       {!!notification && online && <Button label="Retry opening alert" tone="secondary" onPress={() => { setMessage(''); setRetryNotice(value => value + 1); }} />}
     </View>}
-    {screen.name === 'home' && <Page>
-      <View style={s.hero}>
-        <Badge>{roleName[profile.role]}</Badge>
-        <Text accessibilityRole="header" style={[s.heading, { color: colors.white }]}>Welcome, {profile.full_name}</Text>
-        <Text style={[s.text, { color: colors.sage }]}>{profile.role === 'farmer' ? 'Report a suspected crop problem or check a case update.'
-          : profile.role === 'technician' ? 'Review your assigned reports and record case updates.' : 'Review reports, coordinate cases, and manage account access.'}</Text>
-      </View>
-      {profile.role === 'farmer' && <Button label="Report an incident" onPress={() => show({ name: 'drafts' })} />}
-      <Button label={primary} tone={profile.role === 'farmer' ? 'secondary' : 'primary'} onPress={() => show({ name: 'cases' })} />
-      <Button label="Activity inbox" tone="secondary" onPress={() => show({ name: 'inbox' })} />
-      {profile.role === 'administrator' && <Card title="Administration">
-        <Button label="Manage accounts" tone="secondary" onPress={() => show({ name: 'accounts' })} />
-        <Button label="Staff activity" tone="secondary" onPress={() => show({ name: 'audit' })} />
-      </Card>}
-      <Button label="Profile" tone="quiet" onPress={() => show({ name: 'profile' })} />
-    </Page>}
+    {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
+      openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
+    {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
+      openStation={id => show({ name: 'station', id })} refreshVersion={accessVersion} />}
+    {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics owner={owner} online={online} admin={profile.role === 'administrator'} />}
+    {(screen.name === 'stations' || screen.name === 'station') && profile.role !== 'farmer' &&
+      <Stations owner={owner} online={online} admin={profile.role === 'administrator'} id={screen.name === 'station' ? screen.id : undefined}
+        open={id => show(id ? { name: 'station', id } : { name: 'stations' })} />}
+    {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
+      <ContentPage key={screen.name} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion} profile={profile} online={online} open={openCase} />}
     {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} />}
-    {screen.name === 'drafts' && (draftsLoading ? <Page><Busy label="Unlocking drafts…" /></Page>
+    {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Busy label="Unlocking drafts…" /></Page>
       : draftsError ? <Page><Title title="Saved drafts" /><Message text={draftsError} error />
         <Button label="Retry opening drafts" onPress={async () => {
           setDraftsLoading(true);
           try { const data = await loadDrafts(owner); draftsRef.current = data; setDrafts(data); setDraftsError(''); }
           catch (error) { setDraftsError(errorText(error)); } finally { setDraftsLoading(false); }
         }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount} />)}
-    {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress}
+    {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress} guideEnabled={guideEnabled.current}
       edit={editDraft} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={useRemote} />}
     {screen.name === 'inbox' && <Inbox key={accessVersion} owner={owner} online={online} openCase={openCase} />}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
-      changePush={async enabled => {
+      openContent={name => show({ name })} changePush={async enabled => {
         if (enabled) { await enablePush(owner, true); setPushOn(true); }
         else { setPushOn(false); await disablePush(owner, !online); }
       }} />}
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} />}
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.white, padding: 6 }}>
+    {screen.name === 'modules' && profile.role === 'administrator' && <ModuleSettings owner={owner} online={online} onChange={flags.refresh} />}
+    {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1,
+      borderColor: colors.line, backgroundColor: colors.white, padding: 4, justifyContent: 'center' }}>
       {navItems.map(item => {
-        const selected = screen.name === item.name || (item.name === 'cases' && screen.name === 'case') || (item.name === 'drafts' && screen.name === 'draft');
+        const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
+          || (item.name === 'map' && ['stations','station'].includes(screen.name))
+          || (item.name === 'profile' && ['accounts','audit','privacy','terms'].includes(screen.name));
         return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
-          onPress={() => show({ name: item.name })} style={{ flexBasis: width / fontScale < 255 ? '50%' : '25%', minHeight: 49, paddingHorizontal: 2,
-            alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: selected ? colors.sage : colors.white }}>
-          <Text style={{ color: colors.pine, fontWeight: '800', fontSize: 16 }}>{item.icon}</Text>
-          <Text style={{ color: colors.ink, fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{item.label}</Text>
+          onPress={() => show({ name: item.name })} style={{ flexBasis: width / fontScale < 245 ? '33%' : '20%', minHeight: 52,
+            gap: 4, paddingVertical: 5, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 11,
+            backgroundColor: selected ? colors.sage : colors.white }}>
+          <Icon name={item.icon} size={20} color={selected ? colors.pine : colors.muted} />
+          <Text style={{ color: selected ? colors.dark : colors.ink, fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
         </Pressable>;
       })}
-    </View>
+    </View>}
   </>;
 }
 
@@ -459,7 +508,7 @@ function Root() {
         setAuthorized(false); setProfile(undefined); setSession(null); setLocalOwner(undefined);
         await disablePush(owner, true).catch(() => undefined);
         await clearIdentity(owner).catch(() => undefined);
-        setError('Sign in again. Ask your administrator if your account access changed.');
+        setError('Your session ended. Sign in again or contact your Administrator if the account was suspended.');
         setEndingSession(false);
       } else setError(errorText(error));
     }
@@ -550,7 +599,9 @@ function Root() {
     signedOut.current = false; setError(''); setSession(value); setAuthorized(false);
     void authClient().then(client => client.auth.startAutoRefresh()).catch(() => undefined);
   }} />;
-  return <Workspace key={owner + ':' + profile.role} profile={profile} online={connected && authorized} signOut={signOut} refreshIdentity={refreshIdentity} />;
+  return <CopyLanguage.Provider value={profile.language || 'en'}>
+    <Workspace key={owner + ':' + profile.role} profile={profile} online={connected && authorized} signOut={signOut} refreshIdentity={refreshIdentity} />
+  </CopyLanguage.Provider>;
 }
 
 export default function App() {

@@ -23,5 +23,8 @@ export function readConfig(env = process.env) {
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
+    fieldSensors: env.CROPWATCH_SENSOR_PILOT === '1',
+    aiConsent: env.CROPWATCH_AI_RESEARCH_CONSENT === '1',
+    photoGuide: env.CROPWATCH_PHOTO_GUIDE === '1',
   };
 }

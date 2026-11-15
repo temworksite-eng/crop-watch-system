@@ -102,7 +102,7 @@ export async function renderCase(main, profile, id) {
               <div><dt>Farmer phone number</dt><dd>${phoneLinks(reportingPerson?.phone)}</dd></div>
             </dl>
             ${incident.symptoms ? `<h3>Observed symptoms</h3><p class="long-text" data-user-content>${escapeHtml(incident.symptoms)}</p>` : ''}
-            <h3>What the farmer observed</h3>
+            <h3>Farmer’s suspected concern</h3>
             <p class="long-text" data-user-content>${escapeHtml(incident.description)}</p>
             ${photos.map((photo) => photoCard(base, photo)).join('')}
             ${mediaCards(reportMedia, base)}
@@ -110,6 +110,7 @@ export async function renderCase(main, profile, id) {
             <section id="farmer-replies" class="farmer-replies"><h3>Farmer replies</h3>
               ${replies.length ? replies.map(reply => `<article class="farmer-reply"><p><strong data-user-content>${escapeHtml(reply.actor_name || 'Reporting farmer')}</strong> · <time>${dateText(reply.created_at, true)}</time></p><p class="long-text" data-user-content>${escapeHtml(reply.text)}</p>${mediaCards(reply.id ? eventMedia(reply.id) : [], base)}</article>`).join('') : '<p class="muted">No additional reply has been sent.</p>'}</section>
           </section>
+          <div id="case-field-tools"></div>
           ${farmer ? '' : `<section class="panel padded">
             <div class="heading-with-icon"><span class="panel-icon">${icon('lock')}</span><div><h2>Internal assessments</h2><p class="hint">Visible to authorized staff on this case.</p></div></div>
             ${assessments.length ? assessments.map((finding) => findingCard('Technician assessment', finding.assessment, finding.created_at, finding.recommendations) + mediaCards(eventMedia(finding.case_action_id), base)).join('')
@@ -126,6 +127,8 @@ export async function renderCase(main, profile, id) {
         </div>
       </div>`;
 
+    const fieldToolsRoot = main.querySelector('#case-field-tools');
+    void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);
     const feedback = main.querySelector('#case-feedback');
     if (message) {
       notice(feedback, message);

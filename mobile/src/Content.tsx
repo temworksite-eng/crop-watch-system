@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { Linking, Text } from 'react-native';
+import content from '../assets/content.json';
+import { origin } from './api';
+import { Badge, Button, Card, Field, Message, Page, Title, s } from './ui';
+
+export function ContentPage({ type, back }: { type: 'resources' | 'privacy' | 'terms'; back: () => void }) {
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState('');
+  const [failed, setFailed] = useState(false);
+  const open = (url: string) => { void Linking.openURL(url).catch(() => setFailed(true)); };
+  if (type !== 'resources') {
+    const heading = type === 'privacy' ? 'Privacy policy' : 'Terms of use';
+    return <Page><Title title={heading} />
+      <Card>{content.legal[type].filter(entry => entry.type !== 'h1').map((entry, index) =>
+        <Text key={index} style={entry.type === 'h2' ? s.subhead : s.text} accessibilityRole={entry.type === 'h2' ? 'header' : undefined}>
+          {entry.type === 'li' ? '• ' : ''}{entry.text}
+        </Text>)}</Card>
+      <Button label="Open on the CropWatch website" tone="secondary" onPress={() => open(origin + '/' + type)} />
+      <Button label="Back" tone="quiet" onPress={back} />
+      {failed && <Message text="CropWatch could not open the browser." error />}
+    </Page>;
+  }
+  const resource = content.resources.find(item => item.slug === selected);
+  const entries = content.resources.filter(item =>
+    (item.title + ' ' + item.crop + ' ' + item.description + ' ' + item.keywords).toLowerCase().includes(search.trim().toLowerCase()));
+  if (resource) return <Page>
+    <Button label="Back to Knowledge Center" tone="quiet" icon="back" onPress={() => setSelected('')} />
+    <Title title={resource.title} subtitle={resource.description} />
+    <Badge>{resource.crop} · {resource.topic}</Badge>
+    {resource.sections.map(([title, text]) => <Card key={title} title={title}><Text style={s.text}>{text}</Text></Card>)}
+    <Card title="References">
+      {resource.sources.map(([label, url]) => <Button key={url} label={label} tone="secondary" onPress={() => open(url)} />)}
+      {failed && <Message text="CropWatch could not open the browser." error />}
+    </Card>
+  </Page>;
+  return <Page><Title title="Knowledge Center" subtitle="Field observation and crop reporting resources." />
+    <Field label="Search crop resources" value={search} onChangeText={setSearch} />
+    {entries.map(item => <Card key={item.slug} title={item.title}>
+      <Badge>{item.crop} · {item.topic}</Badge><Text style={s.muted}>{item.description}</Text>
+      <Button label="Read resource" tone="secondary" onPress={() => setSelected(item.slug)} />
+    </Card>)}
+    {!entries.length && <Message text="No matching resources." />}
+  </Page>;
+}

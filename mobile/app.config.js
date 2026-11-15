@@ -7,13 +7,14 @@ module.exports = {
   expo: {
     name: 'CropWatch Caraga',
     slug: 'cropwatch-caraga',
-    version: '2.0.0',
+    version: '2.0.1',
     scheme: 'cropwatch',
     orientation: 'default',
     icon: './assets/icon.png',
     android: {
       package: 'ph.cropwatch.caraga',
-      versionCode: 2,
+      versionCode: 3,
+      softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       ...(googleServicesFile ? { googleServicesFile } : {}),
       adaptiveIcon: {
@@ -26,7 +27,8 @@ module.exports = {
       'expo-secure-store',
       'expo-sqlite',
       'expo-video',
-      ['expo-image-picker', { photosPermission: 'Choose a picture for your CropWatch profile.', cameraPermission: false, microphonePermission: false }],
+      ['expo-camera', { cameraPermission: 'Allow CropWatch to photograph crop evidence.', recordAudioAndroid: false }],
+      ['expo-image-picker', { photosPermission: 'Choose a picture for your CropWatch profile.', cameraPermission: 'Allow CropWatch to capture crop photos.', microphonePermission: false }],
       ['expo-notifications', { color: '#233e2e', defaultChannel: 'case-updates' }],
       ...(allowLocalHttp ? ['./local-http-plugin.js'] : []),
     ],

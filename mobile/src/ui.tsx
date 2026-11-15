@@ -1,18 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCopy } from './copy';
+import { Icon, type IconName } from './Icons';
 
 export const colors = {
-  ink: '#17271e', pine: '#233e2e', dark: '#13281e', muted: '#556050', canvas: '#f7f6f0',
-  white: '#fffef8', sage: '#e2e9db', line: '#d8dfd1', gold: '#f0d6a1', danger: '#8b3730',
+  ink: '#17251d', pine: '#185b30', dark: '#123b25', muted: '#4d5b50', canvas: '#f7f7f0',
+  white: '#fffefa', sage: '#e5efdf', line: '#d9e2d6', gold: '#f9e8b8', danger: '#8b3730', leaf: '#398450',
 };
 export const roleName = { farmer: 'Farmer', technician: 'Technician', administrator: 'Administrator' };
 type Tone = 'primary' | 'secondary' | 'quiet' | 'danger';
 export const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.canvas },
-  scroll: { padding: 18, paddingBottom: 36, gap: 15, width: '100%', maxWidth: 740, alignSelf: 'center' },
+  scroll: { padding: 16, paddingBottom: 28, gap: 15, width: '100%', maxWidth: 740, alignSelf: 'center' },
   card: { backgroundColor: colors.white, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: colors.line },
-  heading: { fontSize: 33, fontWeight: '800', letterSpacing: -1.2, color: colors.ink },
+  heading: { fontSize: 29, fontWeight: '800', letterSpacing: -0.8, color: colors.ink },
   subhead: { fontSize: 20, fontWeight: '800', color: colors.ink, letterSpacing: -0.35 },
   text: { color: colors.ink, fontSize: 16, lineHeight: 23 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
@@ -30,41 +32,47 @@ export const s = StyleSheet.create({
 });
 
 export function Page({ children }: { children: ReactNode }) {
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>{children}</ScrollView>;
+  return <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>{children}</ScrollView>;
 }
 export function Title({ title, subtitle }: { title: string; subtitle?: string }) {
-  return <View style={{ gap: 6 }}><Text accessibilityRole="header" style={s.heading}>{title}</Text>
-    {subtitle ? <Text style={s.muted}>{subtitle}</Text> : null}</View>;
+  const t = useCopy();
+  return <View style={{ gap: 5 }}><Text accessibilityRole="header" style={s.heading}>{t(title)}</Text>
+    {subtitle ? <Text style={s.muted}>{t(subtitle)}</Text> : null}</View>;
 }
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
-  return <View style={s.card}>{title ? <Text accessibilityRole="header" style={s.subhead}>{title}</Text> : null}{children}</View>;
+  const t = useCopy();
+  return <View style={s.card}>{title ? <Text accessibilityRole="header" style={s.subhead}>{t(title)}</Text> : null}{children}</View>;
 }
-export function Button({ label, onPress, disabled, tone = 'primary' }: {
-  label: string; onPress: () => void; disabled?: boolean; tone?: Tone;
+export function Button({ label, onPress, disabled, icon, tone = 'primary' }: {
+  label: string; onPress: () => void; disabled?: boolean; tone?: Tone; icon?: IconName;
 }) {
+  const t = useCopy();
   const filled = ['primary', 'danger'].includes(tone);
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled}
     onPress={onPress} style={({ pressed }) => [s.button, {
-      opacity: disabled ? 0.52 : pressed ? 0.76 : 1,
+      flexDirection: 'row', gap: 9, opacity: disabled ? 0.52 : pressed ? 0.76 : 1,
       backgroundColor: tone === 'danger' ? colors.danger : tone === 'primary' ? colors.pine
         : tone === 'secondary' ? colors.sage : 'transparent',
     }]}>
-    <Text style={{ color: filled ? '#fffefa' : colors.ink, fontWeight: '800', fontSize: 14, textAlign: 'center' }}>{label}</Text>
+    {icon && <Icon name={icon} size={19} color={filled ? colors.white : colors.pine} />}
+    <Text style={{ color: filled ? colors.white : colors.ink, fontWeight: '800', fontSize: 14, textAlign: 'center', flexShrink: 1 }}>{t(label)}</Text>
   </Pressable>;
 }
 export function Badge({ children, warm }: { children: ReactNode; warm?: boolean }) {
   return <View style={[s.pill, warm ? { backgroundColor: colors.gold } : undefined]}><Text style={s.pillText}>{children}</Text></View>;
 }
 export function Message({ text, error = false }: { text?: string; error?: boolean }) {
+  const t = useCopy();
   return text ? <View style={[s.alert, !error && { backgroundColor: colors.sage }]} accessibilityLiveRegion="polite">
-    <Text style={[s.muted, { color: error ? colors.danger : colors.dark }]}>{text}</Text></View> : null;
+    <Text style={[s.muted, { color: error ? colors.danger : colors.dark }]}>{t(text)}</Text></View> : null;
 }
 export function Busy({ label = 'Loading…' }: { label?: string }) {
   return <View style={s.row}><ActivityIndicator color={colors.pine} /><Text style={s.muted}>{label}</Text></View>;
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
-  return <View style={s.field}><Text style={s.label}>{label}</Text>
-    <TextInput accessibilityLabel={label} placeholderTextColor={colors.muted} {...props}
+  const t = useCopy();
+  return <View style={s.field}><Text style={s.label}>{t(label)}</Text>
+    <TextInput accessibilityLabel={t(label)} placeholderTextColor={colors.muted} {...props}
       style={[s.input, props.multiline && { minHeight: 104, textAlignVertical: 'top' }]} />
   </View>;
 }
@@ -72,16 +80,17 @@ export type Option = { value: string; label: string };
 export function Select({ label, value, options, onChange, search = false, disabled = false }: {
   label: string; value?: string; options: Option[]; onChange: (value: string) => void; search?: boolean; disabled?: boolean;
 }) {
+  const t = useCopy();
   const [visible, setVisible] = useState(false);
   const [query, setQuery] = useState('');
   const current = options.find(item => item.value === value);
-  const shown = options.filter(item => item.label.toLowerCase().includes(query.toLowerCase()));
+  const shown = options.filter(item => t(item.label).toLowerCase().includes(query.toLowerCase()));
   return <View style={s.field}>
-    <Text style={s.label}>{label}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={label + ', ' + (current?.label || 'Choose an option')}
+    <Text style={s.label}>{t(label)}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t(label) + ', ' + t(current?.label || 'Choose an option')}
       accessibilityState={{ expanded: visible, disabled }} disabled={disabled}
-      onPress={() => { setQuery(''); setVisible(true); }} style={[s.input, { justifyContent: 'center', opacity: disabled ? 0.55 : 1 }]}>
-      <Text style={s.text}>{current?.label || 'Choose an option'}  ⌄</Text>
+      onPress={() => { setQuery(''); setVisible(true); }} style={[s.input, { flexDirection: 'row', alignItems: 'center', gap: 8, opacity: disabled ? 0.55 : 1 }]}>
+      <Text style={[s.text, { flex: 1 }]}>{t(current?.label || 'Choose an option')}</Text><Text style={s.label}>⌄</Text>
     </Pressable>
     <Modal visible={visible} onRequestClose={() => setVisible(false)} animationType="slide" presentationStyle="pageSheet">
       <SafeAreaView style={s.safe}>
@@ -94,7 +103,7 @@ export function Select({ label, value, options, onChange, search = false, disabl
           {shown.map(item => <Pressable key={item.value} accessibilityRole="button"
             accessibilityState={{ selected: value === item.value }} onPress={() => { onChange(item.value); setVisible(false); }}
             style={{ paddingVertical: 13, borderBottomColor: colors.line, borderBottomWidth: 1 }}>
-            <Text style={s.text}>{item.label}{value === item.value ? ' ✓' : ''}</Text>
+            <Text style={s.text}>{t(item.label)}{value === item.value ? ' ✓' : ''}</Text>
           </Pressable>)}
           {!shown.length && <Text style={s.muted}>No matching options.</Text>}
         </ScrollView>
@@ -124,4 +133,10 @@ export function useResource<T>(load: () => Promise<T>, deps: unknown[], keepWhil
   // The caller supplies the request's identity and filter dependencies.
   }, [...deps, sequence]);
   return { ...state, refresh: () => setSequence(value => value + 1) };
+}
+
+export function StatusPill({ status }: { status: string }) {
+  const t = useCopy();
+  const waiting = ['Submitted', 'Under Review', 'Needs More Information'].includes(status);
+  return <Badge warm={waiting}>{t(status)}</Badge>;
 }

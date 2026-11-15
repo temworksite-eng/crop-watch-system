@@ -13,6 +13,7 @@ import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
 import { mediaRoutes } from './routes/media.js';
 import { mobileRoutes } from './routes/mobile.js';
+import { fieldRoutes, gatewayRoutes } from './routes/field-tools.js';
 import { normalizePhone } from './contact.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
@@ -79,6 +80,11 @@ export function createApp(config = readConfig()) {
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
 
+  app.use('/api/gateway', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  }, express.json({ limit: '16kb' }), gatewayRoutes(config, clients));
+
   const mobile = express.Router();
   mobile.use((req, res, next) => {
     req.mobileBearer = true;
@@ -89,6 +95,7 @@ export function createApp(config = readConfig()) {
   const sharedApi = [
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
+    fieldRoutes(config, requireSession),
   ];
   mobile.use(...sharedApi);
   mobile.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
@@ -146,6 +153,8 @@ export function createApp(config = readConfig()) {
   app.get(['/profile', '/notifications'], protectedPage, (req, res) => file(res, 'workspace.html'));
   app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit', '/administrator/settings'],
     protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
+  app.get(['/analytics', '/stations'], protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
+  app.get('/administrator/field-tools', protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
   app.get('/monitoring', protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
   app.get(['/technician', '/technician/reports'], protectedPage, roleRequired('technician'), (req, res) => file(res, 'workspace.html'));
   app.get('/incidents/:id', protectedPage, async (req, res) => {

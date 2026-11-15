@@ -168,6 +168,10 @@ export async function renderReport(main, profile) {
           <div id="other-suspected-issue" hidden>${inputField('suspected_issue', 'maxlength="120" placeholder="Describe the other issue"')}</div>
           ${inputField('symptoms', 'maxlength="500" placeholder="Optional, e.g. spots or wilting"')}
           ${textArea('description', 'maxlength="2000" minlength="10" required placeholder="What changed, when did you notice it, and how much of the crop was affected?"')}
+          <details class="report-photo-guidance"><summary>Crop photography guide</summary>
+            <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
+            <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>
+          </details>
           ${mediaPickerMarkup('report-media')}
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Review your report</legend>

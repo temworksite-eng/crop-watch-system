@@ -1,5 +1,69 @@
 # Files changed in the Profile and UI update
 
+## 2.0.1 additions and updates
+
+| File | Change |
+|---|---|
+| `.env.example` | Updated |
+| `START_HERE.md` | Updated |
+| `docs/AI_RESEARCH.md` | Added |
+| `docs/ANALYTICS_METHODS.md` | Added |
+| `docs/ANDROID_AND_RENDER_RELEASE.md` | Added |
+| `docs/EDGE_AND_CAMERA.md` | Added |
+| `docs/PHASES_B_F_ARCHITECTURE.md` | Added |
+| `docs/PHYSICAL_ANDROID_CHECKLIST.md` | Added |
+| `docs/SENSOR_PILOT.md` | Added |
+| `docs/VERIFICATION_2.0.1.md` | Added |
+| `docs/WEBSITE_MOBILE_PARITY.md` | Added |
+| `mobile/README.md` | Updated |
+| `mobile/app.config.js` | Updated |
+| `mobile/assets/caraga-map.json` | Added |
+| `mobile/assets/content.json` | Added |
+| `mobile/assets/copy.json` | Added |
+| `mobile/package-lock.json` | Updated |
+| `mobile/package.json` | Updated |
+| `mobile/src/Analytics.tsx` | Added |
+| `mobile/src/App.tsx` | Updated |
+| `mobile/src/Case.tsx` | Updated |
+| `mobile/src/CaseFields.tsx` | Added |
+| `mobile/src/Content.tsx` | Added |
+| `mobile/src/Files.tsx` | Updated |
+| `mobile/src/Home.tsx` | Added |
+| `mobile/src/Icons.tsx` | Added |
+| `mobile/src/Map.tsx` | Added |
+| `mobile/src/ModuleSettings.tsx` | Added |
+| `mobile/src/PhotoTools.tsx` | Added |
+| `mobile/src/Report.tsx` | Updated |
+| `mobile/src/Stations.tsx` | Added |
+| `mobile/src/Workspace.tsx` | Updated |
+| `mobile/src/contracts.ts` | Updated |
+| `mobile/src/copy.tsx` | Added |
+| `mobile/src/ui.tsx` | Updated |
+| `pilots/ai/evaluate.py` | Added |
+| `pilots/sensor/gateway.py` | Added |
+| `public/assets/case.js` | Updated |
+| `public/assets/field-tools.css` | Added |
+| `public/assets/field-tools.js` | Added |
+| `public/assets/monitoring.js` | Updated |
+| `public/assets/report.js` | Updated |
+| `public/assets/usability.css` | Updated |
+| `public/assets/workspace.js` | Updated |
+| `public/privacy.html` | Updated |
+| `render.push.example.yaml` | Added |
+| `scripts/benchmark-field-analytics.js` | Added |
+| `scripts/sync-mobile-content.js` | Added |
+| `src/app.js` | Updated |
+| `src/config.js` | Updated |
+| `src/errors.js` | Updated |
+| `src/routes/accounts.js` | Updated |
+| `src/routes/field-tools.js` | Added |
+| `src/routes/mobile.js` | Updated |
+| `src/routes/report-filters.js` | Updated |
+| `supabase/migrations/20261115185404_cropwatch_field_tools.sql` | Added |
+| `test/field-tools.test.js` | Added |
+
+## Earlier changes
+
 See PROFILE_UI_UPDATE.md for behavior and setup. No new dependencies; package.json and package-lock.json are unchanged. The new migration is 20261108051628_cropwatch_profiles_roles_and_interface.sql.
 
 ```text

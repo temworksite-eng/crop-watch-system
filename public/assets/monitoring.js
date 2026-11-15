@@ -46,6 +46,7 @@ export async function renderMonitoring(main, profile) {
           <p class="hint" id="map-count" role="status"></p>
           <div class="map-area-list" id="map-areas"></div>
           <div id="map-area-detail" aria-live="polite"></div>
+          <div id="map-stations"></div>
         </section>
       </div>
     </section>`;
@@ -58,11 +59,14 @@ export async function renderMonitoring(main, profile) {
   const count = main.querySelector('#map-count');
   const list = main.querySelector('#map-areas');
   const detail = main.querySelector('#map-area-detail');
+  const stationList = main.querySelector('#map-stations');
   const reset = main.querySelector('#map-reset');
   const reportList = profile.role === 'administrator' ? '/administrator/reports' : '/technician/reports';
   let regions;
   let mapView;
   let markerLayer;
+  let stationLayer;
+  let stations = [];
   let areas = [];
   let selected = -1;
   let visibleAreas = listPageSize;
@@ -136,6 +140,33 @@ export async function renderMonitoring(main, profile) {
       return [marker];
     });
     markerLayer.addLayers(markers);
+  }
+
+  function drawStations() {
+    stationList.innerHTML = stations.length ? '<h3>Sensor stations</h3><ul>' + stations.map(station =>
+      `<li><a href="/stations?station=${encodeURIComponent(station.id)}">${escapeHtml(station.name)}</a> · ${escapeHtml(station.state)}</li>`).join('') + '</ul>' : '';
+    if (!stationLayer) return;
+    stationLayer.clearLayers();
+    for (const station of stations) {
+      const { location: area } = station;
+      if (!canPin(area)) continue;
+      const title = station.name + ' · ' + station.state;
+      mapView.L.marker([area.latitude, area.longitude], {
+        title, alt: title, zIndexOffset: 50,
+        icon: mapView.L.divIcon({ className: 'station-map-marker' + (station.state === 'Online' ? '' : ' offline'),
+          html: 'S', iconSize: [25, 25], iconAnchor: [12, 12] }),
+      }).bindPopup(`<p>${escapeHtml(title)}</p><p>Approximate station area</p>
+        <a href="/stations?station=${encodeURIComponent(station.id)}">Open sensor station</a>`).addTo(stationLayer);
+    }
+  }
+
+  async function loadStations() {
+    try {
+      const flags = await api('/api/field-tools');
+      const response = flags.sensors ? await api('/api/stations') : { stations: [] };
+      stations = response.stations;
+    } catch { stations = []; }
+    drawStations();
   }
 
   async function load() {
@@ -221,6 +252,8 @@ export async function renderMonitoring(main, profile) {
   });
   createCaragaMap(stage, tileFeedback, { clustering: true }).then((view) => {
     mapView = view;
+    stationLayer = view.L.layerGroup().addTo(view.map);
+    drawStations();
     markerLayer = view.L.markerClusterGroup({
       maxClusterRadius: 48, showCoverageOnHover: false, animate: false,
       iconCreateFunction(group) {
@@ -233,5 +266,5 @@ export async function renderMonitoring(main, profile) {
   }).catch(() => {
     stage.innerHTML = '<p class="map-unavailable">The map could not load. Use the reporting areas list to open reports.</p>';
   });
-  load();
+  void Promise.all([load(), loadStations()]);
 }

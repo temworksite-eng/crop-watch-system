@@ -94,12 +94,22 @@ export function accountRoutes(config, clients, requireSession) {
     const page = pageNumber(req.query.page);
     const compact = req.query.compact === '1';
     const start = (page - 1) * pageSize;
-    const list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id', { count: 'exact' })
+    const state = req.query.state ?? '';
+    if (!['', 'read', 'unread'].includes(state)) throw new HttpError(422, 'Choose a valid notification filter.');
+    let list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id', { count: 'exact' })
       .order('created_at', { ascending: false }).order('id').range(start, start + (compact ? 3 : pageSize - 1));
+    if (state) list = state === 'unread' ? list.is('read_at', null) : list.not('read_at', 'is', null);
     const unread = req.db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
     const [items, count] = await Promise.all([list, unread]);
     dataOf(count);
-    res.json({ ...paginated(items, page), unread: count.count });
+    const response = paginated(items, page);
+    if (req.mobileBearer) {
+      const ids = [...new Set(response.items.map(item => item.incident_id).filter(Boolean))];
+      const related = ids.length ? dataOf(await req.db.from('incidents').select('id,reference_number').in('id', ids)) : [];
+      const references = new Map(related.map(report => [report.id, report.reference_number]));
+      response.items = response.items.map(item => ({ ...item, reference_number: references.get(item.incident_id) }));
+    }
+    res.json({ ...response, unread: count.count });
   });
 
   router.post('/notifications/read', requireSession, async (req, res) => {

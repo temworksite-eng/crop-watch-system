@@ -60,13 +60,17 @@ export function filteredReports(query, filters, role) {
   return query.order(column, { ascending }).order('id');
 }
 
-export function reportCsv(incidents) {
+export function csvRows(rows) {
   const cell = (value) => {
     let text = String(value ?? '');
     if (/^[\s]*[=+@-]/.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
     return '"' + text.replaceAll('"', '""') + '"';
   };
-  return [
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n');
+}
+
+export function reportCsv(incidents) {
+  return csvRows([
     ['Reference', 'Crop', 'Suspected category', 'Suspected issue', 'Barangay', 'City or municipality', 'Province',
       'Location match', 'Observed date', 'Case status', 'Verified date', 'Submitted timestamp'],
     ...incidents.map((i) => {
@@ -75,5 +79,5 @@ export function reportCsv(incidents) {
         { catalog: 'PSGC barangay', pending: 'Needs location verification', legacy: 'Earlier reporting area' }[area.match],
         i.observed_on, i.status, i.verified_at, i.created_at];
     }),
-  ].map((row) => row.map(cell).join(',')).join('\r\n');
+  ]);
 }

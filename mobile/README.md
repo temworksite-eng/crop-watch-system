@@ -1,5 +1,7 @@
 # CropWatch Caraga for Android
 
+For the 2.0.1 source and Android build, see [the release guide](../docs/ANDROID_AND_RENDER_RELEASE.md) and [current verification](../docs/VERIFICATION_2.0.1.md).
+
 CropWatch 2.0 is an Expo SDK 58 and React Native 0.88 application for the existing CropWatch website and Supabase project. Its Android application ID is `ph.cropwatch.caraga`. Expo configuration includes an iOS bundle identifier for future testing.
 
 Start with [the release guide](../docs/MOBILE_RELEASE.md) and confirm that the deployment returns the public configuration at `/api/mobile/config`.

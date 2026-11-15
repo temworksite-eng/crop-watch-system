@@ -5,6 +5,7 @@ import { dataOf, HttpError, mutationData } from '../errors.js';
 import { authUnavailable, roleRequired } from '../middleware/session.js';
 import { isUuid } from '../validation.js';
 import { registrationInput } from './auth.js';
+import { readCase } from './incidents.js';
 import { accountError, emailPattern } from './auth-flow.js';
 
 const fieldLimits = {
@@ -76,7 +77,10 @@ export function mobileRoutes(config, clients, requireSession) {
   const configured = () => {
     if (!clients) throw new HttpError(503, 'CropWatch accounts are unavailable in this environment.');
   };
-  router.get('/session', requireSession, (req, res) => res.json({ profile: req.actor }));
+  router.get('/session', requireSession, async (req, res) => {
+    const preferences = dataOf(await req.db.from('account_preferences').select('language').eq('profile_id', req.actor.id).maybeSingle());
+    res.json({ profile: { ...req.actor, language: preferences?.language || 'en' } });
+  });
   router.get('/config', (req, res) => {
     configured();
     // Only the existing public authentication credentials are returned.
@@ -135,6 +139,13 @@ export function mobileRoutes(config, clients, requireSession) {
   });
 
   router.get('/push/settings', requireSession, (req, res) => res.json({ available: config.pushEnabled === true }));
+  router.get('/push/devices/:id', requireSession, async (req, res) => {
+    if (!isUuid(req.params.id)) throw new HttpError(404, 'This device registration is unavailable.');
+    const registered = dataOf(await clients.service.rpc('cw_mobile_push_state', {
+      p_actor: req.actor.id, p_session: sessionId(req.authSession.token), p_device: req.params.id,
+    }));
+    res.json({ registered });
+  });
   router.put('/push/devices/:id', requireSession, pushLimit, async (req, res) => {
     if (!config.pushEnabled) throw new HttpError(503, 'Push delivery is awaiting server configuration.');
     const { token, revoke_key: key } = req.body || {};
@@ -158,7 +169,10 @@ export function mobileRoutes(config, clients, requireSession) {
   router.get('/notifications/:id/target', requireSession, async (req, res) => {
     if (isUuid(req.params.id)) {
       const notice = dataOf(await req.db.from('notifications').select('incident_id').eq('id', req.params.id).maybeSingle());
-      if (notice?.incident_id) return res.json({ incident_id: notice.incident_id });
+      if (notice?.incident_id) {
+        const report = await readCase(req, notice.incident_id);
+        return res.json({ incident_id: report.id, reference_number: report.reference_number });
+      }
     }
     throw new HttpError(404, 'This case update is no longer available to your account.');
   });

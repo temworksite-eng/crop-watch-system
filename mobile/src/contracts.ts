@@ -1,5 +1,7 @@
+import type { Language } from './copy';
+
 export type Role = 'farmer' | 'technician' | 'administrator';
-export type Profile = { id: string; full_name: string; role: Role; avatar_updated_at?: string | null };
+export type Profile = { id: string; full_name: string; role: Role; language?: Language; avatar_updated_at?: string | null };
 export type Account = {
   profile: Profile; email: string | null;
   preferences: { phone: string | null; language: 'en' | 'fil' | 'ceb'; case_updates: boolean };
@@ -8,7 +10,7 @@ export type Person = Profile & { phone?: string | null };
 export type Page<T> = { items: T[]; pages: number; page: number; unread?: number };
 export type Incident = {
   id: string; reference_number: string; crop: string; status: string; observed_on: string; created_at: string;
-  suspected_type: string; suspected_issue?: string; verified_at?: string; location: { label: string };
+  suspected_type: string; suspected_issue?: string; verified_at?: string; location: { label: string; latitude?: number | null; longitude?: number | null };
   description?: string; symptoms?: string; location_notes?: string;
 };
 export type Attachment = { id: string; action_id: string | null; original_name: string; content_type: string };
@@ -23,7 +25,7 @@ export type Case = {
   history: { to_status: string; rejection_reason?: string; remarks?: string; created_at: string; case_action_id?: string }[];
   assignment?: { technician_id: string; assigned_by: string; technician_name: string; administrator_name: string };
 };
-export type Notice = { id: string; incident_id: string | null; title: string; message: string; created_at: string; read_at: string | null };
+export type Notice = { id: string; incident_id: string | null; reference_number?: string; event_type?: string; title: string; message: string; created_at: string; read_at: string | null };
 export type DirectoryUser = Profile & { active: boolean; created_at: string };
 export type AuditEvent = { id: string; action: string; created_at: string; actor?: { full_name: string }; subject?: { full_name: string }; details?: Record<string, string | number | boolean> };
 export type FieldKey = 'province_code' | 'municipality_code' | 'barangay_code' | 'barangay_name' | 'barangay_id'
