@@ -1,0 +1,35 @@
+const origin = process.env.EXPO_PUBLIC_CROPWATCH_ORIGIN || 'https://cropwatch-caraga.onrender.com';
+const projectId = process.env.CROPWATCH_EAS_PROJECT_ID;
+const googleServicesFile = process.env.CROPWATCH_GOOGLE_SERVICES_FILE;
+const allowLocalHttp = process.env.CROPWATCH_LOCAL_HTTP === '1';
+
+module.exports = {
+  expo: {
+    name: 'CropWatch Caraga',
+    slug: 'cropwatch-caraga',
+    version: '2.0.0',
+    scheme: 'cropwatch',
+    orientation: 'default',
+    icon: './assets/icon.png',
+    android: {
+      package: 'ph.cropwatch.caraga',
+      versionCode: 2,
+      allowBackup: false,
+      ...(googleServicesFile ? { googleServicesFile } : {}),
+      adaptiveIcon: {
+        foregroundImage: './assets/adaptive-icon.png',
+        backgroundColor: '#233e2e',
+      },
+    },
+    ios: { bundleIdentifier: 'ph.cropwatch.caraga', supportsTablet: true },
+    plugins: [
+      'expo-secure-store',
+      'expo-sqlite',
+      'expo-video',
+      ['expo-image-picker', { photosPermission: 'Choose a picture for your CropWatch profile.', cameraPermission: false, microphonePermission: false }],
+      ['expo-notifications', { color: '#233e2e', defaultChannel: 'case-updates' }],
+      ...(allowLocalHttp ? ['./local-http-plugin.js'] : []),
+    ],
+    extra: { apiOrigin: origin, localHttp: allowLocalHttp, ...(projectId ? { eas: { projectId } } : {}) },
+  },
+};

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Report suspected crop pests and diseases in Caraga, follow agriculture office updates, and find field guides for Philippine crops.">
+  <meta name="theme-color" content="#f7f6f2">
+  <title>CropWatch | Crop incident reporting</title>
+  <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/landing.css?v=2">
+  <script type="module" src="/assets/landing.js"></script>
+  <link rel="stylesheet" href="/assets/usability.css">
+  <link rel="stylesheet" href="/assets/communication.css">
+  <link rel="stylesheet" href="/assets/refinement.css">
+</head>
+<body class="landing" id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <svg class="landing-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="landing-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="landing-down" viewBox="0 0 24 24"><path d="M12 4v15m-6-6 6 6 6-6"/></symbol>
+    <symbol id="landing-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="landing-report" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H5V3h2Zm6 0v6h6M8 13h8m-8 4h6"/></symbol>
+    <symbol id="landing-review" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5m-12-9 2 2 3-4"/></symbol>
+    <symbol id="landing-update" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5"/></symbol>
+    <symbol id="landing-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="landing-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 10-8 10s-8-5-8-10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="landing-account" viewBox="0 0 24 24"><circle cx="10" cy="7" r="3"/><path d="M4 20v-2a6 6 0 0 1 10-4m4-1v7m-3.5-3.5h7"/></symbol>
+    <symbol id="landing-camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="landing-staff" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2m-6 8 2 2 4-4"/></symbol>
+  </svg>
+
+  <header data-site-header class="glass-header"><a class="brand-mark" href="#top"><img src="/assets/brand.svg" width="36" height="36" alt=""><span>CropWatch</span></a></header>
+
+  <main id="main" tabindex="-1">
+    <section class="landing-hero" aria-labelledby="hero-title">
+      <div class="landing-field" id="landing-field">
+        <picture class="field-slide is-current" data-slide="0">
+          <source media="(max-width: 680px)" srcset="/assets/mindanao-field-small.webp">
+          <img src="/assets/mindanao-field.webp" width="2304" height="1440" alt="Farmers harvesting rice in Dipolog City, Mindanao, Philippines" fetchpriority="high">
+        </picture>
+        <video id="field-motion" class="field-video" autoplay muted playsinline loop preload="none" aria-hidden="true" disablepictureinpicture></video>
+      </div>
+
+      <div class="landing-hero-copy">
+        <h1 id="hero-title"><span>Protect what</span> you grow.</h1>
+        <p class="landing-hero-intro">Report suspected crop pests and diseases in Caraga. Share field observations with your agriculture office, track case updates, and find guidance for the crops you grow.</p>
+        <div class="button-row landing-hero-actions" id="hero-actions" aria-busy="true">
+          <span class="hero-loading" role="status"><span class="spinner" aria-hidden="true"></span> Checking your session…</span>
+        </div>
+        <noscript><p><a class="button primary" href="/register">Get started</a> <a class="button quiet" href="#how-it-works">How it works</a></p></noscript>
+      </div>
+
+      <aside class="landing-preview" id="landing-preview" aria-label="CropWatch overview" aria-busy="true">
+        <div class="preview-content"><p class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span> Loading overview…</p></div>
+      </aside>
+
+      <div class="landing-field-bar">
+        <a class="landing-scroll" href="#how-it-works"><svg class="landing-icon" aria-hidden="true"><use href="#landing-down"/></svg> Scroll to explore</a>
+      </div>
+    </section>
+
+    <section class="shell landing-guide" id="how-it-works" aria-labelledby="guide-title">
+      <div class="landing-section-title">
+        <p class="eyebrow">How it works</p>
+        <h2 id="guide-title">From field to follow-up.</h2>
+        <p>See what happens from your first observation to a documented outcome.</p>
+      </div>
+      <div class="landing-bento">
+        <article class="landing-tile tile-account">
+          <div class="tile-top"><span class="tile-icon"><svg class="landing-icon" aria-hidden="true"><use href="#landing-account"/></svg></span><span>01 / ACCOUNT</span></div>
+          <h3>Create an account</h3>
+          <p>Register with an email address you can access. Confirm your email and sign in to your farmer workspace.</p>
+          <a class="tile-link" data-journey="account" href="/register">Create a farmer account <svg class="landing-icon" aria-hidden="true"><use href="#landing-arrow"/></svg></a>
+        </article>
+        <article class="landing-tile tile-report">
+          <div class="tile-top"><span class="tile-icon"><svg class="landing-icon" aria-hidden="true"><use href="#landing-report"/></svg></span><span>02 / REPORT</span></div>
+          <h3>Start a suspected report</h3>
+          <p>Open the report form and describe what changed. Choose Unknown / Not Sure if you are unsure of the cause.</p>
+          <a class="tile-link" data-journey="report" href="/register">Start a report <svg class="landing-icon" aria-hidden="true"><use href="#landing-arrow"/></svg></a>
+        </article>
+        <article class="landing-tile tile-location">
+          <div class="tile-top"><span class="tile-icon"><svg class="landing-icon" aria-hidden="true"><use href="#landing-pin"/></svg></span><span>03 / FIELD DETAILS</span></div>
+          <h3>Add crop and location</h3>
+          <p>Include the crop, date, city or municipality, and barangay. A clear photo of the affected crop can help the reviewer.</p>
+          <a class="tile-link" href="/coverage">Browse reporting areas <svg class="landing-icon" aria-hidden="true"><use href="#landing-arrow"/></svg></a>
+        </article>
+        <article class="landing-tile tile-review">
+          <div class="tile-top"><span class="tile-icon"><svg class="landing-icon" aria-hidden="true"><use href="#landing-review"/></svg></span><span>04 / MAO REVIEW</span></div>
+          <h3>The agriculture office reviews</h3>
+          <p>An administrator reviews and assigns the report. The assigned technician can request clarification and record verification after investigating.</p>
+        </article>
+        <article class="landing-tile tile-track">
+          <div class="tile-top"><span class="tile-icon"><svg class="landing-icon" aria-hidden="true"><use href="#landing-update"/></svg></span><span>05 / FOLLOW-UP</span></div>
+          <h3>Follow your case</h3>
+          <p>Keep your reference number and check My Reports for the status and updates your technician shares.</p>
+          <a class="tile-link" data-journey="reports" href="/sign-in">Open My Reports <svg class="landing-icon" aria-hidden="true"><use href="#landing-arrow"/></svg></a>
+        </article>
+        <article class="landing-tile tile-guide" id="reporting-guide">
+          <div class="tile-top"><span class="tile-icon"><svg class="landing-icon" aria-hidden="true"><use href="#landing-camera"/></svg></span><span>REPORTING GUIDE</span></div>
+          <h3>Before you report</h3>
+          <ul class="tile-checklist">
+            <li><svg class="landing-icon" aria-hidden="true"><use href="#landing-check"/></svg> Note when you first saw the changes.</li>
+            <li><svg class="landing-icon" aria-hidden="true"><use href="#landing-check"/></svg> Describe the visible symptoms on the crop.</li>
+            <li><svg class="landing-icon" aria-hidden="true"><use href="#landing-check"/></svg> Optionally attach up to 6 images or videos (40 MB total). Images: 5 MB; MP4/WebM videos: 20 MB and 3 minutes.</li>
+          </ul>
+        </article>
+        <article class="landing-tile tile-staff" id="for-staff">
+          <div class="tile-top"><span class="tile-icon"><svg class="landing-icon" aria-hidden="true"><use href="#landing-staff"/></svg></span><span>FOR MAO STAFF</span></div>
+          <h3>A shared case record</h3>
+          <p>Administrators route reports to agricultural technicians. Assigned technicians can request details, document findings, and record verification outcomes.</p>
+          <a class="tile-link" data-journey="staff" href="/sign-in">Open staff workspace <svg class="landing-icon" aria-hidden="true"><use href="#landing-arrow"/></svg></a>
+        </article>
+      </div>
+    </section>
+
+    <section class="shell landing-features" aria-labelledby="features-title">
+      <div class="landing-section-title"><p class="eyebrow">Platform features</p><h2 id="features-title">One record, from field to office.</h2>
+      <p>Each role sees the information and actions it needs.</p></div>
+      <div class="feature-bento">
+        <article class="landing-tile"><p class="eyebrow">01 · Observe</p><h3>Crop incident reporting</h3><p>Record the crop, location, date, symptoms, and optional images or videos.</p></article>
+        <article class="landing-tile"><p class="eyebrow">02 · Follow up</p><h3>Report status tracking</h3><p>Find the reference number, timeline, and released updates in My Reports.</p></article>
+        <article class="landing-tile"><p class="eyebrow">03 · Review</p><h3>MAO verification</h3><p>Authorized staff review evidence, request more information, and document their decisions.</p></article>
+        <article class="landing-tile"><p class="eyebrow">04 · Monitor</p><h3>Agricultural monitoring</h3><p>Staff can group authorized reports by crop, area, and status to see reporting patterns.</p></article>
+        <article class="landing-tile"><p class="eyebrow">05 · Manage</p><h3>Secure account management</h3><p>Profile settings, account access, and administrative changes are handled through role permissions.</p></article>
+      </div>
+    </section>
+
+    <section class="shell landing-knowledge" aria-labelledby="knowledge-title">
+      <div class="landing-section-title"><p class="eyebrow">Agricultural resources</p><h2 id="knowledge-title">Know what to look for.</h2>
+      <p>Read field guides from Philippine and international agricultural institutions.</p></div>
+      <div class="resource-grid" id="landing-resources"></div>
+      <a class="button outline" href="/knowledge">Open the Knowledge Center <svg class="landing-icon" aria-hidden="true"><use href="#landing-arrow"/></svg></a>
+    </section>
+
+    <section class="shell landing-questions" id="questions" aria-labelledby="questions-title">
+      <div class="landing-section-title">
+        <p class="eyebrow">Reporting help</p>
+        <h2 id="questions-title">Common questions</h2>
+        <p>Learn how to create an account, share observations, and follow your case.</p>
+      </div>
+      <div class="landing-accordion">
+        <details>
+          <summary>Who can see a report and its attachments? <svg class="landing-icon" aria-hidden="true"><use href="#landing-chevron"/></svg></summary>
+          <p>The reporting farmer, MAO administrators, and the assigned technician can open the case. Staff assessments stay private to authorized staff.</p>
+        </details>
+        <details>
+          <summary>Does submitting a report verify the incident? <svg class="landing-icon" aria-hidden="true"><use href="#landing-chevron"/></svg></summary>
+          <p>Submission starts a suspected incident record. Only assigned agricultural personnel can verify it after documenting their assessment.</p>
+        </details>
+        <details>
+          <summary>How do I get a farmer account? <svg class="landing-icon" aria-hidden="true"><use href="#landing-chevron"/></svg></summary>
+          <p>Open <a href="/register">Create account</a> to register as a farmer. Staff access is assigned by an authorized administrator.</p>
+        </details>
+        <details><summary>Where can I read updates? <svg class="landing-icon" aria-hidden="true"><use href="#landing-chevron"/></svg></summary>
+          <p>Sign in and open My Reports. The case timeline includes shared updates and requests for more information.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer data-site-footer class="premium-footer"></footer>
+</body>
+</html>

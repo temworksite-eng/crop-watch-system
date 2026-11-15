@@ -1,0 +1,269 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { dataOf, HttpError, mutationData } from '../errors.js';
+import { roleRequired } from '../middleware/session.js';
+import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
+import { PHOTO_BUCKET } from '../supabase.js';
+import { requireContact } from '../contact.js';
+import { mediaIds } from './media.js';
+import { isUuid, validateAction, validateReport } from '../validation.js';
+import { filteredReports, reportCsv, reportFilters } from './report-filters.js';
+import { reportLocation } from '../geography.js';
+
+const PAGE_SIZE = 15;
+const summaryFields = 'id, reference_number, crop, status, observed_on, suspected_type, suspected_issue, verified_at, created_at, updated_at, province_code, municipality_code, barangay_code, barangay_name, barangay:barangays(name)';
+const receiptFields = 'id, reference_number, created_at';
+const unavailable = () => new HttpError(404, 'This report is unavailable or you do not have access to it.');
+
+export async function readCase(req, id) {
+  if (!isUuid(id)) throw unavailable();
+  const incident = dataOf(await req.db.from('incidents')
+    .select(`${summaryFields}, farmer_id, description, symptoms, location_notes`).eq('id', id).maybeSingle());
+  if (!incident) throw unavailable();
+  return { ...incident, location: reportLocation(incident) };
+}
+
+function receiptResult(receipt) {
+  return { id: receipt.id, reference_number: receipt.reference_number, created_at: receipt.created_at };
+}
+
+async function findSubmission(req, key) {
+  return dataOf(await req.db.from('incidents').select(`${receiptFields}, submission_hash`)
+    .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
+}
+
+export function incidentRoutes(clients, requireSession) {
+  const router = Router();
+  const farmerOnly = roleRequired('farmer');
+  const limitSubmissions = rateLimit({
+    windowMs: 10 * 60 * 1000, limit: 20, keyGenerator: (req) => req.actor.id,
+    standardHeaders: 'draft-8', legacyHeaders: false,
+    message: { error: 'Too many submissions. Keep your draft and try again in a few minutes.' },
+  });
+
+  router.get('/barangays', requireSession, farmerOnly, async (req, res) => {
+    const barangays = dataOf(await req.db.from('barangays').select('id, name').eq('active', true).order('name'));
+    res.json({ barangays, submissionKey: randomUUID() });
+  });
+
+  router.get('/technicians', requireSession, roleRequired('administrator'), async (req, res) => {
+    const technicians = dataOf(await req.db.from('profiles').select('id, full_name')
+      .eq('role', 'technician').eq('active', true).order('full_name'));
+    res.json({ technicians });
+  });
+
+  router.get('/overview', requireSession, async (req, res) => {
+    res.json(dataOf(await req.db.rpc('cw_dashboard_summary')));
+  });
+
+  router.get('/work-summary', requireSession, async (req, res) => {
+    const choices = req.actor.role === 'farmer' ? ['needs-info']
+      : req.actor.role === 'administrator' ? ['action', 'unassigned', 'unmatched', 'follow-up', 'needs-info']
+      : ['action', 'follow-up', 'needs-info'];
+    const totals = await Promise.all(choices.map(async (work) => {
+      const result = await filteredReports(req.db.from('incidents').select('id', { count: 'exact', head: true }),
+        reportFilters({ work }), req.actor.role);
+      dataOf(result);
+      return [work, result.count];
+    }));
+    res.json({ totals: Object.fromEntries(totals) });
+  });
+
+  router.get('/report-areas', requireSession, async (req, res) => {
+    const columns = req.actor.role === 'administrator' ? 'id, name, active, latitude, longitude' : 'id, name';
+    const areas = dataOf(await req.db.from('barangays').select(columns).order('name'));
+    res.json({ areas });
+  });
+
+  router.get('/monitoring', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {
+    const { crop, status, province, municipality } = reportFilters(req.query);
+    const batchSize = 500;
+    const maxAreas = 2000;
+    const areas = [];
+    for (let offset = 0; offset <= maxAreas; offset += batchSize) {
+      const result = await req.db.rpc('cw_monitoring', {
+        p_crop: crop || null, p_status: status || null, p_province: province || null, p_municipality: municipality || null,
+      }).range(offset, offset + batchSize - 1);
+      if (offset && result.error?.code === 'PGRST103') break;
+      const rows = dataOf(result);
+      areas.push(...rows);
+      if (rows.length < batchSize) break;
+    }
+    res.json({ areas: areas.slice(0, maxAreas).map((area) => ({
+      id: area.id, report_count: area.report_count, ...reportLocation(area),
+    })), truncated: areas.length > maxAreas });
+  });
+
+  router.get('/incidents/export', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {
+    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), reportFilters(req.query), req.actor.role);
+    const result = await query.limit(500);
+    const incidents = dataOf(result);
+    if (result.count > 500) throw new HttpError(422, 'Narrow the filters to export 500 or fewer reports.');
+    res.attachment('cropwatch-reports.csv').type('text/csv').send(reportCsv(incidents));
+  });
+
+  router.get('/incidents', requireSession, async (req, res) => {
+    const filters = reportFilters(req.query);
+    const { page } = filters;
+    const start = (page - 1) * PAGE_SIZE;
+    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), filters, req.actor.role);
+    const result = await query.range(start, start + PAGE_SIZE - 1);
+    if (result.error?.code === 'PGRST103' && page > 1) {
+      return res.json({ incidents: [], page, pages: 1, total: 0 });
+    }
+    const incidents = dataOf(result);
+    res.json({ incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
+      page, pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
+  });
+
+  router.get('/submissions/:key', requireSession, farmerOnly, async (req, res) => {
+    if (!isUuid(req.params.key)) throw unavailable();
+    const receipt = await findSubmission(req, req.params.key.toLowerCase());
+    if (!receipt) throw unavailable();
+    res.json({ report: receiptResult(receipt) });
+  });
+
+  router.post('/incidents', requireSession, farmerOnly, requireContact, limitSubmissions, acceptPhoto, async (req, res) => {
+    const input = validateReport(req.body);
+    const version = req.body.draft_version;
+    if (req.mobileBearer && (!Number.isInteger(version) || version < 1 || version >= 2147483647)) {
+      throw new HttpError(422, 'Sync the current version of this draft before submitting.');
+    }
+    const files = req.files || [];
+    const media = mediaIds(req.body.media_ids);
+    if (files.length + media.length > 6) throw new HttpError(422, 'Attach up to 6 files.');
+    const hashes = files.map((file) => digest(file.buffer));
+    const fingerprint = digest(JSON.stringify([input, req.body.media_ids !== undefined ? { photos: hashes, media } : hashes.length > 1 ? hashes : hashes[0] ?? null]));
+    const existing = await findSubmission(req, input.submission_key);
+    if (existing) {
+      if (existing.submission_hash !== fingerprint) {
+        throw new HttpError(409, 'This submission is already saved. Open My Reports to find its reference.');
+      }
+      return res.json({ report: receiptResult(existing), replayed: true });
+    }
+
+    if (input.barangay_id) {
+      const barangay = dataOf(await req.db.from('barangays').select('id')
+        .eq('id', input.barangay_id).eq('active', true).maybeSingle());
+      if (!barangay) throw new HttpError(422, 'This saved reporting area is unavailable. Select your Caraga location.');
+    }
+
+    const photos = [];
+    for (const file of files) {
+      const photo = await encodePhoto(file);
+      if (!photos.some((entry) => entry.hash === photo.hash)) photos.push(photo);
+    }
+    const bucket = clients.service.storage.from(PHOTO_BUCKET);
+    for (const photo of photos) {
+      const path = req.actor.id + '/' + input.submission_key + '/' + photo.hash + '.webp';
+      await storePhoto(bucket, path, photo.bytes);
+    }
+    const [result] = mutationData(await clients.service.rpc(req.mobileBearer ? 'cw_mobile_submit_report' : 'cw_submit_report_with_attachments', {
+      p_farmer: req.actor.id, p_key: input.submission_key, p_hash: fingerprint, p_barangay: input.barangay_id,
+      p_crop: input.crop, p_observed_on: input.observed_on, p_suspected_type: input.suspected_type, p_description: input.description,
+      p_details: {
+        suspected_issue: input.suspected_issue, symptoms: input.symptoms, location_notes: input.location_notes,
+        province_code: input.province_code, municipality_code: input.municipality_code, barangay_code: input.barangay_code,
+        barangay_name: input.barangay_name,
+      },
+      p_photos: photos.map((photo) => ({ digest: photo.hash, bytes: photo.bytes.length })), p_media: media,
+      ...(req.mobileBearer ? { p_version: version } : {}),
+    }));
+    res.status(result.replayed ? 200 : 201).json({ report: receiptResult(result), replayed: result.replayed });
+  });
+
+  router.get('/incidents/:id', requireSession, async (req, res) => {
+    const incident = await readCase(req, req.params.id);
+    const staff = req.actor.role !== 'farmer';
+    const [photoResult, historyResult, findingResult, assignmentResult, noteResult, actionResult, attachmentResult, contactResult] = await Promise.all([
+      req.db.from('incident_photos').select('id, created_at').eq('incident_id', incident.id).order('created_at').order('id'),
+      req.db.from('status_history').select('from_status, to_status, rejection_reason, remarks, actor_role, changed_by, created_at, case_action_id')
+        .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
+      req.db.from('findings').select('kind, assessment, recommendations, farmer_message, created_at, case_action_id')
+        .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
+      req.db.rpc('cw_case_assignment', {p_incident:incident.id}),
+      staff ? req.db.from('case_notes').select('author_id, message, created_at, case_action_id').eq('incident_id', incident.id)
+        .order('created_at', { ascending: false }) : { data: [], error: null },
+      req.db.from('case_actions').select('id,actor_id,actor_role,action_type,visibility,message,recommendations,related_action_id,target_id,status_before,status_after,created_at').eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id'),
+      req.db.from('case_attachments').select('id,action_id,uploaded_by,original_name,content_type,size_bytes,duration_seconds,created_at').eq('incident_id', incident.id).order('created_at').order('id'),
+      req.db.rpc('cw_case_contacts', { p_incident: incident.id }),
+    ]);
+    const history = dataOf(historyResult);
+    const notes = dataOf(noteResult);
+    const assignment = dataOf(assignmentResult)[0] || null;
+    const actions = dataOf(actionResult);
+    const contacts = dataOf(contactResult);
+    const actorIds = [...new Set(actions.map(row => row.actor_id))];
+    const actionPeople = actorIds.length ? dataOf(await clients.service.from('profiles').select('id,full_name').in('id', actorIds)) : [];
+    const actionNames = new Map(actionPeople.map(row => [row.id, row.full_name]));
+    actions.forEach(row => { row.actor_name = actionNames.get(row.actor_id) || 'CropWatch participant'; });
+    let reporter = null;
+    if (staff) {
+      const ids = [...new Set([incident.farmer_id, assignment?.technician_id, assignment?.assigned_by,
+        ...history.map((entry) => entry.changed_by), ...notes.map((entry) => entry.author_id)].filter(Boolean))];
+      const people = dataOf(await clients.service.from('profiles').select('id, full_name').in('id', ids));
+      const names = new Map(people.map((person) => [person.id, person.full_name]));
+      reporter = names.get(incident.farmer_id);
+      history.forEach((entry) => { entry.actor_name = names.get(entry.changed_by); });
+      notes.forEach((entry) => { entry.author_name = names.get(entry.author_id); });
+      if (assignment) {
+        assignment.technician_name = names.get(assignment.technician_id);
+        assignment.administrator_name = names.get(assignment.assigned_by);
+      }
+    }
+    const relatedIds = [...new Set([incident.farmer_id, assignment?.technician_id, assignment?.assigned_by].filter(Boolean))];
+    const people = (await Promise.all(relatedIds.map(async id => dataOf(await req.db.rpc('cw_profile_card', {p_target:id}))[0] || null))).filter(Boolean);
+    if (assignment) { assignment.technician_name = people.find(p=>p.id===assignment.technician_id)?.full_name || 'Technician unavailable'; assignment.administrator_name = people.find(p=>p.id===assignment.assigned_by)?.full_name || 'Administrator unavailable'; }
+    res.json({
+      people, incident, reporter, assignment, photos: dataOf(photoResult),
+      history, notes, findings: dataOf(findingResult), actions, attachments: dataOf(attachmentResult), contacts,
+    });
+  });
+
+  router.get('/incidents/:id/actions/:key', requireSession, async (req, res) => {
+    await readCase(req, req.params.id);
+    if (!isUuid(req.params.key)) throw unavailable();
+    const result = dataOf(await req.db.from('case_actions').select('id,status_after').eq('incident_id', req.params.id).eq('actor_id', req.actor.id).eq('action_key', req.params.key).maybeSingle());
+    if (!result) throw unavailable();
+    res.json({ action_id: result.id, status: result.status_after });
+  });
+
+  router.post('/incidents/:id/actions', requireSession, requireContact, async (req, res) => {
+    const action = validateAction(req.body, req.actor.role);
+    const incident = await readCase(req, req.params.id);
+    if (!isUuid(req.body.action_key)) throw new HttpError(422, 'Reload this case form before recording an action.');
+    const media = mediaIds(req.body.media_ids);
+    const related = req.body.related_action_id || null;
+    const hash = digest(JSON.stringify([action, related, media]));
+    const [result] = mutationData(await clients.service.rpc('cw_case_action', {
+      p_actor: req.actor.id, p_incident: incident.id, p_key: req.body.action_key, p_hash: hash, ...action,
+      p_related: related, p_media: media,
+    }));
+    res.json(result);
+  });
+
+  router.get('/incidents/:id/photos/:photoId', requireSession, async (req, res) => {
+    const incident = await readCase(req, req.params.id);
+    if (!isUuid(req.params.photoId)) throw unavailable();
+    const photo = dataOf(await clients.service.from('incident_photos').select('object_path, content_type')
+      .eq('incident_id', incident.id).eq('id', req.params.photoId).maybeSingle());
+    if (!photo) throw unavailable();
+
+    // The short-lived storage URL stays on the server. A copied CropWatch photo
+    // URL still requires the reader to pass this same case authorization check.
+    const signed = dataOf(await clients.service.storage.from(PHOTO_BUCKET).createSignedUrl(photo.object_path, 60),
+      'CropWatch could not open this photo. Please try again.');
+    let bytes;
+    try {
+      const upstream = await fetch(signed.signedUrl, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+      if (!upstream.ok) throw new Error('Storage returned an error');
+      bytes = Buffer.from(await upstream.arrayBuffer());
+    } catch {
+      throw new HttpError(503, 'CropWatch could not open this photo. Please try again.');
+    }
+    res.type(photo.content_type).send(bytes);
+  });
+
+  return router;
+}

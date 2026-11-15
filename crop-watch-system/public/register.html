@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create a farmer account | CropWatch</title>
+  <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css?v=2">
+  <link rel="stylesheet" href="/assets/theme.css">
+  <script type="module" src="/assets/auth.js"></script>
+  <link rel="stylesheet" href="/assets/usability.css">
+  <link rel="stylesheet" href="/assets/communication.css">
+  <link rel="stylesheet" href="/assets/refinement.css">
+</head>
+<body class="account-page" id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header data-site-header class="glass-header"></header>
+  <main id="main" class="shell account-layout">
+    <aside class="account-story" aria-label="About farmer accounts">
+      <div>
+        <p class="eyebrow">CropWatch · Field reporting</p>
+        <h2>Keep track of what you report</h2>
+        <p>Use My Reports to find your reference numbers and see updates from the agriculture office.</p>
+      </div>
+    </aside>
+    <section class="account-card" aria-labelledby="account-title">
+      <p class="eyebrow">Farmer registration</p>
+      <h1 id="account-title">Create an account</h1>
+      <p class="muted">Register as a Farmer using an email address you can verify.</p>
+      <div id="account-message" class="notice" role="status" hidden></div>
+      <form id="account-form" method="post" action="/api/auth/register" data-mode="register">
+        <div class="field">
+          <label for="full_name">Display name</label>
+          <input id="full_name" name="full_name" autocomplete="name" placeholder="Enter your name" minlength="2" maxlength="80" required>
+          <p class="field-error" data-error="full_name" id="full_name-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="phone">Contact phone number</label>
+          <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Enter phone number" maxlength="40" required>
+          <p class="field-error" data-error="phone" id="phone-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" maxlength="254" required>
+          <p class="field-error" data-error="email" id="email-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="password-field">
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" aria-describedby="password-hint" required>
+            <button type="button" class="password-toggle" aria-controls="password" aria-pressed="false">Show</button>
+          </div>
+          <p class="hint" id="password-hint">Use at least 10 characters.</p>
+          <p class="field-error" data-error="password" id="password-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="confirm_password">Confirm password</label>
+          <div class="password-field">
+            <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required>
+            <button type="button" class="password-toggle" aria-controls="confirm_password" aria-pressed="false">Show</button>
+          </div>
+          <p class="field-error" data-error="confirm_password" id="confirm_password-error" hidden></p>
+        </div>
+        <button type="submit" class="button primary full-width">Create farmer account <span aria-hidden="true">→</span></button>
+      </form>
+      <div class="oauth-area" id="facebook-options" hidden><button type="button" class="button outline" id="facebook-button"><span class="oauth-mark" aria-hidden="true">f</span> Continue with Facebook</button></div>
+      <p class="account-link">Already registered? <a class="text-link" href="/sign-in">Sign in</a></p>
+      <noscript><p class="notice error">Enable JavaScript to register with CropWatch.</p></noscript>
+    </section>
+    <nav class="auth-legal-links" aria-label="Legal information"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a></nav>
+  </main>
+  <footer data-site-footer class="premium-footer"></footer>
+</body>
+</html>
