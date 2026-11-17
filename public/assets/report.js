@@ -4,6 +4,9 @@ import { bindLocationPicker, locationFields } from './location-picker.js';
 import { mountCameraGuide } from './camera-guide.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
 import { resourceCrops } from './resource-catalog.js';
+import { newKey } from './ids.js';
+import { reportVault } from './report-vault.js';
+import { flushPhotos, mountReportPhotoSuggestions, photoRequestMarkup, queuePhoto, requestPhoto } from './photo-request.js';
 
 const types = ['image/jpeg', 'image/png', 'image/webp'];
 const fields = {
@@ -37,10 +40,6 @@ function loadDraft(storage, key) {
     }
     return draft?.id && draft.values && typeof draft.values === 'object' ? draft : null;
   } catch { return null; }
-}
-
-function writeDraft(storage, key, draft) {
-  try { storage.setItem(key, JSON.stringify(draft)); return true; } catch { return false; }
 }
 
 function removeDraft(storage, key) {
@@ -82,56 +81,105 @@ function validation(values, files, today, step) {
   return errors;
 }
 
-export async function renderReport(main, profile) {
+export async function renderReport(main, profile, { offline = false } = {}) {
   document.title = 'Report a suspected incident | CropWatch';
   main.innerHTML = loading('Getting the report form ready…');
   const key = 'cropwatch:draft:' + profile.id;
-  let draft = loadDraft(sessionStorage, key) || loadDraft(localStorage, key);
-  let savedToDevice = Boolean(loadDraft(localStorage, key));
-
+  const vault = await reportVault(profile.id).catch(() => undefined);
+  let draft = await vault?.get('report').catch(() => undefined);
+  const legacy = !draft && (loadDraft(sessionStorage, key) || loadDraft(localStorage, key));
+  if (legacy) draft = { ...legacy };
+  let savedToDevice = Boolean(draft), saving = Promise.resolve(true);
   function save() {
-    draft.savedAt = Date.now();
-    writeDraft(sessionStorage, key, draft);
-    return savedToDevice ? writeDraft(localStorage, key, draft) : true;
+    if (!savedToDevice && !draft.attempted && !draft.queued && !draft.analysis) return Promise.resolve(true);
+    const current = { ...draft };
+    saving = saving.then(async () => {
+      if (!vault) return false;
+      try {
+        await vault.put('report', current);
+        removeDraft(localStorage, key);
+        removeDraft(sessionStorage, key);
+        return true;
+      } catch { return false; }
+    });
+    return saving;
   }
+  if (legacy) await save();
 
-  function receipt(report) {
-    draft = { id: draft.id, values: {}, attempted: true };
-    savedToDevice = false;
-    removeDraft(localStorage, key);
-    save();
+  async function receipt(report) {
+    const selection = draft.analysis;
+    const attachment = draft.media?.find(file => file.localId === selection?.fileId)?.id;
+    const intent = draft.photoIntent || (selection && attachment ? { ...selection, imageId: attachment } : undefined);
+    draft = { id: draft.id, values: {}, receipt: report, attempted: true, photoIntent: intent };
+    await save();
     main.innerHTML = `<section class="panel receipt">
       <span class="panel-icon">${icon('check')}</span><p class="eyebrow">Submission confirmed</p>
       <h1 tabindex="-1">Your report was received</h1><p>Keep the reference number to follow this suspected incident in My Reports.</p>
       <div class="reference-slip"><span>Reference number</span><strong>${escapeHtml(report.reference_number)}</strong></div>
+      <p class="notice" data-photo-feedback role="status" hidden></p>
       <div class="button-row"><a class="button primary" href="/incidents/${encodeURIComponent(report.id)}">View report ${icon('arrow')}</a>
         <a class="button outline" href="/farmer/reports">My Reports</a>
         <button type="button" class="button quiet" id="another-report">Report another incident</button></div></section>`;
     main.querySelector('h1').focus();
-    main.querySelector('#another-report').addEventListener('click', () => {
+    const another = main.querySelector('#another-report');
+    another.disabled = Boolean(intent);
+    another.addEventListener('click', async () => {
+      await saving;
+      await vault?.remove('report');
+      removeDraft(localStorage, key);
       removeDraft(sessionStorage, key);
-      renderReport(main, profile);
+      await renderReport(main, profile);
     });
+    if (intent) {
+      const feedback = main.querySelector('[data-photo-feedback]');
+      const base = '/api/incidents/' + encodeURIComponent(report.id);
+      try {
+        if (vault) {
+          await queuePhoto(profile.id, base, intent.imageId, intent.requestId, intent.modelVersion);
+          notice(feedback, 'Photo analysis request saved for retry on this device.');
+          void flushPhotos(profile.id).catch(() => undefined);
+        } else {
+          await requestPhoto(base, intent.imageId, intent.requestId, intent.modelVersion);
+          notice(feedback, 'Waiting for analysis');
+        }
+        draft.photoIntent = undefined;
+        await save();
+      } catch { notice(feedback, 'Open the submitted report to review and retry photo analysis.', 'warning'); }
+      finally { another.disabled = false; }
+    }
     dispatchEvent(new Event('cropwatch:notifications-read'));
   }
 
   let draftMessage = '';
-  if (draft?.attempted) {
-    try { return receipt((await api('/api/submissions/' + encodeURIComponent(draft.id))).report); }
+  if (draft?.receipt) return receipt(draft.receipt);
+  if (draft?.attempted && !offline && navigator.onLine) {
+    try {
+      const sent = await api('/api/submissions/' + encodeURIComponent(draft.id));
+      if (draft.sentPayload) {
+        const replay = await api('/api/incidents', { method: 'POST', body: draft.sentPayload });
+        return receipt(replay.report);
+      }
+      if (legacy) return receipt(sent.report);
+    }
     catch (error) {
       draftMessage = error.status !== 404
         ? 'The last attempt could not be checked. Keep the same details and retry, or open My Reports.'
         : draft.hadPhoto ? 'Keep this draft. Reattach any unuploaded files before retrying your previous submission.' : '';
     }
-  } else if (draft) draftMessage = 'Your saved draft is ready. Uploaded files can be restored; reattach any files that were not uploaded.';
+  } else if (draft) draftMessage = draft.queued ? 'This report will wait until CropWatch reconnects.' : 'Your encrypted draft is ready.';
 
   let catalog;
   let legacyArea;
   try {
-    const [result, geography] = await Promise.all([api('/api/barangays'), loadCaraga()]);
+    const [result, geography] = await Promise.all([
+      offline || !navigator.onLine ? null : api('/api/barangays').catch(error => {
+        if (!error.status || error.status === 503) return null;
+        throw error;
+      }), loadCaraga(),
+    ]);
     catalog = geography;
-    draft ??= { id: result.submissionKey, values: {} };
-    legacyArea = result.barangays.find((area) => String(area.id) === draft.values.barangay_id && !draft.values.municipality_code);
+    draft ??= { id: result?.submissionKey || newKey(), values: {} };
+    legacyArea = result?.barangays.find((area) => String(area.id) === draft.values.barangay_id && !draft.values.municipality_code);
   } catch (error) {
     main.innerHTML = `<section class="panel padded"><h1>Report form unavailable</h1><p class="notice error">${escapeHtml(error.message)}</p>
       <button class="button primary" type="button">Retry loading the form</button></section>`;
@@ -144,6 +192,7 @@ export async function renderReport(main, profile) {
     <div class="form-layout"><section class="panel form-panel">
       <ol class="report-steps" aria-label="Form progress"><li>1 · Crop &amp; area</li><li>2 · Observations</li><li>3 · Review</li></ol>
       <div id="report-message" class="notice" role="status" hidden></div>
+      <button class="button quiet" id="unqueue-report" type="button" hidden>Cancel queued report</button>
       <form id="report-form" enctype="multipart/form-data" novalidate>
         <input type="hidden" name="submission_key" value="${escapeHtml(draft.id)}">
         <fieldset class="report-step"><legend tabindex="-1">Crop and location</legend>
@@ -175,6 +224,7 @@ export async function renderReport(main, profile) {
           </details>
           <button type="button" class="button outline" id="show-camera-guide">Open crop camera guide</button>
           ${mediaPickerMarkup('report-media')}
+          ${photoRequestMarkup()}
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Review your report</legend>
           <p class="muted">Check the information the agriculture office will receive.</p><div class="report-review" id="report-review"></div>
@@ -194,14 +244,27 @@ export async function renderReport(main, profile) {
 
   const form = main.querySelector('#report-form');
   const feedback = main.querySelector('#report-message');
-  const mediaPicker = mountMediaPicker(main.querySelector('[data-picker]'), { scopeKey: draft.id, restored: draft.media || [], recover: Boolean(draft.attempted),
-    onChange: items => { draft.media = items; save(); } });
+  const photo = mountReportPhotoSuggestions(main.querySelector('[data-photo-request]'), async value => {
+    draft.analysis = value;
+    if (!await save() && value) notice(feedback, 'Encrypted draft storage is unavailable in this browser.', 'warning');
+    updatePhoto();
+  });
+  function updatePhoto() {
+    if (draft.values.crop?.trim().toLowerCase() !== 'rice' || !draft.media?.some(item => item.localId === draft.analysis?.fileId)) {
+      draft.analysis = undefined;
+    }
+    photo.update({ crop: draft.values.crop, media: draft.media, analysis: draft.analysis });
+  }
+  const mediaPicker = mountMediaPicker(main.querySelector('[data-picker]'), { scopeKey: draft.id, restored: draft.media || [],
+    recover: Boolean(draft.attempted), versioned: true,
+    onChange: items => { draft.media = items; updatePhoto(); return save(); } });
   if (!document.querySelector('link[href="/assets/camera-guide.css"]')) {
     document.head.insertAdjacentHTML('beforeend','<link rel="stylesheet" href="/assets/camera-guide.css">');
   }
   mountCameraGuide(form.querySelector('#show-camera-guide'), mediaPicker.add, mediaPicker.choose);
   const button = form.querySelector('#step-next');
   const discard = form.querySelector('#discard-draft');
+  const unqueue = main.querySelector('#unqueue-report');
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' });
   const sections = [...form.querySelectorAll('.report-step')];
   const picker = bindLocationPicker(form, catalog, draft.values, legacyArea);
@@ -242,10 +305,11 @@ export async function renderReport(main, profile) {
       suspected_choice: choice,
       suspected_issue: choice === 'other' ? form.elements.suspected_issue.value.trim() : choice,
     };
+    updatePhoto();
     return save();
   }
 
-  function revokePreviews() { mediaPicker.dispose(); }
+  function revokePreviews() { mediaPicker.dispose(); photo.dispose(); removeEventListener('online', resumeQueued); }
 
   function showStep(next, focus = true) {
     step = next;
@@ -253,17 +317,29 @@ export async function renderReport(main, profile) {
     main.querySelectorAll('.report-steps li').forEach((item, index) => {
       if (next === index) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
     });
-    form.querySelector('#step-back').hidden = step === 0;
-    button.textContent = step === 2 ? 'Submit report' : 'Continue';
+    form.querySelector('#step-back').hidden = step === 0 || Boolean(draft.queued);
+    unqueue.hidden = !draft.queued;
+    sections.forEach(section => { section.disabled = Boolean(draft.queued); });
+    button.textContent = step === 2 ? (navigator.onLine ? 'Submit report' : 'Queue report') : 'Continue';
     if (step === 2) {
       const facts = [['Location', picker.label()], ['Suspected issue', draft.values.suspected_issue || 'Unknown / Not Sure'],
         ...Object.entries(fields).filter(([key]) => key !== 'suspected_issue').map(([key, label]) => [label, draft.values[key]]),
-        ['Attachments', mediaPicker.names.join(', ') || 'No attachments']];
+        ['Attachments', mediaPicker.names.join(', ') || 'No attachments'],
+        ...(draft.analysis ? [['AI Photo Suggestions', 'Analysis starts after the report reaches CropWatch.']] : [])];
       form.querySelector('#report-review').innerHTML = '<dl>' + facts.filter(([,value]) => value)
         .map(([label,value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd' + (label === 'Suspected category' || value === 'Unknown / Not Sure' || value === 'No attachments' ? '' : ' data-user-content') + '>' + escapeHtml(value) + '</dd></div>').join('') + '</dl>';
     }
     if (focus) sections[step].querySelector('legend').focus();
   }
+
+  unqueue.addEventListener('click', async () => {
+    if (submitting) return;
+    draft.queued = false;
+    if (!draft.attempted) draft.sentPayload = undefined;
+    await save();
+    showStep(step, false);
+    notice(feedback, 'Draft saved on this device.');
+  });
 
   form.addEventListener('input', () => { updateDraft(); discard.hidden = false; });
   form.addEventListener('locationchange', () => { updateDraft(); discard.hidden = false; });
@@ -272,15 +348,19 @@ export async function renderReport(main, profile) {
   issueSelect.addEventListener('change', () => { showOtherIssue(); updateDraft(); });
   form.querySelector('#step-back').addEventListener('click', () => { notice(feedback); showStep(step - 1); });
   form.querySelector('#save-draft').addEventListener('click', async () => {
-    if (!savedToDevice && !await confirmAction('Save a draft on this device?', 'CropWatch can restore the text in this browser for 14 days. Save on a device where you can keep the draft private.', 'Save draft')) return;
+    if (!savedToDevice && !await confirmAction('Save a draft on this device?', 'This browser can restore the encrypted draft and attachments for 14 days.', 'Save draft')) return;
     savedToDevice = true;
-    const saved = updateDraft();
+    const saved = await updateDraft();
     discard.hidden = false;
-    notice(feedback, saved ? 'Draft saved on this device. Reattach any files that have not been uploaded.' : 'This browser could not save the draft on this device.', saved ? '' : 'error');
+    notice(feedback, saved ? 'Draft saved on this device.' : 'This browser could not save the draft on this device.', saved ? '' : 'error');
   });
   discard.addEventListener('click', async () => {
     if (draft.attempted) {
-      try { return receipt((await api('/api/submissions/' + encodeURIComponent(draft.id))).report); }
+      try {
+        await api('/api/submissions/' + encodeURIComponent(draft.id));
+        notice(feedback, 'A report with this reference already exists. Open My Reports to check the submitted record.', 'warning');
+        return;
+      }
       catch (error) {
         if (error.status !== 404) {
           notice(feedback, 'CropWatch could not check your previous submission. Keep the draft and check My Reports before discarding it.', 'warning');
@@ -291,64 +371,107 @@ export async function renderReport(main, profile) {
     if (!await confirmAction('Discard this draft?', 'This clears the unsent text and selected attachments from the form.', 'Discard draft')) return;
     removeDraft(localStorage, key);
     removeDraft(sessionStorage, key);
-    try { await mediaPicker.discard(); } catch { /* Unsent files expire; the report is not changed. */ }
+    try {
+      if (draft.version) await api('/api/drafts/' + draft.id,{method:'PUT', body:{version:draft.version,snapshot:null}});
+      await saving;
+      await vault?.remove('report');
+    } catch (error) { notice(feedback,error.message,'error'); return; }
     revokePreviews();
     renderReport(main, profile);
   });
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (submitting) return;
-    notice(feedback);
-    updateDraft();
-    const files = mediaPicker.files;
-    const errors = validation(draft.values, files, today, step);
-    if (Object.keys(errors).length) {
-      if (step === 2) showStep(firstStep.includes(Object.keys(errors)[0]) ? 0 : 1, false);
-      fieldErrors(form, errors);
-      notice(feedback, 'Check the marked fields.', 'error');
-      return;
-    }
-    if (step < 2) return showStep(step + 1);
+  const fieldNames = [...Object.keys(fields), 'barangay_id', 'province_code', 'municipality_code', 'barangay_code', 'barangay_name'];
+  async function syncRevision() {
+    const snapshot = { fields: Object.fromEntries(fieldNames.filter(name => draft.values[name]).map(name => [name, draft.values[name]])),
+      files: mediaPicker.staged.map(item => ({
+        id: item.localId, name: item.original_name.slice(0,120), type:item.content_type, size:item.size_bytes,
+        ...(item.id ? { stageId:item.id } : {}),
+      })) };
+    const { version } = await api('/api/drafts/' + draft.id, { method:'PUT',body:{version:draft.version || 0,snapshot} });
+    draft.version = version;
+    await save();
+  }
+  async function sendReport() {
+    if (submitting || !navigator.onLine) return;
     submitting = true;
-    if (!await confirmAction('Submit this suspected incident?', 'The agriculture office can review the report after you send it.', 'Submit report')) {
-      submitting = false;
-      return;
-    }
-    draft.attempted = true;
-    draft.hadPhoto = Boolean(files.length);
-    save();
-    const body = new FormData();
-    body.set('submission_key', draft.id);
-    for (const name of [...Object.keys(fields), 'barangay_id', 'province_code', 'municipality_code', 'barangay_code', 'barangay_name']) {
-      if (draft.values[name]) body.set(name, draft.values[name]);
-    }
     busy(button, true, 'Submitting report…');
     notice(feedback, 'Sending the report. Keep this page open until the reference number appears.');
     const disabledSections = sections.map(section => section.disabled);
     sections.forEach(section => { section.disabled = true; });
+    unqueue.disabled = true;
     try {
-      const mediaIds = await mediaPicker.upload();
-      body.set('media_ids', JSON.stringify(mediaIds));
-      const data = await api('/api/incidents', { method: 'POST', body });
+      const identity = (await api('/api/session',{redirectOnAuth:false})).profile;
+      if (identity?.id !== profile.id || identity.role !== 'farmer') {
+        const error = new Error('Sign in to the account that owns this saved draft.'); error.status = 403; throw error;
+      }
+      let data;
+      if (draft.sentPayload) {
+        try { data = await api('/api/incidents', { method:'POST', body:draft.sentPayload }); }
+        catch (error) { if (error.status !== 404) throw error; }
+      }
+      if (!data) {
+        await syncRevision();
+        const mediaIds = await mediaPicker.upload();
+        await syncRevision();
+        const body = Object.fromEntries(fieldNames.map(name => [name, draft.values[name] || '']));
+        Object.assign(body, { submission_key:draft.id, draft_version:draft.version, media_ids:mediaIds });
+        draft.attempted = true;
+        draft.sentPayload = body;
+        await save();
+        data = await api('/api/incidents', { method: 'POST', body });
+      }
       revokePreviews();
-      receipt(data.report);
+      await receipt(data.report);
     } catch (error) {
-      if (!error.status || [409, 503].includes(error.status)) {
+      if ((!error.status || error.status === 503) && draft.sentPayload && navigator.onLine) {
         try {
-          const result = await api('/api/submissions/' + encodeURIComponent(draft.id));
+          await api('/api/submissions/' + encodeURIComponent(draft.id));
+          const result = await api('/api/incidents', { method:'POST', body:draft.sentPayload });
           revokePreviews();
           return receipt(result.report);
         } catch { /* Keep the submission key and inputs for a retry. */ }
       }
+      if (error.status && error.status !== 503 && error.status !== 429) {
+        draft.queued = false;
+        if (error.status === 422) draft.sentPayload = undefined;
+        await save();
+      }
       if (error.fields) showStep(firstStep.includes(Object.keys(error.fields)[0]) ? 0 : 1, false);
-      notice(feedback, error.message + ' Your entries are still here. Retry from this form with the same draft. If you reopen a saved draft, reattach your unuploaded files when asked. Check My Reports if you are unsure whether it was sent.', 'error');
+      notice(feedback, error.message || 'The draft is ready to retry.', 'error');
       fieldErrors(form, error.fields);
     } finally {
       submitting = false;
+      unqueue.disabled = false;
       sections.forEach((section,index) => { section.disabled = disabledSections[index]; });
-      if (button.isConnected) { busy(button, false); button.textContent = step === 2 ? 'Submit report' : 'Continue'; }
+      if (button.isConnected) { busy(button, false); showStep(step, false); }
     }
+  }
+  const resumeQueued = () => { if (form.isConnected && draft.queued) void sendReport(); };
+  addEventListener('online', resumeQueued);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+    notice(feedback);
+    await updateDraft();
+    const errors = validation(draft.values, mediaPicker.files, today, step);
+    if (Object.keys(errors).length) {
+      if (step === 2) showStep(firstStep.includes(Object.keys(errors)[0]) ? 0 : 1, false);
+      fieldErrors(form, errors); notice(feedback, 'Check the marked fields.', 'error'); return;
+    }
+    if (step < 2) return showStep(step + 1);
+    const queued = !navigator.onLine;
+    if (!await confirmAction('Submit this suspected incident?', 'The agriculture office can review the report after you send it.',
+      queued ? 'Queue report' : 'Submit report')) return;
+    draft.queued = true;
+    if (!await save() && queued) {
+      draft.queued = false;
+      notice(feedback, 'Encrypted draft storage is unavailable in this browser.', 'error');
+      return;
+    }
+    if (queued) { showStep(2,false); notice(feedback, 'This report will wait until CropWatch reconnects.'); }
+    else await sendReport();
   });
-  showStep(0, false);
+  updatePhoto();
+  showStep(draft.queued ? 2 : 0, false);
+  resumeQueued();
 }

@@ -255,6 +255,20 @@ export function fieldRoutes(config, requireSession) {
     }));
     res.json({ id });
   });
+  const assignments = (req, technician = null, active = null) => req.db.rpc('cw_station_assignment', {
+    p_station: req.params.id, p_technician: technician, p_active: active,
+  });
+  router.get('/stations/:id/assignments', requireSession, admin, pilot, async (req, res) => {
+    if (!isUuid(req.params.id)) throw new HttpError(404, 'This station is unavailable.');
+    res.json({ staff: mutationData(await assignments(req)) });
+  });
+  router.put('/stations/:id/assignments', requireSession, admin, pilot, writeLimit, async (req, res) => {
+    const { technician, active, confirmed } = req.body ?? {};
+    if (!isUuid(req.params.id) || !isUuid(technician) || typeof active !== 'boolean' || confirmed !== true) {
+      throw new HttpError(422, 'Confirm a valid Technician assignment.');
+    }
+    res.json({ staff: mutationData(await assignments(req, technician, active)) });
+  });
 
   router.post('/stations/:id/operations', requireSession, staff, pilot, writeLimit, async (req, res) => {
     const { action, ...payload } = req.body ?? {};

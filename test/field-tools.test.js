@@ -208,9 +208,15 @@ test('new private HTTP routes require sessions and disabled gateway rejects writ
   if (!server.listening) await new Promise(resolve => server.once('listening',resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
   for (const route of ['/api/analytics','/api/mobile/analytics','/api/mobile/map-reports','/api/mobile/stations',
-    '/api/mobile/incidents/' + randomUUID() + '/ai-research','/api/mobile/push/devices/' + randomUUID()]) {
+    '/api/mobile/incidents/' + randomUUID() + '/ai-research','/api/mobile/push/devices/' + randomUUID(),
+    '/api/photo-suggestions','/api/mobile/photo-suggestions','/api/web-push/settings',
+    '/api/stations/' + randomUUID() + '/assignments','/api/mobile/stations/' + randomUUID() + '/assignments']) {
     assert.equal((await fetch(base+route)).status,401);
   }
+  assert.equal((await fetch(base + '/api/web-push/subscription', {
+    method:'PUT', headers:{ 'content-type':'application/json', origin:'https://other.test' }, body:'{}',
+  })).status,403);
+  assert.equal((await fetch(base + '/notifications/open/' + randomUUID(), { redirect:'manual' })).status,303);
   assert.equal((await fetch(base+'/api/gateway/stations/' + randomUUID() + '/readings',{
     method:'POST',headers:{ 'content-type':'application/json' },body:'{"readings":[]}',
   })).status,503);
@@ -291,6 +297,20 @@ test('signed station ingestion applies replay windows, independently scoped aler
     assert.equal(await push([],replacement.slice(0,63)+'d'),1);
   });
   assert.equal((await user(tech,list))[0].open_alerts,0);
+  const stationStaff = (member = null, active = null) => q('select cw_station_assignment($1,$2,$3) value',
+    [station,member,active]);
+  await user(tech,() => assert.rejects(stationStaff(unknown.id,true),{code:'42501'}));
+  await user(admin,async () => {
+    await assert.rejects(stationStaff(farmer.id,true),{code:'22023'});
+    assert.equal((await stationStaff(unknown.id,true))[0].id,unknown.id);
+    assert.equal((await stationStaff(unknown.id,true)).length,1);
+  });
+  assert.equal((await user(unknown,list))[0].id,station);
+  assert.deepEqual(await user(unknown,() => q('select cw_stations($1) value',[second])),[]);
+  await user(admin,async () => assert.deepEqual(await stationStaff(unknown.id,false),[]));
+  assert.deepEqual(await user(unknown,list),[]);
+  assert.equal((await user(tech,list))[0].id,station);
+  assert.equal(await q("select count(*)::int value from audit_events where action like 'station_technician_%'"),2);
 });
 
 test('MAO advisory deduplication, quiet hours and provider outcomes use the authoritative inbox', async t => {

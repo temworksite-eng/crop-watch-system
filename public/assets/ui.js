@@ -82,15 +82,16 @@ export function busy(button, waiting, waitingLabel) {
 }
 
 export async function api(path, options = {}) {
-  const { method = 'GET', body, redirectOnAuth = true } = options;
+  const { method = 'GET', body, redirectOnAuth = true, signal } = options;
   const isForm = body instanceof FormData;
+  const isBinary = body instanceof Blob || body instanceof ArrayBuffer || ArrayBuffer.isView(body);
   let response;
   try {
     response = await fetch(path, {
       method, credentials: 'same-origin', cache: 'no-store',
-      headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
-      body: body && !isForm ? JSON.stringify(body) : body,
-      signal: AbortSignal.timeout(60000),
+      headers: body && !isForm ? { 'Content-Type': isBinary ? 'application/octet-stream' : 'application/json' } : undefined,
+      body: body && !isForm && !isBinary ? JSON.stringify(body) : body,
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
     });
   } catch {
     throw new Error('CropWatch could not connect. Check your connection and try again.');

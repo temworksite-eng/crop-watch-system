@@ -1,6 +1,31 @@
 # Example only. Confirm cost and intended environment before creating services.
 services:
   - type: cron
+    name: cropwatch-browser-push-staging
+    runtime: node
+    schedule: "*/1 * * * *"
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run push:web
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: APP_ORIGIN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: CROPWATCH_WEB_PUSH_ENABLED
+        value: "0"
+      - key: CROPWATCH_WEB_PUSH_PUBLIC_KEY
+        sync: false
+      - key: CROPWATCH_WEB_PUSH_PRIVATE_KEY
+        sync: false
+      - key: CROPWATCH_WEB_PUSH_SUBJECT
+        sync: false
+  - type: cron
     name: cropwatch-analysis-staging
     runtime: node
     schedule: "*/1 * * * *"

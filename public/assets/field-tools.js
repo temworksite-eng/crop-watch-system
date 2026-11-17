@@ -247,10 +247,6 @@ export async function renderCaseFieldTools(root, data, profile) {
     ${research ? `<section class="panel padded"><h2>AI-assisted suggestions</h2>
       <p>Research module · ${research.inferenceAvailable ? 'Model available' : 'Validated model pending'}</p>
       <p>Possible matches require Technician review. Consent is optional for reporting.</p><div data-analysis-panel></div>
-      ${research.consentAvailable && profile.role === 'farmer' && eligible.length ? `<form data-flow="consent" class="field-form">
-        <div class="field"><label for="research-photo">Photo for research consent</label><select id="research-photo" name="image_id">
-        ${eligible.map(([id,label]) => `<option value="${safe(id)}">${safe(label)}</option>`).join('')}</select></div>
-        <button class="button outline">Review photo consent</button></form>` : ''}
       ${research.items.map(item => `<div class="field-research-entry"><h3>${safe(eligible.find(([id]) => id === item.image_id)?.[1] || 'Report photo')}</h3>
         <p>${safe(item.state)}</p>
         ${item.model_name ? `<p>${safe(item.model_name)} ${safe(item.model_version)} · ${dateText(item.analyzed_at,true)}</p>` : ''}
@@ -266,7 +262,7 @@ export async function renderCaseFieldTools(root, data, profile) {
         </div>`).join('')}
     </section>` : ''}
     <p class="notice" role="status" hidden></p>`;
-  if (research) void fillAnalysisPanel(root.querySelector('[data-analysis-panel]'), base, profile, eligible, research, () => renderCaseFieldTools(root,data,profile));
+  if (research) void fillAnalysisPanel(root.querySelector('[data-analysis-panel]'), base, profile, eligible, data.incident.crop, () => renderCaseFieldTools(root,data,profile));
   const post = async (button, path, body) => {
     busy(button,true,'Saving…');
     try { await api(base + path,{ method:'POST',body }); await renderCaseFieldTools(root,data,profile); }
@@ -281,15 +277,9 @@ export async function renderCaseFieldTools(root, data, profile) {
       await post(form.querySelector('button'),'/verified-finding',{ ...fields,impact:fields.impact||null });
     }
   });
-  root.querySelector('form[data-flow="consent"]')?.addEventListener('submit', async event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    if (await confirmAction('Optional photo research consent', 'Allow a validated CropWatch research model to analyse this photo if the pilot is approved. You can withdraw consent from this case. Model training requires separate permission.')) {
-      await post(form.querySelector('button'),'/ai-research/consent',{ image_id:form.elements.image_id.value,allow:true });
-    }
-  });
   root.querySelectorAll('[data-withdraw]').forEach(button => button.addEventListener('click', async () => {
     if (await confirmAction('Withdraw research consent?', 'This photo will be unavailable for future research analysis.')) {
+      await removeQueuedPhotos(profile.id, base, button.dataset.withdraw).catch(() => undefined);
       await post(button,'/ai-research/consent',{ image_id:button.dataset.withdraw,allow:false });
     }
   }));
@@ -336,3 +326,4 @@ export function renderModuleSettings(main) {
   }
   void load();
 }
+import { removeQueuedPhotos } from './photo-request.js';

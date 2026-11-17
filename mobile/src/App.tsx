@@ -7,7 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { api, ApiError, authClient, clearAuthSession, deviceIdentityKey, origin, publicRequest, vaultNamespace } from './api';
 import { clearCache, clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
-import { cancelPendingAnalysis,flushPendingAnalysis,queuedAnalysis } from './analysisQueue';
+import { cancelPendingAnalysis,flushPendingAnalysis,queuedAnalysis,requestPhotoAnalysis } from './analysisQueue';
 import { activePush, disablePush, enablePush, flushRevocation, pushProjectId } from './push';
 import { fromServer, isOnline, newDraft, saveServerDraft, serverDrafts, synchronizeReport } from './sync';
 import type { Draft, NoticeTarget, Profile, ServerDraft } from './contracts';
@@ -157,6 +157,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const writing = useRef(Promise.resolve());
   const syncing = useRef<{ id: string; controller: AbortController } | null>(null);
   const discarding = useRef(new Set<string>());
+  const requestingPhoto = useRef(new Set<string>());
   const current = useRef(true);
   const accessRefresh = useRef(0);
   const [accessVersion, setAccessVersion] = useState(0);
@@ -190,6 +191,10 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     return () => { open.remove(); close.remove(); };
   }, []);
   const persist = useCallback((draft: Draft) => {
+    if (draft.analysis?.state === 'prepared' && (draft.fields.crop?.trim().toLowerCase() !== 'rice'
+      || !draft.files.some(file => file.id === draft.analysis?.fileId && file.type.startsWith('image/')))) {
+      draft = { ...draft, analysis: undefined };
+    }
     const task = writing.current.then(async () => {
       await storeDraft(owner, draft);
       const before = draftsRef.current.find(item => item.id === draft.id);
@@ -326,11 +331,28 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         const remaining = await flushPendingAnalysis(owner,controller.signal).catch(() => waiting.length);
         if (!controller.signal.aborted) setAnalysisWaiting(remaining);
       }
+      if (online && foreground) {
+        const next = draftsRef.current.find(draft => draft.status === 'submitted' && draft.receipt &&
+          draft.analysis?.state === 'waiting' && draft.analysis.imageId && !requestingPhoto.current.has(draft.id));
+        if (next?.receipt && next.analysis?.imageId) {
+          const analysis = next.analysis;
+          requestingPhoto.current.add(next.id);
+          try {
+            const job = await requestPhotoAnalysis(owner, '/incidents/' + next.receipt.id, next.analysis.imageId,
+              analysis.requestId, analysis.modelVersion, controller.signal);
+            if (!controller.signal.aborted) await persist({ ...next, analysis: { ...analysis, jobId: job.id, state: 'requested' } });
+          } catch (error) {
+            if (!controller.signal.aborted && error instanceof ApiError && [400,403,404,409,422].includes(error.status)) {
+              await persist({ ...next, analysis: { ...analysis, state: 'failed' } }).catch(() => undefined);
+            }
+          } finally { requestingPhoto.current.delete(next.id); }
+        }
+      }
       if (!controller.signal.aborted && foreground) timer=setTimeout(check,15_000);
     }
     void check();
     return () => { controller.abort();clearTimeout(timer); };
-  },[online,foreground,owner,profile.role]);
+  },[online,foreground,owner,persist,profile.role]);
 
   async function refreshDrafts() {
     const result = await serverDrafts(owner);
@@ -383,6 +405,13 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   }
   async function queueDraft(draft: Draft) {
     await persist({ ...draft, status: 'waiting', error: undefined, savedAt: new Date().toISOString() });
+  }
+  async function cancelDraftPhoto(draft: Draft) {
+    if (requestingPhoto.current.has(draft.id)) throw new Error('Wait for the current analysis request to finish.');
+    const current = getStored(draft.id);
+    if (current?.analysis?.state === 'waiting') {
+      await persist({ ...current, analysis: { ...current.analysis, state: 'cancelled' } });
+    }
   }
   async function discardDraft(draft: Draft) {
     if (syncing.current?.id === draft.id) throw new Error('Wait for the active submission before discarding this draft.');
@@ -450,7 +479,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount}
       analysisWaiting={analysisWaiting} cancelAnalysis={async () => { await cancelPendingAnalysis(owner); setAnalysisWaiting(0); }} />)}
     {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress} guideEnabled={guideEnabled.current}
-      edit={editDraft} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
+      edit={editDraft} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase} cancelPhoto={cancelDraftPhoto}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={useRemote} />}
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + announcement} owner={owner} online={online} openCase={openCase}

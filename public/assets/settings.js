@@ -2,6 +2,7 @@ import { api, busy, confirmAction, dateText, escapeHtml, icon, loading, notice, 
 import { avatar, profileHeader, phoneLinks } from './profiles.js';
 import { saveLanguage, getLanguage } from './i18n.js';
 import { notificationItems } from './site.js';
+import { mountWebPush } from './web-push.js';
 
 export function workHeading(title, description, label = 'Workspace') {
   document.title = title + ' | CropWatch';
@@ -39,6 +40,7 @@ export async function renderAccount(main, viewer, target = null) {
         <div class="field"><label for="profile-language">Interface language</label><select id="profile-language" name="language">
           <option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano / Bisaya</option></select>
           <p class="hint">This changes the core Farmer interface. Agricultural guides and user-written messages keep their original language. Filipino and Cebuano wording needs review by Farmers and MAO personnel.</p></div>
+        <label><input type="checkbox" name="case_updates" ${preferences.case_updates ? 'checked' : ''}> Case update alerts</label>
         <div class="button-row"><button type="submit" class="button primary">Save profile</button></div>
       </form>
     </section>
@@ -58,7 +60,8 @@ export async function renderAccount(main, viewer, target = null) {
         <div class="field"><label for="new-password">New password</label><input id="new-password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="72"></div>
         <button class="button primary" type="submit">Change password</button></form>` : ''}
       <p><a class="text-link" href="/forgot-password">Request an email reset link</a></p>
-    </section></div>`;
+    </section><section class="panel padded" data-browser-alerts></section></div>`;
+  void mountWebPush(main.querySelector('[data-browser-alerts]'), viewer.id);
   const avatarForm = main.querySelector('#avatar-form');
   const picture = avatarForm.elements.picture, avatarFeedback = main.querySelector('#avatar-feedback');
   let previewUrl;
@@ -100,7 +103,7 @@ export async function renderAccount(main, viewer, target = null) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(form));
-    body.case_updates = preferences.case_updates;
+    body.case_updates = form.elements.case_updates.checked;
     await runAction(form.querySelector('[type=submit]'), feedback, async () => {
       try { await api('/api/account', { method: 'PATCH', body }); }
       catch(error) { fieldErrors(form, error.fields); throw error; }

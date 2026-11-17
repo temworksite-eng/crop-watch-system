@@ -1,3 +1,5 @@
+import { browserPushConfig } from './web-push.js';
+
 export function readConfig(env = process.env) {
   const port = Number(env.PORT || 3000);
   const origin = new URL(env.APP_ORIGIN || `http://localhost:${port}`);
@@ -23,6 +25,7 @@ export function readConfig(env = process.env) {
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
+    browserPush: browserPushConfig(env),
     legacyGateway: env.CROPWATCH_GATEWAY_LEGACY_BEARER === '1',
     fieldSensors: env.CROPWATCH_SENSOR_PILOT === '1',
     aiConsent: env.CROPWATCH_AI_RESEARCH_CONSENT === '1',

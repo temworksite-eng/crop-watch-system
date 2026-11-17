@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
 import { api,ApiError } from './api';
-import { queueConsentConfirmedAnalysis } from './analysisQueue';
+import { queueConsentConfirmedAnalysis, requestPhotoAnalysis } from './analysisQueue';
 import { useCopy } from './copy';
 import { qualityLabels } from './plant-frame';
 import type { Profile } from './contracts';
@@ -38,9 +39,9 @@ function ReviewForm({ job, submit }: { job: Job; submit: (id: string, decision: 
   </View>;
 }
 
-export function AnalysisPanel({ endpoint, profile, online, images, allowedImages, afterConsent }: {
+export function AnalysisPanel({ endpoint, profile, online, images, crop, afterConsent }: {
   endpoint: string; profile: Profile; online: boolean; images: { value: string; label: string }[];
-  allowedImages: string[]; afterConsent: () => void;
+  crop: string; afterConsent: () => void;
 }) {
   const t = useCopy();
   const [photo, setPhoto] = useState('');
@@ -57,19 +58,27 @@ export function AnalysisPanel({ endpoint, profile, online, images, allowedImages
   }, [online, result.loading, pending]);
 
   async function enqueue() {
+    const model = result.data?.model;
+    if (!model || !photo) return;
+    const id = randomUUID();
     setBusy(true); setMessage('');
     try {
-      if (!allowedImages.includes(photo)) {
-        await api(profile.id, endpoint + '/ai-research/consent', { method: 'POST', body: { image_id: photo, allow: true } });
-      }
-      try { await api(profile.id, endpoint + '/analysis', { method:'POST', body:{ image_id: photo } }); }
+      try { await requestPhotoAnalysis(profile.id, endpoint, photo, id, model.version); }
       catch (problem) {
         if (problem instanceof ApiError && (problem.status===0 || problem.status===429 || problem.status>=500)) {
-          await queueConsentConfirmedAnalysis(profile.id,endpoint,photo);
+          await queueConsentConfirmedAnalysis(profile.id,endpoint,photo,{ id, version: model.version });
           setMessage('Photo analysis request saved for retry on this device.');
         } else throw problem;
       }
       result.refresh(); afterConsent();
+    } catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  async function manage(job: Job, action: 'cancel' | 'retry') {
+    setBusy(true); setMessage('');
+    try {
+      await api(profile.id, endpoint + '/analysis/' + job.id, { method: 'PATCH', body: { action } });
+      result.refresh();
     } catch (error) { setMessage(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -78,6 +87,8 @@ export function AnalysisPanel({ endpoint, profile, online, images, allowedImages
     <Button label="Retry" tone="quiet" onPress={result.refresh} /></>;
   return <View style={{ gap: 9 }}>
     {result.loading && !busy && <Busy label="Loading analysis…" />}
+    {profile.role === 'farmer' && result.data && !result.data.available && <Message text={crop.trim().toLowerCase() === 'rice'
+      ? 'Photo analysis is temporarily unavailable.' : 'Photo analysis currently supports rice leaves only.'} />}
     {result.data?.available && images.length > 0 && <>
       <Badge warm>{t('Research pilot for rice leaves')} · {result.data.model?.version}</Badge>
       {!result.data.model?.suggestions_available && <Message text="This research model has not passed validation for suggestions." />}
@@ -93,6 +104,10 @@ export function AnalysisPanel({ endpoint, profile, online, images, allowedImages
       <Text style={s.muted}>{job.model_version} · {dateText(job.finished_at ?? job.created_at)}</Text>
       {job.outcome?.reason && <Text style={s.text}>{t(names[job.outcome.reason] || 'Photo quality warning')}</Text>}
       {job.outcome?.quality.map(value => <Text key={value} style={s.muted}>{t(qualityLabels[value] || 'Photo quality warning')}</Text>)}
+      {profile.role === 'farmer' && ['queued','running'].includes(job.state) &&
+        <Button label="Cancel analysis" tone="quiet" disabled={busy} onPress={() => { void manage(job,'cancel'); }} />}
+      {profile.role === 'farmer' && result.data?.available && ['failed','cancelled'].includes(job.state) &&
+        <Button label="Retry analysis" tone="secondary" disabled={busy} onPress={() => { void manage(job,'retry'); }} />}
       {job.outcome?.suggestions?.map(row => <Text key={row.label} style={s.text}>
         {t(names[row.label])} · {Math.round(row.confidence * 100)}% {t('model confidence')}
       </Text>)}

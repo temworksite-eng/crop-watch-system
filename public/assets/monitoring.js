@@ -22,6 +22,9 @@ export async function renderMonitoring(main, profile) {
   main.innerHTML = `<div class="work-heading"><div><p class="eyebrow">Caraga · Staff monitoring</p><h1>Agricultural Monitoring Map</h1>
     <p>See the barangay locations of the reports you can access. Each marker represents a barangay area.</p></div></div>
     <section class="panel padded regional-monitoring">
+      <div class="field" id="map-mode-field" hidden><label for="map-mode">Show on map</label>
+        <select id="map-mode"><option value="all">Reports and stations</option><option value="reports">Reports</option>
+        <option value="stations">Sensor stations</option><option value="alerts">Stations with open alerts</option></select></div>
       <form class="filters monitoring-filters">
         <div class="field"><label for="map-province">Province or independent city</label><select id="map-province" name="province"><option value="">All areas</option></select></div>
         <div class="field"><label for="map-city">City or municipality</label><select id="map-city" name="municipality"><option value="">All cities and towns</option></select></div>
@@ -60,6 +63,8 @@ export async function renderMonitoring(main, profile) {
   const list = main.querySelector('#map-areas');
   const detail = main.querySelector('#map-area-detail');
   const stationList = main.querySelector('#map-stations');
+  const mode = main.querySelector('#map-mode');
+  const modeField = main.querySelector('#map-mode-field');
   const reset = main.querySelector('#map-reset');
   const reportList = profile.role === 'administrator' ? '/administrator/reports' : '/technician/reports';
   let regions;
@@ -127,6 +132,7 @@ export async function renderMonitoring(main, profile) {
     map.closePopup();
     markerLayer.clearLayers();
     pins = new Map();
+    if (mode.value === 'stations' || mode.value === 'alerts') return;
     const markers = areas.flatMap((area, index) => {
       if (!canPin(area)) return [];
       const label = area.label + ', ' + countLabel(area.report_count, 'report') + '. Approximate barangay location.';
@@ -143,11 +149,13 @@ export async function renderMonitoring(main, profile) {
   }
 
   function drawStations() {
-    stationList.innerHTML = stations.length ? '<h3>Sensor stations</h3><ul>' + stations.map(station =>
-      `<li><a href="/stations?station=${encodeURIComponent(station.id)}">${escapeHtml(station.name)}</a> · ${escapeHtml(station.state)}</li>`).join('') + '</ul>' : '';
+    const visible = mode.value === 'reports' ? [] : mode.value === 'alerts' ? stations.filter(station => station.open_alerts > 0) : stations;
+    stationList.innerHTML = visible.length ? '<h3>Sensor stations</h3><ul>' + visible.map(station =>
+      `<li><a href="/stations?station=${encodeURIComponent(station.id)}" data-user-content>${escapeHtml(station.name)}</a> · ${escapeHtml(station.state)}</li>`).join('') + '</ul>'
+      : ['alerts','stations'].includes(mode.value) ? '<p class="muted">No authorized stations match this view.</p>' : '';
     if (!stationLayer) return;
     stationLayer.clearLayers();
-    for (const station of stations) {
+    for (const station of visible) {
       const { location: area } = station;
       if (!canPin(area)) continue;
       const title = station.name + ' · ' + station.state;
@@ -163,11 +171,19 @@ export async function renderMonitoring(main, profile) {
   async function loadStations() {
     try {
       const flags = await api('/api/field-tools');
+      modeField.hidden = !flags.sensors;
       const response = flags.sensors ? await api('/api/stations') : { stations: [] };
       stations = response.stations;
     } catch { stations = []; }
     drawStations();
   }
+  mode.addEventListener('change', () => {
+    const showReports = mode.value === 'all' || mode.value === 'reports';
+    form.hidden = !showReports;
+    list.hidden = count.hidden = detail.hidden = !showReports;
+    drawPins();
+    drawStations();
+  });
 
   async function load() {
     const request = ++mapRequest;

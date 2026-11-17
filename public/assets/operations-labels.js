@@ -6,6 +6,8 @@ export const operationGroups = {
 export const operationLabels = {
   session:'Resumable uploads opened',part:'Parts confirmed',validated:'Attachments validated',
   ticket:'Provider tickets',finished:'Provider receipts accepted',failed:'Failed',retry:'Retry scheduled',unregistered:'Invalid devices',
+  web_accepted:'Browser push accepted by provider',web_retry:'Browser push retry scheduled',
+  web_unregistered:'Browser subscription expired',web_failed:'Browser push failed',
   queued:'Waiting for analysis',running:'Analyzing photo…',complete:'Analysis complete',cancelled:'Analysis cancelled',
   suggestions:'Possible matches',abstained:'Unable to determine',validation_gate:'Validation gate',
   image_quality:'Image quality',unreadable:'Unreadable image',low_confidence:'Low confidence',

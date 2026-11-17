@@ -40,4 +40,14 @@ python3 pilots/ai/train-rice.py /tmp/cropwatch-features.json pilots/ai/model
 
 ## Gate for an approved field model
 
+### 2.1.1 candidate comparison
+
+The second candidate uses a cropped leaf region with spatial color and texture features. Its [frozen protocol](CANDIDATE_2_GATE.md), [weights](rice-uci-2-research.json) and [measured results](rice-uci-2-evaluation.json) are included. The version is `cw-rice-uci-2.0-research` with artifact SHA-256 `f8b377752ce6fe14d55e5dcc49b6ac4d73d9f48c6a9dad3738aca473ea591e33`. The underlying UCI dataset and model adaptation are distributed under CC BY 4.0 with the attribution above.
+
+The new features located a candidate leaf region in all 24 held-out lab images. The model chose the correct class on 4/24 before abstention and accepted 0/24. ECE was 0.288. In an independent field rejection set from Devchand Chaudhari's Rice Leaf Disease Dataset v2, DOI 10.17632/z4hx2v3ywc.2, CC BY 4.0, it abstained on 20/24 unsupported rice-blast photos and misclassified four as brown spot. The dataset version documents mobile photos from farm fields. Their capture setting and known label give an external rejection check. The 24 source hashes are recorded in the results, and the raw photos are outside this package.
+
+The frozen comparison threshold required at least 90% external rejection and minimum class precision, recall, coverage and calibration. The candidate failed. It is excluded from the inference runtime. The versioned 2.1.0 candidate remains an isolated abstention-only research tool. Supported Philippine examples remain a separate acceptance requirement.
+
+### Field evidence needed for release
+
 Collect permitted Philippine field photographs from distinct farms and capture sessions. Include healthy, unsupported, ambiguous and difficult images. Include a representative mix of devices and crop stages. Deduplicate exact and visually near duplicates, group by collection session and retain a frozen external test set. Document independent agriculture specialist labels and disagreements. Set calibration and abstention thresholds using validation only. Require an acceptable precision, recall, coverage, confidence calibration and ability to reject unsupported inputs on the frozen test set and in the intended deployment. The MAO release owner must agree on explicit thresholds and approve the model, evidence and rollout. Use `pilots/ai/evaluate.py` for field evaluation. Later versions require a new artifact hash and model registration. A failed artifact stays paused on the live site.

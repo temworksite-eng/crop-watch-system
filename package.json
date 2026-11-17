@@ -17,6 +17,7 @@
     "analysis:deliver": "node --env-file-if-exists=.env scripts/run-analysis.js",
     "station:ops": "node --env-file-if-exists=.env scripts/manage-station.js",
     "push:deliver": "node --env-file-if-exists=.env scripts/deliver-mobile-push.js",
+    "push:web": "node --env-file-if-exists=.env scripts/deliver-web-push.js",
     "ops:export": "node --env-file-if-exists=.env scripts/export-operations.js",
     "ops:prune": "node --env-file-if-exists=.env scripts/prune-operations.js"
   },
@@ -27,7 +28,8 @@
     "express-rate-limit": "8.7.3",
     "helmet": "8.3.0",
     "multer": "2.5.0",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.15"

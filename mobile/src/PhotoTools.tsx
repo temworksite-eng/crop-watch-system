@@ -58,7 +58,7 @@ export function PhotoGuide({ onClose, onKeep, ordinary, gallery, scanner }: {
   const camera = useRef<CameraView>(null);
   const alive = useRef(true);
   const locked = useRef(false);
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [choice, setChoice] = useState(scanner ? 'leaf' : 'whole');
   const [ready, setReady] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -75,9 +75,10 @@ export function PhotoGuide({ onClose, onKeep, ordinary, gallery, scanner }: {
     const subscription = AppState.addEventListener('change', state => {
       setForeground(state === 'active');
       if (state !== 'active') { setReady(false); setTorch(false); }
+      else void getPermission().catch(() => undefined);
     });
     return () => { alive.current = false; subscription.remove(); };
-  }, []);
+  }, [getPermission]);
 
   useEffect(() => {
     if (!live || !ready || !foreground || photo || busy || unavailable) return;
@@ -135,7 +136,7 @@ export function PhotoGuide({ onClose, onKeep, ordinary, gallery, scanner }: {
   return <Modal visible animationType="slide" onRequestClose={abandon}>
     <SafeAreaView style={s.safe}><Page>
       <Title title={scanner ? 'Rice photo scanner' : 'Crop camera guide'} subtitle={scanner
-        ? 'Keep the photo as report evidence. You can request analysis on the submitted report when the pilot is available.'
+        ? 'Keep the photo as report evidence. Review consent in AI Photo Suggestions.'
         : 'Frame the affected plant for the Technician.'} />
       {!photo && <Select label="What to photograph" value={choice} options={photoGuidance} onChange={setChoice} />}
       {!photo && <Text style={s.muted}>{t(photoGuidance.find(item => item.value === choice)?.tip || '')}</Text>}

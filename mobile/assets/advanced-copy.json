@@ -1078,5 +1078,335 @@
     "suspect",
     "Kailangang suriin",
     "Kinahanglang susihon"
+  ],
+  [
+    "AI Photo Suggestions",
+    "Mga mungkahi ng AI mula sa larawan",
+    "Mga sugyot sa AI gikan sa litrato"
+  ],
+  [
+    "Any possible match is unverified until a Technician reviews the report.",
+    "Kailangan pang suriin ng teknisyan ang anumang posibleng tugma.",
+    "Kinahanglan pang susihon sa teknisyan ang bisan unsang posibleng tugma."
+  ],
+  [
+    "Photo analysis currently supports rice leaves only.",
+    "Sa ngayon, mga dahon lamang ng palay ang puwedeng suriin.",
+    "Sa pagkakaron, dahon ra sa humay ang mahimong susihon."
+  ],
+  [
+    "Photo analysis is temporarily unavailable.",
+    "Pansamantalang hindi magamit ang pagsusuri ng larawan.",
+    "Temporaryong dili magamit ang pagsusi sa litrato."
+  ],
+  [
+    "Connect to check photo analysis availability.",
+    "Kumonekta para malaman kung magagamit ang pagsusuri ng larawan.",
+    "Konektar aron masusi kon magamit ang pagsusi sa litrato."
+  ],
+  [
+    "Checking photo analysis availability…",
+    "Tinitingnan kung magagamit ang pagsusuri ng larawan…",
+    "Gisusi kon magamit ang pagsusi sa litrato…"
+  ],
+  [
+    "Take or add a photo above to prepare analysis.",
+    "Kumuha o magdagdag ng larawan sa itaas para ihanda ang pagsusuri.",
+    "Pagkuha o pagdugang og litrato sa taas aron maandam ang pagsusi."
+  ],
+  [
+    "Analysis starts after the report reaches CropWatch.",
+    "Magsisimula ang pagsusuri kapag natanggap ng CropWatch ang ulat.",
+    "Magsugod ang pagsusi inig madawat sa CropWatch ang report."
+  ],
+  [
+    "Analysis will wait for a connection.",
+    "Maghihintay ang pagsusuri na muling kumonekta.",
+    "Maghulat ang pagsusi hangtod makakonektar pag-usab."
+  ],
+  [
+    "Remove analysis request",
+    "Alisin ang kahilingan sa pagsusuri",
+    "Tangtanga ang hangyo sa pagsusi"
+  ],
+  [
+    "Cancel analysis",
+    "Kanselahin ang pagsusuri",
+    "Kanselaha ang pagsusi"
+  ],
+  [
+    "Retry analysis",
+    "Subukang muli ang pagsusuri",
+    "Sulayi pag-usab ang pagsusi"
+  ],
+  [
+    "Open the submitted report to review and retry photo analysis.",
+    "Buksan ang naipadalang ulat para suriin at subukang muli ang pagsusuri ng larawan.",
+    "Ablihi ang napadalang report aron susihon ug sulayan pag-usab ang pagsusi sa litrato."
+  ],
+  [
+    "Photo analysis is optional. You can submit this report without it.",
+    "Opsyonal ang pagsusuri ng larawan. Maaari mong ipadala ang ulat kahit wala nito.",
+    "Opsyonal ang pagsusi sa litrato. Mahimo nimong ipadala ang report bisan wala kini."
+  ],
+  [
+    "Choose a report photo and give consent before requesting analysis.",
+    "Pumili ng larawan mula sa ulat at magbigay ng pahintulot bago humiling ng pagsusuri.",
+    "Pagpili og litrato sa report ug ihatag ang pagtugot sa dili pa mohangyo og pagsusi."
+  ],
+  [
+    "The model changed. Review the photo and give consent again.",
+    "Nagbago ang modelo. Suriin ang larawan at muling magbigay ng pahintulot.",
+    "Nausab ang modelo. Susihon ang litrato ug hatag og pagtugot pag-usab."
+  ],
+  [
+    "Wait for the current analysis request to finish.",
+    "Hintaying matapos ang kasalukuyang kahilingan sa pagsusuri.",
+    "Hulata mahuman ang kasamtangang hangyo sa pagsusi."
+  ],
+  [
+    "Keep the photo as report evidence. Review consent in AI Photo Suggestions.",
+    "Itago ang larawan bilang ebidensya ng ulat. Suriin ang pahintulot sa Mga mungkahi ng AI mula sa larawan.",
+    "Tipigi ang litrato isip ebidensya sa report. Susihon ang pagtugot sa Mga sugyot sa AI gikan sa litrato."
+  ],
+  [
+    "Show live photo guidance",
+    "Ipakita ang gabay habang kumukuha ng larawan",
+    "Ipakita ang giya samtang nagkuha og litrato"
+  ],
+  [
+    "Try camera again",
+    "Subukan muli ang camera",
+    "Sulayi pag-usab ang kamera"
+  ],
+  [
+    "Align the subject inside the frame.",
+    "Ilagay ang kinukunan sa loob ng frame.",
+    "Ibutang ang gikuhaan sulod sa frame."
+  ],
+  [
+    "Encrypted draft storage is unavailable in this browser.",
+    "Hindi magamit sa browser na ito ang protektadong imbakan ng draft.",
+    "Dili magamit dinhi ang protektadong tipiganan sa draft."
+  ],
+  [
+    "Your encrypted draft is ready.",
+    "Handa na ang iyong protektadong draft.",
+    "Andam na ang imong protektadong draft."
+  ],
+  [
+    "This browser can restore the encrypted draft and attachments for 14 days.",
+    "Maibabalik ng browser na ito ang protektadong draft at mga kalakip sa loob ng 14 na araw.",
+    "Mabalik niining browser ang protektadong draft ug mga gilakip sulod sa 14 ka adlaw."
+  ],
+  [
+    "Cancel queued report",
+    "Kanselahin ang nakapilang ulat",
+    "Kanselaha ang nakapilang report"
+  ],
+  [
+    "This report will wait until CropWatch reconnects.",
+    "Maghihintay ang ulat hanggang makakonekta muli ang CropWatch.",
+    "Maghulat kini nga report hangtod makakonektar pag-usab ang CropWatch."
+  ],
+  [
+    "Sign in to the account that owns this saved draft.",
+    "Mag-sign in sa account na may-ari ng draft na ito.",
+    "Pag-sign in sa account nga tag-iya niini nga draft."
+  ],
+  [
+    "A report with this reference already exists. Open My Reports to check the submitted record.",
+    "May ulat na may ganitong reference. Buksan ang Mga Ulat Ko para tingnan ang naipadalang ulat.",
+    "Aduna nay report nga pareho og reference. Ablihi ang Akong mga Report aron susihon ang gipadala."
+  ],
+  [
+    "The draft is ready to retry.",
+    "Handa na ang draft para subukang muli.",
+    "Andam na ang draft aron sulayan pag-usab."
+  ],
+  [
+    "Browser notifications",
+    "Mga abiso sa browser",
+    "Mga pahibalo sa browser"
+  ],
+  [
+    "Allow alerts in this browser. CropWatch keeps the full update in your Activity Inbox.",
+    "Payagan ang mga abiso sa browser na ito. Nasa Iyong Activity Inbox ang buong abiso.",
+    "Tugoti ang mga pahibalo dinhi sa browser. Anaa sa Activity Inbox ang kompleto nga pahibalo."
+  ],
+  [
+    "Enable browser notifications",
+    "I-on ang mga abiso sa browser",
+    "I-on ang mga pahibalo sa browser"
+  ],
+  [
+    "Disable browser notifications",
+    "I-off ang mga abiso sa browser",
+    "I-off ang mga pahibalo sa browser"
+  ],
+  [
+    "This browser does not support CropWatch notifications.",
+    "Hindi suportado sa browser na ito ang mga abiso ng CropWatch.",
+    "Dili suportado dinhi ang mga pahibalo sa CropWatch."
+  ],
+  [
+    "Browser notifications are awaiting server configuration.",
+    "Hinihintay ang pagsasaayos ng server para sa mga abiso sa browser.",
+    "Naghulat pa sa pag-set up sa server alang sa mga pahibalo sa browser."
+  ],
+  [
+    "This browser notification provider is unsupported.",
+    "Hindi suportado ang tagapaghatid ng abiso ng browser na ito.",
+    "Dili suportado ang tighatud sa pahibalo niining browser."
+  ],
+  [
+    "Browser notifications are blocked. Review the site permissions in your browser.",
+    "Naka-block ang mga abiso. Suriin ang mga pahintulot ng site sa browser.",
+    "Gi-block ang mga pahibalo. Susihon ang mga pagtugot sa site sa imong browser."
+  ],
+  [
+    "Browser notifications enabled.",
+    "Naka-on na ang mga abiso sa browser.",
+    "Naka-on na ang mga pahibalo sa browser."
+  ],
+  [
+    "Browser notifications disabled.",
+    "Naka-off na ang mga abiso sa browser.",
+    "Naka-off na ang mga pahibalo sa browser."
+  ],
+  [
+    "Browser notification settings could not load. Reload to try again.",
+    "Hindi nabuksan ang setting ng mga abiso. I-reload para subukang muli.",
+    "Wala makarga ang mga setting sa pahibalo. I-reload aron mosulay pag-usab."
+  ],
+  [
+    "Quiet hours could not load. Reload to try again.",
+    "Hindi nabuksan ang oras na walang abiso. I-reload para subukang muli.",
+    "Wala makarga ang oras nga walay pahibalo. I-reload aron mosulay pag-usab."
+  ],
+  [
+    "Quiet hours use Philippine time. Inbox messages remain available.",
+    "Oras ng Pilipinas ang sinusunod. Mababasa pa rin ang mga mensahe sa inbox.",
+    "Oras sa Pilipinas ang gamiton. Mabasa gihapon ang mga mensahe sa inbox."
+  ],
+  [
+    "Quiet hours start",
+    "Simula ng oras na walang abiso",
+    "Sugdan sa oras nga walay pahibalo"
+  ],
+  [
+    "Quiet hours end",
+    "Katapusan ng oras na walang abiso",
+    "Kataposan sa oras nga walay pahibalo"
+  ],
+  [
+    "Quiet hours saved.",
+    "Naitago ang oras na walang abiso.",
+    "Natipig ang oras nga walay pahibalo."
+  ],
+  [
+    "Case update alerts",
+    "Mga abiso sa pagbabago ng kaso",
+    "Mga pahibalo sa mga kausaban sa kaso"
+  ],
+  [
+    "Wait before sending another analysis request.",
+    "Maghintay bago muling humiling ng pagsusuri.",
+    "Paghulat sa dili pa magpadala og laing hangyo sa pagsusi."
+  ],
+  [
+    "Try again shortly.",
+    "Subukan muli mamaya.",
+    "Sulayi pag-usab unya."
+  ],
+  [
+    "The server could not confirm upload progress.",
+    "Hindi nakumpirma ng server ang progreso ng pag-upload.",
+    "Wala makumpirma sa server ang progreso sa pag-upload."
+  ],
+  [
+    "The server could not confirm the attachment.",
+    "Hindi nakumpirma ng server ang kalakip.",
+    "Wala makumpirma sa server ang gilakip."
+  ],
+  [
+    "Assigned station Technicians",
+    "Mga teknisyang nakatalaga sa estasyon",
+    "Mga teknisyan nga gitahasan sa estasyon"
+  ],
+  [
+    "Assign Technician to station",
+    "Magtalaga ng teknisyan sa estasyon",
+    "Magtahas og teknisyan sa estasyon"
+  ],
+  [
+    "Remove station assignment",
+    "Alisin ang pagtatalaga sa estasyon",
+    "Tangtanga ang pagtahas sa estasyon"
+  ],
+  [
+    "Loading station assignments…",
+    "Binubuksan ang mga pagtatalaga sa estasyon…",
+    "Gikarga ang mga pagtahas sa estasyon…"
+  ],
+  [
+    "No Technicians assigned directly to this station.",
+    "Walang teknisyang direktang nakatalaga sa estasyong ito.",
+    "Walay teknisyan nga direktang gitahasan niining estasyon."
+  ],
+  [
+    "Confirm a valid Technician assignment.",
+    "Kumpirmahin ang wastong pagtatalaga ng teknisyan.",
+    "Kumpirmaha ang hustong pagtahas sa teknisyan."
+  ],
+  [
+    "Choose an active Technician.",
+    "Pumili ng aktibong teknisyan.",
+    "Pagpili og aktibong teknisyan."
+  ],
+  [
+    "Only Administrators can manage assigned station staff.",
+    "Mga administrador lang ang puwedeng magtalaga ng tauhan sa estasyon.",
+    "Mga administrador ra ang mahimong motahas og kawani sa estasyon."
+  ],
+  [
+    "Remove a station assignment before adding another.",
+    "Alisin muna ang isang pagtatalaga bago magdagdag.",
+    "Tangtanga una ang usa ka pagtahas sa dili pa magdugang."
+  ],
+  [
+    "Browser push accepted by provider",
+    "Tinanggap ng tagapaghatid ang abiso sa browser",
+    "Gidawat sa tighatud ang pahibalo sa browser"
+  ],
+  [
+    "Browser push retry scheduled",
+    "Nakatakdang subukang muli ang abiso sa browser",
+    "Gitakda ang pagsulay pag-usab sa pahibalo sa browser"
+  ],
+  [
+    "Browser subscription expired",
+    "Nag-expire na ang subscription ng browser",
+    "Na-expire ang subscription sa browser"
+  ],
+  [
+    "Browser push failed",
+    "Hindi naipadala ang abiso sa browser",
+    "Wala mapadala ang pahibalo sa browser"
+  ],
+  [
+    "Show on map",
+    "Ipakita sa mapa",
+    "Ipakita sa mapa"
+  ],
+  [
+    "Reports and stations",
+    "Mga ulat at estasyon",
+    "Mga report ug estasyon"
+  ],
+  [
+    "No authorized stations match this view.",
+    "Walang awtorisadong estasyon na tumutugma rito.",
+    "Walay estasyon nga mahimo nimong makita nga motugma niini."
   ]
 ]

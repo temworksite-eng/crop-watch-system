@@ -108,4 +108,30 @@ test('private analysis lease, deduplication, model pause, reviewer and consent r
   await service(async () => assert.equal(await q('select cw_analysis_finish($1,$2,$3,$4) value',
     [lease.id,lease.lease,modelInfo.sha,{state:'abstained'}]),false));
   assert.equal(await q('select count(*)::int value from verified_diagnoses'),0);
+
+  const requestId = randomUUID();
+  const request = (image = photo) => q('select cw_request_photo_analysis($1,$2,$3,$4,$5) value',
+    [incident,image,requestId,modelInfo.version,modelInfo.sha]);
+  const manage = (job,action) => q('select cw_manage_photo_analysis($1,$2,$3,$4,$5)',
+    [incident,job,action,modelInfo.version,modelInfo.sha]);
+  await scoped(other, () => assert.rejects(request(), { code:'42501' }));
+  await scoped(farmer, () => assert.rejects(request(randomUUID()), { code:'P0002' }));
+  await scoped(admin, () => settings(false,0));
+  await scoped(farmer, () => assert.rejects(request(), { code:'CW503' }));
+  assert.deepEqual(await scoped(farmer,read),[]);
+  await scoped(admin, () => settings(true,100));
+  const newJob = await scoped(farmer,request);
+  assert.equal(await scoped(farmer,request),newJob);
+  await scoped(farmer, () => assert.rejects(request(randomUUID()), { code:'CW409' }));
+  const newLease = await service(claim);
+  await scoped(farmer, () => manage(newJob,'cancel'));
+  await service(async () => assert.equal(await q('select cw_analysis_finish($1,$2,$3,$4) value',
+    [newJob,newLease.lease,modelInfo.sha,{state:'abstained'}]),false));
+  await scoped(farmer, () => manage(newJob,'retry'));
+  assert.equal((await scoped(farmer,read))[0].state,'queued');
+  await scoped(farmer,() => consent(false));
+  assert.equal(await scoped(farmer,request),newJob);
+  assert.deepEqual(await scoped(farmer,read),[]);
+  await scoped(farmer, () => assert.rejects(manage(newJob,'retry'), { code:'P0002' }));
+  assert.equal(await q("select count(*)::int value from audit_events where action like 'photo_analysis_%'"),2);
 });

@@ -10,7 +10,8 @@ const model = JSON.parse(bytes);
 if (artifactSha !== evaluation.artifact_sha256 || model.version !== evaluation.version) {
   throw new Error('CropWatch analysis artifact does not match its evaluation record.');
 }
-const candidatePassed = evaluation.validation.accepted >= 6
+const candidatePassed = evaluation.suitable_for_field_release === true
+  && evaluation.validation.accepted >= 6
   && evaluation.validation.accepted_accuracy >= 0.85
   && evaluation.test.accepted >= 6
   && evaluation.test.accepted_accuracy >= 0.85;

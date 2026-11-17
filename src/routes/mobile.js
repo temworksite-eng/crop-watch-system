@@ -5,7 +5,7 @@ import { dataOf, HttpError, mutationData } from '../errors.js';
 import { authUnavailable, roleRequired } from '../middleware/session.js';
 import { isUuid } from '../validation.js';
 import { registrationInput } from './auth.js';
-import { readCase } from './incidents.js';
+import { noticeTarget } from './notice-target.js';
 import { accountError, emailPattern } from './auth-flow.js';
 
 const fieldLimits = {
@@ -43,7 +43,7 @@ function draftSnapshot(input) {
   return { fields, files };
 }
 
-function sessionId(token) {
+export function sessionId(token) {
   try {
     const id = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).session_id;
     if (isUuid(id)) return id;
@@ -63,9 +63,29 @@ function isPublicSupabaseKey(key) {
   }
 }
 
-export function mobileRoutes(config, clients, requireSession) {
+export function draftRoutes(clients, requireSession) {
   const router = Router();
   const farmer = roleRequired('farmer');
+  router.get('/drafts', requireSession, farmer, async (req, res) => {
+    const drafts = dataOf(await clients.service.rpc('cw_mobile_drafts', { p_actor: req.actor.id }));
+    res.json({ drafts });
+  });
+  router.put('/drafts/:key', requireSession, farmer, async (req, res) => {
+    const { version, snapshot } = req.body || {};
+    if (!isUuid(req.params.key) || !Number.isInteger(version) || version < 0 || version >= 2147483647) {
+      throw new HttpError(422, 'Choose a valid draft version.');
+    }
+    const saved = mutationData(await clients.service.rpc('cw_mobile_write_draft', {
+      p_actor: req.actor.id, p_key: req.params.key, p_version: version,
+      p_snapshot: snapshot === null ? null : draftSnapshot(snapshot),
+    }));
+    res.json({ version: saved });
+  });
+  return router;
+}
+
+export function mobileRoutes(config, clients, requireSession) {
+  const router = Router();
   const publicLimit = rateLimit({
     windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false,
     message: { error: 'Too many requests. Please try again later.' },
@@ -122,22 +142,6 @@ export function mobileRoutes(config, clients, requireSession) {
     res.json({ message: 'If this email is awaiting confirmation, check your inbox and spam folder for a new link.' });
   });
 
-  router.get('/drafts', requireSession, farmer, async (req, res) => {
-    const drafts = dataOf(await clients.service.rpc('cw_mobile_drafts', { p_actor: req.actor.id }));
-    res.json({ drafts });
-  });
-  router.put('/drafts/:key', requireSession, farmer, async (req, res) => {
-    const { version, snapshot } = req.body || {};
-    if (!isUuid(req.params.key) || !Number.isInteger(version) || version < 0 || version >= 2147483647) {
-      throw new HttpError(422, 'Choose a valid draft version.');
-    }
-    const saved = mutationData(await clients.service.rpc('cw_mobile_write_draft', {
-      p_actor: req.actor.id, p_key: req.params.key, p_version: version,
-      p_snapshot: snapshot === null ? null : draftSnapshot(snapshot),
-    }));
-    res.json({ version: saved });
-  });
-
   router.get('/push/settings', requireSession, (req, res) => res.json({ available: config.pushEnabled === true }));
   router.get('/push/devices/:id', requireSession, async (req, res) => {
     if (!isUuid(req.params.id)) throw new HttpError(404, 'This device registration is unavailable.');
@@ -167,22 +171,7 @@ export function mobileRoutes(config, clients, requireSession) {
     res.sendStatus(204);
   });
   router.get('/notifications/:id/target', requireSession, async (req, res) => {
-    if (isUuid(req.params.id)) {
-      const notice = dataOf(await req.db.from('notifications').select('incident_id,station_id,event_type').eq('id', req.params.id).maybeSingle());
-      if (notice?.incident_id) {
-        const report = await readCase(req, notice.incident_id);
-        return res.json({ incident_id: report.id, reference_number: report.reference_number });
-      }
-      if (notice?.station_id && config.fieldSensors) {
-        const enabled = dataOf(await req.db.rpc('cw_field_preferences'));
-        if (enabled.sensors) {
-          const stations = dataOf(await req.db.rpc('cw_stations', { p_id:notice.station_id }));
-          if (stations.length) return res.json({ station_id:stations[0].id });
-        }
-      }
-      if (notice?.event_type === 'mao_advisory') return res.json({ announcement:true });
-    }
-    throw new HttpError(404, 'This update is no longer available to your account.');
+    res.json(await noticeTarget(req, config, req.params.id));
   });
   return router;
 }

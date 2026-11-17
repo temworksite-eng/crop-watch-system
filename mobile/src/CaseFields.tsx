@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { AnalysisPanel } from './AnalysisPanel';
+import { cancelPendingAnalysis } from './analysisQueue';
 import { useCopy } from './copy';
 import { api } from './api';
 import type { Case, Profile } from './contracts';
@@ -22,7 +23,6 @@ export function CaseFields({ data, profile, online }: { data: Case; profile: Pro
   const endpoint = '/incidents/' + data.incident.id;
   const [label, setLabel] = useState('');
   const [category, setCategory] = useState('');
-  const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const verified = useResource(async () => {
@@ -69,17 +69,7 @@ export function CaseFields({ data, profile, online }: { data: Case; profile: Pro
       <Badge warm>{ai.data.inferenceAvailable ? 'Research module' : 'Research module · Model pending'}</Badge>
       <Text style={s.muted}>A Technician reviews any possible matches. Normal reporting is available without research consent.</Text>
       <AnalysisPanel endpoint={endpoint} profile={profile} online={online} images={images}
-        allowedImages={ai.data.items.filter(row => !row.revoked_at).map(row => row.image_id)} afterConsent={ai.refresh} />
-      {ai.data.consentAvailable && profile.role === 'farmer' && images.length > 0 && <>
-        <Select label="Photo for research consent" options={images} value={photo} onChange={setPhoto} translateOptions={false} />
-        <Button label="Review photo consent" tone="secondary" disabled={busy || !photo} onPress={() => Alert.alert(
-          'Optional photo research consent',
-          'Allow a validated CropWatch research model to analyse this specific photo if the pilot is approved. This choice is separate from permission to train a model. You can withdraw consent from this case.',
-          [{ text: 'Keep reporting without AI', style: 'cancel' }, { text: 'Allow analysis', onPress: () => {
-            void save('/ai-research/consent', { image_id: photo, allow: true }, ai.refresh);
-          } }],
-        )} />
-      </>}
+        crop={data.incident.crop} afterConsent={ai.refresh} />
       {ai.data.items.map(item => <View key={item.id} style={{ gap: 7 }}>
         <Text style={s.label}>{images.find(image => image.value === item.image_id)?.label ?? 'Report photo'} · {item.state}</Text>
         {!!item.model_name && <Text style={s.muted}>{item.model_name} {item.model_version} · {item.analyzed_at ? dateText(item.analyzed_at) : ''}</Text>}
@@ -91,9 +81,12 @@ export function CaseFields({ data, profile, online }: { data: Case; profile: Pro
           <Button key={decision} label={decision} tone="secondary" disabled={busy} onPress={() => {
             void save('/ai-research/' + item.id + '/review', { decision }, ai.refresh);
           }} />)}</View>}
-        {profile.role === 'farmer' && !item.revoked_at && <Button label="Withdraw consent" tone="quiet" disabled={busy} onPress={() => {
-          void save('/ai-research/consent', { image_id: item.image_id, allow: false }, ai.refresh);
-        }} />}
+        {profile.role === 'farmer' && !item.revoked_at && <Button label="Withdraw consent" tone="quiet" disabled={busy}
+          onPress={() => Alert.alert(t('Withdraw research consent?'),t('This photo will be unavailable for future research analysis.'),[
+            { text:t('Cancel'),style:'cancel' },
+            { text:t('Withdraw consent'),onPress:() => { void cancelPendingAnalysis(profile.id,endpoint,item.image_id)
+              .catch(() => undefined).then(() => save('/ai-research/consent', { image_id: item.image_id, allow:false }, ai.refresh)); } },
+          ])} />}
       </View>)}
     </Card>}
     <Message text={error} error />

@@ -30,7 +30,12 @@ async function runReportQueue(original, effects) {
   /** @param {Receipt} confirmed */
   async function submitted(confirmed) {
     if (!confirmed?.reference_number) throw new Error('The server has yet to return a report reference. Retry to check its receipt.');
-    await save({ receipt: confirmed, files: [], pending: false, status: 'submitted', savedAt: new Date().toISOString() });
+    const analysis = draft.analysis;
+    const imageId = analysis && draft.files.find(file => file.id === analysis.fileId)?.stageId;
+    await save({
+      receipt: confirmed, files: [], pending: false, status: 'submitted', savedAt: new Date().toISOString(),
+      ...(analysis?.state === 'prepared' ? { analysis: { ...analysis, imageId, state: imageId ? 'waiting' : 'failed' } } : {}),
+    });
   }
   await persist(draft);
   try {

@@ -82,6 +82,25 @@ test('the mobile queue preserves its copy when a different device has already su
   assert.deepEqual(stored.receipt, confirmed);
 });
 
+test('a confirmed report preserves the selected attachment and consent across device restart and cleanup', async () => {
+  let stored;
+  const analysis = { fileId:seed.files[1].id, modelVersion:'test-version', requestId:'fixed-request', state:'prepared' };
+  await runReportQueue({ ...seed, analysis }, {
+    persist: async draft => { stored = JSON.parse(JSON.stringify(draft)); },
+    receipt: async () => undefined,
+    saveRevision: async draft => draft.version + 1,
+    readyFiles: async () => new Set(),
+    upload: async (_, item) => 'saved-' + item.id,
+    send: async () => confirmed,
+    online: async () => true,
+    announceSubmit: () => {},
+    signal: new AbortController().signal,
+  });
+  assert.equal(stored.status,'submitted');
+  assert.deepEqual(stored.files,[]);
+  assert.deepEqual(stored.analysis,{...analysis,imageId:'saved-' + seed.files[1].id,state:'waiting'});
+});
+
 test('queue refuses a stale draft version before uploading and retains report fields', async () => {
   let stored;
   await runReportQueue(seed, {

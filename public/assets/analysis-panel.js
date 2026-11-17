@@ -1,6 +1,8 @@
 import { api, busy, confirmAction, dateText, escapeHtml, notice } from './ui.js';
 import { qualityLabels } from './plant-frame.js';
 import { tr } from './i18n.js';
+import { newKey } from './ids.js';
+import { flushPhotos, pendingPhotos, queuePhoto, removeQueuedPhotos, requestPhoto } from './photo-request.js';
 
 export const analysisLabels = {
   queued: 'Waiting for analysis', running: 'Analyzing photo…', failed: 'Analysis could not finish',
@@ -14,18 +16,23 @@ export const analysisLabels = {
 const t = label => escapeHtml(tr(label));
 const labelFor = key => t(analysisLabels[key] || 'Unavailable');
 
-export async function fillAnalysisPanel(root, base, profile, photos, research, refresh) {
+export async function fillAnalysisPanel(root, base, profile, photos, crop, refresh) {
   if (!root) return;
   let snapshot;
   async function draw() {
     const current = await api(base + '/analysis');
+    const pending = profile.role === 'farmer' ? await pendingPhotos(profile.id, base).catch(() => []) : [];
     if (!root.isConnected) return;
     snapshot = current;
-    const liveConsents = new Set(research.items.filter(row => !row.revoked_at).map(row => row.image_id));
     const available = profile.role === 'farmer' && current.available && photos.length;
     root.innerHTML = `<p class="hint">${t('Check photo analysis in this report. Only a Technician can verify findings.')}</p>
+      ${profile.role === 'farmer' && !current.available ? `<p class="notice">${t(crop.trim().toLowerCase() === 'rice'
+        ? 'Photo analysis is temporarily unavailable.' : 'Photo analysis currently supports rice leaves only.')}</p>` : ''}
+      ${pending.length ? `<p>${t(pending.every(row => row.failed) ? 'Open the submitted report to review and retry photo analysis.'
+        : 'Photo analysis request saved for retry on this device.')}</p>
+        <button type="button" class="button quiet" data-remove-local>${t('Remove analysis request')}</button>` : ''}
       ${available ? `<p>${t('Research pilot for rice leaves')}: <strong>${escapeHtml(current.model.version)}</strong></p>
-        <p class="notice warning">${t('This research model has not passed validation for suggestions.')}</p>
+        ${current.model.suggestions_available ? '' : `<p class="notice warning">${t('This research model has not passed validation for suggestions.')}</p>`}
         <form data-analysis-request class="field-form"><div class="field"><label for="analysis-photo">${t('Select report photo')}</label>
         <select id="analysis-photo" name="image_id">${photos.map(([id, label]) =>
           `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`).join('')}</select></div>
@@ -39,6 +46,9 @@ export async function fillAnalysisPanel(root, base, profile, photos, research, r
         ${(job.outcome?.suggestions || []).map(row => `<p>${labelFor(row.label)} · ${Math.round(row.confidence*100)}% ${t('model confidence')}</p>`).join('')}
         ${job.reviews.map(row => `<p>${labelFor(row.decision)} · ${dateText(row.created_at,true)}
           ${row.note ? '<span data-user-content>' + escapeHtml(row.note) + '</span>' : ''}</p>`).join('')}
+        ${profile.role === 'farmer' && (['queued','running'].includes(job.state) || current.available && ['failed','cancelled'].includes(job.state))
+          ? `<button type="button" class="button quiet" data-job="${escapeHtml(job.id)}" data-job-action="${['queued','running'].includes(job.state) ? 'cancel' : 'retry'}">
+          ${t(['queued','running'].includes(job.state) ? 'Cancel analysis' : 'Retry analysis')}</button>` : ''}
         ${profile.role === 'technician' && job.outcome ? `<form class="field-form" data-analysis-review="${escapeHtml(job.id)}">
           <div class="field"><label for="decision-${escapeHtml(job.id)}">${t('Technician review')}</label>
           <select id="decision-${escapeHtml(job.id)}" name="decision">
@@ -62,14 +72,26 @@ export async function fillAnalysisPanel(root, base, profile, photos, research, r
       const form = event.currentTarget, image_id = form.elements.image_id.value;
       if (!await confirmAction(tr('Optional photo research consent'), tr('Allow analysis of this photo for this report. Training requires separate consent.'))) return;
       await action(form.querySelector('button'), async () => {
-        if (!liveConsents.has(image_id)) await api(base + '/ai-research/consent', { method:'POST', body:{ image_id, allow: true } });
-        try { await api(base + '/analysis', { method:'POST', body:{ image_id } }); }
-        catch { throw new Error(tr('Consent is saved. Retry the analysis request when the service is available.')); }
+        const id = newKey();
+        try { await requestPhoto(base, image_id, id, current.model.version); }
+        catch (error) {
+          if (error.status && error.status !== 429 && error.status < 500) throw error;
+          await queuePhoto(profile.id, base, image_id, id, current.model.version);
+        }
         await refresh();
       });
     });
+    root.querySelector('[data-remove-local]')?.addEventListener('click', event => {
+      void action(event.currentTarget, async () => { await removeQueuedPhotos(profile.id, base); await draw(); });
+    });
+    root.querySelectorAll('[data-job-action]').forEach(button => button.addEventListener('click', () => {
+      void action(button, async () => {
+        await api(base + '/analysis/' + encodeURIComponent(button.dataset.job), { method:'PATCH', body:{ action:button.dataset.jobAction } });
+        await draw();
+      });
+    }));
     root.querySelector('[data-analysis-refresh]')?.addEventListener('click', event => {
-      void action(event.currentTarget, draw);
+      void action(event.currentTarget, async () => { await flushPhotos(profile.id).catch(() => undefined); await draw(); });
     });
     root.querySelectorAll('form[data-analysis-review]').forEach(form => form.addEventListener('submit', event => {
       event.preventDefault();

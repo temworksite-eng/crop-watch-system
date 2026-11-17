@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import webPush from 'web-push';
+import { browserPushConfig, processWebPush, pushEndpoint, pushSubscription } from '../src/web-push.js';
+
+const vapid = { ...webPush.generateVAPIDKeys(), subject:'mailto:test@example.test' };
+const subscription = suffix => ({
+  endpoint:'https://fcm.googleapis.com/fcm/send/' + suffix,
+  keys:{p256dh:webPush.generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')},
+});
+
+test('browser notification config validates provider addresses, subscription keys and the VAPID key pair', () => {
+  const env = {
+    CROPWATCH_WEB_PUSH_ENABLED:'1', CROPWATCH_WEB_PUSH_SUBJECT:vapid.subject,
+    CROPWATCH_WEB_PUSH_PUBLIC_KEY:vapid.publicKey, CROPWATCH_WEB_PUSH_PRIVATE_KEY:vapid.privateKey,
+  };
+  assert.deepEqual(browserPushConfig(env),vapid);
+  assert.equal(browserPushConfig({...env,CROPWATCH_WEB_PUSH_PUBLIC_KEY:webPush.generateVAPIDKeys().publicKey}),null);
+  const sub = subscription('made-up-test-id');
+  assert.deepEqual(pushSubscription(sub),sub);
+  assert.equal(pushSubscription({...sub,keys:{...sub.keys,auth:'broken'}}),null);
+  for (const host of ['http://fcm.googleapis.com','https://fcm.googleapis.com.attacker.test',
+    'https://fcm.googleapis.com:8443','https://fcm.googleapis.com@127.0.0.1','https://127.0.0.1']) {
+    assert.equal(pushEndpoint(host + '/fcm/send/fake'),null);
+  }
+});
+
+test('the browser push worker uses the scoped inbox, retries provider failures and invalidates expired subscriptions', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const fixture = await readFile(new URL('database.test.js', import.meta.url), 'utf8');
+  await db.exec(fixture.match(/const baseSql = `([\s\S]*?)`;/)[1]);
+  const directory = new URL('../supabase/migrations/', import.meta.url);
+  const names = (await readdir(directory)).sort();
+  for (const file of names.filter(name => !name.endsWith('_cropwatch_caraga_locations.sql'))) {
+    await db.exec(await readFile(new URL(file,directory),'utf8'));
+  }
+  for (const file of names.slice(-3)) await db.exec(await readFile(new URL(file,directory),'utf8'));
+  const one = randomUUID(), two = randomUUID(), sessionA = randomUUID(), sessionB = randomUUID();
+  for (const [id,session] of [[one,sessionA],[two,sessionB]]) {
+    await db.query('insert into auth.users values ($1,$2,false)',[id,{full_name:'Test Member'}]);
+    await db.query('insert into auth.sessions values ($1,$2)',[session,id]);
+  }
+  const subA = subscription('a'), subB = subscription('b');
+  const register = (actor,session,item) => db.query('select cw_web_push_register($1,$2,$3,$4,$5)',
+    [actor,session,item.endpoint,item.keys.p256dh,item.keys.auth]);
+  await db.exec('set role authenticated');
+  await assert.rejects(register(one,sessionA,subA),{ code:'42501' });
+  await assert.rejects(db.query('select * from cropwatch_private.web_push_subscriptions'),{ code:'42501' });
+  await db.exec('set role service_role');
+  await assert.rejects(register(one,sessionB,subA),{code:'42501'});
+  await register(one,sessionA,subA); await register(one,sessionA,subA); await register(two,sessionB,subB);
+  await db.exec('reset role');
+  const notice = id => db.query("insert into notifications(recipient_id,title,message,event_type) values($1,'Private title','Private body','mao_advisory')", [id]);
+  await notice(one); await notice(two);
+  // Quiet hours span the current minute in Philippine time.
+  await db.query(`insert into cropwatch_private.push_quiet_hours(profile_id,starts,ends)
+    select $1,local_minutes,mod(local_minutes+15,1440)
+    from (select (extract(hour from now() at time zone 'Asia/Manila') * 60 + extract(minute from now() at time zone 'Asia/Manila'))::int local_minutes) t`,[one]);
+  const service = { rpc(name,args) { return { abortSignal:async () => {
+    const values = Object.values(args);
+    const isList = name.endsWith('_claim');
+    try {
+      const result = await db.query(`select ${isList ? '* from ' : ''}${name}(${values.map((_,i) => '$'+(i+1)).join(',')})${isList ? '' : ' value'}`,values);
+      return {data:isList ? result.rows : result.rows[0].value};
+    } catch (error) { return { error }; }
+  } }; } };
+  const run = async send => {
+    await db.exec('set role service_role');
+    try {return await processWebPush(service,vapid,{send});} finally {await db.exec('reset role');}
+  };
+  let calls = 0;
+  const accepted = await run(async (seen,body,options) => {
+    calls++;
+    assert.deepEqual(seen,subB);
+    assert.deepEqual(Object.keys(JSON.parse(body)).sort(),['message','notificationId']);
+    assert.ok(!body.includes('Private'));
+    assert.equal(options.topic.length,32);
+  });
+  assert.equal(accepted.accepted,1);
+  assert.equal(calls,1);
+  await db.exec('delete from cropwatch_private.push_quiet_hours; update cropwatch_private.web_push_deliveries set available_at=now()');
+  assert.equal((await run(async seen => {
+    assert.deepEqual(seen,subA);
+    throw Object.assign(new Error('Temporary'),{statusCode:503});
+  })).retry,1);
+  await db.exec('update cropwatch_private.web_push_deliveries set available_at=now()');
+  assert.equal((await run(async () => {throw Object.assign(new Error('Expired'),{statusCode:410});})).unregistered,1);
+  await notice(two);
+  await db.query('delete from auth.sessions where id=$1',[sessionB]);
+  assert.equal((await run(async () => assert.fail('Revoked subscription received a delivery'))).accepted,0);
+  assert.equal((await db.query('select count(*)::int n from cropwatch_private.web_push_subscriptions')).rows[0].n,0);
+});

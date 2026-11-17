@@ -35,9 +35,16 @@ export type FileInfo = { id: string; name: string; type: string; size: number; s
 export type LocalFile = FileInfo & { local: boolean; error?: string };
 export type Receipt = { id: string; reference_number: string; created_at: string };
 export type DraftStatus = 'saved' | 'waiting' | 'submitting' | 'submitted' | 'failed' | 'conflict';
+export type PhotoModel = { version: string; suggestions_available: boolean };
+export type PhotoOffer = { available: boolean; crops: string[]; model?: PhotoModel };
+export type DraftAnalysis = {
+  fileId: string; modelVersion: string; requestId: string; imageId?: string; jobId?: string;
+  state: 'prepared' | 'waiting' | 'requested' | 'failed' | 'cancelled';
+};
 export type Draft = {
   id: string; version: number; fields: Fields; files: LocalFile[]; status: DraftStatus;
   pending: boolean; savedAt: string; attempted?: boolean; error?: string; receipt?: Receipt;
+  analysis?: DraftAnalysis;
 };
 export type Snapshot = { fields: Fields; files: FileInfo[] };
 export type ServerDraft = { submission_key: string; version: number; snapshot: Snapshot; updated_at: string };

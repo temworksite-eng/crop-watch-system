@@ -33,6 +33,7 @@ export function stationOperationsMarkup(station, admin) {
     ${admin ? `<details><summary>${label('Station settings')}</summary>
       <p>${label('Provision or rotate the gateway key from the secure server console.')}</p>
       <p>${label('Station ID')} <code>${safe(station.id)}</code></p>
+      <section data-station-staff></section>
       <form data-station-form="threshold" class="field-form">
         <div class="field"><label for="threshold-sensor">${label('Sensor')}</label><select id="threshold-sensor" name="sensor_type">${readingOptions()}</select></div>
         <div class="field"><label for="threshold-low">${label('Lower threshold')}</label><input id="threshold-low" name="low" type="number" step="any" required></div>
@@ -70,4 +71,46 @@ export function mountStationOperations(root, station, feedback, refresh) {
       : { sensor_type:data.get('sensor_type'), low:Number(data.get('low')), high:Number(data.get('high')) };
     void send(event.submitter || form.querySelector('button'), { action,...payload });
   }));
+  const staff = root.querySelector('[data-station-staff]');
+  const base = '/api/stations/' + encodeURIComponent(station.id) + '/assignments';
+  if (staff) void drawStaff();
+  async function drawStaff() {
+    staff.innerHTML = `<h3>${label('Assigned station Technicians')}</h3><p role="status">${label('Loading station assignments…')}</p>`;
+    try {
+      const [{staff:members},{technicians}] = await Promise.all([api(base),api('/api/technicians')]);
+      if (!staff.isConnected) return;
+      const available = technicians.filter(row => !members.some(member => member.id === row.id));
+      staff.querySelector('[role=status]').replaceWith(document.createElement('div'));
+      staff.insertAdjacentHTML('beforeend', members.length ? '<ul>' + members.map(row =>
+        `<li><span data-user-content>${safe(row.full_name)}</span>${row.active ? '' : ' · ' + label('Inactive')}
+        <button class="button quiet" type="button" data-remove-technician="${safe(row.id)}">${label('Remove station assignment')}</button></li>`).join('') + '</ul>'
+        : `<p>${label('No Technicians assigned directly to this station.')}</p>`);
+      if (available.length) staff.insertAdjacentHTML('beforeend', `<form class="field-form">
+        <label for="station-technician">${label('Select a technician')}</label>
+        <select id="station-technician" name="technician" required>${available.map(row =>
+          `<option value="${safe(row.id)}" data-user-content>${safe(row.full_name)}</option>`).join('')}</select>
+        <button class="button outline" type="submit">${label('Assign Technician to station')}</button></form>`);
+      staff.querySelector('form')?.addEventListener('submit',event => {
+        event.preventDefault();
+        void assign(event.submitter,event.currentTarget.elements.technician.value,true);
+      });
+      staff.querySelectorAll('[data-remove-technician]').forEach(button => button.addEventListener('click',() => {
+        void assign(button,button.dataset.removeTechnician,false);
+      }));
+    } catch (error) {
+      notice(staff.querySelector('[role=status]') || feedback,error.message,'error');
+      const retry = document.createElement('button');
+      retry.className = 'button quiet'; retry.type = 'button'; retry.textContent = tr('Retry');
+      retry.addEventListener('click',drawStaff,{once:true}); staff.append(retry);
+    }
+  }
+  async function assign(button,technician,active) {
+    if (!await confirmAction(tr('Confirm station change'),button.textContent.trim())) return;
+    busy(button,true,tr('Saving…'));
+    try {
+      await api(base,{method:'PUT',body:{technician,active,confirmed:true}});
+      await drawStaff();
+    } catch (error) { notice(feedback,error.message,'error'); }
+    finally { busy(button,false); }
+  }
 }

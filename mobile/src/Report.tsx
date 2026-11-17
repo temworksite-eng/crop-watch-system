@@ -4,6 +4,7 @@ import geography from '../assets/caraga.json';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
 import { useCopy } from './copy';
 import { Files } from './Files';
+import { ReportPhotoSuggestions } from './ReportPhotoSuggestions';
 import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, s } from './ui';
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
@@ -66,11 +67,12 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount,a
   </Page>;
 }
 
-export function Report({ owner, draft, online, progress, guideEnabled, edit, sync, queue, discard, findServer, useServer, openCase }: {
+export function Report({ owner, draft, online, progress, guideEnabled, edit, sync, queue, discard, findServer, useServer, openCase, cancelPhoto }: {
   owner: string; draft: Draft; online: boolean; progress?: string; guideEnabled: boolean;
   edit: (draft: Draft) => Promise<void>; sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
   discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
   useServer: (draft: Draft, server: ServerDraft) => Promise<void>; openCase: (id: string) => void;
+  cancelPhoto: (draft: Draft) => Promise<void>;
 }) {
   const t = useCopy();
   const [step, setStep] = useState(0);
@@ -99,7 +101,7 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
     const next = { ...fieldsRef.current, ...values };
     fieldsRef.current = next;
     setFields(next);
-    try { await edit({ ...draft, fields: next }); }
+    try { await edit({ ...draft, fields: next, analysis: next.crop?.trim().toLowerCase() === 'rice' ? draft.analysis : undefined }); }
     catch (error) { setMessage(errorText(error)); }
   }
   async function run(work: () => Promise<void>) {
@@ -113,7 +115,9 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
     setMessage(''); setStep(value => value + 1);
   }
   const set = (key: keyof Fields) => (value: string) => { void update({ [key]: value }); };
-  const changeFiles = (files: LocalFile[]) => edit({ ...draft, fields: fieldsRef.current, files });
+  const changeFiles = (files: LocalFile[]) => edit({
+    ...draft, fields: fieldsRef.current, files, analysis: files.some(file => file.id === draft.analysis?.fileId) ? draft.analysis : undefined,
+  });
 
   return <Page>
     <Title title={draft.status === 'submitted' ? 'Report received' : 'Report an incident'}
@@ -122,6 +126,17 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
     <Message text={message || draft.error} error={Boolean(draft.error || (message && !['Saved on this device.', 'Draft synced to your account.'].includes(message)))} />
     {draft.receipt && <Card title={draft.receipt.reference_number}>
       <Text style={s.text}>{draft.status === 'submitted' ? 'The agriculture office received your report.' : 'A report with this reference already exists.'}</Text>
+      {draft.status === 'submitted' && draft.analysis && <View style={{ gap: 5 }}>
+        <Text style={s.label}>{t('AI Photo Suggestions')}</Text>
+        <Message text={({
+          prepared: 'Analysis starts after the report reaches CropWatch.',
+          waiting: online ? 'Photo analysis request saved for retry on this device.' : 'Analysis will wait for a connection.',
+          requested: 'Waiting for analysis', failed: 'Open the submitted report to review and retry photo analysis.',
+          cancelled: 'Analysis cancelled',
+        })[draft.analysis.state]} />
+        {draft.analysis.state === 'waiting' && <Button label="Remove analysis request" tone="quiet" disabled={busy}
+          onPress={() => { void run(() => cancelPhoto(draft)); }} />}
+      </View>}
       <Button label="Open submitted report" onPress={() => openCase(draft.receipt!.id)} />
     </Card>}
     {draft.status === 'submitted' ? null : <>
@@ -195,7 +210,11 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
             <Field label="Symptoms (optional)" maxLength={500} value={fields.symptoms || ''} onChangeText={set('symptoms')} />
             <Field label="What did you observe?" multiline maxLength={2000} value={fields.description || ''} onChangeText={set('description')} />
           </>}
-          {step === 1 && <Files owner={owner} files={draft.files} change={changeFiles} disabled={busy} guideEnabled={guideEnabled} crop={fields.crop} />}
+          {step === 1 && <>
+            <Files owner={owner} files={draft.files} change={changeFiles} disabled={busy} guideEnabled={guideEnabled} crop={fields.crop} />
+            <ReportPhotoSuggestions owner={owner} crop={fields.crop} files={draft.files} online={online} disabled={busy} selection={draft.analysis}
+              change={analysis => edit({ ...draft, fields: fieldsRef.current, analysis })} />
+          </>}
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
             <Text style={s.text}>{displayArea}</Text>
@@ -205,7 +224,8 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
             {!!fields.symptoms && <Text style={s.muted}>{fields.symptoms}</Text>}
             <Files owner={owner} files={draft.files} change={changeFiles} disabled />
             <Text style={s.muted}>The agriculture office can review the report and its attachments after receiving them.</Text>
-            <Text style={s.muted}>AI photo research consent is optional and can be reviewed on a submitted case when the research pilot is available.</Text>
+            <Text style={s.muted}>{t(draft.analysis ? 'Analysis starts after the report reaches CropWatch.'
+              : 'Photo analysis is optional. You can submit this report without it.')}</Text>
             <Message text={online ? 'CropWatch shows a reference number when the server receives the report.'
               : 'Offline. This report will wait on this device until CropWatch reconnects.'} />
           </>}

@@ -1,6 +1,7 @@
 import { escapeHtml, icon, roleLabels, rolePaths } from './ui.js';
 import { siteContext } from './site.js';
 import { label } from './locale.js';
+import { offlineOwner, recordOfflineOwner } from './report-vault.js';
 
 const main = document.querySelector('#main');
 const path = location.pathname.replace(/\/$/, '');
@@ -42,13 +43,24 @@ function navigation(profile, language) {
 
 try {
   const { profile, language, contactRequired } = await siteContext;
+  recordOfflineOwner(profile);
   if (!profile) {
     location.replace('/sign-in?reason=session' + (path === '/farmer/report' ? '&next=report' : ''));
   } else {
     if (contactRequired && path !== '/profile' && !path.startsWith('/profiles/')) { location.replace('/profile?required=phone'); }
     else {
     navigation(profile, language);
-    if (path === '/farmer/report') await (await import('./report.js')).renderReport(main, profile);
+    if (profile.role === 'farmer') {
+      const flush = () => { void import('./photo-request.js').then(({ flushPhotos }) => flushPhotos(profile.id)).catch(() => undefined); };
+      addEventListener('online', flush);
+      flush();
+    }
+    if (path === '/farmer/report') {
+      if (isSecureContext && 'serviceWorker' in navigator) {
+        void navigator.serviceWorker.register('/cropwatch-worker.js', { scope:'/' }).catch(() => undefined);
+      }
+      await (await import('./report.js')).renderReport(main, profile);
+    }
     else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
     else if (path === '/profile' || path.startsWith('/profiles/')) await (await import('./settings.js')).renderAccount(main, profile, path.startsWith('/profiles/') ? path.split('/')[2] : null);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
@@ -63,7 +75,11 @@ try {
     }
   }
 } catch (error) {
-  main.innerHTML = `<section class="panel padded"><h1>Workspace unavailable</h1>
+  const local = path === '/farmer/report' && !navigator.onLine && offlineOwner();
+  if (local) {
+    await (await import('./report.js')).renderReport(main, local, { offline:true });
+    addEventListener('storage', event => { if (!offlineOwner()) location.reload(); });
+  } else main.innerHTML = `<section class="panel padded"><h1>Workspace unavailable</h1>
     <p class="notice error" role="status">${escapeHtml(error.message)}</p>
     <div class="button-row"><a class="button primary" href="/dashboard">Try my dashboard again</a><a class="button outline" href="/">Return home</a></div></section>`;
 }

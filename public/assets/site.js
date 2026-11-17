@@ -2,6 +2,7 @@ import { api, busy, dateText, escapeHtml, icon, loading, notice, roleLabels, rol
 import { getLanguage, initializeLanguage, saveLanguage, tr } from './i18n.js';
 import { avatar } from './profiles.js';
 import { label } from './locale.js';
+import { clearOfflineOwner } from './report-vault.js';
 
 const path = location.pathname.replace(/\/$/, '') || '/';
 const publicHeader = !document.body.classList.contains('workspace');
@@ -183,6 +184,8 @@ function bindAccount() {
     busy(signOut, true, 'Signing out…');
     try {
       await api('/api/auth/sign-out', { method: 'POST', redirectOnAuth: false });
+      clearOfflineOwner();
+      void import('./web-push.js').then(({ forgetBrowserPush }) => forgetBrowserPush()).catch(() => undefined);
       location.assign('/sign-in?reason=signed-out');
     } catch (error) {
       notice(feedback, error.message, 'error');

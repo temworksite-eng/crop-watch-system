@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { api } from './api';
 import { useCopy } from './copy';
-import { Badge, Button, Card, Field, Message, Select, dateText, errorText, s } from './ui';
+import { Badge, Button, Card, Field, Message, Select, dateText, errorText, s, useResource } from './ui';
 
 export const sensorNames = {
   soil_moisture:'Soil moisture', air_temperature:'Air temperature', relative_humidity:'Relative humidity',
@@ -17,6 +17,53 @@ export type StationOperationsData = {
     acknowledged_at?:string; resolved_at?:string }[];
   maintenance_history?: { note:string; paused:boolean; created_at:string }[];
 };
+
+type StationTechnician = { id:string; full_name:string; active?:boolean };
+function StationStaff({ owner, station, disabled }: { owner:string; station:string; disabled:boolean }) {
+  const t = useCopy();
+  const [selected,setSelected] = useState('');
+  const [saving,setSaving] = useState(false);
+  const [message,setMessage] = useState('');
+  const base = '/stations/' + station + '/assignments';
+  const staff = useResource(async () => {
+    if (disabled) return;
+    const [members,directory] = await Promise.all([
+      api<{staff:StationTechnician[]}>(owner,base), api<{technicians:StationTechnician[]}>(owner,'/technicians'),
+    ]);
+    return {members:members.staff,directory:directory.technicians};
+  }, [owner,station,disabled]);
+  const addable = (staff.data?.directory ?? []).filter(item => !staff.data?.members.some(member => member.id === item.id));
+  function confirm(technician:string, active:boolean) {
+    Alert.alert(t('Confirm station change'), t(active ? 'Assign Technician to station' : 'Remove station assignment'),[
+      {text:t('Cancel'),style:'cancel'},
+      {text:t('Confirm'),onPress:async () => {
+        setSaving(true);setMessage('');
+        try {
+          await api(owner,base,{method:'PUT',body:{technician,active,confirmed:true}});
+          setSelected('');staff.refresh();
+        } catch (problem) {setMessage(errorText(problem));}
+        finally {setSaving(false);}
+      }},
+    ]);
+  }
+  return <View style={{ gap:8 }}>
+    <Text accessibilityRole="header" style={s.label}>{t('Assigned station Technicians')}</Text>
+    <Message text={message || staff.error} error />
+    {staff.loading && <Message text="Loading station assignments…" />}
+    {staff.data && <>
+      {!staff.data.members.length && <Message text="No Technicians assigned directly to this station." />}
+      {staff.data.members.map(row => <View style={s.row} key={row.id}>
+        <Text style={s.text}>{row.full_name}{row.active === false ? ' · ' + t('Inactive') : ''}</Text>
+        <Button label="Remove station assignment" tone="quiet" disabled={disabled || saving} onPress={() => confirm(row.id,false)} />
+      </View>)}
+      <Select label="Select a technician" options={addable.map(row => ({value:row.id,label:row.full_name}))}
+        value={selected} onChange={setSelected} translateOptions={false} />
+      <Button label="Assign Technician to station" tone="secondary" disabled={disabled || saving || !addable.some(row => row.id === selected)}
+        onPress={() => confirm(selected,true)} />
+    </>}
+    {staff.error && <Button label="Retry" tone="quiet" disabled={disabled || saving} onPress={staff.refresh} />}
+  </View>;
+}
 
 export function StationOperations({ owner, station, admin, online, refresh }: {
   owner:string; station:StationOperationsData; admin:boolean; online:boolean; refresh:() => void;
@@ -75,6 +122,7 @@ export function StationOperations({ owner, station, admin, online, refresh }: {
       {configuration && <>
         <Text style={s.muted}>{t('Provision or rotate the gateway key from the secure server console.')}</Text>
         <Text selectable style={s.muted}>{t('Station ID')} · {station.id}</Text>
+        <StationStaff owner={owner} station={station.id} disabled={!online} />
         <Field label="Maintenance note" value={note} onChangeText={setNote} maxLength={300} multiline />
         <Button label={station.maintenance?'End maintenance':'Start maintenance'} tone="secondary" disabled={offline || note.trim().length < 3}
           onPress={() => perform(station.maintenance?'End maintenance':'Start maintenance',{ action:'maintenance',note,paused:!station.maintenance })} />

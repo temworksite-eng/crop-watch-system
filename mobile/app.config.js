@@ -7,13 +7,13 @@ module.exports = {
   expo: {
     name: 'CropWatch Caraga',
     slug: 'cropwatch-caraga',
-    version: '2.1.0',
+    version: '2.1.1',
     scheme: 'cropwatch',
     orientation: 'default',
     icon: './assets/icon.png',
     android: {
       package: 'ph.cropwatch.caraga',
-      versionCode: 4,
+      versionCode: 5,
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       ...(googleServicesFile ? { googleServicesFile } : {}),
