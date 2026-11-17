@@ -13,7 +13,12 @@
     "demo:accounts": "node --env-file-if-exists=.env scripts/demo-accounts.js",
     "test": "node --test",
     "test:supabase": "node --env-file-if-exists=.env scripts/check-supabase.js",
-    "push:deliver": "node --env-file-if-exists=.env scripts/deliver-mobile-push.js"
+    "analysis:register": "node --env-file-if-exists=.env scripts/run-analysis.js register",
+    "analysis:deliver": "node --env-file-if-exists=.env scripts/run-analysis.js",
+    "station:ops": "node --env-file-if-exists=.env scripts/manage-station.js",
+    "push:deliver": "node --env-file-if-exists=.env scripts/deliver-mobile-push.js",
+    "ops:export": "node --env-file-if-exists=.env scripts/export-operations.js",
+    "ops:prune": "node --env-file-if-exists=.env scripts/prune-operations.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
+import { AnalysisPanel } from './AnalysisPanel';
+import { useCopy } from './copy';
 import { api } from './api';
 import type { Case, Profile } from './contracts';
 import { Badge, Busy, Button, Card, Field, Message, Select, dateText, errorText, s, useResource } from './ui';
 
-type Finding = { category: string; condition: string; created_at: string };
+type Finding = { category: string; condition: string; created_at: string; impact?:string };
 type ResearchItem = {
   id: string; image_id: string; state: string; consented_at: string; revoked_at?: string;
   model_name?: string; model_version?: string; analyzed_at?: string;
@@ -15,6 +17,8 @@ type Research = { items: ResearchItem[]; consentAvailable: boolean; inferenceAva
 const categories = ['Pest','Disease','Abiotic stress','Other','Inconclusive'];
 
 export function CaseFields({ data, profile, online }: { data: Case; profile: Profile; online: boolean }) {
+  const t=useCopy();
+  const [impact,setImpact]=useState('');
   const endpoint = '/incidents/' + data.incident.id;
   const [label, setLabel] = useState('');
   const [category, setCategory] = useState('');
@@ -45,15 +49,18 @@ export function CaseFields({ data, profile, online }: { data: Case; profile: Pro
       {verified.loading && online && <Busy />}
       {verified.data?.finding && <View style={{ gap: 4 }}>
         <Text style={s.label}>{verified.data.finding.category}</Text><Text style={s.text}>{verified.data.finding.condition}</Text>
+        {!!verified.data.finding.impact && <Text style={s.muted}>{t('Verified impact')} · {t(verified.data.finding.impact)}</Text>}
       </View>}
       {verified.error && online && <Message text="Structured findings are currently unavailable." />}
       {profile.role === 'technician' && data.incident.verified_at && verified.data && !verified.data.finding && <>
         <Select label="Finding category" value={category} options={categories.map(value => ({ value, label: value }))} onChange={setCategory} />
         <Field label="Verified condition or finding" value={label} maxLength={120} onChangeText={setLabel} />
+        <Select label="Verified impact (optional)" options={[{value:'',label:'Unrecorded'},
+          ...['Low','Moderate','High'].map(value=>({value,label:value}))]} value={impact} onChange={setImpact} />
         <Button label="Record verified finding" disabled={busy || !online || !category || label.trim().length < 3} onPress={() =>
           Alert.alert('Record this finding?', 'The finding will appear in this case and staff summaries.', [
             { text: 'Cancel', style: 'cancel' }, { text: 'Record', onPress: () => {
-              void save('/verified-finding', { category, condition: label }, verified.refresh);
+              void save('/verified-finding', { category, condition: label, impact:impact||null }, verified.refresh);
             } },
           ])} />
       </>}
@@ -61,8 +68,10 @@ export function CaseFields({ data, profile, online }: { data: Case; profile: Pro
     {ai.data && <Card title="AI-assisted suggestions">
       <Badge warm>{ai.data.inferenceAvailable ? 'Research module' : 'Research module · Model pending'}</Badge>
       <Text style={s.muted}>A Technician reviews any possible matches. Normal reporting is available without research consent.</Text>
+      <AnalysisPanel endpoint={endpoint} profile={profile} online={online} images={images}
+        allowedImages={ai.data.items.filter(row => !row.revoked_at).map(row => row.image_id)} afterConsent={ai.refresh} />
       {ai.data.consentAvailable && profile.role === 'farmer' && images.length > 0 && <>
-        <Select label="Photo for research consent" options={images} value={photo} onChange={setPhoto} />
+        <Select label="Photo for research consent" options={images} value={photo} onChange={setPhoto} translateOptions={false} />
         <Button label="Review photo consent" tone="secondary" disabled={busy || !photo} onPress={() => Alert.alert(
           'Optional photo research consent',
           'Allow a validated CropWatch research model to analyse this specific photo if the pilot is approved. This choice is separate from permission to train a model. You can withdraw consent from this case.',

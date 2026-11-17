@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { randomUUID } from 'expo-crypto';
 import { api, apiUrl, ApiError, getAccess } from './api';
-import { eraseFile } from './device';
+import { clearCache,eraseFile,loadCache,storeCache } from './device';
+import { useCopy } from './copy';
 import { CaseFields } from './CaseFields';
 import { ReportRow } from './Home';
 import { caseStatuses } from './Map';
@@ -49,19 +50,36 @@ function choices(data: Case, profile: Profile) {
   return available;
 }
 export function IncidentList({ profile, online, open }: { profile: Profile; online: boolean; open: (id: string) => void }) {
+  const t=useCopy();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const useCache = profile.role==='farmer' && page===1 && !query && !status;
+  const cache = useResource(() => !online && useCache ? loadCache<Incident[]>(profile.id,'farmer-reports',24*60*60_000).catch(() => undefined)
+    : Promise.resolve(undefined),[profile.id,online,useCache]);
   const result = useResource(async () => {
     if (!online) return;
-    return api<{ incidents: Incident[]; pages: number }>(profile.id,
-      '/incidents?' + new URLSearchParams({ page: String(page), status, q: query }).toString());
+    try {
+      const value = await api<{ incidents: Incident[]; pages: number }>(profile.id,
+        '/incidents?' + new URLSearchParams({ page:String(page), status, q:query }).toString());
+      if (useCache) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
+        ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
+      return value;
+    } catch (error) {
+      if (useCache && error instanceof ApiError && [401,403,404].includes(error.status)) void clearCache(profile.id,'farmer-reports');
+      throw error;
+    }
   }, [profile.id, page, query, status, online]);
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
-    {!online && <Message text="Connect to load reports. Saved drafts remain available on this device." />}
+    {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
+      : 'Connect to load reports. Saved drafts remain available on this device.'} />}
+    {!online && cache.data?.data.map(item => <Card key={item.id} title={item.reference_number}>
+      <Text style={s.text}>{item.crop} · {item.location.label}</Text><StatusPill status={item.status} />
+      <Text style={s.muted}>{t('Last synchronized')} · {dateText(new Date(cache.data!.at).toISOString())}</Text>
+    </Card>)}
     <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
       value={status} onChange={value => { setPage(1); setStatus(value); }} />
     <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
@@ -138,12 +156,30 @@ function CasePeople({ owner, people }: { owner: string; people: Person[] }) {
   </>;
 }
 
-export function CaseView({ profile, id, online, refreshVersion }: { profile: Profile; id: string; online: boolean; refreshVersion: number }) {
+function CaseThumbnail({ owner, uri }: { owner:string; uri:string }) {
+  const t=useCopy();
+  const token=useResource(() => getAccess(owner).then(session=>session.access_token),[owner,uri]);
+  const [failed,setFailed]=useState(false);
+  if (!token.data || failed) return null;
+  return <Image source={{ uri,headers:{ Authorization:'Bearer '+token.data } }} contentFit="cover" cachePolicy="none"
+    accessibilityLabel={t('Report attachment preview')} onError={() => setFailed(true)}
+    style={{ width:76,height:76,borderRadius:13,backgroundColor:colors.sage }} />;
+}
+
+export function CaseView({ profile, id, online, refreshVersion,openStation }: { profile: Profile; id: string; online: boolean; refreshVersion: number;openStation:(id:string)=>void }) {
   const detail = useResource(async () => {
     if (online) return api<Case>(profile.id, '/incidents/' + id);
   }, [profile.id, id, online, refreshVersion]);
   const [success, setSuccess] = useState('');
   const data = online ? detail.data : undefined;
+  const area = data?.incident.barangay_code;
+  const stationContext = useResource(async () => {
+    if (!online || profile.role==='farmer' || !area) return [];
+    const flags = await api<{sensors:boolean}>(profile.id,'/field-tools').catch(() => undefined);
+    if (!flags?.sensors) return [];
+    const {stations} = await api<{stations:{id:string;name:string;state:string;area_code:string}[]}>(profile.id,'/stations');
+    return stations.filter(row=>row.area_code===area);
+  },[profile.id,profile.role,online,area,refreshVersion]);
   if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." /></Page>;
   if (!data) return <Page><Title title="Report details" />
     {detail.loading ? <Busy /> : <><Message text={detail.error} error /><Button label="Check case access again" onPress={detail.refresh} /></>}
@@ -152,11 +188,17 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
   const base = '/incidents/' + id;
   const media = (action: string | null) => data.attachments.filter(item => item.action_id === action).map(item =>
     ({ uri: apiUrl(base + '/media/' + item.id), name: item.original_name, type: item.content_type }));
+  const thumbnail = media(null).find(row => row.type.startsWith('image/'))?.uri
+    ?? (data.photos.length ? apiUrl(base+'/photos/'+data.photos[0].id) : undefined);
   return <Page>
     <Card>
+      <View style={{ flexDirection:'row',alignItems:'flex-start',gap:11 }}>
+      {!!thumbnail && <CaseThumbnail owner={profile.id} uri={thumbnail} />}
+      <View style={{ flex:1,gap:6 }}>
       <Title title={incident.reference_number} subtitle={incident.crop + ' · ' + incident.location.label} />
       <StatusPill status={incident.status} />
       <Text style={s.muted}>Reported {dateText(incident.created_at)}</Text>
+      </View></View>
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
@@ -173,6 +215,12 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
       }))]} />
     </Card>
     <CaseFields data={data} profile={profile} online={online} />
+    {!!stationContext.data?.length && <Card title="Stations in the reporting area">
+      {stationContext.data.map(station=><View key={station.id} style={s.row}>
+        <Text style={[s.text,{flex:1}]}>{station.name}</Text><StatusPill status={station.state} />
+        <Button label="View station readings" tone="quiet" onPress={()=>openStation(station.id)} />
+      </View>)}
+    </Card>}
     {(assignment || data.people.length > 0) && <Card title="People on this case">
       {!!assignment && <Text style={s.text}>Assigned to {assignment.technician_name} by {assignment.administrator_name}</Text>}
       <CasePeople owner={profile.id} people={data.people} />

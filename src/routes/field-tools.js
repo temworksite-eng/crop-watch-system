@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { modelBenchmark } from '../analysis.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
@@ -6,15 +6,12 @@ import { barangays, municipalities, reportLocation } from '../geography.js';
 import { roleRequired } from '../middleware/session.js';
 import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
+import { signedHeaders, matchesGatewaySignature, credentialHash } from '../station-signature.js';
+import sensorRules from '../../pilots/sensor/catalog.json' with { type: 'json' };
 import { readCase } from './incidents.js';
 import { csvRows, filteredReports, reportFilters } from './report-filters.js';
 
-const sensorRules = {
-  soil_moisture: ['%', 0, 100], air_temperature: ['°C', -40, 85],
-  relative_humidity: ['%', 0, 100], rainfall: ['mm', 0, 500], soil_ph: ['pH', 0, 14],
-};
 const diagnosisCategories = ['Pest', 'Disease', 'Abiotic stress', 'Other', 'Inconclusive'];
-const hash = (credential) => createHash('sha256').update(credential).digest('hex');
 const fieldLimit = () => rateLimit({
   windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false,
   message: { error: 'Too many requests. Retry in a minute.' },
@@ -51,16 +48,50 @@ function readingBatch(body) {
   return { readings: checked, power };
 }
 
+function gatewayHealth(body) {
+  const health = body?.health ?? {};
+  const rules = {
+    firmware: value => typeof value === 'string' && /^[a-zA-Z0-9 ._+/-]{1,64}$/.test(value),
+    signal_dbm: value => Number.isInteger(value) && value >= -160 && value <= 0,
+    queue_depth: value => Number.isInteger(value) && value >= 0 && value <= 1_000_000,
+    buffer_full: value => typeof value === 'boolean',
+  };
+  if (typeof health !== 'object' || Array.isArray(health) || Object.entries(health).some(([key, value]) =>
+    !Object.hasOwn(rules, key) || !rules[key](value))) throw new HttpError(422, 'Check the gateway health fields.');
+  return health;
+}
+
 export function gatewayRoutes(config, clients) {
   const router = Router();
-  router.post('/stations/:id/readings', fieldLimit(), async (req, res) => {
+  const stationLimit = rateLimit({
+    windowMs: 60_000, limit: 90, keyGenerator: req => req.params.id,
+    standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Station syncing is temporarily throttled.' },
+  });
+  async function authenticate(req, res, next) {
     if (!clients || !config.fieldSensors) throw new HttpError(503, 'The CropWatch sensor pilot is disabled.');
-    const token = /^Bearer (cws_[a-f0-9]{64})$/.exec(req.get('authorization') || '')?.[1];
-    if (!isUuid(req.params.id) || !token) throw new HttpError(401, 'Station credentials are unavailable.');
+    const signed = signedHeaders(req);
+    if (signed) {
+      const key = dataOf(await clients.service.rpc('cw_station_verify_key', { p_id: signed.id }));
+      if (matchesGatewaySignature(key, signed, req.gatewayBytes)) {
+        req.stationAuth = { key, signed };
+        return next();
+      }
+    } else if (config.legacyGateway && !req.get('x-cw-signature')) {
+      const token = /^Bearer (cws_[a-f0-9]{64})$/.exec(req.get('authorization') || '')?.[1];
+      if (isUuid(req.params.id) && token) {
+        req.stationAuth = { key: credentialHash(token) };
+        return next();
+      }
+    }
+    throw new HttpError(401, 'Station signature is unavailable. Check the gateway clock and credential.');
+  }
+  router.post('/stations/:id/readings', fieldLimit(), authenticate, stationLimit, async (req, res) => {
     const { readings, power } = readingBatch(req.body);
-    const result = await clients.service.rpc('cw_station_ingest', {
-      p_id: req.params.id, p_hash: hash(token), p_readings: readings, p_power: power,
-    });
+    const { key, signed } = req.stationAuth;
+    const params = { p_id: req.params.id, p_hash: key, p_readings: readings, p_power: power };
+    const result = signed ? await clients.service.rpc('cw_station_ingest_signed', { ...params,
+      p_nonce: signed.nonce, p_sent: new Date(Number(signed.time)*1000).toISOString(), p_health: gatewayHealth(req.body),
+    }) : await clients.service.rpc('cw_station_ingest', params);
     if (result.error?.code === '42501') throw new HttpError(401, 'Station credentials are unavailable.');
     res.json({ accepted_through: mutationData(result) });
   });
@@ -76,6 +107,13 @@ export function analyticsCsv(result) {
     conditions: 'Technician verified condition', status: 'Current case status', period: 'Submission month', workload: 'Open assigned cases' };
   result.groups.forEach(({ kind, label, total }) => rows.push([titles[kind] || kind, label, total]));
   result.geography.forEach(({ label, total }) => rows.push(['Current-year municipality, suppressed below five distinct Farmers', label, total]));
+  result.operations?.groups.forEach(({ kind,label,total }) => rows.push([kind,label,total]));
+  result.operations?.stations.forEach(({ label,observed_hours,expected_hours }) => {
+    rows.push(['Hours with gateway contact',label,observed_hours], ['Estimated hours in station observation window',label,expected_hours]);
+  });
+  result.operations?.benchmark.classes.forEach(({ label,precision,recall,f1,support }) => {
+    for (const [metric,value] of Object.entries({precision,recall,f1,support})) rows.push(['Research benchmark '+metric,label,value]);
+  });
   return csvRows(rows);
 }
 
@@ -85,6 +123,26 @@ export function fieldRoutes(config, requireSession) {
 
   const permitted = { sensors: config.fieldSensors, aiConsent: config.aiConsent, photoGuide: config.photoGuide };
   const availability = async (req) => mutationData(await req.db.rpc('cw_field_preferences'));
+  router.get('/push/quiet-hours', requireSession, async (req,res) => {
+    res.json({ quiet:mutationData(await req.db.rpc('cw_quiet_hours', { p_write:false,p_start:null,p_end:null })) });
+  });
+  router.patch('/push/quiet-hours', requireSession, writeLimit, async (req,res) => {
+    const { start, end } = req.body ?? {};
+    if (!(start === null && end === null) && (!Number.isInteger(start) || !Number.isInteger(end)
+      || start < 0 || start > 1439 || end < 0 || end > 1439 || start === end)) {
+      throw new HttpError(422, 'Choose different quiet-hour start and end times.');
+    }
+    res.json({ quiet:mutationData(await req.db.rpc('cw_quiet_hours', { p_write:true,p_start:start,p_end:end })) });
+  });
+  router.post('/field-tools/advisories', requireSession, admin, writeLimit, async (req,res) => {
+    const { id, title, message, confirmed } = req.body ?? {};
+    if (!isUuid(id) || confirmed !== true || typeof title !== 'string' || typeof message !== 'string'
+      || /[\x00-\x1f\x7f]/.test(title) || /[\x00-\x08\x0b-\x1f\x7f]/.test(message)
+      || title.trim().length < 3 || title.trim().length > 100 || message.trim().length < 10 || message.trim().length > 1200) {
+      throw new HttpError(422, 'Confirm the advisory title and message.');
+    }
+    res.status(201).json({ id:mutationData(await req.db.rpc('cw_publish_advisory', { p_id:id,p_title:title,p_message:message })) });
+  });
   router.get('/field-tools', requireSession, async (req, res) => {
     const enabled = await availability(req);
     res.json({
@@ -108,7 +166,12 @@ export function fieldRoutes(config, requireSession) {
   async function analytics(req) {
     const raw = req.query.days ?? '90';
     if (!['30', '90', '365'].includes(raw)) throw new HttpError(422, 'Choose a 30, 90, or 365 day reporting period.');
-    const result = mutationData(await req.db.rpc('cw_case_analytics', { p_days: Number(raw) }));
+    const args = { p_days:Number(raw) };
+    const [baseline, ops] = await Promise.all([req.db.rpc('cw_case_analytics',args),req.db.rpc('cw_operations_analytics',args)]);
+    const result = mutationData(baseline);
+    const operations = mutationData(ops);
+    operations.groups = operations.groups.map(row => ({ ...row, label:row.kind==='barangay'?(barangays.get(row.label)?.name || row.label):row.label }));
+    result.operations = { ...operations,benchmark:modelBenchmark };
     result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));
     return result;
   }
@@ -132,19 +195,20 @@ export function fieldRoutes(config, requireSession) {
 
   router.get('/incidents/:id/verified-finding', requireSession, async (req, res) => {
     const incident = await readCase(req, req.params.id);
-    const finding = dataOf(await req.db.from('verified_diagnoses').select('category,condition,created_at').eq('incident_id', incident.id).maybeSingle());
+    const finding = dataOf(await req.db.from('verified_diagnoses').select('category,condition,impact,created_at').eq('incident_id', incident.id).maybeSingle());
     res.json({ finding });
   });
   router.post('/incidents/:id/verified-finding', requireSession, tech, requireContact, writeLimit, async (req, res) => {
     const incident = await readCase(req, req.params.id);
-    const { category, condition } = req.body ?? {};
+    const { category, condition, impact = null } = req.body ?? {};
     if (!incident.verified_at) throw new HttpError(409, 'Verify the case before recording a structured finding.');
+    if (impact !== null && !['Low','Moderate','High'].includes(impact)) throw new HttpError(422,'Choose a verified impact rating.');
     if (!diagnosisCategories.includes(category) || typeof condition !== 'string' || condition.trim().length < 3
         || condition.trim().length > 120 || /[\x00-\x1f\x7f]/.test(condition)) {
       throw new HttpError(422, 'Choose a category and enter a finding of 3 to 120 characters.');
     }
-    mutationData(await req.db.rpc('cw_record_verified_finding', {
-      p_case: incident.id, p_category: category, p_condition: condition.trim(),
+    mutationData(await req.db.rpc('cw_verified_finding_impact', {
+      p_case: incident.id, p_category: category, p_condition: condition.trim(), p_impact:impact,
     }));
     res.sendStatus(204);
   });
@@ -174,24 +238,38 @@ export function fieldRoutes(config, requireSession) {
           !Object.hasOwn(sensorRules, type) || typeof note !== 'string' || note.trim().length > 220)) {
       throw new HttpError(422, 'Enter a station name, catalog barangay, sampling interval and calibration notes.');
     }
-    const credential = 'cws_' + randomBytes(32).toString('hex');
     const id = mutationData(await req.db.rpc('cw_station_manage', {
       p_id: null, p_action: 'register', p_name: name.trim(), p_area: area_code, p_sample: sample_seconds,
-      p_calibration: calibration, p_hash: hash(credential),
+      p_calibration: calibration, p_hash: null,
     }));
-    res.status(201).json({ id, credential });
+    res.status(201).json({ id });
   });
   router.post('/stations/:id/actions', requireSession, admin, pilot, writeLimit, async (req, res) => {
     const { action, confirmed } = req.body ?? {};
-    if (!isUuid(req.params.id) || !['activate', 'deactivate', 'rotate', 'revoke'].includes(action) || confirmed !== true) {
+    if (!isUuid(req.params.id) || !['activate', 'deactivate', 'revoke'].includes(action) || confirmed !== true) {
       throw new HttpError(422, 'Confirm a valid station action.');
     }
-    const credential = action === 'rotate' ? 'cws_' + randomBytes(32).toString('hex') : null;
     const id = mutationData(await req.db.rpc('cw_station_manage', {
       p_id: req.params.id, p_action: action, p_name: null, p_area: null, p_sample: null,
-      p_calibration: null, p_hash: credential ? hash(credential) : null,
+      p_calibration: null, p_hash: null,
     }));
-    res.json({ id, ...(credential ? { credential } : {}) });
+    res.json({ id });
+  });
+
+  router.post('/stations/:id/operations', requireSession, staff, pilot, writeLimit, async (req, res) => {
+    const { action, ...payload } = req.body ?? {};
+    if (!isUuid(req.params.id) || !['maintenance','threshold','configure','acknowledge','resolve'].includes(action)
+      || (['acknowledge','resolve'].includes(action) && !isUuid(payload.alert_id))) throw new HttpError(422, 'Choose a station operation.');
+    if (['maintenance','threshold','configure'].includes(action)
+      && (req.actor.role !== 'administrator' || payload.confirmed !== true)) {
+      throw new HttpError(403, 'Station changes require Administrator confirmation.');
+    }
+    if (action === 'threshold' && (!Number.isFinite(payload.low) || !Number.isFinite(payload.high)
+      || typeof payload.sensor_type !== 'string' || !Object.hasOwn(sensorRules, payload.sensor_type))) {
+      throw new HttpError(422, 'Choose a valid reading limit and unit.');
+    }
+    mutationData(await req.db.rpc('cw_station_operate', { p_id: req.params.id, p_action: action, p_payload: payload }));
+    res.sendStatus(204);
   });
 
   router.get('/incidents/:id/ai-research', requireSession, async (req, res) => {

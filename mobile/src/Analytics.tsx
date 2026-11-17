@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { useCopy } from './copy';
+import { operationGroups,operationLabels } from './operations-labels';
 import { api } from './api';
 import { Busy, Button, Card, Message, Page, Select, Title, colors, s, useResource } from './ui';
 
@@ -11,6 +13,11 @@ type AnalyticsResult = {
   groups: (Row & { kind: string })[];
   geography: Row[];
   reassignments: number;
+  operations?: {
+    groups:(Row & {kind:string})[];
+    stations:{label:string;observed_hours:number;expected_hours:number}[];
+    benchmark:{version:string;count:number;classes:{label:string;precision:number;recall:number;f1:number}[]};
+  };
 };
 
 export function MetricBars({ rows }: { rows: Row[] }) {
@@ -25,6 +32,7 @@ export function MetricBars({ rows }: { rows: Row[] }) {
 }
 
 export function Analytics({ owner, online, admin }: { owner: string; online: boolean; admin: boolean }) {
+  const t=useCopy();
   const [days, setDays] = useState('90');
   const result = useResource(() => online ? api<AnalyticsResult>(owner, '/analytics?days=' + days) : Promise.resolve(undefined), [owner, days, online]);
   const record = result.data;
@@ -67,6 +75,27 @@ export function Analytics({ owner, online, admin }: { owner: string; online: boo
         <Text style={s.muted}>Municipalities appear once five distinct Farmers have submitted reports.</Text>
         <MetricBars rows={record.geography} />
       </Card>}
+      {record.operations && <>
+        {Object.entries(operationGroups).map(([kind,title]) => {
+          const rows=record.operations!.groups.filter(row=>row.kind===kind).map(row=>({
+            ...row,label:kind==='barangay'?row.label:t(operationLabels[row.label] || row.label),
+          }));
+          return rows.length>0 && <Card key={kind} title={title}><MetricBars rows={rows} /></Card>;
+        })}
+        {!!record.operations.stations.length && <Card title="Gateway contact coverage">
+          <Text style={s.muted}>{t('Hours with at least one gateway contact in the observation window.')}</Text>
+          {record.operations.stations.map((row,index)=><Text key={row.label+index} style={s.text}>
+            {row.label} · {row.observed_hours} / {row.expected_hours}</Text>)}
+        </Card>}
+        <Card title="Rice research benchmark">
+          <Text style={s.muted}>{record.operations.benchmark.version} · {t('Evaluation images')}: {record.operations.benchmark.count}</Text>
+          <Message text="This research model has not passed validation for suggestions." />
+          {record.operations.benchmark.classes.map(row=><View key={row.label}>
+            <Text style={s.label}>{t(operationLabels[row.label])}</Text>
+            <Text style={s.muted}>{t('Precision')} {row.precision.toFixed(2)} · {t('Recall')} {row.recall.toFixed(2)} · F1 {row.f1.toFixed(2)}</Text>
+          </View>)}
+        </Card>
+      </>}
     </>}
   </Page>;
 }

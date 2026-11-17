@@ -22,9 +22,10 @@ export function recentNotifications(refresh = false) {
 
 export function notificationItems(items, compact = false) {
   return items.length ? '<ul class="notification-list">' + items.map((item) => {
-    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '') : '/profile';
+    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '') : item.station_id ? '/stations?station=' + encodeURIComponent(item.station_id)
+      : item.event_type === 'mao_advisory' ? '/notifications?scope=announcements' : '/profile';
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
-      <strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.message)}</span>
+      <strong ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.title)}</strong><span ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.message)}</span>
       <time datetime="${escapeHtml(item.created_at)}">${dateText(item.created_at, true)}</time></a>
       ${!compact ? `<button class="button quiet" ${item.read_at ? 'data-mark-unread' : 'data-mark-read'}="${escapeHtml(item.id)}" type="button">${item.read_at ? 'Mark unread' : 'Mark as read'}</button>` : ''}</li>`;
   }).join('') + '</ul>' : '<p class="muted notification-empty">You have no notifications yet.</p>';

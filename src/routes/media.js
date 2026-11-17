@@ -19,6 +19,21 @@ export async function stagedItems(clients, actor, scope) {
 }
 const publicItem = row => ({ id: row.id, original_name: row.original_name, content_type: row.content_type,
   size_bytes: row.size_bytes, duration_seconds: row.duration_seconds });
+export async function stageValidatedMedia(clients, owner, scope, incident, name, media) {
+  const [row] = mutationData(await clients.service.rpc('cw_stage_media', {
+    p_actor: owner, p_scope: scope, p_incident: incident, p_digest: media.hash,
+    p_name: name, p_type: media.contentType, p_size: media.bytes.length, p_duration: media.duration,
+  }));
+  const bucket = clients.service.storage.from(MEDIA_BUCKET);
+  const result = await bucket.upload(row.object_path, media.bytes, { contentType: media.contentType, upsert: false });
+  if (result.error) {
+    const existing = await bucket.info(row.object_path);
+    if (existing.error || !existing.data) {
+      throw new HttpError(503, 'The upload did not finish. Keep this file selected and retry. Your report or case action has not been submitted.');
+    }
+  }
+  return { ...publicItem(row), ready: true };
+}
 export function mediaRoutes(clients, requireSession) {
   const router = Router();
   const active = new Set();
@@ -36,17 +51,7 @@ export function mediaRoutes(clients, requireSession) {
     if (incident) await readCase(req, incident);
     const media = await validateMedia(req.file);
     const name = (req.file.originalname || 'Attachment').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 120) || 'Attachment';
-    const [row] = mutationData(await clients.service.rpc('cw_stage_media', {
-      p_actor: req.actor.id, p_scope: key, p_incident: incident, p_digest: media.hash,
-      p_name: name, p_type: media.contentType, p_size: media.bytes.length, p_duration: media.duration,
-    }));
-    const bucket = clients.service.storage.from(MEDIA_BUCKET);
-    const result = await bucket.upload(row.object_path, media.bytes, { contentType: media.contentType, upsert: false });
-    if (result.error) {
-      const existing = await bucket.info(row.object_path);
-      if (existing.error || !existing.data) throw new HttpError(503, 'The upload did not finish. Keep this file selected and retry. Your report or case action has not been submitted.');
-    }
-    res.status(201).json({ media: { ...publicItem(row), ready: true } });
+    res.status(201).json({ media: await stageValidatedMedia(clients, req.actor.id, key, incident, name, media) });
   });
   router.get('/media/stage', requireSession, async (req, res) => {
     if (!isUuid(req.query.scope)) throw new HttpError(422, 'Choose a valid draft.');

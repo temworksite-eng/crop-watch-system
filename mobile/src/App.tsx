@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { api, ApiError, authClient, clearAuthSession, deviceIdentityKey, origin, publicRequest, vaultNamespace } from './api';
-import { clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
+import { clearCache, clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
+import { cancelPendingAnalysis,flushPendingAnalysis,queuedAnalysis } from './analysisQueue';
 import { activePush, disablePush, enablePush, flushRevocation, pushProjectId } from './push';
 import { fromServer, isOnline, newDraft, saveServerDraft, serverDrafts, synchronizeReport } from './sync';
-import type { Draft, Profile, ServerDraft } from './contracts';
+import type { Draft, NoticeTarget, Profile, ServerDraft } from './contracts';
 import { CaseView, IncidentList } from './Case';
 import { DraftList, Report } from './Report';
 import { Accounts, Audit, Inbox, ProfileView } from './Workspace';
@@ -90,15 +91,15 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
       <Button label="Back to sign in" tone="quiet" onPress={() => { setFeedback(''); setRecovery(false); }} />
     </Card>
   </Page>;
-  return <Page>
-    <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: colors.sage }}>
-      <View style={{ padding: 19, gap: 7, alignItems: 'center' }}>
-        <Image source={brand} style={{ width: 56, height: 56, borderRadius: 15 }} contentFit="contain" />
+  return <View style={{ flex: 1, backgroundColor: colors.sage }}>
+    <Image source={field} contentFit="cover" accessible={false} style={StyleSheet.absoluteFill} />
+    <Page>
+      <View style={{ padding: 18, gap: 8, alignItems: 'center', backgroundColor: '#fffefaf2',
+        borderRadius: 22, marginTop: 8, marginBottom: 36 }}>
+        <Image source={brand} style={{ width: 63, height: 63, borderRadius: 16 }} contentFit="contain" />
         <Text accessibilityRole="header" style={[s.heading, { color: colors.dark, textAlign: 'center' }]}>CropWatch Caraga</Text>
         <Text style={[s.muted, { textAlign: 'center' }]}>Report crop concerns and follow updates from your agriculture office.</Text>
       </View>
-      <Image source={field} accessibilityLabel="Rice fields in Mindanao" contentFit="cover" style={{ width: '100%', height: 142 }} />
-    </View>
     <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
       <Message text={info} />
@@ -125,11 +126,12 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
         }} />}
       </>}
     </Card>
-    <View style={[s.row, { justifyContent: 'center' }]}>
+    <View style={[s.row, { justifyContent: 'center', alignSelf: 'center', backgroundColor: colors.white, borderRadius: 16 }]}>
       <Button label="Privacy policy" tone="quiet" onPress={() => setLegal('privacy')} />
       <Button label="Terms of use" tone="quiet" onPress={() => setLegal('terms')} />
     </View>
-  </Page>;
+    </Page>
+  </View>;
 }
 
 type Screen = { name: 'home' | 'cases' | 'drafts' | 'inbox' | 'profile' | 'accounts' | 'audit'
@@ -146,7 +148,9 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const [draftsError, setDraftsError] = useState('');
   const [progress, setProgress] = useState('');
   const [pushOn, setPushOn] = useState(false);
+  const [announcement, setAnnouncement] = useState(false);
   const [notification, setNotification] = useState('');
+  const [analysisWaiting,setAnalysisWaiting] = useState(0);
   const [retryNotice, setRetryNotice] = useState(0);
   const [syncedCount, setSyncedCount] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -161,6 +165,8 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const t = useCopy();
   const [keyboard, setKeyboard] = useState(false);
   const flags = useResource(() => online ? api<{ photoGuide: boolean }>(owner, '/field-tools') : Promise.resolve(undefined), [owner, online]);
+  const unreadInbox = useResource(() => online
+    ? api<{unread:number}>(owner,'/notifications?compact=1').catch(() => undefined) : Promise.resolve(undefined),[owner,online,accessVersion,screen.name]);
   const guideEnabled = useRef(false);
   if (flags.data) guideEnabled.current = flags.data.photoGuide;
   const navItems = [
@@ -169,7 +175,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     { name: 'profile', label: 'Profile', icon: 'profile' },
   ] as const;
   const caseReturn = useRef<'home' | 'cases' | 'inbox' | 'map' | 'drafts'>('cases');
-  const show = (next: Screen) => { setMessage(''); setScreen(next); };
+  const show = (next: Screen) => { setMessage(''); setAnnouncement(false); setScreen(next); };
   const openCase = (id: string) => {
     const previous = screen.name;
     caseReturn.current = previous === 'home' || previous === 'inbox' || previous === 'map' || previous === 'drafts' ? previous : 'cases';
@@ -287,9 +293,11 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     const open = async () => {
       let finished = true;
       try {
-        const target = await api<{ incident_id: string }>(owner, '/notifications/' + notification + '/target');
+        const target = await api<NoticeTarget>(owner, '/notifications/' + notification + '/target');
         if (!live) return;
-        openCase(target.incident_id);
+        if (target.incident_id) openCase(target.incident_id);
+        else if (target.station_id) show({ name:'station',id:target.station_id });
+        else if (target.announcement) { show({ name:'inbox' }); setAnnouncement(true); }
         await api(owner, '/notifications/read', { method: 'POST', body: { id: notification } }).catch(() => undefined);
       } catch (error) {
         finished = error instanceof ApiError && [400, 401, 403, 404].includes(error.status);
@@ -305,6 +313,24 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     void open();
     return () => { live = false; };
   }, [notification, owner, online, retryNotice]);
+
+  useEffect(() => {
+    if (profile.role!=='farmer') return;
+    const controller = new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
+    async function check() {
+      const waiting = await queuedAnalysis(owner).catch(() => []);
+      if (controller.signal.aborted) return;
+      setAnalysisWaiting(waiting.length);
+      if (waiting.length && online && foreground) {
+        const remaining = await flushPendingAnalysis(owner,controller.signal).catch(() => waiting.length);
+        if (!controller.signal.aborted) setAnalysisWaiting(remaining);
+      }
+      if (!controller.signal.aborted && foreground) timer=setTimeout(check,15_000);
+    }
+    void check();
+    return () => { controller.abort();clearTimeout(timer); };
+  },[online,foreground,owner,profile.role]);
 
   async function refreshDrafts() {
     const result = await serverDrafts(owner);
@@ -414,19 +440,21 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
       <ContentPage key={screen.name} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion} profile={profile} online={online} open={openCase} />}
-    {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} />}
+    {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} openStation={id=>show({name:'station',id})} />}
     {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Busy label="Unlocking drafts…" /></Page>
       : draftsError ? <Page><Title title="Saved drafts" /><Message text={draftsError} error />
         <Button label="Retry opening drafts" onPress={async () => {
           setDraftsLoading(true);
           try { const data = await loadDrafts(owner); draftsRef.current = data; setDrafts(data); setDraftsError(''); }
           catch (error) { setDraftsError(errorText(error)); } finally { setDraftsLoading(false); }
-        }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount} />)}
+        }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount}
+      analysisWaiting={analysisWaiting} cancelAnalysis={async () => { await cancelPendingAnalysis(owner); setAnalysisWaiting(0); }} />)}
     {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress} guideEnabled={guideEnabled.current}
       edit={editDraft} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={useRemote} />}
-    {screen.name === 'inbox' && <Inbox key={accessVersion} owner={owner} online={online} openCase={openCase} />}
+    {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + announcement} owner={owner} online={online} openCase={openCase}
+      announcements={announcement} openStation={id => show({ name:'station',id })} />}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} changePush={async enabled => {
         if (enabled) { await enablePush(owner, true); setPushOn(true); }
@@ -445,7 +473,11 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
           onPress={() => show({ name: item.name })} style={{ flexBasis: width / fontScale < 245 ? '33%' : '20%', minHeight: 52,
             gap: 4, paddingVertical: 5, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 11,
             backgroundColor: selected ? colors.sage : colors.white }}>
-          <Icon name={item.icon} size={20} color={selected ? colors.pine : colors.muted} />
+          <View>
+            <Icon name={item.icon} size={20} color={selected ? colors.pine : colors.muted} />
+            {item.name==='inbox' && !!unreadInbox.data?.unread && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+              style={{position:'absolute',right:-5,top:-2,width:9,height:9,borderRadius:5,backgroundColor:colors.leaf}} />}
+          </View>
           <Text style={{ color: selected ? colors.dark : colors.ink, fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
         </Pressable>;
       })}
@@ -478,6 +510,8 @@ function Root() {
     await dropSecret(deviceIdentityKey);
     await dropSecret(profileKey(id));
     await clearAuthSession();
+    await cancelPendingAnalysis(id).catch(() => undefined);
+    await clearCache(id).catch(() => undefined);
     lockWorkspace(id);
   }), [writeIdentity]);
 

@@ -1,0 +1,42 @@
+# Example only. Confirm cost and intended environment before creating services.
+services:
+  - type: cron
+    name: cropwatch-analysis-staging
+    runtime: node
+    schedule: "*/1 * * * *"
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run analysis:deliver
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: APP_ORIGIN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: CROPWATCH_AI_RESEARCH_ORIGIN
+        sync: false
+      - key: CROPWATCH_AI_RESEARCH_CONSENT
+        value: "1"
+  - type: cron
+    name: cropwatch-station-sweep-staging
+    runtime: node
+    schedule: "*/1 * * * *"
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run station:ops -- sweep
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: APP_ORIGIN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: CROPWATCH_SENSOR_PILOT
+        value: "1"

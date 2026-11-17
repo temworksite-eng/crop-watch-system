@@ -8,7 +8,7 @@ import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, dateT
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
 const typeChoices = ['Possible pest', 'Possible disease', 'Not sure', 'Others'];
-const steps = ['Incident details', 'Photos and videos', 'Review and submit'];
+const steps = ['Incident details', 'Add photo', 'Review and submit'];
 const crops = ['Rice', 'Corn', 'Banana', 'Coconut', 'Cacao', 'Vegetables'];
 export const statusLabel = {
   saved: 'Saved on this device', waiting: 'Waiting to upload', submitting: 'Submitting', submitted: 'Submitted',
@@ -33,9 +33,10 @@ function validateStep(fields: Fields, step: number) {
   }
 }
 
-export function DraftList({ drafts, online, refresh, create, open, syncedCount }: {
-  drafts: Draft[]; online: boolean; refresh: () => Promise<void>; create: () => void; open: (id: string) => void; syncedCount: number;
+export function DraftList({ drafts, online, refresh, create, open, syncedCount,analysisWaiting,cancelAnalysis }: {
+  drafts: Draft[]; online: boolean; refresh: () => Promise<void>; create: () => void; open: (id: string) => void; syncedCount: number; analysisWaiting:number; cancelAnalysis:() => Promise<void>;
 }) {
+  const t = useCopy();
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   return <Page>
@@ -50,6 +51,13 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount }
       {!drafts.length && <Text style={s.muted}>No drafts saved on this device.</Text>}
       {syncedCount >= 50 && <Text style={s.muted}>Showing your most recent 50 synced drafts.</Text>}
     </Card>
+    {analysisWaiting>0 && <Card title="Pending photo analysis">
+      <Text style={s.text}>{t('Requests saved on this device')} · {analysisWaiting}</Text>
+      <Button label="Cancel queued analysis requests" tone="quiet" onPress={() => Alert.alert(t('Cancel queued analysis requests'),
+        t('This clears unsubmitted analysis requests on this device.'),[
+          { text:t('Back'),style:'cancel' },{ text:t('Confirm'),onPress:() => { void cancelAnalysis().catch(error => setFeedback(errorText(error))); } },
+        ])} />
+    </Card>}
     {drafts.map(draft => <Card key={draft.id} title={draft.fields.crop?.trim() || 'Untitled incident'}>
       <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{statusLabel[draft.status]}</Badge>
       <Text style={s.muted}>{draft.receipt?.reference_number || dateText(draft.savedAt)}{draft.version && !draft.pending ? ' · Synced' : ''}</Text>
@@ -187,7 +195,7 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
             <Field label="Symptoms (optional)" maxLength={500} value={fields.symptoms || ''} onChangeText={set('symptoms')} />
             <Field label="What did you observe?" multiline maxLength={2000} value={fields.description || ''} onChangeText={set('description')} />
           </>}
-          {step === 1 && <Files owner={owner} files={draft.files} change={changeFiles} disabled={busy} guideEnabled={guideEnabled} />}
+          {step === 1 && <Files owner={owner} files={draft.files} change={changeFiles} disabled={busy} guideEnabled={guideEnabled} crop={fields.crop} />}
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
             <Text style={s.text}>{displayArea}</Text>

@@ -96,9 +96,14 @@ export function accountRoutes(config, clients, requireSession) {
     const start = (page - 1) * pageSize;
     const state = req.query.state ?? '';
     if (!['', 'read', 'unread'].includes(state)) throw new HttpError(422, 'Choose a valid notification filter.');
-    let list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id', { count: 'exact' })
+    const scope = req.query.scope ?? '';
+    if (!['','reports','updates','announcements'].includes(scope)) throw new HttpError(422, 'Choose a valid inbox category.');
+    let list = req.db.from('notifications').select('id, incident_id, station_id, title, message, read_at, created_at, event_type, case_action_id', { count: 'exact' })
       .order('created_at', { ascending: false }).order('id').range(start, start + (compact ? 3 : pageSize - 1));
     if (state) list = state === 'unread' ? list.is('read_at', null) : list.not('read_at', 'is', null);
+    if (scope === 'reports') list = list.not('incident_id','is',null);
+    if (scope === 'updates') list = list.or('event_type.is.null,event_type.not.in.(report_submitted,mao_advisory)');
+    if (scope === 'announcements') list = list.eq('event_type','mao_advisory');
     const unread = req.db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
     const [items, count] = await Promise.all([list, unread]);
     dataOf(count);

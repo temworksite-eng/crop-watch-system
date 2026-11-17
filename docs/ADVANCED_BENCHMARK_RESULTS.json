@@ -1,0 +1,18 @@
+{
+  "database": "PostgreSQL WASM via PGlite",
+  "workload": "synthetic isolated Administrator report and operations summaries",
+  "measured": [
+    {
+      "reports": 2000,
+      "iterations": 9,
+      "median_ms": 99.8,
+      "max_ms": 456.7
+    },
+    {
+      "reports": 20000,
+      "iterations": 9,
+      "median_ms": 940.4,
+      "max_ms": 1158.2
+    }
+  ]
+}

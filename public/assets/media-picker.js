@@ -54,19 +54,21 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
     }).join('');
     input.disabled=busy;
   }
-  input.addEventListener('change',()=>{
-    const files=[...input.files]; input.value='';
+  function add(files) {
+    if (busy) return 'An upload is already in progress.';
     for (const file of files) {
       const pending=items.find(item=>!item.ready&&!item.file&&item.original_name===file.name);
       if (pending) { pending.file=file; pending.preview=URL.createObjectURL(file); }
     }
     const fresh=files.filter(file=>!items.some(item=>item.file&&item.file.name===file.name&&item.file.size===file.size&&item.file.lastModified===file.lastModified));
     const problem=mediaProblem([...items.map(item=>item.file||item),...fresh]);
-    if(problem) return notice(feedback,problem,'error');
+    if(problem) { notice(feedback,problem,'error'); return problem; }
     notice(feedback);
     for(const file of fresh) items.push({file,preview:URL.createObjectURL(file),ready:false});
     changed();
-  });
+    return '';
+  }
+  input.addEventListener('change',()=>{ const files=[...input.files]; input.value=''; add(files); });
   list.addEventListener('click',async event=>{
     const button=event.target.closest('[data-remove]'); if(!button||busy)return;
     const index=Number(button.dataset.remove), item=items[index]; if(!item)return;
@@ -87,6 +89,7 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
   }
   draw(); const restoredReady=restore();
   return {
+    add, choose: () => input.click(),
     get count(){return items.length;}, get files(){return items.map(item=>item.file||item);},
     get names(){return items.map(item=>item.file?.name||item.original_name);},
     get staged(){return snapshot();},

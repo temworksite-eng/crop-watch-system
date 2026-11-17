@@ -41,11 +41,11 @@ try {
     await db.exec('analyze');
     await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:admin,session_id:session})]);
     await db.exec('set role authenticated');
-    await db.query('select cw_case_analytics(90)');
+    await db.query('select cw_case_analytics(90),cw_operations_analytics(90)');
     const times = [];
     for (let i=0;i<9;i++) {
       const start=performance.now();
-      await db.query('select cw_case_analytics(90)');
+      await db.query('select cw_case_analytics(90),cw_operations_analytics(90)');
       times.push(Math.round((performance.now()-start)*10)/10);
     }
     times.sort((a,b)=>a-b);
@@ -53,5 +53,5 @@ try {
     await db.exec('reset role');
     previous=size;
   }
-  console.log(JSON.stringify({database:'PostgreSQL WASM via PGlite',workload:'synthetic isolated Administrator summaries',measured},null,2));
+  console.log(JSON.stringify({database:'PostgreSQL WASM via PGlite',workload:'synthetic isolated Administrator report and operations summaries',measured},null,2));
 } finally { await db.close(); }

@@ -215,3 +215,118 @@ test('new private HTTP routes require sessions and disabled gateway rejects writ
     method:'POST',headers:{ 'content-type':'application/json' },body:'{"readings":[]}',
   })).status,503);
 });
+
+test('signed station ingestion applies replay windows, independently scoped alerts, rotation and maintenance', async t => {
+  const { db, identity, as } = await database(t);
+  const admin = await identity('administrator', 'Station admin');
+  const tech = await identity('technician', 'Area Technician');
+  const farmer = await identity('farmer', 'Area Farmer');
+  const unknown = await identity('technician', 'Other Technician');
+  const user = (account, work) => as('authenticated', account, work);
+  const service = work => as('service_role', null, work);
+  const q = async (sql, params = []) => (await db.query(sql, params)).rows[0]?.value;
+  const incident = await q(`insert into incidents(farmer_id,crop,suspected_type,description,observed_on,submission_key,submission_hash,
+    municipality_code,barangay_code,barangay_name) values($1,'Rice','Not sure','Station scenario specimen',current_date,$2,$3,'1630400000',$4,'Ampayon') returning id value`,
+  [farmer.id,randomUUID(),'a'.repeat(64),area]);
+  await db.query('insert into assignments(incident_id,technician_id,assigned_by) values($1,$2,$3)',[incident,tech.id,admin.id]);
+  const key = 'b'.repeat(64), replacement = 'c'.repeat(64);
+  const [station, second] = await user(admin, async () => {
+    await q("select cw_set_field_preference('sensors',true)");
+    const rows = [];
+    for (const name of ['Test area station','Second test station']) {
+      const id = await q("select cw_station_manage(null,'register',$1,$2,60,'{}',null) value",[name,area]);
+      rows.push(id);
+    }
+    return rows;
+  });
+  await service(async () => {
+    for (const [id,hash] of [[station,key],[second,replacement]]) {
+      await q('select cw_station_issue_key($1,$2,$3)',[id,admin.id,hash]);
+    }
+  });
+  const operate = (id, action, payload) => q('select cw_station_operate($1,$2,$3)',[id,action,payload]);
+  await user(admin, async () => {
+    for (const id of [station,second]) await q("select cw_station_manage($1,'activate',null,null,null,null,null)",[id]);
+    await operate(station,'configure',{ sensor_types:['air_temperature','light'] });
+    await operate(station,'threshold',{ sensor_type:'light',low:12,high:400 });
+  });
+  const ts = new Date().toISOString(), nonce = randomUUID();
+  const sample = { sequence:1,sensor_type:'light',value:420,unit:'lx',quality:'valid',measured_at:ts };
+  const push = (rows, hash=key, ticket=randomUUID(), timestamp=ts) =>
+    q('select cw_station_ingest_signed($1,$2,$3,$4,$5,$6,$7)::int value',
+      [station,hash,ticket,timestamp,JSON.stringify(rows),50,{ firmware:'Bench gateway',signal_dbm:-72,queue_depth:2,buffer_full:false }]);
+  await service(async () => {
+    await assert.rejects(push([sample],key,nonce,'2000-01-01T00:00:00Z'),{ code:'22023' });
+    await assert.rejects(push([{ ...sample, sequence:2 }]),{ code:'CW409' });
+    await assert.rejects(push([{ ...sample, unit:'%' }]),{ code:'22023' });
+    assert.equal(await push([sample],key,nonce),1);
+    await assert.rejects(push([sample],key,nonce),{ code:'CW409' });
+    assert.equal(await push([sample]),1);
+  });
+  const list = () => q('select cw_stations($1) value',[station]);
+  const [detail] = await user(tech,list);
+  assert.equal(detail.alerts.length,1);
+  assert.equal(detail.alerts[0].direction,'above');
+  assert.equal(detail.signal_dbm,-72);
+  assert.ok(!JSON.stringify(detail).includes(key));
+  await user(unknown,async () => {
+    assert.deepEqual(await list(),[]);
+    await assert.rejects(operate(station,'acknowledge',{ alert_id:detail.alerts[0].id }),{code:'42501'});
+  });
+  await user(tech, async () => {
+    await assert.rejects(operate(station,'threshold',{sensor_type:'light',low:12,high:2}),{code:'42501'});
+    await operate(station,'acknowledge',{alert_id:detail.alerts[0].id});
+    assert.ok((await list())[0].alerts[0].acknowledged_at);
+    await operate(station,'resolve',{alert_id:detail.alerts[0].id});
+  });
+  await user(admin, () => operate(station,'maintenance',{paused:true,note:'Sensor comparison and cleaning.'}));
+  await service(() => assert.rejects(push([]),{code:'42501'}));
+  await user(admin, () => operate(station,'maintenance',{paused:false,note:'Comparison finished.'}));
+  await db.query("update cropwatch_private.sensor_stations set last_contact=now()-interval '30 minutes' where id=$1",[station]);
+  assert.equal(await service(() => q('select cw_station_sweep() value')),1);
+  assert.equal(await service(() => q('select cw_station_sweep() value')),0);
+  await service(async () => {
+    await q('select cw_station_issue_key($1,$2,$3)',[station,admin.id,replacement.slice(0,63)+'d']);
+    await assert.rejects(push([]),{code:'42501'});
+    assert.equal(await push([],replacement.slice(0,63)+'d'),1);
+  });
+  assert.equal((await user(tech,list))[0].open_alerts,0);
+});
+
+test('MAO advisory deduplication, quiet hours and provider outcomes use the authoritative inbox', async t => {
+  const { db,identity,as } = await database(t);
+  const admin = await identity('administrator','Advisory author');
+  const farmer = await identity('farmer','Advisory reader');
+  const device = randomUUID(), advisory = randomUUID();
+  const publish = (title='Rice photography workshop') => db.query('select cw_publish_advisory($1,$2,$3)',
+    [advisory,title,'Register at your municipal agriculture office.']);
+  const actor = (account,work) => as('authenticated',account,work);
+  const service = work => as('service_role',null,work);
+  await actor(farmer,() => assert.rejects(publish(),{code:'42501'}));
+  const p = await service(() => db.query(`select cropwatch_private.delay_for_quiet_hours(1260,360,'2026-11-16T15:30:00Z') value`));
+  assert.equal(new Date(p.rows[0].value).toISOString(),'2026-11-16T22:00:00.000Z');
+  await service(() => db.query('select cw_mobile_push_register($1,$2,$3,$4,$5)',
+    [farmer.id,farmer.session,device,'ExpoPushToken[test_fixture]','a'.repeat(64)]));
+  const localMinute = (Math.floor(Date.now()/60000)+8*60)%1440;
+  await actor(farmer,() => db.query('select cw_quiet_hours(true,$1,$2)',[(localMinute+1430)%1440,(localMinute+10)%1440]));
+  await actor(admin,async () => {
+    await publish(); await publish();
+    await assert.rejects(publish('Different title'),{code:'CW409'});
+  });
+  const inbox = await actor(farmer,() => db.query("select count(*)::int from notifications where event_type='mao_advisory'"));
+  assert.equal(inbox.rows[0].count,1);
+  const claim = ()=>db.query('select * from cw_mobile_push_claim(20)');
+  assert.equal((await service(claim)).rows.length,0);
+  await actor(farmer,() => db.query('select cw_quiet_hours(true,null,null)'));
+  await db.exec("update cropwatch_private.mobile_deliveries set available_at=now()-interval '1 minute'");
+  const [job] = (await service(claim)).rows;
+  assert.equal(job.device_id,device);
+  await service(() => db.query("select cw_mobile_push_finish($1,$2,$3,'ticket','ticket-test',60)",
+    [job.notification_id,job.device_id,job.lease]));
+  const [event]=(await db.query('select event_type,outcome from cropwatch_private.push_operation_events')).rows;
+  assert.deepEqual(event,{event_type:'mao_advisory',outcome:'ticket'});
+  const scopeSql = 'select cw_operations_analytics(30) value';
+  await actor(farmer,() => assert.rejects(db.query(scopeSql),{code:'42501'}));
+  const live=(await actor(admin,()=>db.query(scopeSql))).rows[0].value;
+  assert.ok(live.groups.some(row=>row.kind==='push' && row.label==='ticket'));
+});

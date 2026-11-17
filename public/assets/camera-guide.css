@@ -1,0 +1,9 @@
+.camera-guide { width: min(94vw, 46rem); max-height: 93dvh; overflow: auto; }
+.camera-guide [hidden] { display: none !important; }
+.camera-viewport { position: relative; background: #172d20; overflow: hidden; border-radius: 14px; }
+.camera-viewport video { display: block; width: 100%; max-height: 56dvh; object-fit: contain; }
+.camera-viewport svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.camera-frame, .camera-leaf { fill: none; stroke: white; stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.camera-leaf { stroke: #e6bf4b; stroke-width: 3; }
+.camera-guide [data-photo] { display: block; max-width: 100%; max-height: 60dvh; margin: auto; object-fit: contain; border-radius: 14px; }
+.camera-guide [role="status"] { min-height: 2.5em; padding-top: .4em; }

@@ -28,6 +28,10 @@ async function database() {
         owner text not null, id text not null, payload blob not null,
         primary key(owner,id)
       );
+      create table if not exists encrypted_cache (
+        owner text not null, key text not null, payload blob not null,
+        primary key(owner,key)
+      );
       create table if not exists encrypted_auth (id text primary key, payload blob not null);
     `);
     return db;
@@ -94,6 +98,9 @@ export async function storeDraft(owner: string, draft: Draft) {
 
 const encryptedMedia = (owner: string, id: string) => new File(dataDir, owner + '-' + id + '.bin');
 export async function holdFile(owner: string, asset: { uri: string; name: string; type: string; size: number }) {
+  if (Paths.availableDiskSpace < Math.max(16 * 1024 ** 2, 3 * asset.size)) {
+    throw new Error('Storage is low. Free space before adding this attachment.');
+  }
   root();
   const id = randomUUID();
   const original = new File(asset.uri);
@@ -114,6 +121,9 @@ export async function eraseDraft(owner: string, draft: Draft) {
 export async function withPlainFile<T>(owner: string, item: LocalFile, work: (file: File) => Promise<T>) {
   const encrypted = encryptedMedia(owner, item.id);
   if (!item.local || !encrypted.exists) throw new Error('This file is only on the original device. Upload it there or choose it again here.');
+  if (Paths.availableDiskSpace < item.size + 4 * 1024 ** 2) {
+    throw new Error('Storage is low. Free space to open this saved attachment.');
+  }
   const dir = new Directory(tempDir, randomUUID());
   dir.create({ intermediates: true });
   const file = new File(dir, item.name.replace(/[^A-Za-z0-9_. -]/g, '_').replace(/^\.+/, '') || 'attachment');
@@ -149,3 +159,25 @@ export const authStorage = {
     await (await database()).runAsync('delete from encrypted_auth where id=?', [name]);
   },
 };
+
+export async function storeCache(owner: string, key: string, data: unknown) {
+  const bytes = encode(JSON.stringify({ data, at: Date.now() }));
+  if (bytes.length > 450_000) return;
+  const payload = await seal(owner, 'cache:' + key, bytes);
+  await (await database()).runAsync('insert into encrypted_cache values(?,?,?) on conflict(owner,key) do update set payload=excluded.payload',
+    [owner,key,payload]);
+}
+
+export async function loadCache<T>(owner: string, key: string, ttl: number) {
+  const row = await (await database()).getFirstAsync<{ payload:Uint8Array }>('select payload from encrypted_cache where owner=? and key=?',[owner,key]);
+  if (!row) return;
+  const record = JSON.parse(decode(await open(owner, 'cache:' + key, row.payload))) as { data:T; at:number };
+  const age = Date.now()-record.at;
+  return age >= 0 && age <= ttl ? record : undefined;
+}
+
+export async function clearCache(owner: string, key?: string) {
+  const db = await database();
+  if (key) await db.runAsync('delete from encrypted_cache where owner=? and key=?',[owner,key]);
+  else await db.runAsync('delete from encrypted_cache where owner=?',[owner]);
+}

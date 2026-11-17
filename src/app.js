@@ -11,9 +11,11 @@ import { authRoutes } from './routes/auth.js';
 import { profileRoutes } from './routes/profiles.js';
 import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
+import { resumableMediaRoutes } from './routes/resumable-media.js';
 import { mediaRoutes } from './routes/media.js';
 import { mobileRoutes } from './routes/mobile.js';
 import { fieldRoutes, gatewayRoutes } from './routes/field-tools.js';
+import { analysisRoutes } from './routes/analysis.js';
 import { normalizePhone } from './contact.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
@@ -83,7 +85,7 @@ export function createApp(config = readConfig()) {
   app.use('/api/gateway', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
-  }, express.json({ limit: '16kb' }), gatewayRoutes(config, clients));
+  }, express.json({ limit: '16kb', verify: (req, res, bytes) => { req.gatewayBytes = bytes; } }), gatewayRoutes(config, clients));
 
   const mobile = express.Router();
   mobile.use((req, res, next) => {
@@ -91,10 +93,11 @@ export function createApp(config = readConfig()) {
     res.set('Cache-Control', 'private, no-store');
     next();
   }, express.json({ limit: '16kb' }));
-  mobile.use(mobileRoutes(config, clients, requireSession));
+  mobile.use(mobileRoutes(config, clients, requireSession), resumableMediaRoutes(clients, requireSession));
   const sharedApi = [
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
+    analysisRoutes(config, requireSession),
     fieldRoutes(config, requireSession),
   ];
   mobile.use(...sharedApi);

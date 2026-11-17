@@ -67,7 +67,8 @@ export function Message({ text, error = false }: { text?: string; error?: boolea
     <Text style={[s.muted, { color: error ? colors.danger : colors.dark }]}>{t(text)}</Text></View> : null;
 }
 export function Busy({ label = 'Loading…' }: { label?: string }) {
-  return <View style={s.row}><ActivityIndicator color={colors.pine} /><Text style={s.muted}>{label}</Text></View>;
+  const t = useCopy();
+  return <View style={s.row}><ActivityIndicator color={colors.pine} /><Text style={s.muted}>{t(label)}</Text></View>;
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const t = useCopy();
@@ -77,20 +78,21 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   </View>;
 }
 export type Option = { value: string; label: string };
-export function Select({ label, value, options, onChange, search = false, disabled = false }: {
-  label: string; value?: string; options: Option[]; onChange: (value: string) => void; search?: boolean; disabled?: boolean;
+export function Select({ label, value, options, onChange, search = false, disabled = false, translateOptions = true }: {
+  label: string; value?: string; options: Option[]; onChange: (value: string) => void; search?: boolean; disabled?: boolean; translateOptions?: boolean;
 }) {
   const t = useCopy();
   const [visible, setVisible] = useState(false);
   const [query, setQuery] = useState('');
+  const labelFor = translateOptions ? t : (label: string) => label;
   const current = options.find(item => item.value === value);
-  const shown = options.filter(item => t(item.label).toLowerCase().includes(query.toLowerCase()));
+  const shown = options.filter(item => labelFor(item.label).toLowerCase().includes(query.toLowerCase()));
   return <View style={s.field}>
     <Text style={s.label}>{t(label)}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={t(label) + ', ' + t(current?.label || 'Choose an option')}
+    <Pressable accessibilityRole="button" accessibilityLabel={t(label) + ', ' + (current ? labelFor(current.label) : t('Choose an option'))}
       accessibilityState={{ expanded: visible, disabled }} disabled={disabled}
       onPress={() => { setQuery(''); setVisible(true); }} style={[s.input, { flexDirection: 'row', alignItems: 'center', gap: 8, opacity: disabled ? 0.55 : 1 }]}>
-      <Text style={[s.text, { flex: 1 }]}>{t(current?.label || 'Choose an option')}</Text><Text style={s.label}>⌄</Text>
+      <Text style={[s.text, { flex: 1 }]}>{(current ? labelFor(current.label) : t('Choose an option'))}</Text><Text style={s.label}>⌄</Text>
     </Pressable>
     <Modal visible={visible} onRequestClose={() => setVisible(false)} animationType="slide" presentationStyle="pageSheet">
       <SafeAreaView style={s.safe}>
@@ -103,7 +105,7 @@ export function Select({ label, value, options, onChange, search = false, disabl
           {shown.map(item => <Pressable key={item.value} accessibilityRole="button"
             accessibilityState={{ selected: value === item.value }} onPress={() => { onChange(item.value); setVisible(false); }}
             style={{ paddingVertical: 13, borderBottomColor: colors.line, borderBottomWidth: 1 }}>
-            <Text style={s.text}>{t(item.label)}{value === item.value ? ' ✓' : ''}</Text>
+            <Text style={s.text}>{labelFor(item.label)}{value === item.value ? ' ✓' : ''}</Text>
           </Pressable>)}
           {!shown.length && <Text style={s.muted}>No matching options.</Text>}
         </ScrollView>

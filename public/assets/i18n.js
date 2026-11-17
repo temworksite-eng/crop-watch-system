@@ -1,8 +1,9 @@
+import { advancedCopy } from './advanced-copy.js';
 import { translations } from './translations.js';
 const languages=['en','fil','ceb'];
 let selected='en';
 try { const saved=localStorage.getItem('cropwatch:language'); if(languages.includes(saved))selected=saved; } catch { /* unavailable storage */ }
-const entries=new Map(translations.map(([en,fil,ceb])=>[en,{en,fil,ceb}]));
+const entries=new Map([...advancedCopy,...translations].map(([en,fil,ceb])=>[en,{en,fil,ceb}]));
 const reverse=new Map();for(const [en,values] of entries)for(const value of Object.values(values))reverse.set(value,en);
 export const getLanguage=()=>selected;
 export function tr(text, language=selected) {

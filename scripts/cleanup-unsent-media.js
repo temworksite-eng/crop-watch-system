@@ -1,3 +1,4 @@
+import { removeExpiredUploads } from '../src/routes/resumable-media.js';
 import { readConfig } from '../src/config.js';
 import { createClients } from '../src/supabase.js';
 import { MEDIA_BUCKET } from '../src/media.js';
@@ -18,3 +19,5 @@ if (!process.argv.includes('--apply')) {
   const count = mutationData(await service.rpc('cw_finish_media_cleanup', { p_ids: rows.map(row => row.id) }));
   console.log(`${count} expired staging record(s) removed after Storage confirmed removal.`);
 }
+
+if (process.argv.includes('--apply')) console.log('Expired resumable uploads removed', await removeExpiredUploads(service));

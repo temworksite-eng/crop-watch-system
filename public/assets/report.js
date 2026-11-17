@@ -1,6 +1,7 @@
 import { api, busy, confirmAction, escapeHtml, fieldErrors, icon, loading, notice } from './ui.js';
 import { loadCaraga, barangayNamePattern, normalizePlace } from './location-data.js';
 import { bindLocationPicker, locationFields } from './location-picker.js';
+import { mountCameraGuide } from './camera-guide.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
 import { resourceCrops } from './resource-catalog.js';
 
@@ -172,6 +173,7 @@ export async function renderReport(main, profile) {
             <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
             <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>
           </details>
+          <button type="button" class="button outline" id="show-camera-guide">Open crop camera guide</button>
           ${mediaPickerMarkup('report-media')}
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Review your report</legend>
@@ -194,6 +196,10 @@ export async function renderReport(main, profile) {
   const feedback = main.querySelector('#report-message');
   const mediaPicker = mountMediaPicker(main.querySelector('[data-picker]'), { scopeKey: draft.id, restored: draft.media || [], recover: Boolean(draft.attempted),
     onChange: items => { draft.media = items; save(); } });
+  if (!document.querySelector('link[href="/assets/camera-guide.css"]')) {
+    document.head.insertAdjacentHTML('beforeend','<link rel="stylesheet" href="/assets/camera-guide.css">');
+  }
+  mountCameraGuide(form.querySelector('#show-camera-guide'), mediaPicker.add, mediaPicker.choose);
   const button = form.querySelector('#step-next');
   const discard = form.querySelector('#discard-draft');
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' });

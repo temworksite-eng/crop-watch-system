@@ -1,0 +1,178 @@
+{
+  "name": "CropWatch Rice Leaf Research",
+  "version": "cw-rice-uci-1.0",
+  "artifact_sha256": "4b1b88a198a69eaaa0060905ad44dfd855f428f0a436cca1b65aa492bc557ef0",
+  "data": "UCI ML Repository 486, DOI 10.24432/C5R013, CC BY 4.0",
+  "suitable_for_field_release": false,
+  "train_count": 72,
+  "temperature": 4.0,
+  "threshold": 0.99,
+  "minimum_margin": 0.16,
+  "validation": {
+    "count": 24,
+    "accepted": 0,
+    "coverage": 0.0,
+    "accepted_accuracy": null,
+    "unfiltered_accuracy": 0.4166666666666667,
+    "per_class": {
+      "Bacterial leaf blight": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 8
+      },
+      "Brown spot": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 8
+      },
+      "Leaf smut": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 8
+      }
+    },
+    "matrix_columns": [
+      "Bacterial leaf blight",
+      "Brown spot",
+      "Leaf smut",
+      "Unable to determine"
+    ],
+    "matrix": [
+      [
+        0,
+        0,
+        0,
+        8
+      ],
+      [
+        0,
+        0,
+        0,
+        8
+      ],
+      [
+        0,
+        0,
+        0,
+        8
+      ]
+    ],
+    "quality_flags": {
+      "background": 7,
+      "small": 2
+    },
+    "calibration_before_abstention": {
+      "bins": [
+        {
+          "low": 0.2,
+          "n": 2,
+          "confidence": 0.37845137828859843,
+          "accuracy": 0.0
+        },
+        {
+          "low": 0.4,
+          "n": 16,
+          "confidence": 0.4911474319859726,
+          "accuracy": 0.5625
+        },
+        {
+          "low": 0.6,
+          "n": 6,
+          "confidence": 0.7114334344653214,
+          "accuracy": 0.16666666666666666
+        }
+      ],
+      "ece": 0.21529768548306516,
+      "brier": 0.7195287429662233
+    }
+  },
+  "test": {
+    "count": 24,
+    "accepted": 1,
+    "coverage": 0.041666666666666664,
+    "accepted_accuracy": 0.0,
+    "unfiltered_accuracy": 0.20833333333333334,
+    "per_class": {
+      "Bacterial leaf blight": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 8
+      },
+      "Brown spot": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 8
+      },
+      "Leaf smut": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 8
+      }
+    },
+    "matrix_columns": [
+      "Bacterial leaf blight",
+      "Brown spot",
+      "Leaf smut",
+      "Unable to determine"
+    ],
+    "matrix": [
+      [
+        0,
+        0,
+        0,
+        8
+      ],
+      [
+        0,
+        0,
+        0,
+        8
+      ],
+      [
+        0,
+        1,
+        0,
+        7
+      ]
+    ],
+    "quality_flags": {
+      "background": 7
+    },
+    "calibration_before_abstention": {
+      "bins": [
+        {
+          "low": 0.2,
+          "n": 1,
+          "confidence": 0.3693744255001861,
+          "accuracy": 0.0
+        },
+        {
+          "low": 0.4,
+          "n": 15,
+          "confidence": 0.4813455379890706,
+          "accuracy": 0.3333333333333333
+        },
+        {
+          "low": 0.6,
+          "n": 2,
+          "confidence": 0.693989280411347,
+          "accuracy": 0.0
+        },
+        {
+          "low": 0.8,
+          "n": 6,
+          "confidence": 0.9623668832457023,
+          "accuracy": 0.0
+        }
+      ],
+      "ece": 0.4063223898180481,
+      "brier": 1.058008694739175
+    }
+  }
+}

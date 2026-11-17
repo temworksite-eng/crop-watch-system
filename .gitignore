@@ -17,3 +17,6 @@ mobile/google-services.json
 *.apk
 *.aab
 *.jks
+
+__pycache__/
+*.pyc

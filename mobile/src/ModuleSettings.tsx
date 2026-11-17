@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert } from 'react-native';
+import { AdvisoryForm } from './AlertOptions';
+import { AnalysisSettings } from './AnalysisPanel';
 import { api } from './api';
-import { Badge, Busy, Button, Card, Message, Page, Title, errorText, s, useResource } from './ui';
+import { Badge, Busy, Button, Card, Message, Page, Title, errorText, useResource } from './ui';
 
 const names = { sensors: 'Sensor pilot', aiConsent: 'AI research consent', photoGuide: 'Android photo guide' };
 type Module = keyof typeof names;
@@ -34,6 +36,7 @@ export function ModuleSettings({ owner, online, onChange }: { owner: string; onl
         )} />}
       </Card>;
     })}
-    <Card title="AI inference"><Text style={s.muted}>Awaiting independent field validation of a model.</Text></Card>
+    <AnalysisSettings owner={owner} online={online} />
+    {online && <AdvisoryForm owner={owner} />}
   </Page>;
 }

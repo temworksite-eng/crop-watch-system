@@ -2,6 +2,7 @@ import * as Network from 'expo-network';
 import { File, UploadType } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { api, apiUrl, ApiError, getAccess, responseError } from './api';
+import { resumeLargeAttachment } from './resumable';
 import { withPlainFile } from './device';
 import { runReportQueue } from './reportQueue';
 import type { Draft, LocalFile, Receipt, ServerDraft, Snapshot } from './contracts';
@@ -35,6 +36,10 @@ export async function uploadFile(
   progress?: (percentage: number) => void, signal?: AbortSignal,
 ) {
   return withPlainFile(owner, item, async file => {
+    if (!incident) {
+      const resumed = await resumeLargeAttachment(owner,scope,item,file,progress,signal);
+      if (resumed) return resumed;
+    }
     const session = await getAccess(owner);
     const controller = new AbortController();
     const abort = () => controller.abort();

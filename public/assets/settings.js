@@ -146,16 +146,22 @@ export function renderNotifications(main) {
   main.innerHTML = workHeading('Notifications', 'Follow changes to your cases and your account.', 'My account')
     + `<section class="panel padded"><div class="list-heading"><h2>Activity inbox</h2><div class="button-row inbox-actions"><button class="button outline" id="refresh-inbox" type="button">Refresh</button>
       <button class="button outline" id="read-all" type="button" disabled>Mark all as read</button></div></div>
-      <p id="notification-feedback" class="notice" role="status" hidden></p><div id="notifications-feed" aria-live="polite"></div></section>`;
+      <div class="field"><label for="inbox-scope">Inbox category</label><select id="inbox-scope">
+      <option value="">All updates</option><option value="reports">My reports</option><option value="updates">Updates</option>
+      <option value="announcements">Announcements</option></select></div>
+      <p id="notification-feedback"  class="notice" role="status" hidden></p><div id="notifications-feed" aria-live="polite"></div></section>`;
   const feed = main.querySelector('#notifications-feed');
   const feedback = main.querySelector('#notification-feedback');
   const all = main.querySelector('#read-all');
+  const scope = main.querySelector('#inbox-scope');
+  scope.value = new URLSearchParams(location.search).get('scope') === 'announcements' ? 'announcements' : '';
+  scope.addEventListener('change', () => { page = 1; load(); });
   let page = 1;
   async function load() {
     feed.innerHTML = loading('Loading notifications…');
     all.disabled = true;
     try {
-      const result = await api('/api/notifications?page=' + page);
+      const result = await api('/api/notifications?' + new URLSearchParams({ page:String(page),scope:scope.value }));
       if (page > result.pages) { page = 1; return load(); }
       feed.innerHTML = notificationItems(result.items) + pageControls(result.page, result.pages, result.total);
       all.disabled = !result.unread;

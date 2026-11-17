@@ -7,7 +7,7 @@ import { Icon } from './Icons';
 import { Badge, Busy, Button, Card, Message, Page, StatusPill, colors, dateText, roleName, s, useResource } from './ui';
 
 const field = require('../assets/field.webp');
-type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number };
+type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
 type Destination = 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'stations' | 'modules';
 
 export function ReportRow({ item, open }: { item: Incident; open: (id: string) => void }) {
@@ -48,7 +48,9 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
   const technician = profile.role === 'technician';
   const overview = data?.overview;
   const figures: [string, number | undefined, boolean?][] = farmer ? [
-    ['Ongoing', overview?.active], ['Awaiting review', overview?.awaiting, true], ['Closed, resolved or rejected', overview?.closed],
+    ['Ongoing', overview?.ongoing ?? overview?.active],
+    [overview?.under_review===undefined?'Awaiting review':'Under Review', overview?.under_review ?? overview?.awaiting, true],
+    [overview?.resolved===undefined?'Closed, resolved or rejected':'Resolved', overview?.resolved ?? overview?.closed],
   ] : technician ? [
     ['Assigned reports', overview?.total], ['New assignments', overview?.queued], ['Awaiting staff action', data?.work.action, true],
   ] : [
@@ -75,8 +77,9 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
     <Card title={farmer ? 'My reports' : technician ? 'My assignments' : 'Case monitoring'}>
       {result.loading && online && <Busy />}
       {overview && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {figures.map(([label, value, warm]) => <View key={label} style={{ flexBasis: width / fontScale < 260 ? '100%' : '29%',
+        {figures.map(([label, value, warm], index) => <View key={label} style={{ flexBasis: width / fontScale < 260 ? '100%' : '29%',
           flexGrow: 1, backgroundColor: warm ? colors.gold : colors.sage, borderRadius: 12, padding: 11, gap: 4 }}>
+          <Icon name={index===2?'check':index===1?'clock':'reports'} size={19} />
           <Text style={s.subhead}>{value ?? '—'}</Text><Text style={s.label}>{t(label)}</Text>
         </View>)}
       </View>}

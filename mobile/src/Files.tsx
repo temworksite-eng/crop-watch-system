@@ -27,14 +27,14 @@ function PreviewVideo({ uri }: { uri: string }) {
   return <VideoView player={player} nativeControls style={{ height: 260, backgroundColor: colors.dark }} />;
 }
 
-export function Files({ owner, files, change, disabled, progress, guideEnabled = false }: {
+export function Files({ owner, files, change, disabled, progress, guideEnabled = false, crop }: {
   owner: string; files: LocalFile[]; change: (files: LocalFile[]) => Promise<void>;
-  disabled?: boolean; progress?: string; guideEnabled?: boolean;
+  disabled?: boolean; progress?: string; guideEnabled?: boolean; crop?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [info, setInfo] = useState('');
-  const [guide, setGuide] = useState(false);
+  const [guide, setGuide] = useState<'evidence' | 'rice'>();
   const [optimize, setOptimize] = useState(false);
   const [replacement, setReplacement] = useState<LocalFile>();
   const [preview, setPreview] = useState<{ uri: string; file: LocalFile }>();
@@ -145,10 +145,13 @@ export function Files({ owner, files, change, disabled, progress, guideEnabled =
         onPress={() => { void pick(); }} disabled={busy || (!replacement && files.length >= 6)} />
       <Button label="Take a photo" tone="secondary" onPress={() => { void camera(); }} disabled={busy || (!replacement && files.length >= 6)} />
       <Button label="Record a video" tone="secondary" onPress={() => { void camera(true); }} disabled={busy || (!replacement && files.length >= 6)} />
-      {guideEnabled && <Button label="Open photography guide" tone="quiet" onPress={() => setGuide(true)} disabled={busy || (!replacement && files.length >= 6)} />}
+      {guideEnabled && <Button label="Open photography guide" tone="quiet" onPress={() => setGuide('evidence')} disabled={busy || (!replacement && files.length >= 6)} />}
+      {crop?.trim().toLowerCase() === 'rice' && <Button label="Open rice photo scanner" tone="secondary" icon="leaf"
+        onPress={() => setGuide('rice')} disabled={busy || (!replacement && files.length >= 6)} />}
     </>}
-    {guide && <PhotoGuide onClose={() => setGuide(false)} ordinary={() => { setGuide(false); void camera(); }}
-      onKeep={asset => { setGuide(false); void run(() => hold([{ ...asset, mimeType: 'image/jpeg', name: 'Guided crop photo.jpg' }])); }} />}
+    {guide && <PhotoGuide scanner={guide === 'rice'} onClose={() => setGuide(undefined)}
+      gallery={() => { setGuide(undefined); void pick(); }} ordinary={() => { setGuide(undefined); void camera(); }}
+      onKeep={asset => { setGuide(undefined); void run(() => hold([{ ...asset, mimeType: 'image/jpeg', name: 'Guided crop photo.jpg' }])); }} />}
     {preview && <Modal visible animationType="slide" onRequestClose={closePreview}><SafeAreaView style={s.safe}>
       <Page><Title title={preview.file.name} />
         {preview.file.type.startsWith('video/') ? <PreviewVideo uri={preview.uri} /> :
