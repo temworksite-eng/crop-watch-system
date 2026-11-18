@@ -68,8 +68,8 @@ async function protectFile(account: string, label: string, bytes: Uint8Array, de
   const protectedBytes = await seal(account, label, bytes);
   try {
     pending.create();
-    pending.write(protectedBytes);
-    pending.move(destination, { overwrite: true });
+    await pending.write(protectedBytes);
+    await pending.move(destination, { overwrite: true });
   }
   finally {
     // move updates the File object's URI to the destination on success.
@@ -129,7 +129,7 @@ export async function withPlainFile<T>(owner: string, item: LocalFile, work: (fi
   const file = new File(dir, item.name.replace(/[^A-Za-z0-9_. -]/g, '_').replace(/^\.+/, '') || 'attachment');
   try {
     file.create();
-    file.write(await open(owner, item.id, await encrypted.bytes()));
+    await file.write(await open(owner, item.id, await encrypted.bytes()));
     return await work(file);
   } finally {
     if (dir.exists) dir.delete();

@@ -1,5 +1,5 @@
 const origin = process.env.EXPO_PUBLIC_CROPWATCH_ORIGIN || 'https://cropwatch-caraga.onrender.com';
-const projectId = process.env.CROPWATCH_EAS_PROJECT_ID;
+const projectId = process.env.CROPWATCH_EAS_PROJECT_ID || '072bb03f-b8ec-4d13-b7be-227fa0ed010b';
 const googleServicesFile = process.env.CROPWATCH_GOOGLE_SERVICES_FILE;
 const allowLocalHttp = process.env.CROPWATCH_LOCAL_HTTP === '1';
 
@@ -13,7 +13,7 @@ module.exports = {
     icon: './assets/icon.png',
     android: {
       package: 'ph.cropwatch.caraga',
-      versionCode: 5,
+      versionCode: 6,
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       ...(googleServicesFile ? { googleServicesFile } : {}),
