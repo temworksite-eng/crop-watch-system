@@ -1,0 +1,74 @@
+// Invoked only by the database webhook and the Supabase retry schedule.
+// The database's secret key is supplied in the apikey header, never in a URL.
+const endpoint = 'https://exp.host/--/api/v2/push';
+const pause = (attempt: number) => Math.min(1800, 30 * 2 ** attempt);
+type Job = { notification_id: string; device_id: string; lease: string; push_token: string; ticket: string | null; attempts: number };
+type Result = { status: string; id?: string; details?: { error?: string } };
+
+function outcome(item: Result | undefined, job: Job, receipt: boolean): [string, string | null, number] {
+  if (!item) return ['retry', null, 120];
+  if (item.status === 'ok') {
+    if (receipt) return ['finished', null, 30];
+    return typeof item.id === 'string' ? ['ticket', item.id, 900] : ['retry', null, 60];
+  }
+  if (item.details?.error === 'DeviceNotRegistered') return ['unregistered', null, 30];
+  if (item.details?.error === 'MessageTooBig') return ['failed', null, 30];
+  return ['retry', null, pause(job.attempts)];
+}
+
+Deno.serve(async (request) => {
+  const key = Deno.env.get('CROPWATCH_DB_SECRET_KEY');
+  const expoToken = Deno.env.get('EXPO_PUSH_ACCESS_TOKEN');
+  const url = Deno.env.get('SUPABASE_URL');
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  if (!key || !expoToken || !url) return new Response('Worker is not configured', { status: 503 });
+  if (request.headers.get('apikey') !== key) return new Response('Unauthorized', { status: 401 });
+  const rpc = async (name: string, body: Record<string, unknown>) => {
+    const response = await fetch(`${url}/rest/v1/rpc/${name}`, {
+      method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) throw new Error(`Database ${name} returned ${response.status}`);
+    return response.status === 204 ? null : await response.json();
+  };
+  const expo = async (path: string, body: unknown) => {
+    const response = await fetch(endpoint + path, {
+      method: 'POST', headers: { Authorization: `Bearer ${expoToken}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(12000), redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`Expo ${path} returned ${response.status}`);
+    const result = await response.json();
+    if (!result.data) throw new Error('Expo returned no results');
+    return result.data;
+  };
+  try {
+    const jobs = await rpc('cw_mobile_push_claim', { p_limit: 50 }) as Job[];
+    const sending = jobs.filter((job) => !job.ticket);
+    const checking = jobs.filter((job) => job.ticket);
+    const finish = (job: Job, [status, ticket, delay]: [string, string | null, number]) =>
+      rpc('cw_mobile_push_finish', { p_notification: job.notification_id, p_device: job.device_id,
+        p_lease: job.lease, p_result: status, p_ticket: ticket, p_delay: delay });
+    if (sending.length) {
+      let results: Result[] = [];
+      try {
+        const response = await expo('/send', sending.map((job) => ({
+          to: job.push_token, title: 'CropWatch', body: 'Open CropWatch to see an update.',
+          data: { notificationId: job.notification_id }, channelId: 'case-updates', ttl: 3600,
+          collapseId: job.notification_id, tag: job.notification_id,
+        })));
+        if (Array.isArray(response) && response.length === sending.length) results = response;
+      } catch (error) { console.warn('Push send will retry:', String(error)); }
+      await Promise.all(sending.map((job, index) => finish(job, outcome(results[index], job, false))));
+    }
+    if (checking.length) {
+      let results: Record<string, Result> = {};
+      try { results = await expo('/getReceipts', { ids: checking.map((job) => job.ticket) }); }
+      catch (error) { console.warn('Push receipts will retry:', String(error)); }
+      await Promise.all(checking.map((job) => finish(job, outcome(results[job.ticket!], job, true))));
+    }
+    return Response.json({ processed: jobs.length });
+  } catch (error) {
+    console.error('Push delivery failed:', String(error));
+    return new Response('Push delivery failed', { status: 500 });
+  }
+});
