@@ -21,7 +21,7 @@ Existing missing attachments cannot be recreated by this change. Keep the saved 
 
 Build configuration: use the same ph.cropwatch.caraga package and preview signing certificate documented in the earlier 2.1.1 verification. A separately installed app signed with another certificate cannot be updated with this preview certificate. Do not uninstall an app to resolve a signature mismatch while it still holds local drafts.
 
-The source ZIP does not include google-services.json. Supply the matching Firebase Android client file through CROPWATCH_GOOGLE_SERVICES_FILE for a push-configured build. Firebase service account keys, Expo access tokens, Supabase secrets and .env files must never be bundled into the APK.
+This source ZIP includes the matching mobile/google-services.json and local builds use it by default. Git ignores this file; for EAS builds supply it as a file environment variable named CROPWATCH_GOOGLE_SERVICES_FILE, or otherwise make it available to the build. This change does not alter the previously built APK. Firebase service account keys, Expo access tokens, Supabase secrets and .env files must never be bundled into the APK.
 
 The local native build uses Android SDK 37.0, build tools 37.0.0, JDK 21 and NDK 27.1.12297006. Metro uses two workers and Gradle one worker to control build memory. The preview APK disables code minification and resource shrinking after optimizer instability in this environment; this increases APK size. The source retains Expo defaults. The generated Android project is excluded from the source archive, consistent with Expo prebuild.
 

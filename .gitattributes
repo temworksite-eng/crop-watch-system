@@ -1,0 +1,4 @@
+pilots/ai/model/rice-uci-1.json -text
+pilots/ai/model/rice-uci-2-research.json -text
+public/assets/geography/caraga.json text eol=lf
+mobile/assets/caraga.json text eol=lf

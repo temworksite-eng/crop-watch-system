@@ -1,6 +1,10 @@
 const origin = process.env.EXPO_PUBLIC_CROPWATCH_ORIGIN || 'https://cropwatch-caraga.onrender.com';
 const projectId = process.env.CROPWATCH_EAS_PROJECT_ID || '072bb03f-b8ec-4d13-b7be-227fa0ed010b';
-const googleServicesFile = process.env.CROPWATCH_GOOGLE_SERVICES_FILE;
+const fs = require('node:fs');
+const path = require('node:path');
+const localGoogleServicesFile = './google-services.json';
+const googleServicesFile = process.env.CROPWATCH_GOOGLE_SERVICES_FILE ||
+  (fs.existsSync(path.join(__dirname, localGoogleServicesFile)) ? localGoogleServicesFile : undefined);
 const allowLocalHttp = process.env.CROPWATCH_LOCAL_HTTP === '1';
 
 module.exports = {
