@@ -69,19 +69,24 @@ function openDevice(root) {
 
 test('disk-backed encrypted draft keeps its offline photo through reopening and a lost receipt', async t => {
   const root = mkdtempSync(join(tmpdir(), 'cropwatch-draft-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  let device;
+  t.after(() => {
+    device?.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
   mkdirSync(join(root, 'secure-store'));
   const photo = Buffer.from('fictional-photo-content');
   const original = join(root, 'original.jpg');
   await writeFile(original, photo);
   const owner = randomUUID();
   const id = randomUUID();
-  let device = openDevice(root);
+  device = openDevice(root);
   const item = await device.holdFile(owner, { uri: original, name: 'leaf.jpg', type: 'image/jpeg', size: photo.length });
   await device.storeDraft(owner, { id, version: 0, fields: { crop: 'Rice' }, files: [item], status: 'waiting',
     pending: true, savedAt: new Date().toISOString() });
   rmSync(original);
   device.close();
+  device = undefined;
 
   device = openDevice(root);
   assert.equal((await device.loadDrafts(randomUUID())).length, 0);
@@ -113,9 +118,9 @@ test('disk-backed encrypted draft keeps its offline photo through reopening and 
   await runReportQueue(draft, effects);
   assert.equal((await device.loadDrafts(owner))[0].status, 'failed');
   device.close();
+  device = undefined;
 
   device = openDevice(root);
-  t.after(() => device.close());
   await runReportQueue((await device.loadDrafts(owner))[0], effects);
   const [submitted] = await device.loadDrafts(owner);
   assert.equal(submitted.status, 'submitted');
