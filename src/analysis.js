@@ -10,21 +10,16 @@ const model = JSON.parse(bytes);
 if (artifactSha !== evaluation.artifact_sha256 || model.version !== evaluation.version) {
   throw new Error('CropWatch analysis artifact does not match its evaluation record.');
 }
-const candidatePassed = evaluation.suitable_for_field_release === true
-  && evaluation.validation.accepted >= 6
-  && evaluation.validation.accepted_accuracy >= 0.85
-  && evaluation.test.accepted >= 6
-  && evaluation.test.accepted_accuracy >= 0.85;
 export const modelInfo = Object.freeze({
   name: model.name, version: model.version, sha: artifactSha, mode: 'research',
-  suggestions_available: candidatePassed,
+  suggestions_available: false,
 });
 
 export const modelBenchmark = Object.freeze({
   version: model.version,
   count: evaluation.test.count,
   accepted: evaluation.test.accepted,
-  eligible: candidatePassed,
+  eligible: false,
   classes: model.classes.map((label, i) => ({ label, ...Object.values(evaluation.test.per_class)[i] })),
 });
 
@@ -41,20 +36,7 @@ export async function predictRice(bytes) {
     throw problem;
   }
   if (input.defects.length) return { state: 'abstained', reason: 'image_quality', quality: input.defects };
-  const standardized = input.features.map((value, index) => (value - model.mean[index]) / model.scale[index]);
-  const logits = model.weights.map((row, index) => (
-    (row.reduce((sum, value, column) => sum + value * standardized[column], model.bias[index])) / model.temperature
-  ));
-  const max = Math.max(...logits);
-  const exp = logits.map(value => Math.exp(value - max));
-  const sum = exp.reduce((total, value) => total + value, 0);
-  const ranked = exp.map((value, index) => ({ label: model.classes[index], confidence: value / sum }))
-    .sort((a, b) => b.confidence - a.confidence);
-  if (!candidatePassed) return { state: 'abstained', reason: 'validation_gate', quality: [] };
-  if (ranked[0].confidence < model.threshold || ranked[0].confidence - ranked[1].confidence < model.minimum_margin) {
-    return { state: 'abstained', reason: 'low_confidence', quality: [] };
-  }
-  return { state: 'suggestions', quality: [], suggestions: ranked.slice(0, 2).filter((row, i) => i === 0 || row.confidence >= 0.15) };
+  return { state: 'abstained', reason: 'validation_gate', quality: [] };
 }
 
 async function fetchPrivateImage(service, job) {

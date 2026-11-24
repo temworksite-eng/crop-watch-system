@@ -161,7 +161,7 @@ export function renderNotifications(main) {
   scope.addEventListener('change', () => { page = 1; load(); });
   let page = 1;
   async function load() {
-    feed.innerHTML = loading('Loading notifications…');
+    feed.innerHTML = loading('Loading notifications…', 'list');
     all.disabled = true;
     try {
       const result = await api('/api/notifications?' + new URLSearchParams({ page:String(page),scope:scope.value }));

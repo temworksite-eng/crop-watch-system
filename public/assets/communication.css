@@ -4,9 +4,11 @@
 .glass-language > summary { min-width: 44px; min-height: 44px; justify-content: center; font-weight: 800; }
 .glass-language .glass-drop-panel { width: min(300px, calc(100vw - 24px)); }
 .language-review-note { display: block; margin-top: .65rem; font-size: .78rem; color: var(--muted); white-space: normal; }
-.loading-skeleton { min-height: 100px; padding: 1rem; border: 1px solid var(--line); border-radius: 14px; background: #fafcf3; }
-.loading-skeleton > div { display: grid; gap: .65rem; }
-.loading-skeleton span:not(.visually-hidden) { display: block; height: 14px; background: #dce6d5; border-radius: 5px; animation: skeleton-breathe 1.2s ease-in-out infinite alternate; }
+.loading-preview, .load-failure { grid-column: 1 / -1; min-width: 0; }
+.loading-caption { margin: 0 0 .6rem; color: #415c4a; font-size: .9rem; }
+.loading-preview-grid { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.loading-skeleton { display: grid; gap: .65rem; min-height: 96px; padding: .9rem; border: 1px solid var(--line); border-radius: 16px; background: #fafcf3; }
+.loading-skeleton span { display: block; height: 14px; background: #dce6d5; border-radius: 5px; animation: skeleton-breathe 1.2s ease-in-out infinite alternate; }
 .loading-skeleton span:nth-child(1) { width: 38%; height: 22px; }
 .loading-skeleton span:nth-child(3) { width: 72%; }
 @keyframes skeleton-breathe { to { opacity: .5; } }

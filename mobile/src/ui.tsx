@@ -5,15 +5,20 @@ import { useCopy } from './copy';
 import { Icon, type IconName } from './Icons';
 
 export const colors = {
-  ink: '#17251d', pine: '#185b30', dark: '#123b25', muted: '#4d5b50', canvas: '#f7f7f0',
-  white: '#fffefa', sage: '#e5efdf', line: '#d9e2d6', gold: '#f9e8b8', danger: '#8b3730', leaf: '#398450',
+  ink: '#14291f', pine: '#235937', dark: '#122c20', muted: '#475d50', canvas: '#edf2e9',
+  white: '#fffefa', glass: 'rgba(255, 254, 250, 0.94)', sage: '#e2eddb', line: '#d2dfd1',
+  gold: '#f7e7ba', danger: '#87382f', leaf: '#428151', forest: '#15422d', skeleton: '#dbe6d9',
 };
 export const roleName = { farmer: 'Farmer', technician: 'Technician', administrator: 'Administrator' };
 type Tone = 'primary' | 'secondary' | 'quiet' | 'danger';
 export const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.canvas },
-  scroll: { padding: 16, paddingBottom: 28, gap: 15, width: '100%', maxWidth: 740, alignSelf: 'center' },
-  card: { backgroundColor: colors.white, borderRadius: 20, padding: 16, gap: 10, borderWidth: 1, borderColor: colors.line },
+  scroll: { padding: 14, paddingBottom: 22, gap: 13, width: '100%', maxWidth: 740, alignSelf: 'center' },
+  card: { backgroundColor: colors.glass, borderRadius: 21, padding: 15, gap: 12,
+    borderWidth: 1, borderColor: colors.line },
+  skeletonCard: { borderRadius: 18, padding: 14, gap: 9, borderWidth: 1,
+    borderColor: colors.line, backgroundColor: colors.glass },
+  skeletonLine: { backgroundColor: colors.skeleton, borderRadius: 6, height: 12 },
   heading: { fontSize: 29, fontWeight: '800', letterSpacing: -0.8, color: colors.ink },
   subhead: { fontSize: 20, fontWeight: '800', color: colors.ink, letterSpacing: -0.35 },
   text: { color: colors.ink, fontSize: 16, lineHeight: 23 },
@@ -24,7 +29,7 @@ export const s = StyleSheet.create({
   field: { gap: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, alignItems: 'center' },
   rule: { height: 1, backgroundColor: colors.line, marginVertical: 4 },
-  button: { minHeight: 47, borderRadius: 12, justifyContent: 'center', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 13 },
+  button: { minHeight: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 13 },
   pill: { alignSelf: 'flex-start', borderRadius: 30, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: colors.sage },
   pillText: { fontSize: 12, fontWeight: '800', color: colors.dark },
   alert: { padding: 12, borderRadius: 12, backgroundColor: '#f6e5dc' },
@@ -70,6 +75,25 @@ export function Busy({ label = 'Loading…' }: { label?: string }) {
   const t = useCopy();
   return <View style={s.row}><ActivityIndicator color={colors.pine} /><Text style={s.muted}>{t(label)}</Text></View>;
 }
+export function Skeleton({ label = 'Loading…', variant = 'list' }: {
+  label?: string; variant?: 'list' | 'detail' | 'tiles';
+}) {
+  const t = useCopy();
+  const widths = variant === 'tiles' ? ['65%', '55%'] : ['46%', '89%', '70%'];
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={t(label)}
+    accessibilityState={{ busy: true }} accessibilityLiveRegion="polite" style={{ gap: 9 }}>
+    <Text style={s.muted}>{t(label)}</Text>
+    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
+      style={variant === 'tiles' ? s.row : { gap: 8 }}>
+      {Array.from({ length: variant === 'detail' ? 1 : 2 }, (_, index) =>
+        <View key={index} style={[s.skeletonCard, variant === 'tiles' && { flex: 1 }]}>
+          {widths.map((width, line) => <View key={width} style={[s.skeletonLine,
+            { width: width as `${number}%`, height: line === 0 ? 19 : 12 }]} />)}
+        </View>)}
+    </View>
+  </View>;
+}
+
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const t = useCopy();
   return <View style={s.field}><Text style={s.label}>{t(label)}</Text>
@@ -123,15 +147,22 @@ export function errorText(error: unknown) {
   return [error.message, ...Object.values(fields ?? {})].join(' ');
 }
 
-export function useResource<T>(load: () => Promise<T>, deps: unknown[], keepWhileLoading = false) {
+export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[], keepWhileLoading = false) {
   const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true });
   const [sequence, setSequence] = useState(0);
   useEffect(() => {
-    let live = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+      setState({ error: 'Loading took too long. Check your connection and try again.', loading: false });
+    }, 18_000);
     setState(previous => ({ loading: true, data: keepWhileLoading ? previous.data : undefined }));
-    load().then(data => { if (live) setState({ data, loading: false }); })
-      .catch(error => { if (live) setState({ error: errorText(error), loading: false }); });
-    return () => { live = false; };
+    Promise.resolve().then(() => load(controller.signal))
+      .then(data => { if (!controller.signal.aborted) setState({ data, loading: false }); })
+      .catch(error => {
+        if (!controller.signal.aborted) setState({ error: errorText(error), loading: false });
+      }).finally(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); controller.abort(); };
   // The caller supplies the request's identity and filter dependencies.
   }, [...deps, sequence]);
   return { ...state, refresh: () => setSequence(value => value + 1) };

@@ -12,7 +12,7 @@ import { caseStatuses } from './Map';
 import { Files } from './Files';
 import { uploadFile } from './sync';
 import type { Case, Incident, LocalFile, Person, Profile } from './contracts';
-import { Badge, Busy, Button, Card, Field, Message, Page, Select, StatusPill, Title, colors, dateText, errorText, s, useResource } from './ui';
+import { Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, dateText, errorText, s, useResource } from './ui';
 
 const actionNames: Record<string, string> = {
   assign: 'Assign technician', transfer: 'Reassign technician', review: 'Start review', review_note: 'Add internal review note',
@@ -58,12 +58,12 @@ export function IncidentList({ profile, online, open }: { profile: Profile; onli
   const useCache = profile.role==='farmer' && page===1 && !query && !status;
   const cache = useResource(() => !online && useCache ? loadCache<Incident[]>(profile.id,'farmer-reports',24*60*60_000).catch(() => undefined)
     : Promise.resolve(undefined),[profile.id,online,useCache]);
-  const result = useResource(async () => {
+  const result = useResource(async signal => {
     if (!online) return;
     try {
       const value = await api<{ incidents: Incident[]; pages: number }>(profile.id,
-        '/incidents?' + new URLSearchParams({ page:String(page), status, q:query }).toString());
-      if (useCache) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
+        '/incidents?' + new URLSearchParams({ page:String(page), status, q:query }).toString(), { signal });
+      if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
       return value;
     } catch (error) {
@@ -85,11 +85,11 @@ export function IncidentList({ profile, online, open }: { profile: Profile; onli
     <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
       onSubmitEditing={() => { setPage(1); setQuery(search.trim()); result.refresh(); }} />
     <Button label="Search reports" tone="secondary" onPress={() => { setPage(1); setQuery(search.trim()); result.refresh(); }} />
-    {result.loading && <Busy />}
-    {result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
+    {online && result.loading && <Skeleton label="Loading reports…" />}
+    {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data?.incidents.map(item => <ReportRow key={item.id} item={item} open={open} />)}
-    {result.data && !result.data.incidents.length && <Text style={s.muted}>No reports match this view.</Text>}
-    {result.data && <View style={s.row}>
+    {online && result.data && !result.data.incidents.length && <Text style={s.muted}>No reports match this view.</Text>}
+    {online && result.data && <View style={s.row}>
       <Button label="Previous page" disabled={page <= 1} tone="quiet" onPress={() => setPage(page - 1)} />
       <Button label="Next page" disabled={page >= result.data!.pages} tone="secondary" onPress={() => setPage(page + 1)} />
     </View>}
@@ -141,7 +141,7 @@ function CasePeople({ owner, people }: { owner: string; people: Person[] }) {
     {people.map(item => <Button key={item.id} label={item.full_name} tone="secondary" icon="profile"
       onPress={() => { setMessage(''); setSelected(item.id === selected ? '' : item.id); }} />)}
     {selected && details.loading && <Busy label="Checking profile access…" />}
-    {selected && details.error && <Message text={details.error} error />}
+    {selected && details.error && <><Message text={details.error} error /><Button label="Retry profile" tone="secondary" onPress={details.refresh} /></>}
     {selected && person?.id === selected && <View style={{ gap: 8, backgroundColor: colors.sage, borderRadius: 12, padding: 12 }}>
       {details.data?.avatar && <Image source={details.data.avatar} cachePolicy="none" accessibilityLabel="Shared profile picture"
         style={{ width: 56, height: 56, borderRadius: 28 }} />}
@@ -167,8 +167,8 @@ function CaseThumbnail({ owner, uri }: { owner:string; uri:string }) {
 }
 
 export function CaseView({ profile, id, online, refreshVersion,openStation }: { profile: Profile; id: string; online: boolean; refreshVersion: number;openStation:(id:string)=>void }) {
-  const detail = useResource(async () => {
-    if (online) return api<Case>(profile.id, '/incidents/' + id);
+  const detail = useResource(async signal => {
+    if (online) return api<Case>(profile.id, '/incidents/' + id, { signal });
   }, [profile.id, id, online, refreshVersion]);
   const [success, setSuccess] = useState('');
   const data = online ? detail.data : undefined;
@@ -182,7 +182,7 @@ export function CaseView({ profile, id, online, refreshVersion,openStation }: { 
   },[profile.id,profile.role,online,area,refreshVersion]);
   if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." /></Page>;
   if (!data) return <Page><Title title="Report details" />
-    {detail.loading ? <Busy /> : <><Message text={detail.error} error /><Button label="Check case access again" onPress={detail.refresh} /></>}
+    {detail.loading ? <Skeleton label="Checking case access…" variant="detail" /> : <><Message text={detail.error} error /><Button label="Check case access again" onPress={detail.refresh} /></>}
   </Page>;
   const { incident, assignment } = data;
   const base = '/incidents/' + id;

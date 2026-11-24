@@ -27,31 +27,6 @@ const file = (res, name) => res.sendFile(name, { root: publicRoot });
 export function createApp(config = readConfig()) {
   const app = express();
 
-  // Log incoming HTTP requests and responses
-  app.use((req, res, next) => {
-    const started = Date.now();
-    const ray = req.get('cf-ray') || '-';
-
-    console.log(`[HTTP IN] ${req.method} ${req.path} ray=${ray}`);
-
-    res.on('finish', () => {
-      console.log(
-        `[HTTP OUT] ${req.method} ${req.path} ` +
-        `${res.statusCode} ${Date.now() - started}ms ray=${ray}`
-      );
-    });
-
-    res.on('close', () => {
-      if (!res.writableFinished) {
-        console.warn(
-          `[HTTP ABORT] ${req.method} ${req.path} ray=${ray}`
-        );
-      }
-    });
-
-    next();
-  });
-
   const clients = createClients(config);
   const sessions = sessionReader(config, clients);
   const requireSession = sessions.required;
@@ -60,11 +35,17 @@ export function createApp(config = readConfig()) {
     ? createHash('sha256').update('cropwatch-cookie-signing-v1:').update(config.secretKey).digest('hex') : undefined;
 
   app.disable('x-powered-by');
-  if (config.secure) app.set('trust proxy', 1);
+  if (config.trustedProxyHops) app.set('trust proxy', config.trustedProxyHops);
+  app.use((req, res, next) => {
+    res.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+    next();
+  });
   app.use(helmet({
     contentSecurityPolicy: { directives: {
-      defaultSrc: ["'self'"], imgSrc: ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org'],
-      mediaSrc: ["'self'", "blob:"],
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], scriptSrcAttr: ["'none'"],
+      styleSrc: ["'self'"], styleSrcAttr: ["'none'"], connectSrc: ["'self'"], workerSrc: ["'self'"],
+      objectSrc: ["'none'"], baseUri: ["'none'"], frameSrc: ["'none'"],
+      imgSrc: ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org'], mediaSrc: ["'self'", 'blob:'],
       formAction: ["'self'"], frameAncestors: ["'none'"], upgradeInsecureRequests: config.secure ? [] : null,
     } },
     strictTransportSecurity: config.secure ? undefined : false,
@@ -73,7 +54,7 @@ export function createApp(config = readConfig()) {
   app.use(cookieParser(signingKey));
   app.use(auth.callbacks);
   app.use('/assets', express.static(`${publicRoot}assets`, {
-    index: false, maxAge: '1h',
+    index: false, dotfiles: 'ignore', redirect: false, maxAge: '1h',
     setHeaders: (res, path) => {
       if (/\.(?:css|js|html)$/.test(path)) res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     },
@@ -83,7 +64,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version:'2.1.1', androidBuild:5 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 7 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.set('Cache-Control', 'no-cache');
     file(res, 'cropwatch-worker.js');
@@ -118,7 +99,10 @@ export function createApp(config = readConfig()) {
   app.get('/auth/mobile-confirmation', (req, res) => {
     res.set('Cache-Control', 'no-store').redirect(303, '/mobile-confirmation');
   });
-  app.get('/mobile-confirmation', (req, res) => file(res, 'mobile-confirmation.html'));
+  app.get('/mobile-confirmation', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    file(res, 'mobile-confirmation.html');
+  });
 
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -194,6 +178,7 @@ export function createApp(config = readConfig()) {
       ? new HttpError(422, 'An attachment could not be read. Check supported formats and retry.', { media: 'Retry the selected attachments from this form.' })
       : new HttpError(422, 'Attach up to three photos and check the form fields.', { photo: 'Choose up to three JPG, PNG or WebP photos.' });
     else if (error.type === 'entity.too.large') problem = new HttpError(413, 'The request is too large.');
+    else if (['encoding.unsupported', 'charset.unsupported'].includes(error.type)) problem = new HttpError(415, 'Choose a supported request format.');
     else if (error.type === 'entity.parse.failed' || error instanceof URIError) problem = new HttpError(400, 'CropWatch could not read this request.');
     else if (!(error instanceof HttpError)) {
       console.error('CropWatch request failed', error.name, error.code || '');

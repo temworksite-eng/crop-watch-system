@@ -1,5 +1,7 @@
 # CropWatch Caraga 2.1.1
 
+The current source targets Android build 7. [Build 7 verification and remaining acceptance](docs/VERIFICATION_2.1.1.md#android-build-7-candidate) records the reconciliation with the exported main branch and the checks performed on the release candidate.
+
 1. Use the [2.1.1 deployment, migration and rollback guide](docs/RELEASE_2.1.1.md).
 2. Review the [requirements audit](docs/RELEASE_ACCEPTANCE.md) and the [verification matrix](docs/VERIFICATION_2.1.1.md).
 3. Use the [model card](pilots/ai/model/MODEL_CARD.md) and field checklist before enabling optional services.

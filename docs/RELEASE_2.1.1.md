@@ -1,16 +1,17 @@
 # CropWatch 2.1.1 staging and release
 
-Build 5 pairs with the Express 2.1.1 service. For staging, set the app build's origin to the exact HTTPS staging address. Visiting `/version.json` on that address must return version `2.1.1` and `androidBuild` 5. The standard source configuration defaults to the existing public CropWatch hostname. Changing the Supabase schema alone does not change the deployed version.
+Candidate build 7 pairs with the Express 2.1.1 service. For staging, set the app build's origin to the exact HTTPS staging address. Visiting `/version.json` on that address must return version `2.1.1` and `androidBuild` 7. The standard source configuration defaults to the existing public CropWatch hostname. Changing the Supabase schema alone does not change the deployed version.
 
 ## Database and web deployment
 
 1. Choose a staging Render deployment and matching CropWatch Supabase project. Preserve the current secret values in their configured services. Use isolated Farmer, Technician and Administrator test accounts. Back up the target database and private Storage before migrating.
 2. Match the existing 2.1.0 history. If the staging database is still on 2.0.1, apply the five 2.1.0 files in [the 2.1.0 release guide](ADVANCED_RELEASE.md) in order. On a fresh test project apply the entire ordered source migration history. Preserve applied files and record their history.
-3. Apply the three 2.1.1 migrations in the following order. Each opens and commits its own transaction. Stop on an error. Preserve the migration and exact error for review.
+3. Apply the 2.1.1 migrations in the following order. Each opens and commits its own transaction. Stop on an error. Preserve the migration and exact error for review.
 
    1. `20261117050243_cropwatch_photo_requests.sql`
    2. `20261117050250_cropwatch_web_push.sql`
    3. `20261117053005_cropwatch_station_assignments.sql`
+   4. `20261123150914_cropwatch_release_guards.sql`
 
 4. From the source root, run `npm.cmd ci` followed by `npm.cmd test -- --test-concurrency=1` on Windows. In `mobile`, run `npm.cmd ci` and `npm.cmd run check`. On Linux or macOS use `npm`.
 5. Deploy this revision to the staging web service with build command `npm ci --omit=dev`, start command `npm start` and health check `/healthz`. Configure existing Supabase Auth redirects and private buckets for that project. Test the deployed `/version.json` and roles before enabling notifications or the sensor pilot.
@@ -32,6 +33,7 @@ where id in ('cropwatch-incident-photos','cropwatch-case-media','cropwatch-profi
 | Variable | Location and purpose |
 | --- | --- |
 | `APP_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | Existing Express and worker settings for the selected environment |
+| `CROPWATCH_TRUST_PROXY_HOPS` | Number of trusted proxy hops. Render defaults to one. Direct connections default to zero. |
 | `CROPWATCH_WEB_PUSH_ENABLED` | New browser push switch on Express and the browser push worker |
 | `CROPWATCH_WEB_PUSH_PUBLIC_KEY`, `CROPWATCH_WEB_PUSH_PRIVATE_KEY`, `CROPWATCH_WEB_PUSH_SUBJECT` | New VAPID subscription public key, server signing key and contact URL |
 | `CROPWATCH_PUSH_ENABLED`, `EXPO_PUSH_ACCESS_TOKEN` | Existing Expo push configuration on the server and worker |
@@ -42,7 +44,7 @@ where id in ('cropwatch-incident-photos','cropwatch-case-media','cropwatch-profi
 | `CROPWATCH_GATEWAY_ORIGIN`, `CROPWATCH_STATION_ID`, `CROPWATCH_STATION_TOKEN_FILE` | Existing private gateway installation settings |
 
 - Browser push uses the push service provided by supported Chrome, Firefox or Safari installations. Configure the existing staging service's HTTPS origin. Generate a staging VAPID pair privately with the installed `web-push` package CLI, set the matching keys on Express and its worker, and set the subject to a responsible operator contact. Enable in Profile during an authenticated browser session and allow the permission prompt. The permanent roster and inbox remain in the existing account system.
-- Android push uses the [Expo and FCM V1 guide](ANDROID_AND_RENDER_RELEASE.md). Register the existing package `ph.cropwatch.caraga` for the intended environment. Store the FCM service-account credential in the Expo project and keep the Expo access token and VAPID private key on the worker. Verify provider acceptance and a notification that reaches a physical device.
+- Android push uses the [Expo and FCM V1 guide](ANDROID_AND_RENDER_RELEASE.md). Register the existing package `ph.cropwatch.caraga` for the intended environment. Store the FCM service-account credential in the Expo project. The Android client JSON contains identifiers and a Firebase client API key. Keep the Expo access token and VAPID private key on the worker. Verify provider acceptance and a notification that reaches a physical device.
 - Schedule `npm run push:web` and `npm run push:deliver` on an existing authorized worker after provider setup. The [Render example](../render.advanced.example.yaml) documents one-minute cadence. Render cron requires a service plan. Review the cost before choosing it. Provider acknowledgements do not prove that a browser or phone displayed a message.
 - Use `npm run analysis:register` and `npm run analysis:deliver` in isolated research staging for consent, abstention and review tests. Register the packaged research version and enable the authorized cohort in Module Settings. A user-facing classifier still requires independent Philippine validation. See the [model card](../pilots/ai/model/MODEL_CARD.md).
 - Use `npm run station:ops -- sweep` during the station pilot. Use the [gateway guide](ADVANCED_GATEWAY.md) for physical commissioning. Administrators assign named Technicians from Station settings. An active Technician can also retain station access if they independently have a qualifying case in the station area.

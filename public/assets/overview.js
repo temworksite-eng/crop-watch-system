@@ -1,4 +1,4 @@
-import { api, busy, dateText, escapeHtml, icon, loading, notice, statuses, statusBadge } from './ui.js';
+import { api, busy, dateText, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
 import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
@@ -33,10 +33,10 @@ function metricCards(metrics, summary) {
 }
 
 function chart(title, values, empty, format = (value) => value) {
-  const max = Math.max(1, ...values.map((row) => row.count));
+  const max = Math.max(1, ...values.map((row) => Number(row.count)));
   return `<article class="panel padded"><h2>${title}</h2>${values.some((row) => row.count) ?
     `<ul class="chart-list">${values.map(({ label, count }) => `<li><span>${escapeHtml(format(label))}</span>
-      <meter min="0" max="${max}" value="${count}" aria-label="${escapeHtml(format(label) + ': ' + count + ' reports')}"></meter><strong>${count}</strong></li>`).join('')}</ul>`
+      <meter min="0" max="${max}" value="${Number(count)}" aria-label="${escapeHtml(format(label) + ': ' + count + ' reports')}"></meter><strong>${escapeHtml(count)}</strong></li>`).join('')}</ul>`
     : `<p class="muted">${empty}</p>`}</article>`;
 }
 
@@ -45,6 +45,7 @@ async function renderInsights(main, profile, view) {
   const insight = main.querySelector('#reporting-insights');
   const farmer = profile.role === 'farmer';
   const admin = profile.role === 'administrator';
+  metrics.innerHTML = loading('Loading case totals…', 'tiles');
   try {
     const summary = await api('/api/overview');
     metrics.innerHTML = metricCards(view.metrics, summary);
@@ -53,9 +54,13 @@ async function renderInsights(main, profile, view) {
         <a class="text-link" href="/notifications">View all notifications</a></article>
         <article class="panel padded"><p class="eyebrow">Field knowledge</p><h2>Get ready to report</h2><p class="muted">Find guides on visible symptoms and preparing a clear report.</p>
         <a class="text-link" href="/knowledge">Browse crop resources ${icon('arrow')}</a></article>`;
-      recentNotifications().then(({ items }) => {
-        insight.querySelector('#dashboard-notifications').innerHTML = notificationItems(items, true);
-      }).catch((error) => { insight.querySelector('#dashboard-notifications').textContent = error.message; });
+      const recent = insight.querySelector('#dashboard-notifications');
+      const loadRecent = async () => {
+        recent.innerHTML = loading('Loading notifications…');
+        try { recent.innerHTML = notificationItems((await recentNotifications(true)).items, true); }
+        catch (error) { retryView(recent, error, loadRecent); }
+      };
+      void loadRecent();
       return;
     }
 
@@ -74,20 +79,29 @@ async function renderInsights(main, profile, view) {
       const people = insight.querySelector('#user-stats');
       const activity = insight.querySelector('#recent-audit');
       const labels = { farmer: 'Farmers', technician: 'Technicians', administrator: 'Administrators' };
-      api('/api/admin/summary').then(({ roles }) => {
-        people.innerHTML = `<p><strong>${roles.reduce((total, row) => total + row.count, 0)}</strong> accounts</p><ul>${roles.map((row) =>
-          '<li>' + labels[row.role] + ': ' + escapeHtml(row.count) + '</li>').join('')}</ul>`;
-      }).catch((error) => { people.textContent = error.message; });
-      api('/api/admin/audit').then(({ items }) => {
-        activity.innerHTML = items.length ? '<ul>' + items.slice(0, 3).map((item) =>
-          '<li>' + escapeHtml(item.action.replaceAll('_', ' ')) + ' · ' + dateText(item.created_at, true) + '</li>').join('') + '</ul>'
-          : '<p class="hint">No administrative changes have been recorded.</p>';
-      }).catch((error) => { activity.textContent = error.message; });
+      const loadPeople = async () => {
+        people.innerHTML = loading('Loading accounts…');
+        try {
+          const { roles } = await api('/api/admin/summary');
+          people.innerHTML = `<p><strong>${roles.reduce((total, row) => total + Number(row.count), 0)}</strong> accounts</p><ul>${roles.map((row) =>
+            '<li>' + escapeHtml(labels[row.role]) + ': ' + escapeHtml(row.count) + '</li>').join('')}</ul>`;
+        } catch (error) { retryView(people, error, loadPeople); }
+      };
+      const loadActivity = async () => {
+        activity.innerHTML = loading('Loading staff activity…');
+        try {
+          const { items } = await api('/api/admin/audit');
+          activity.innerHTML = items.length ? '<ul>' + items.slice(0, 3).map((item) =>
+            '<li>' + escapeHtml(item.action.replaceAll('_', ' ')) + ' · ' + dateText(item.created_at, true) + '</li>').join('') + '</ul>'
+            : '<p class="hint">No administrative changes have been recorded.</p>';
+        } catch (error) { retryView(activity, error, loadActivity); }
+      };
+      void loadPeople();
+      void loadActivity();
     }
   } catch (error) {
-    metrics.innerHTML = `<p class="notice error">${escapeHtml(error.message)}</p><button class="button outline" type="button">Retry totals</button>`;
     insight.replaceChildren();
-    metrics.querySelector('button').addEventListener('click', () => renderInsights(main, profile, view));
+    retryView(metrics, error, () => renderInsights(main, profile, view), 'Retry totals');
   }
 }
 
@@ -110,6 +124,7 @@ function reportTable(rows, role) {
 async function workAttention(main, role) {
   const area = main.querySelector('#work-attention');
   const root = role === 'administrator' ? '/administrator' : role === 'technician' ? '/technician' : '/farmer';
+  area.innerHTML = loading('Checking next actions…', 'tiles');
   try {
     const { totals } = await api('/api/work-summary');
     const entries = role === 'farmer'
@@ -121,12 +136,11 @@ async function workAttention(main, role) {
       <span class="attention-count">${escapeHtml(totals[work])}</span><span><strong>${title}</strong><small>${message}</small></span>${icon('arrow')}</a>`).join('');
     if (role === 'administrator') {
       const { inactive, recent } = await api('/api/admin/summary');
-      area.insertAdjacentHTML('beforeend', `<a class="attention-card" href="/administrator/users?access=inactive"><span class="attention-count">${inactive}</span><span><strong>Inactive accounts</strong><small>Review account access and its recorded reason.</small></span>${icon('arrow')}</a>
-        <a class="attention-card" href="/administrator/users?joined=recent"><span class="attention-count">${recent}</span><span><strong>New accounts</strong><small>Joined in the last 7 days. Public signups are Farmers.</small></span>${icon('arrow')}</a>`);
+      area.insertAdjacentHTML('beforeend', `<a class="attention-card" href="/administrator/users?access=inactive"><span class="attention-count">${escapeHtml(inactive)}</span><span><strong>Inactive accounts</strong><small>Review account access and its recorded reason.</small></span>${icon('arrow')}</a>
+        <a class="attention-card" href="/administrator/users?joined=recent"><span class="attention-count">${escapeHtml(recent)}</span><span><strong>New accounts</strong><small>Joined in the last 7 days. Public signups are Farmers.</small></span>${icon('arrow')}</a>`);
     }
   } catch (error) {
-    area.innerHTML = `<p class="notice error">${escapeHtml(error.message)}</p><button class="button outline" type="button">Retry work summary</button>`;
-    area.querySelector('button').addEventListener('click', () => workAttention(main, role));
+    retryView(area, error, () => workAttention(main, role), 'Retry work summary');
   }
 }
 
@@ -230,7 +244,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
     const request = ++requestNumber;
     const query = new URLSearchParams(filters);
     query.set('page', page);
-    list.innerHTML = loading('Loading reports…');
+    list.innerHTML = loading('Loading reports…', 'list');
     pager.hidden = true;
     notice(feedback);
     try {

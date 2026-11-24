@@ -1,5 +1,7 @@
-// Invoked only by the database webhook and the Supabase retry schedule.
-// The database's secret key is supplied in the apikey header, never in a URL.
+// Invoked by the database webhook and the Supabase retry schedule.
+import { timingSafeEqual } from 'node:crypto';
+
+const encoder = new TextEncoder();
 const endpoint = 'https://exp.host/--/api/v2/push';
 const pause = (attempt: number) => Math.min(1800, 30 * 2 ** attempt);
 type Job = { notification_id: string; device_id: string; lease: string; push_token: string; ticket: string | null; attempts: number };
@@ -18,15 +20,21 @@ function outcome(item: Result | undefined, job: Job, receipt: boolean): [string,
 
 Deno.serve(async (request) => {
   const key = Deno.env.get('CROPWATCH_DB_SECRET_KEY');
+  const webhookKey = Deno.env.get('CROPWATCH_PUSH_WEBHOOK_KEY');
   const expoToken = Deno.env.get('EXPO_PUSH_ACCESS_TOKEN');
   const url = Deno.env.get('SUPABASE_URL');
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-  if (!key || !expoToken || !url) return new Response('Worker is not configured', { status: 503 });
-  if (request.headers.get('apikey') !== key) return new Response('Unauthorized', { status: 401 });
+  if (!key || !expoToken || !url || !webhookKey || !/^[a-f0-9]{64}$/i.test(webhookKey)) {
+    return new Response('Worker is not configured', { status: 503 });
+  }
+  const supplied = request.headers.get('x-cropwatch-push-key') || '';
+  if (!/^[a-f0-9]{64}$/i.test(supplied) || !timingSafeEqual(encoder.encode(webhookKey), encoder.encode(supplied))) {
+    return new Response('Unauthorized', { status: 401 });
+  }
   const rpc = async (name: string, body: Record<string, unknown>) => {
     const response = await fetch(`${url}/rest/v1/rpc/${name}`, {
       method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(12000), redirect: 'error',
     });
     if (!response.ok) throw new Error(`Database ${name} returned ${response.status}`);
     return response.status === 204 ? null : await response.json();
@@ -57,18 +65,20 @@ Deno.serve(async (request) => {
           collapseId: job.notification_id, tag: job.notification_id,
         })));
         if (Array.isArray(response) && response.length === sending.length) results = response;
-      } catch (error) { console.warn('Push send will retry:', String(error)); }
+      } catch { console.warn('CropWatch push send will retry.'); }
       await Promise.all(sending.map((job, index) => finish(job, outcome(results[index], job, false))));
     }
     if (checking.length) {
       let results: Record<string, Result> = {};
-      try { results = await expo('/getReceipts', { ids: checking.map((job) => job.ticket) }); }
-      catch (error) { console.warn('Push receipts will retry:', String(error)); }
+      try {
+        const response = await expo('/getReceipts', { ids: checking.map((job) => job.ticket) });
+        if (typeof response === 'object' && !Array.isArray(response)) results = response;
+      } catch { console.warn('CropWatch push receipt check will retry.'); }
       await Promise.all(checking.map((job) => finish(job, outcome(results[job.ticket!], job, true))));
     }
     return Response.json({ processed: jobs.length });
-  } catch (error) {
-    console.error('Push delivery failed:', String(error));
+  } catch {
+    console.error('CropWatch push delivery failed.');
     return new Response('Push delivery failed', { status: 500 });
   }
 });

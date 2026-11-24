@@ -42,8 +42,16 @@ export function icon(name) {
   return `<svg class="app-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[name] || ''}</svg>`;
 }
 
-export function loading(text = 'Loading…') {
-  return `<div class="loading-skeleton" role="status" aria-busy="true"><span class="visually-hidden">${escapeHtml(text)}</span><div aria-hidden="true"><span></span><span></span><span></span></div></div>`;
+export function loading(text = 'Loading…', variant = 'detail') {
+  const count = variant === 'tiles' ? 3 : variant === 'list' ? 2 : 1;
+  return `<div class="loading-preview" role="status"><p class="loading-caption">${escapeHtml(text)}</p>
+    <div class="loading-preview-grid" aria-hidden="true">${'<div class="loading-skeleton"><span></span><span></span><span></span></div>'.repeat(count)}</div></div>`;
+}
+
+export function retryView(node, error, retry, label = 'Retry') {
+  node.innerHTML = `<div class="load-failure"><p class="notice error" role="status">${escapeHtml(error.message)}</p>
+    <button class="button outline" type="button">${escapeHtml(label)}</button></div>`;
+  node.querySelector('button').addEventListener('click', retry, { once: true });
 }
 
 export function notice(node, text = '', kind = '') {
@@ -85,26 +93,35 @@ export async function api(path, options = {}) {
   const { method = 'GET', body, redirectOnAuth = true, signal } = options;
   const isForm = body instanceof FormData;
   const isBinary = body instanceof Blob || body instanceof ArrayBuffer || ArrayBuffer.isView(body);
+  const timeout = AbortSignal.timeout(method === 'GET' ? 12000 : 60000);
   let response;
+  let data;
   try {
     response = await fetch(path, {
       method, credentials: 'same-origin', cache: 'no-store',
       headers: body && !isForm ? { 'Content-Type': isBinary ? 'application/octet-stream' : 'application/json' } : undefined,
       body: body && !isForm && !isBinary ? JSON.stringify(body) : body,
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-  } catch {
+    if (response.status === 204) return null;
+    data = await response.json().catch(error => {
+      if (timeout.aborted || signal?.aborted) throw error;
+      if (response.ok) throw new Error('Invalid server response.');
+      return {};
+    });
+  } catch (error) {
+    if (!navigator.onLine) throw new Error('You are offline. Reconnect and try again.');
+    if (timeout.aborted) throw new Error('CropWatch took too long to respond. Try again.');
+    if (error.message === 'Invalid server response.') throw new Error('CropWatch returned an unreadable response. Try again.');
     throw new Error('CropWatch could not connect. Check your connection and try again.');
   }
-  if (response.status === 204) return null;
   if (response.status === 401 && redirectOnAuth) {
     location.assign(`/sign-in?reason=session${location.pathname === '/farmer/report' ? '&next=report' : ''}`);
   }
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data.error || 'CropWatch could not finish this request. Please try again.');
+    const error = new Error(data?.error || 'CropWatch could not finish this request. Please try again.');
     error.status = response.status;
-    error.fields = data.fields;
+    error.fields = data?.fields;
     throw error;
   }
   return data;

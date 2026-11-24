@@ -21,7 +21,9 @@ python3 pilots/ai/evaluate.py manifest.csv validation-predictions.json --split v
 python3 pilots/ai/evaluate.py manifest.csv test-predictions.json --split test --threshold 0.82
 ```
 
-The number shown is an example command argument. Use the approved threshold selected on your own validation data. The script produces per-class precision, recall and F1, a confusion matrix with abstentions, calibration bins, Brier score, and performance across field conditions. Treat sample-poor slices as inconclusive.
+The field comparison accepts `--field-protocol --threshold 0.80 --minimum-margin 0.20`. That mode requires SHA-256 hashes, label-reviewer references, country codes, group isolation and an independently collected `unsupported` cohort. It records the input hashes and reports precision, recall, supported coverage, calibration and unsupported-image rejection against the frozen metrics. The independent labels and release decision still require specialist and owner review. The current runtime and database withhold suggestions from research-only models.
+
+The number shown in the basic command is an example argument. Use the approved threshold selected on your own validation data. The script produces per-class precision, recall and F1, a confusion matrix with abstentions, calibration bins, Brier score, and performance across field conditions. Treat sample-poor slices as inconclusive.
 
 ## Compare the same model on device and server
 

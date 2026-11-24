@@ -19,9 +19,20 @@ export function readConfig(env = process.env) {
     throw new Error('Set an HTTPS APP_ORIGIN and the dedicated Supabase credentials before starting in production.');
   }
 
+  if (ready) {
+    const database = new URL(supabaseUrl);
+    const localDatabase = !secure && ['localhost', '127.0.0.1', '[::1]'].includes(database.hostname);
+    if (database.origin !== supabaseUrl.replace(/\/$/, '') || (database.protocol !== 'https:'
+        && !(database.protocol === 'http:' && localDatabase))) {
+      throw new Error('SUPABASE_URL must use an HTTPS origin outside local development.');
+    }
+  }
+  const proxyValue = env.CROPWATCH_TRUST_PROXY_HOPS ?? (env.RENDER === 'true' ? '1' : '0');
+  if (!/^[0-2]$/.test(proxyValue)) throw new Error('CROPWATCH_TRUST_PROXY_HOPS must be 0, 1 or 2.');
+  const trustedProxyHops = Number(proxyValue);
   const facebook = ready && env.ENABLE_FACEBOOK_AUTH === '1';
   return {
-    port, origin: origin.origin, secure, ready, supabaseUrl, publishableKey, secretKey, facebook,
+    port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),

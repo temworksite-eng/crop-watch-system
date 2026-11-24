@@ -42,6 +42,11 @@ export function incidentRoutes(clients, requireSession) {
     message: { error: 'Too many submissions. Keep your draft and try again in a few minutes.' },
   });
 
+  const limitActions = rateLimit({
+    windowMs: 60_000, limit: 30, keyGenerator: req => req.actor.id,
+    standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Wait before recording another case update.' },
+  });
+
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {
     const barangays = dataOf(await req.db.from('barangays').select('id, name').eq('active', true).order('name'));
     res.json({ barangays, submissionKey: randomUUID() });
@@ -230,7 +235,7 @@ export function incidentRoutes(clients, requireSession) {
     res.json({ action_id: result.id, status: result.status_after });
   });
 
-  router.post('/incidents/:id/actions', requireSession, requireContact, async (req, res) => {
+  router.post('/incidents/:id/actions', requireSession, requireContact, limitActions, async (req, res) => {
     const action = validateAction(req.body, req.actor.role);
     const incident = await readCase(req, req.params.id);
     if (!isUuid(req.body.action_key)) throw new HttpError(422, 'Reload this case form before recording an action.');

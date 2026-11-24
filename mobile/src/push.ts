@@ -12,7 +12,16 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
 });
 
-export const pushProjectId: string | undefined = Constants.easConfig?.projectId || Constants.expoConfig?.extra?.eas?.projectId;
+const hasFirebaseClient = Constants.expoConfig?.extra?.androidPushConfigured === true;
+export const pushProjectId: string | undefined = Platform.OS === 'android' && !hasFirebaseClient
+  ? undefined : Constants.easConfig?.projectId || Constants.expoConfig?.extra?.eas?.projectId;
+let pushWork = Promise.resolve();
+
+function serializePush(work: () => Promise<void>) {
+  const task = pushWork.then(work);
+  pushWork = task.catch(() => undefined);
+  return task;
+}
 const readRecord = async (key: string) => {
   const value = await readSecret(key);
   return value ? JSON.parse(value) as PushRegistration : undefined;
@@ -21,29 +30,49 @@ export async function activePush(owner: string) {
   const record = await readRecord(recordKey);
   return record?.owner === owner ? record : undefined;
 }
-export async function flushRevocation() {
-  const pending = await readRecord(pendingKey);
-  if (!pending) return;
-  await publicRequest('/push/revoke', { method: 'POST', body: { device_id: pending.id, revoke_key: pending.key } });
-  await dropSecret(pendingKey);
+async function pendingRevocations(): Promise<PushRegistration[]> {
+  const raw = await readSecret(pendingKey);
+  if (!raw) return [];
+  const saved = JSON.parse(raw) as PushRegistration | PushRegistration[];
+  return Array.isArray(saved) ? saved : [saved];
 }
-export async function disablePush(owner: string, offline = false) {
+
+async function revokePending() {
+  const pending = await pendingRevocations();
+  while (pending.length) {
+    const record = pending[0];
+    await publicRequest('/push/revoke', { method: 'POST', body: { device_id: record.id, revoke_key: record.key } });
+    pending.shift();
+    if (pending.length) await writeSecret(pendingKey, JSON.stringify(pending));
+    else await dropSecret(pendingKey);
+  }
+}
+
+export const flushRevocation = () => serializePush(revokePending);
+
+async function removeRegistration(owner: string, offline = false) {
   const record = await activePush(owner);
   if (record) {
-    await writeSecret(pendingKey, JSON.stringify(record));
+    const pending = await pendingRevocations();
+    if (!pending.some(item => item.id === record.id)) await writeSecret(pendingKey, JSON.stringify([...pending, record]));
     await dropSecret(recordKey);
   }
   await Notifications.dismissAllNotificationsAsync().catch(() => undefined);
   await Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
-  if (!offline) await flushRevocation();
+  if (!offline) await revokePending();
 }
+
+export const disablePush = (owner: string, offline = false) => serializePush(() => removeRegistration(owner, offline));
 
 function claimSessionId(accessToken: string) {
   const claims = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
   return (JSON.parse(atob(claims + '='.repeat((4 - claims.length % 4) % 4))) as { session_id?: string }).session_id;
 }
 
-export async function enablePush(owner: string, ask: boolean, token?: Notifications.DevicePushToken) {
+export const enablePush = (owner: string, ask: boolean, token?: Notifications.DevicePushToken) =>
+  serializePush(() => registerDevice(owner, ask, token));
+
+async function registerDevice(owner: string, ask: boolean, token?: Notifications.DevicePushToken) {
   if (!pushProjectId) throw new Error('Push delivery requires a configured CropWatch Android build.');
   const status = await api<{ available: boolean }>(owner, '/push/settings');
   if (!status.available) throw new Error('Push delivery is awaiting server configuration.');
@@ -55,19 +84,22 @@ export async function enablePush(owner: string, ask: boolean, token?: Notificati
   }
   const existing = await Notifications.getPermissionsAsync();
   const permission = !existing.granted && ask ? await Notifications.requestPermissionsAsync() : existing;
-  if (!permission.granted) {
-    await disablePush(owner);
-    throw new Error('Notification permission is off. You can change it in your phone settings.');
+  const channel = Platform.OS === 'android' ? await Notifications.getNotificationChannelAsync('case-updates') : null;
+  if (!permission.granted || channel?.importance === Notifications.AndroidImportance.NONE) {
+    await removeRegistration(owner, true);
+    throw new Error('CropWatch alerts are off. Check the app and case update notification settings on this device.');
   }
-  await flushRevocation();
+  await revokePending();
   const access = await getAccess(owner);
   const session = claimSessionId(access.access_token);
   if (!session) throw new Error('Sign in again before enabling notifications.');
   const previous = await readRecord(recordKey);
   if (previous && (previous.owner !== owner || previous.session !== session)) {
-    await disablePush(previous.owner);
+    await removeRegistration(previous.owner);
   }
-  const record = await activePush(owner) || { id: randomUUID(), key: newRevokeKey(), session, owner };
+  const active = await activePush(owner);
+  if (!ask && !active) return; // A token rotation cannot opt the user back in.
+  const record = active || { id: randomUUID(), key: newRevokeKey(), session, owner };
   const device = await Notifications.getExpoPushTokenAsync({ projectId: pushProjectId, ...(token ? { devicePushToken: token } : {}) });
   await writeSecret(recordKey, JSON.stringify(record));
   try {
@@ -75,8 +107,8 @@ export async function enablePush(owner: string, ask: boolean, token?: Notificati
       method: 'PUT', body: { token: device.data, revoke_key: record.key },
     });
   } catch (error) {
-    await disablePush(owner, true);
-    await flushRevocation().catch(() => undefined);
+    await removeRegistration(owner, true);
+    await revokePending().catch(() => undefined);
     throw error;
   }
 }

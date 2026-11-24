@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { AdvisoryForm } from './AlertOptions';
 import { AnalysisSettings } from './AnalysisPanel';
 import { api } from './api';
-import { Badge, Busy, Button, Card, Message, Page, Title, errorText, useResource } from './ui';
+import { Badge, Button, Card, Message, Page, Skeleton, Title, errorText, useResource } from './ui';
 
 const names = { sensors: 'Sensor pilot', aiConsent: 'AI research consent', photoGuide: 'Android photo guide' };
 type Module = keyof typeof names;
@@ -11,11 +11,11 @@ type Settings = { configured: Record<Module, boolean>; enabled: Record<Module, b
 export function ModuleSettings({ owner, online, onChange }: { owner: string; online: boolean; onChange: () => void }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const settings = useResource(() => online ? api<Settings>(owner, '/field-tools/settings') : Promise.resolve(undefined), [owner, online]);
+  const settings = useResource(signal => online ? api<Settings>(owner, '/field-tools/settings', { signal }) : Promise.resolve(undefined), [owner, online]);
   return <Page>
     <Title title="Module settings" subtitle="Choose which configured field tools are available in CropWatch." />
     {!online && <Message text="Connect to manage module settings." />}
-    {online && settings.loading && <Busy />}
+    {online && settings.loading && <Skeleton label="Loading settings…" variant="detail" />}
     {(error || settings.error) && <><Message text={error || settings.error} error /><Button label="Retry" onPress={settings.refresh} tone="secondary" /></>}
     {(Object.keys(names) as Module[]).map(module => {
       if (!online || !settings.data) return null;

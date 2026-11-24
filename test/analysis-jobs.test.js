@@ -81,6 +81,10 @@ test('private analysis lease, deduplication, model pause, reviewer and consent r
   await scoped(admin, () => settings(false,0));
   assert.equal(await service(claim),null);
   await scoped(admin, () => settings(true,100));
+  const preview = await service(claim);
+  await service(() => assert.rejects(q('select cw_analysis_finish($1,$2,$3,$4) value',
+    [preview.id, preview.lease, modelInfo.sha, { state: 'suggestions', suggestions: [] }]), { code: '22023' }));
+  await db.query("update cropwatch_private.analysis_jobs set lease_until=now()-interval '1 second' where id=$1",[preview.id]);
   const result = await service(() => processAnalysisJobs(rpc, {
     readImage: async (_, job) => {
       assert.equal(job.bucket, 'cropwatch-incident-photos');

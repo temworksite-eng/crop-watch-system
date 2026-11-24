@@ -81,13 +81,21 @@ export function Files({ owner, files, change, disabled, progress, guideEnabled =
           total += size;
         } finally { if (copy) cleanTemp(copy); if (temp(asset.uri)) cleanTemp(original); }
       }
-      if (added.length) {
-        await change([...prior, ...added]);
-        if (replacement) eraseFile(owner, replacement);
-        setReplacement(undefined);
+      if (added.length) await change([...prior, ...added]);
+    } catch (error) {
+      for (const item of added) {
+        try { eraseFile(owner, item); } catch { /* Preserve the save error. */ }
       }
-      setMessage([...new Set(warnings)].join(' ')); setInfo(kept.join(' '));
-    } catch (error) { added.forEach(item => eraseFile(owner, item)); throw error; }
+      throw error;
+    }
+    if (added.length) {
+      if (replacement) {
+        try { eraseFile(owner, replacement); } catch { warnings.push('The previously encrypted file could not be removed.'); }
+      }
+      setReplacement(undefined);
+    }
+    setMessage([...new Set(warnings)].join(' '));
+    setInfo(kept.join(' '));
   }
   async function run(work: () => Promise<void>) {
     setBusy(true); setMessage(''); setInfo('');

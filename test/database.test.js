@@ -14,7 +14,7 @@ const baseSql = `
   create schema storage;
   grant usage on schema auth, storage to anon, authenticated, service_role;
   create table auth.users (id uuid primary key, raw_user_meta_data jsonb, is_anonymous boolean default false);
-  create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users);
+  create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users, not_after timestamptz);
   create function auth.jwt() returns jsonb language sql stable as $$
     select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
   $$;
@@ -38,6 +38,13 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   for (const file of files.filter((file) => file !== caragaMigration)) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }
+
+  const releaseGuard = files.find((file) => file.endsWith('_cropwatch_release_guards.sql'));
+  await db.exec("update storage.buckets set public=true where id='cropwatch-case-media'");
+  await db.exec(await readFile(new URL(releaseGuard, migrations), 'utf8'));
+  const buckets = await db.query('select public from storage.buckets');
+  assert.equal(buckets.rows.length, 4);
+  assert.ok(buckets.rows.every(bucket => bucket.public === false));
 
   async function identity(role) {
     const id = randomUUID();
@@ -158,6 +165,14 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
     assert.deepEqual(findings.map((finding) => finding.kind), ['update', 'outcome']);
     assert.ok(findings.every((finding) => !finding.assessment && !finding.recommendations));
     assert.ok((await db.query("select rejection_reason from public.status_history where to_status='Rejected'")).rows[0].rejection_reason);
+  });
+  const expires = new Date(Date.now() - 60_000).toISOString();
+  await db.query('update auth.sessions set not_after=$1 where id=$2', [expires, farmer.session]);
+  await asUser(farmer, async () => {
+    assert.equal((await db.query('select count(*)::int as count from public.incidents')).rows[0].count, 0);
+  });
+  await asUser({ ...farmer, session: 'invalid' }, async () => {
+    assert.equal((await db.query('select count(*)::int as count from public.incidents')).rows[0].count, 0);
   });
   await db.query('delete from auth.sessions where id=$1', [farmer.session]);
   await asUser(farmer, async () => assert.equal((await readIncident()).rows.length, 0));

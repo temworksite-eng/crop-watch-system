@@ -29,6 +29,11 @@ export function accountRoutes(config, clients, requireSession) {
     standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many attempts. Try again in 15 minutes.' },
   });
 
+  const adminWriteLimit = rateLimit({
+    windowMs: 10 * 60_000, limit: 40, keyGenerator: req => req.actor.id,
+    standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Wait before changing more accounts or areas.' },
+  });
+
   router.get('/account', requireSession, async (req, res) => {
     const preferences = dataOf(await req.db.from('account_preferences')
       .select('phone, language, case_updates').eq('profile_id', req.actor.id).maybeSingle());
@@ -146,7 +151,7 @@ export function accountRoutes(config, clients, requireSession) {
     res.json(result);
   });
 
-  router.patch('/admin/users/:id', requireSession, admin, requireContact, async (req, res) => {
+  router.patch('/admin/users/:id', requireSession, admin, requireContact, adminWriteLimit, async (req, res) => {
     const target = req.params.id;
     const { role, active, reason } = req.body || {};
     if (!isUuid(target) || !permissions.includes(role) || typeof active !== 'boolean'
@@ -180,7 +185,7 @@ export function accountRoutes(config, clients, requireSession) {
     res.json(paginated(result, page));
   });
 
-  router.post('/admin/areas', requireSession, admin, async (req, res) => {
+  router.post('/admin/areas', requireSession, admin, adminWriteLimit, async (req, res) => {
     const { id = null, active, latitude, longitude } = req.body || {};
     const name = text(req.body?.name);
     const unlocated = latitude === null && longitude === null;

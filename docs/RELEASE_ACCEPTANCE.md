@@ -1,5 +1,7 @@
 # CropWatch Caraga acceptance checklist
 
+The table records the 2.1.0 gaps observed at the start of the 2.1.1 review. [Build 7 verification and remaining acceptance](VERIFICATION_2.1.1.md#android-build-7-candidate) records current disposition and outstanding account, device, and field checks.
+
 Baseline captured before implementation on November 17, 2026. Audited the 2.1.0 archive, including START_HERE, the prior status and acceptance reports, model card, migrations, Express routes, workspace and Expo entry points, background jobs, gateway, release guides and existing tests. The original requirements were available in the conversation and were mapped to the archived release matrix. No requirement set had to be inferred from test names alone.
 
 Baseline evidence is local. The Node suite passed 44 of 44 tests. The Android TypeScript check passed. The gateway suite passed 2 of 2 tests. The source includes no deployment credentials or organization signing keys. The connected project list contained no CropWatch staging project. The workspace has no connected Android phone, sensor station or USB device.

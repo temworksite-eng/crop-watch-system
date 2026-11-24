@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { useCopy } from './copy';
 import { operationGroups,operationLabels } from './operations-labels';
 import { api } from './api';
-import { Busy, Button, Card, Message, Page, Select, Title, colors, s, useResource } from './ui';
+import { Button, Card, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
 
 type Row = { label: string; total: number };
 type AnalyticsResult = {
@@ -34,7 +34,7 @@ export function MetricBars({ rows }: { rows: Row[] }) {
 export function Analytics({ owner, online, admin }: { owner: string; online: boolean; admin: boolean }) {
   const t=useCopy();
   const [days, setDays] = useState('90');
-  const result = useResource(() => online ? api<AnalyticsResult>(owner, '/analytics?days=' + days) : Promise.resolve(undefined), [owner, days, online]);
+  const result = useResource(signal => online ? api<AnalyticsResult>(owner, '/analytics?days=' + days, { signal }) : Promise.resolve(undefined), [owner, days, online]);
   const record = result.data;
   const groups = [
     ['period', 'Reports by submission month'], ['crop', 'Reports by crop'], ['suspected', 'Farmer suspected concerns'],
@@ -46,8 +46,8 @@ export function Analytics({ owner, online, admin }: { owner: string; online: boo
     <Title title="Report analytics" subtitle="Patterns in submitted CropWatch reports. Values reflect your current case access." />
     <Select label="Reporting period" value={days} options={['30','90','365'].map(value => ({ value, label: 'Last ' + value + ' days' }))} onChange={setDays} />
     {!online && <Message text="Connect to load current analytics." />}
-    {online && result.loading && <Busy />}
-    {result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
+    {online && result.loading && <Skeleton label="Loading report analytics…" variant="tiles" />}
+    {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {record && <>
       <Card title="Submission summary">
         <MetricBars rows={[

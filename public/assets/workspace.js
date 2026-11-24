@@ -81,5 +81,5 @@ try {
     addEventListener('storage', event => { if (!offlineOwner()) location.reload(); });
   } else main.innerHTML = `<section class="panel padded"><h1>Workspace unavailable</h1>
     <p class="notice error" role="status">${escapeHtml(error.message)}</p>
-    <div class="button-row"><a class="button primary" href="/dashboard">Try my dashboard again</a><a class="button outline" href="/">Return home</a></div></section>`;
+    <div class="button-row"><a class="button primary" href="${escapeHtml(location.pathname + location.search)}">Retry this page</a><a class="button outline" href="/">Return home</a></div></section>`;
 }

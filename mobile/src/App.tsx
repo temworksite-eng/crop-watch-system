@@ -22,7 +22,7 @@ import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
 import { Stations } from './Stations';
 import { ModuleSettings } from './ModuleSettings';
-import { Badge, Busy, Button, Card, Field, Message, Page, Title, colors, errorText, s, useResource } from './ui';
+import { Badge, Busy, Button, Card, Field, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 const field = require('../assets/field.webp');
@@ -93,12 +93,13 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
   </Page>;
   return <View style={{ flex: 1, backgroundColor: colors.sage }}>
     <Image source={field} contentFit="cover" accessible={false} style={StyleSheet.absoluteFill} />
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(13, 40, 26, 0.78)' }]} />
     <Page>
-      <View style={{ padding: 18, gap: 8, alignItems: 'center', backgroundColor: '#fffefaf2',
-        borderRadius: 22, marginTop: 8, marginBottom: 36 }}>
-        <Image source={brand} style={{ width: 63, height: 63, borderRadius: 16 }} contentFit="contain" />
-        <Text accessibilityRole="header" style={[s.heading, { color: colors.dark, textAlign: 'center' }]}>CropWatch Caraga</Text>
-        <Text style={[s.muted, { textAlign: 'center' }]}>Report crop concerns and follow updates from your agriculture office.</Text>
+      <View style={{ padding: 17, gap: 7, alignItems: 'flex-start', backgroundColor: 'rgba(22, 65, 43, 0.87)',
+        borderColor: '#759481', borderWidth: 1, borderRadius: 23 }}>
+        <Image source={brand} accessible={false} style={{ width: 45, height: 45, borderRadius: 13 }} contentFit="contain" />
+        <Text accessibilityRole="header" style={[s.heading, { color: colors.white }]}>CropWatch Caraga</Text>
+        <Text style={[s.muted, { color: '#e0edde' }]}>Report crop concerns and follow updates from your agriculture office.</Text>
       </View>
     <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
@@ -444,15 +445,16 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const draft = screen.name === 'draft' ? getStored(screen.id) : undefined;
   const secondary = !navItems.some(item => item.name === screen.name);
   return <>
-    <View style={{ backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.line, minHeight: 54,
-      paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+    <View style={{ backgroundColor: colors.glass, borderBottomWidth: 1, borderColor: colors.line, minHeight: 54,
+      paddingHorizontal: 14, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       {secondary ? <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={backScreen}
         style={{ width: 48, height: 48, justifyContent: 'center', alignItems: 'center' }}><Icon name="back" /></Pressable>
         : <Image source={brand} style={{ width: 34, height: 34, borderRadius: 10 }} />}
       <Text style={{ flex: 1, fontSize: 16, fontWeight: '800', color: colors.dark }}>CropWatch Caraga</Text>
     </View>
     {!online && <View style={{ backgroundColor: colors.gold, paddingHorizontal: 18, paddingVertical: 6 }}>
-      <Text style={s.label}>Offline · Drafts are available on this device</Text>
+      <Text style={s.label}>{t(profile.role === 'farmer'
+        ? 'Offline · Drafts are available on this device' : 'Offline · Reconnect to view current records')}</Text>
     </View>}
     {(message || (!online && notification)) && <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
       <Message text={message || 'Reconnect to open the case from this alert.'} error={!!message} />
@@ -470,7 +472,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       <ContentPage key={screen.name} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion} profile={profile} online={online} open={openCase} />}
     {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} openStation={id=>show({name:'station',id})} />}
-    {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Busy label="Unlocking drafts…" /></Page>
+    {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Title title="Saved drafts" /><Skeleton label="Unlocking drafts…" /></Page>
       : draftsError ? <Page><Title title="Saved drafts" /><Message text={draftsError} error />
         <Button label="Retry opening drafts" onPress={async () => {
           setDraftsLoading(true);
@@ -489,25 +491,27 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         if (enabled) { await enablePush(owner, true); setPushOn(true); }
         else { setPushOn(false); await disablePush(owner, !online); }
       }} />}
-    {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} />}
-    {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} />}
+    {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
+    {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
     {screen.name === 'modules' && profile.role === 'administrator' && <ModuleSettings owner={owner} online={online} onChange={flags.refresh} />}
-    {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1,
-      borderColor: colors.line, backgroundColor: colors.white, padding: 4, justifyContent: 'center' }}>
+    {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
+      borderColor: '#c0d3c3', backgroundColor: 'rgba(247, 251, 245, 0.96)', padding: 4,
+      marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: 740,
+      borderRadius: 23, justifyContent: 'center' }}>
       {navItems.map(item => {
         const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
           || (item.name === 'map' && ['stations','station'].includes(screen.name))
           || (item.name === 'profile' && ['accounts','audit','privacy','terms'].includes(screen.name));
         return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
-          onPress={() => show({ name: item.name })} style={{ flexBasis: width / fontScale < 245 ? '33%' : '20%', minHeight: 52,
-            gap: 4, paddingVertical: 5, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 11,
-            backgroundColor: selected ? colors.sage : colors.white }}>
+          onPress={() => show({ name: item.name })} style={{ flexBasis: width / fontScale < 280 ? '33%' : '20%', minHeight: 52,
+            gap: 4, paddingVertical: 5, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 17,
+            backgroundColor: selected ? colors.forest : 'transparent' }}>
           <View>
-            <Icon name={item.icon} size={20} color={selected ? colors.pine : colors.muted} />
+            <Icon name={item.icon} size={20} color={selected ? colors.white : colors.muted} />
             {item.name==='inbox' && !!unreadInbox.data?.unread && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-              style={{position:'absolute',right:-5,top:-2,width:9,height:9,borderRadius:5,backgroundColor:colors.leaf}} />}
+              style={{position:'absolute',right:-5,top:-2,width:9,height:9,borderRadius:5,backgroundColor:selected ? colors.gold : colors.leaf}} />}
           </View>
-          <Text style={{ color: selected ? colors.dark : colors.ink, fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
+          <Text style={{ color: selected ? colors.white : colors.ink, fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
         </Pressable>;
       })}
     </View>}
@@ -522,6 +526,8 @@ function Root() {
   const [authorized, setAuthorized] = useState(false);
   const [endingSession, setEndingSession] = useState(false);
   const [ready, setReady] = useState(false);
+  const [startupError, setStartupError] = useState('');
+  const [startupAttempt, setStartupAttempt] = useState(0);
   const [error, setError] = useState('');
   const [generation, setGeneration] = useState(0);
   const owner = session?.user.id || localOwner;
@@ -580,10 +586,19 @@ function Root() {
   useEffect(() => {
     let active = true;
     let clean = () => {};
+    const timer = setTimeout(() => {
+      if (active) setStartupError('CropWatch is taking longer than expected to open.');
+    }, 18_000);
     const start = async () => {
       try {
         try { clearUploadScratch(); } catch { /* Requests also clear their temporary files on completion. */ }
         const remembered = await readSecret(deviceIdentityKey);
+        if (!active) return;
+        if (remembered && idPattern.test(remembered)) {
+          setLocalOwner(remembered);
+          const value = await readSecret(profileKey(remembered)).catch(() => null);
+          if (value && active) setProfile(JSON.parse(value));
+        }
         const client = await authClient();
         if (!active) return;
         const update = client.auth.onAuthStateChange((event, value) => {
@@ -602,15 +617,7 @@ function Root() {
           } else void client.auth.stopAutoRefresh();
         });
         clean = () => { update.data.subscription.unsubscribe(); app.remove(); void client.auth.stopAutoRefresh(); };
-        const connection = await onlineState();
-        if (remembered && idPattern.test(remembered)) {
-          setLocalOwner(remembered);
-          if (!connection) {
-            const value = await readSecret(profileKey(remembered));
-            if (value && active) setProfile(JSON.parse(value));
-          }
-        }
-        if (connection) {
+        if (await onlineState()) {
           const result = await client.auth.getSession();
           if (active && !signedOut.current) {
             setSession(result.data.session);
@@ -618,11 +625,11 @@ function Root() {
           }
         }
       } catch (error) { if (active) setError(errorText(error)); }
-      finally { if (active) setReady(true); }
+      finally { clearTimeout(timer); if (active) setReady(true); }
     };
     void start();
-    return () => { active = false; clean(); };
-  }, []);
+    return () => { active = false; clearTimeout(timer); clean(); };
+  }, [startupAttempt]);
 
   useEffect(() => {
     if (!ready) return;
@@ -635,6 +642,12 @@ function Root() {
       }).catch(() => undefined);
     }
   }, [connected, owner, refreshIdentity, generation, ready]);
+
+  useEffect(() => {
+    if (!ready || !connected || !owner || profile?.id === owner || error) return;
+    const timer = setTimeout(() => setError('Checking your session took too long. Try again.'), 18_000);
+    return () => clearTimeout(timer);
+  }, [ready, connected, owner, profile, error]);
 
   async function signOut() {
     if (!owner) return;
@@ -653,10 +666,16 @@ function Root() {
   }
 
   if (endingSession) return <Page><Busy label="Securing this device…" /></Page>;
-  if (!ready) return <Page><Busy label="Opening CropWatch…" /></Page>;
+  if (!ready) return <Page>{startupError ? <>
+    <Message text={startupError} error />
+    <Button label="Retry" onPress={() => { setStartupError(''); setStartupAttempt(value => value + 1); }} />
+  </> : <Skeleton label="Opening CropWatch…" variant="detail" />}</Page>;
   if (owner && (!profile || profile.id !== owner)) return <Page><Title title="Opening your workspace" />
-    {error ? <><Message text={error} error /><Button label="Retry" onPress={() => { void refreshIdentity(); }} />
-      <Button label="Sign out" tone="quiet" onPress={() => { void signOut(); }} /></> : <Busy />}
+    {!connected || error ? <>
+      <Message text={connected ? error : 'Reconnect to unlock your workspace. Saved drafts stay on this device.'} error={connected} />
+      {connected && <Button label="Retry" onPress={() => { setError(''); void refreshIdentity(); }} />}
+      <Button label="Sign out" tone="quiet" onPress={() => { void signOut(); }} />
+    </> : <Skeleton label="Opening your workspace" variant="detail" />}
   </Page>;
   if (!profile || !owner) return <Auth available={connected} message={error} begin={value => {
     signedOut.current = false; setError(''); setSession(value); setAuthorized(false);

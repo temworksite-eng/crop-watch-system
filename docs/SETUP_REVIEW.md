@@ -1,5 +1,9 @@
 # Setup review
 
+Candidate build 7 was reconciled against the supplied main export at commit `8084b0318d2bad1b6a10f86fee5a5e1a30137fec`. The 308 exported files have the same content as the reviewed ZIP after line-ending normalization. The reviewed ZIP also supplies the Git-ignored Android Firebase client file used by the existing preview APK. The assembled preview APK was verified as `ph.cropwatch.caraga` with version code 7 and the supplied Firebase client resources. Expo FCM V1 credentials still need account-side verification. See [build 7 verification and remaining acceptance](VERIFICATION_2.1.1.md#android-build-7-candidate).
+
+## Reviewed build 6 source
+
 - The included `mobile/google-services.json` matches Android package `ph.cropwatch.caraga` and Firebase project `cropwatch-caraga`. Local builds use it automatically; `CROPWATCH_GOOGLE_SERVICES_FILE` overrides it. The file is ignored by Git, so an EAS build needs the file supplied in its build environment.
 - Android push also needs a matching FCM v1 service-account credential configured securely with Expo. That private credential must never be included in the source archive or APK. The existing Expo credential cannot be verified from this source.
 - The previously built build 6 APK does not include this Firebase configuration. Adding it to source does not change an existing APK.

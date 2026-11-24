@@ -5,7 +5,7 @@ import { StationOperations,sensorNames,type SensorType,type StationOperationsDat
 import { clearCache,loadCache,storeCache } from './device';
 import { useCopy } from './copy';
 import { api,ApiError } from './api';
-import { Badge, Busy, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, s, useResource } from './ui';
+import { Badge, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, dateText, errorText, s, useResource } from './ui';
 
 type Reading = { sequence?: number; sensor_type: SensorType; value: number; unit: string; measured_at: string; received_at: string; quality: string };
 export type Station = StationOperationsData & {
@@ -34,12 +34,12 @@ export function Stations({ owner, online, admin, id, open }: {
   const cacheKey = 'stations:' + (id || 'list');
   const cached = useResource(() => !online && admin
     ? loadCache<Station[]>(owner,cacheKey,45*60_000).catch(() => undefined) : Promise.resolve(undefined),[owner,online,admin,cacheKey]);
-  const result = useResource(async () => {
+  const result = useResource(async signal => {
     if (!online) return;
     try {
-      const stations = id ? [(await api<{ station: Station }>(owner, '/stations/' + id)).station]
-        : (await api<{ stations: Station[] }>(owner, '/stations')).stations;
-      if (admin) {
+      const stations = id ? [(await api<{ station: Station }>(owner, '/stations/' + id, { signal })).station]
+        : (await api<{ stations: Station[] }>(owner, '/stations', { signal })).stations;
+      if (admin && !signal.aborted) {
         const snapshot = stations.map(({ audit,credential_state,maintenance_history,alerts,...station }) => station);
         await storeCache(owner,cacheKey,snapshot).catch(() => undefined);
       }
@@ -73,8 +73,8 @@ export function Stations({ owner, online, admin, id, open }: {
     </View>
     {!online && <Message text={cached.data ? 'Saved station readings may be stale. Reconnect to refresh.' : 'Connect to load authorized station readings.'} />}
     {!online && cached.data && <Text style={s.muted}>{t('Last synchronized')} · {timeLabel(new Date(cached.data.at).toISOString())}</Text>}
-    {result.loading && online && <Busy />}
-    {(result.error || error) && <Message text={result.error || error} error />}
+    {result.loading && online && <Skeleton label="Loading stations…" variant={id ? "detail" : "list"} />}
+    {(result.error || error) && online && <Message text={result.error || error} error />}
     {!id && <Select label="Station status" value={state}
       options={[{ value:'',label:'All stations' },...['Online','Delayed','Offline','Maintenance','Disabled'].map(value => ({value,label:value}))]}
       onChange={setState} />}

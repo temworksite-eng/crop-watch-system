@@ -17,6 +17,15 @@ mobile/google-services.json
 *.apk
 *.aab
 *.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+credentials.json
+*service-account*.json
+*service_account*.json
+*firebase-adminsdk*.json
 
 __pycache__/
 *.pyc

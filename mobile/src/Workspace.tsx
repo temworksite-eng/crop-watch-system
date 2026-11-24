@@ -10,18 +10,19 @@ import { uploadAvatar } from './sync';
 import { pushProjectId } from './push';
 import { Icon } from './Icons';
 import type { Account, AuditEvent, DirectoryUser, Notice, Page as ResultPage, Profile, Role } from './contracts';
-import { Badge, Busy, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, roleName, s, useResource } from './ui';
+import { Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, dateText, errorText, roleName, s, useResource } from './ui';
 
 export function ProfileView({ owner, online, pushOn, changePush, signOut, refreshIdentity, openContent }: {
   owner: string; online: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
   signOut: () => Promise<void>; refreshIdentity: () => Promise<void>;
   openContent: (name: 'resources' | 'privacy' | 'terms') => void;
 }) {
-  const result = useResource(() => api<Account>(owner, '/account'), [owner, online]);
+  const result = useResource(signal => online ? api<Account>(owner, '/account', { signal }) : Promise.resolve(undefined), [owner, online]);
   return <Page><Title title="Profile" />
-    {result.loading && <Busy />}
-    {result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
-    {result.data && <ProfileForm account={result.data} onSave={async () => { await refreshIdentity(); result.refresh(); }} />}
+    {online && result.loading && <Skeleton label="Loading profile…" variant="detail" />}
+    {!online && <Message text="Connect to view or edit your current profile." />}
+    {online && result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
+    {online && result.data && <ProfileForm account={result.data} onSave={async () => { await refreshIdentity(); result.refresh(); }} />}
     <Card title="Device settings">
       <Text style={s.muted}>Allow Android to show a generic alert for case activity. Activity Inbox keeps the full record.</Text>
       <PushToggle pushOn={pushOn} change={changePush} online={online} owner={owner} />
@@ -183,8 +184,8 @@ export function Inbox({ owner, online, openCase, openStation, announcements }: {
   const [filter, setFilter] = useState('');
   const [scope,setScope] = useState(announcements?'announcements':'');
   const [message, setMessage] = useState('');
-  const result = useResource(async () => {
-    if (online) return api<ResultPage<Notice>>(owner, '/notifications?' + new URLSearchParams({ page: String(page), state: filter, scope }).toString());
+  const result = useResource(async signal => {
+    if (online) return api<ResultPage<Notice>>(owner, '/notifications?' + new URLSearchParams({ page: String(page), state: filter, scope }).toString(), { signal });
   }, [owner, page, filter, scope, online]);
   const mark = (body: { id?: string; read?: boolean }) => api(owner, '/notifications/read', { method: 'POST', body });
   async function open(item: Notice) {
@@ -212,9 +213,9 @@ export function Inbox({ owner, online, openCase, openStation, announcements }: {
     </View>
     <Select label="Notification filter" value={filter} options={[{ label: 'All updates', value: '' },
       { label: 'Unread', value: 'unread' }, { label: 'Read', value: 'read' }]} onChange={value => { setPage(1); setFilter(value); }} />
-    {result.loading && online && <Busy />}
+    {result.loading && online && <Skeleton label="Loading notifications…" />}
     {!online && <Message text="Your inbox will refresh when CropWatch reconnects." />}
-    <Message text={result.error || message} error />
+    <Message text={online ? result.error || message : undefined} error />
     {cards?.map(item => <View key={item.id} style={{ borderRadius: 16, padding: 4, borderWidth: 1,
       borderColor: item.read_at ? colors.line : colors.leaf, backgroundColor: item.read_at ? colors.white : colors.sage }}>
       <Pressable accessibilityRole="button" accessibilityHint={item.incident_id ? 'Checks your access and opens the report' : 'Marks this update as read'}
@@ -246,20 +247,24 @@ function Pager({ current, pages, change }: { current: number; pages: number; cha
     <Button label="Next page" tone="secondary" disabled={current >= pages} onPress={() => change(current + 1)} />
   </View> : null;
 }
-export function Accounts({ owner }: { owner: string }) {
+export function Accounts({ owner, online }: { owner: string; online: boolean }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<DirectoryUser>();
   const [resultMessage, setResultMessage] = useState('');
-  const result = useResource(() => api<ResultPage<DirectoryUser>>(owner, '/admin/users?page=' + page + '&q=' + encodeURIComponent(query)), [owner, page, query]);
+  const result = useResource(signal => online ? api<ResultPage<DirectoryUser>>(owner,
+    '/admin/users?page=' + page + '&q=' + encodeURIComponent(query), { signal }) : Promise.resolve(undefined), [owner, page, query, online]);
+  if (!online) return <Page><Title title="Manage accounts" /><Message text="Connect to manage account access." /></Page>;
   return <Page><Title title="Manage accounts" />
     {selected ? <AccountEditor key={selected.id} owner={owner} user={selected} cancel={() => setSelected(undefined)}
       saved={() => { setSelected(undefined); setResultMessage('Account access updated.'); result.refresh(); }} /> : <>
       <Field label="Search accounts" value={search} onChangeText={setSearch} maxLength={60} />
       <Button label="Search" tone="secondary" onPress={() => { setQuery(search.trim()); setPage(1); result.refresh(); }} />
       <Message text={result.error || resultMessage} error={!!result.error} />
-      {result.loading && <Busy />}
+      {result.loading && <Skeleton label="Loading accounts…" />}
+      {result.error && <Button label="Retry" tone="secondary" onPress={result.refresh} />}
+      {result.data?.items.length === 0 && <Text style={s.muted}>No accounts match this search.</Text>}
       {result.data?.items.map(user => <Card key={user.id} title={user.full_name}>
         <Text style={s.text}>{roleName[user.role]} · {user.active ? 'Active' : 'Inactive'}</Text>
         <Button label={'Manage ' + user.full_name} onPress={() => setSelected(user)} tone="secondary" />
@@ -295,11 +300,13 @@ function AccountEditor({ owner, user, cancel, saved }: { owner: string; user: Di
     <Button label="Back to accounts" tone="quiet" disabled={busy} onPress={cancel} />
   </Card>;
 }
-export function Audit({ owner }: { owner: string }) {
+export function Audit({ owner, online }: { owner: string; online: boolean }) {
   const [page, setPage] = useState(1);
-  const result = useResource(() => api<ResultPage<AuditEvent>>(owner, '/admin/audit?page=' + page), [owner, page]);
+  const result = useResource(signal => online ? api<ResultPage<AuditEvent>>(owner, '/admin/audit?page=' + page, { signal })
+    : Promise.resolve(undefined), [owner, page, online]);
+  if (!online) return <Page><Title title="Staff activity" /><Message text="Connect to load staff activity." /></Page>;
   return <Page><Title title="Staff activity" />
-    {result.loading && <Busy />}
+    {result.loading && <Skeleton label="Loading staff activity…" />}
     <Message text={result.error} error />
     {result.error && <Button label="Retry activity" tone="secondary" onPress={result.refresh} />}
     {result.data?.items.map(item => <Card key={item.id} title={item.action.replaceAll('_', ' ')}>

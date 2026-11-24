@@ -30,6 +30,7 @@ function outcome(item, job, receipt) {
 }
 
 export async function runPushDelivery(service, accessToken, fetcher = fetch) {
+  if (!accessToken?.trim()) throw new Error('Expo push authorization is required.');
   const jobs = dataOf(await service.rpc('cw_mobile_push_claim', { p_limit: 50 }));
   const sending = jobs.filter((job) => !job.ticket);
   const checking = jobs.filter((job) => job.ticket);
@@ -57,6 +58,7 @@ export async function runPushDelivery(service, accessToken, fetcher = fetch) {
     let results = {};
     try {
       results = await expoRequest(fetcher, accessToken, '/getReceipts', { ids: checking.map((job) => job.ticket) });
+      if (typeof results !== 'object' || Array.isArray(results)) results = {};
     } catch {
       console.warn('CropWatch push receipt check will retry.');
     }

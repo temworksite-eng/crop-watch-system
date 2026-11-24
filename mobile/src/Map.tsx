@@ -7,7 +7,7 @@ import { api } from './api';
 import type { Incident, Profile } from './contracts';
 import { Icon } from './Icons';
 import { ReportRow } from './Home';
-import { Badge, Busy, Button, Card, Message, Page, Select, Title, colors, s, useResource } from './ui';
+import { Badge, Button, Card, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
 
 export const caseStatuses = ['Submitted','Under Review','Assigned','Under Investigation','Needs More Information','Verified','Resolved','Closed','Rejected'];
 const mapColors = ['#e1edc8', '#d3e4bd', '#e6edca', '#d2e5ba', '#e3e9c5'];
@@ -34,13 +34,13 @@ export function MonitoringMap({ profile, online, openCase, openStation, refreshV
   const [page, setPage] = useState(1);
   const [listOnly, setListOnly] = useState(false);
   const { fontScale } = useWindowDimensions();
-  const result = useResource(async () => {
+  const result = useResource(async signal => {
     if (!online) return;
     const reports = await api<{ items: Incident[]; pages: number }>(profile.id,
-      '/map-reports?' + new URLSearchParams({ status, page: String(page) }).toString());
-    const flags = await api<{ sensors: boolean }>(profile.id, '/field-tools').catch(() => ({ sensors: false }));
+      '/map-reports?' + new URLSearchParams({ status, page: String(page) }).toString(), { signal });
+    const flags = await api<{ sensors: boolean }>(profile.id, '/field-tools', { signal }).catch(() => ({ sensors: false }));
     const stations = flags.sensors
-      ? await api<{ stations: StationPin[] }>(profile.id, '/stations').catch(() => ({ stations: [] })) : { stations: [] };
+      ? await api<{ stations: StationPin[] }>(profile.id, '/stations', { signal }) : { stations: [] };
     return { ...reports, ...stations, showStations:flags.sensors };
   }, [profile.id, online, page, status, refreshVersion]);
   const report = online ? result.data?.items.find(item => item.id === selected) : undefined;
@@ -105,7 +105,7 @@ export function MonitoringMap({ profile, online, openCase, openStation, refreshV
       <Button label="View station readings" onPress={() => openStation(station.id)} />
     </Card>}
     {!online && <Message text="Connect to load report locations. Your local drafts are available from Home." />}
-    {online && result.loading && <Busy label="Loading locations…" />}
+    {online && result.loading && <Skeleton label="Loading locations…" variant="detail" />}
     {online && result.error && <><Message text={result.error} error /><Button tone="secondary" label="Retry" onPress={result.refresh} /></>}
     {online && result.data && <Card title={mode==='reports'?'Approximate reporting areas':mode==='stations'?'Sensor stations':'Stations with open alerts'}>
       {mode==='reports' && !result.data.items.length && <Text style={s.muted}>No authorized reports match this selection.</Text>}

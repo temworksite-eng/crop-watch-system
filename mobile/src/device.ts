@@ -77,6 +77,8 @@ async function protectFile(account: string, label: string, bytes: Uint8Array, de
   }
 }
 
+const missingAttachment = 'This saved file is missing from this device. Restore a synced copy or choose the file again.';
+
 export async function loadDrafts(owner: string) {
   const db = await database();
   const rows = await db.getAllAsync<{ id: string; payload: Uint8Array }>(
@@ -84,7 +86,9 @@ export async function loadDrafts(owner: string) {
   );
   const drafts = await Promise.all(rows.map(async row => {
     const draft = JSON.parse(decode(await open(owner, row.id, row.payload))) as Draft;
-    return draft.status === 'submitting' ? { ...draft, status: 'waiting' as const } : draft;
+    const files = draft.files.map(item => item.local && !encryptedMedia(owner, item.id).exists
+      ? { ...item, error: missingAttachment } : item);
+    return { ...draft, files, status: draft.status === 'submitting' ? 'waiting' as const : draft.status };
   }));
   return drafts.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }
@@ -120,7 +124,8 @@ export async function eraseDraft(owner: string, draft: Draft) {
 }
 export async function withPlainFile<T>(owner: string, item: LocalFile, work: (file: File) => Promise<T>) {
   const encrypted = encryptedMedia(owner, item.id);
-  if (!item.local || !encrypted.exists) throw new Error('This file is only on the original device. Upload it there or choose it again here.');
+  if (!item.local) throw new Error('This file is only on the original device. Upload it there or choose it again here.');
+  if (!encrypted.exists) throw new Error(missingAttachment);
   if (Paths.availableDiskSpace < item.size + 4 * 1024 ** 2) {
     throw new Error('Storage is low. Free space to open this saved attachment.');
   }
@@ -128,8 +133,12 @@ export async function withPlainFile<T>(owner: string, item: LocalFile, work: (fi
   dir.create({ intermediates: true });
   const file = new File(dir, item.name.replace(/[^A-Za-z0-9_. -]/g, '_').replace(/^\.+/, '') || 'attachment');
   try {
+    const bytes = await open(owner, item.id, await encrypted.bytes()).catch(() => {
+      throw new Error('This saved attachment could not be opened. Choose the file again.');
+    });
+    if (bytes.length !== item.size) throw new Error('This saved attachment is incomplete. Choose the file again.');
     file.create();
-    await file.write(await open(owner, item.id, await encrypted.bytes()));
+    await file.write(bytes);
     return await work(file);
   } finally {
     if (dir.exists) dir.delete();
