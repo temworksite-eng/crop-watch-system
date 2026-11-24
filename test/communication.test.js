@@ -26,6 +26,63 @@ test('required contact normalization agrees in browser and server and never trea
     assert.equal(normalizePhone(input),expected);assert.equal(browserPhone(input),expected);
   }
 });
+test('scoped bulletins and support across roles',async t=>{
+  const db=await database(t);
+  async function identity(role,phone='+12025550101'){
+    const id=randomUUID(),session=randomUUID();
+    await db.query('insert into auth.users(id,raw_user_meta_data)values($1,$2)',[id,{full_name:'Fictional '+role,contact_phone:phone,role:'administrator'}]);
+    assert.equal((await db.query('select role from profiles where id=$1',[id])).rows[0].role,'farmer');
+    await db.query('update profiles set role=$2 where id=$1',[id,role]);await db.query('insert into auth.sessions values($1,$2)',[session,id]);return {id,session};
+  }
+  const farmer=await identity('farmer'),other=await identity('farmer'),admin=await identity('administrator'),admin2=await identity('administrator'),tech=await identity('technician'),tech2=await identity('technician'),incomplete=await identity('farmer',null);
+  async function as(user,callback){await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,session_id:user.session,is_anonymous:false})]);await db.exec('set role authenticated');try{return await callback();}finally{await db.exec('reset role');}}
+  const key=randomUUID(), details={province_code:null,municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon'};
+  const submit=(user=farmer,hash='a'.repeat(64),media=[])=>db.query('select * from cw_submit_report_media($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10::uuid[])',[user.id,key,hash,'Fictional rice','2026-01-01','Not sure','Fictional changes observed in the leaves.',details,[],media]);
+  await t.test('official notices honor area, role, archive, expiry and retried writes',async()=>{
+    const rpc=(user,op,a)=>as(user,async()=>(await db.query('select public.cw_bulletins($1,$2) result',[op,a])).rows[0].result);
+    const area={city:'1606701000',village:null};
+    await rpc(farmer,'subscribe',area);await rpc(tech,'subscribe',area);
+    const data={id:randomUUID(),title:'Field meeting',message:'Join the local field meeting.',audience:'farmer',priority:'important',area:area.city};
+    await assert.rejects(rpc(tech,'publish',data),{code:'42501'});
+    assert.equal(await rpc(admin,'publish',data),data.id);assert.equal(await rpc(admin,'publish',data),data.id);
+    assert.equal((await rpc(farmer,'list',{})).items[0].id,data.id);
+    assert.equal((await rpc(other,'list',{})).items.length,0);assert.equal((await rpc(tech,'list',{})).items.length,0);
+    assert.deepEqual((await db.query('select recipient_id from public.notifications where event_key=$1',['advisory:'+data.id])).rows,[{recipient_id:farmer.id}]);
+    const change={...data,title:'Updated meeting',revision:1,reference:'https://www.da.gov.ph/'};
+    await assert.rejects(rpc(tech,'edit',change),{code:'42501'});
+    await rpc(admin,'edit',change);
+    assert.equal((await rpc(farmer,'list',{})).items[0].reference_url,change.reference);
+    await assert.rejects(rpc(admin,'edit',change),{code:'CW409'});
+    await assert.rejects(rpc(farmer,'archive',{id:data.id}),{code:'42501'});
+    await assert.rejects(rpc(admin,'publish',{...data,id:randomUUID(),expires:'2000-01-01'}),{code:'22023'});
+    await rpc(admin,'archive',{id:data.id});assert.equal((await rpc(farmer,'list',{})).items.length,0);
+    assert.ok((await rpc(admin,'list',{})).items[0].archived_at);
+  });
+  await t.test('support inbox preserves ownership, retries and administrative resolution',async()=>{
+    const rpc=(user,op,a)=>as(user,async()=>(await db.query('select public.cw_support($1,$2) result',[op,a])).rows[0].result);
+    const data={id:randomUUID(),category:'feedback',message:'The draft photo stayed attached.'};
+    assert.equal(await rpc(farmer,'send',data),data.id);await rpc(farmer,'send',data);
+    assert.equal((await rpc(farmer,'list',{})).length,1);
+    assert.deepEqual(await rpc(other,'list',{}),[]);assert.deepEqual(await rpc(tech,'list',{}),[]);
+    await assert.rejects(rpc(farmer,'resolve',{id:data.id}),{code:'42501'});
+    assert.equal((await rpc(admin,'list',{}))[0].message,data.message);
+    await rpc(admin,'resolve',{id:data.id});assert.ok((await rpc(farmer,'list',{}))[0].resolved_at);
+  });
+  await t.test('a local database backup restores private bulletin, support and audit records with their grants',async()=>{
+    const copy=await db.dumpDataDir('gzip');
+    const restored=await PGlite.create({loadDataDir:copy});
+    try {
+      for(const table of ['cropwatch_private.mao_advisories','cropwatch_private.support_messages','public.audit_events']) {
+        const query='select to_jsonb(t) as record from '+table+' t order by to_jsonb(t)::text';
+        const rows=(await db.query(query)).rows;
+        assert.ok(rows.length);
+        assert.deepEqual((await restored.query(query)).rows,rows);
+      }
+      const {rows}=await restored.query("select has_function_privilege('anon','public.cw_support(text,jsonb)','execute') as guest, has_table_privilege('authenticated','cropwatch_private.support_messages','select') as direct");
+      assert.deepEqual(rows,[{guest:false,direct:false}]);
+    } finally {await restored.close();}
+  });
+});
 test('actual communication transactions preserve contacts, event recipients, idempotency and private media RLS',async t=>{
   const db=await database(t);
   async function identity(role,phone='+12025550101'){

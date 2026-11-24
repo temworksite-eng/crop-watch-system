@@ -1,0 +1,9 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'ph.cropwatch.device'
+version = '1.0.0'
+android {
+  namespace 'ph.cropwatch.device'
+}

@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Linking, Text } from 'react-native';
 import content from '../assets/content.json';
+import { Support } from './Help';
+import type { Profile } from './contracts';
 import { origin } from './api';
-import { Badge, Button, Card, Field, Message, Page, Title, s } from './ui';
+import { Badge, Button, Card, Field, Message, Page, Select, Title, s } from './ui';
 
-export function ContentPage({ type, back }: { type: 'resources' | 'privacy' | 'terms'; back: () => void }) {
+export function ContentPage({ type, back, profile, online }: { profile?: Profile; online?: boolean; type: 'resources' | 'privacy' | 'terms'; back: () => void }) {
   const [search, setSearch] = useState('');
+  const [crop,setCrop]=useState(''), [topic,setTopic]=useState('');
   const [selected, setSelected] = useState('');
   const [failed, setFailed] = useState(false);
   const open = (url: string) => { void Linking.openURL(url).catch(() => setFailed(true)); };
@@ -22,7 +25,7 @@ export function ContentPage({ type, back }: { type: 'resources' | 'privacy' | 't
     </Page>;
   }
   const resource = content.resources.find(item => item.slug === selected);
-  const entries = content.resources.filter(item =>
+  const entries = content.resources.filter(item => (!crop || item.crop===crop) && (!topic || item.topic===topic) &&
     (item.title + ' ' + item.crop + ' ' + item.description + ' ' + item.keywords).toLowerCase().includes(search.trim().toLowerCase()));
   if (resource) return <Page>
     <Button label="Back to Knowledge Center" tone="quiet" icon="back" onPress={() => setSelected('')} />
@@ -35,7 +38,10 @@ export function ContentPage({ type, back }: { type: 'resources' | 'privacy' | 't
     </Card>
   </Page>;
   return <Page><Title title="Knowledge Center" subtitle="Field observation and crop reporting resources." />
+    {profile && <Support profile={profile} online={!!online} />}
     <Field label="Search crop resources" value={search} onChangeText={setSearch} />
+    <Select label="Crop" value={crop} options={[{label:'All crops',value:''},...Array.from(new Set(content.resources.map(x=>x.crop)),v=>({label:v,value:v}))]} onChange={setCrop} />
+    <Select label="Topic" value={topic} options={[{label:'All topics',value:''},...Array.from(new Set(content.resources.map(x=>x.topic)),v=>({label:v,value:v}))]} onChange={setTopic} />
     {entries.map(item => <Card key={item.slug} title={item.title}>
       <Badge>{item.crop} · {item.topic}</Badge><Text style={s.muted}>{item.description}</Text>
       <Button label="Read resource" tone="secondary" onPress={() => setSelected(item.slug)} />

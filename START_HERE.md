@@ -1,6 +1,6 @@
 # CropWatch Caraga 2.1.1
 
-The current source targets Android build 7. [Build 7 verification and remaining acceptance](docs/VERIFICATION_2.1.1.md#android-build-7-candidate) records the reconciliation with the exported main branch and the checks performed on the release candidate.
+Build 9 is the current signed preview for Android and the matching web source. A database already on Build 7 or 8 has one new migration for official advisories and support. See the [Build 9 results and remaining acceptance](docs/VERIFICATION_2.1.1.md#build-9-release-candidate).
 
 1. Use the [2.1.1 deployment, migration and rollback guide](docs/RELEASE_2.1.1.md).
 2. Review the [requirements audit](docs/RELEASE_ACCEPTANCE.md) and the [verification matrix](docs/VERIFICATION_2.1.1.md).

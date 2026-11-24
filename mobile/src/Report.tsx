@@ -3,6 +3,7 @@ import { Alert, Text, View } from 'react-native';
 import geography from '../assets/caraga.json';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
 import { useCopy } from './copy';
+import { VoiceNote } from './VoiceNote';
 import { Files } from './Files';
 import { ReportPhotoSuggestions } from './ReportPhotoSuggestions';
 import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, s } from './ui';
@@ -44,7 +45,7 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount,a
     <Title title="Report an incident" subtitle="Describe a suspected crop problem for the Municipal Agriculture Office." />
     <Button label="Start a report" onPress={create} />
     <Card title="Drafts and uploads">
-      <Text style={s.muted}>{online ? 'Check for drafts saved from your other devices.' : 'You can keep working on saved drafts while offline.'}</Text>
+      <Text style={s.muted}>{t(online ? 'Open a saved draft below. Check your account for additional drafts.' : 'You can keep working on saved drafts while offline.')}</Text>
       <Button label={busy ? 'Checking synced drafts…' : 'Check synced drafts'} tone="secondary" disabled={!online || busy}
         onPress={async () => { setBusy(true); setFeedback(''); try { await refresh(); setFeedback('Synced drafts checked.'); }
           catch (error) { setFeedback(errorText(error)); } finally { setBusy(false); } }} />
@@ -61,15 +62,16 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount,a
     </Card>}
     {drafts.map(draft => <Card key={draft.id} title={draft.fields.crop?.trim() || 'Untitled incident'}>
       <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{statusLabel[draft.status]}</Badge>
-      <Text style={s.muted}>{draft.receipt?.reference_number || dateText(draft.savedAt)}{draft.version && !draft.pending ? ' · Synced' : ''}</Text>
+      <Text style={s.muted}>{draft.receipt?.reference_number || dateText(draft.savedAt)}{draft.version > 0 && !draft.pending && draft.files.every(file => file.stageId) ? ' · ' + t('Synced') : ''}</Text>
       <Button label={draft.status === 'submitted' ? 'View receipt' : 'Open draft'} tone="secondary" onPress={() => open(draft.id)} />
     </Card>)}
   </Page>;
 }
 
-export function Report({ owner, draft, online, progress, guideEnabled, edit, sync, queue, discard, findServer, useServer, openCase, cancelPhoto }: {
+export function Report({ owner, draft, online, progress, guideEnabled, edit, close, sync, queue, discard, findServer, useServer, openCase, cancelPhoto }: {
   owner: string; draft: Draft; online: boolean; progress?: string; guideEnabled: boolean;
-  edit: (draft: Draft) => Promise<void>; sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
+  edit: (changes: Partial<Pick<Draft, 'fields' | 'files' | 'analysis'>>) => Promise<void>; close: () => void;
+  sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
   discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
   useServer: (draft: Draft, server: ServerDraft) => Promise<void>; openCase: (id: string) => void;
   cancelPhoto: (draft: Draft) => Promise<void>;
@@ -81,7 +83,9 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
   const fieldsRef = useRef(fields);
   const [message, setMessage] = useState('');
   const [remote, setRemote] = useState<ServerDraft>();
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  const [preparingFile, setPreparingFile] = useState(false);
+  const busy = working || preparingFile;
   const [editingFailed, setEditingFailed] = useState(false);
   useEffect(() => {
     if (JSON.stringify(fieldsRef.current) !== JSON.stringify(draft.fields) && !draft.pending) {
@@ -98,10 +102,11 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
     provinces.find(item => item.code === fields.province_code)?.name,
   ].filter((value, index, all) => value && all.indexOf(value) === index).join(' · ');
   async function update(values: Fields) {
+    if (busy) return;
     const next = { ...fieldsRef.current, ...values };
     fieldsRef.current = next;
     setFields(next);
-    try { await edit({ ...draft, fields: next, analysis: next.crop?.trim().toLowerCase() === 'rice' ? draft.analysis : undefined }); }
+    try { await edit({ fields: next }); }
     catch (error) { setMessage(errorText(error)); }
   }
   async function run(work: () => Promise<void>) {
@@ -115,13 +120,12 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
     setMessage(''); setStep(value => value + 1);
   }
   const set = (key: keyof Fields) => (value: string) => { void update({ [key]: value }); };
-  const changeFiles = (files: LocalFile[]) => edit({
-    ...draft, fields: fieldsRef.current, files, analysis: files.some(file => file.id === draft.analysis?.fileId) ? draft.analysis : undefined,
-  });
+  const changeFiles = (files: LocalFile[]) => edit({ files });
 
   return <Page>
     <Title title={draft.status === 'submitted' ? 'Report received' : 'Report an incident'}
-      subtitle={draft.status === 'submitted' ? undefined : draft.version && !draft.pending ? 'Draft synced to your account.' : undefined} />
+      subtitle={draft.status !== 'saved' ? undefined : draft.version > 0 && !draft.pending && draft.files.every(file => file.stageId)
+        ? 'Draft synced to your account.' : 'Edits are saved automatically on this phone.'} />
     <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{statusLabel[draft.status]}</Badge>
     <Message text={message || draft.error} error={Boolean(draft.error || (message && !['Saved on this device.', 'Draft synced to your account.'].includes(message)))} />
     {draft.receipt && <Card title={draft.receipt.reference_number}>
@@ -209,11 +213,12 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
             <Text style={s.muted}>Describe what you observed. A Technician records verified findings separately.</Text>
             <Field label="Symptoms (optional)" maxLength={500} value={fields.symptoms || ''} onChangeText={set('symptoms')} />
             <Field label="What did you observe?" multiline maxLength={2000} value={fields.description || ''} onChangeText={set('description')} />
+            <VoiceNote description={fields.description || ''} change={set('description')} />
           </>}
           {step === 1 && <>
-            <Files owner={owner} files={draft.files} change={changeFiles} disabled={busy} guideEnabled={guideEnabled} crop={fields.crop} />
+            <Files owner={owner} files={draft.files} change={changeFiles} disabled={working} onBusyChange={setPreparingFile} guideEnabled={guideEnabled} crop={fields.crop} />
             <ReportPhotoSuggestions owner={owner} crop={fields.crop} files={draft.files} online={online} disabled={busy} selection={draft.analysis}
-              change={analysis => edit({ ...draft, fields: fieldsRef.current, analysis })} />
+              change={analysis => edit({ analysis })} />
           </>}
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
@@ -239,8 +244,8 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, syn
               }} />}
           </View>
         </Card>
-        <Button label="Save on this device" tone="secondary" disabled={busy} onPress={() => { void run(async () => {
-          await edit({ ...draft, fields: fieldsRef.current }); setMessage('Saved on this device.');
+        <Button label="Save and close" tone="secondary" disabled={busy} onPress={() => { void run(async () => {
+          await edit({ fields: fieldsRef.current }); close();
         }); }} />
         <Button label="Sync draft to my account" tone="quiet" disabled={busy || !online} onPress={() => { void run(async () => {
           await sync({ ...draft, fields: fieldsRef.current }); setMessage('Draft synced to your account.');

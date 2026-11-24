@@ -1,12 +1,13 @@
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Image } from 'expo-image';
+import { WorkspaceGuide } from './Help';
+import { FieldHero } from './Display';
 import { api } from './api';
 import { useCopy } from './copy';
 import type { Draft, Incident, Profile } from './contracts';
 import { Icon } from './Icons';
 import { Badge, Button, Card, Message, Page, Skeleton, StatusPill, colors, dateText, roleName, s, useResource } from './ui';
 
-const field = require('../assets/field.webp');
+
 type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
 type Destination = 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'stations' | 'modules';
 
@@ -26,9 +27,9 @@ export function ReportRow({ item, open }: { item: Incident; open: (id: string) =
   </Pressable>;
 }
 
-export function Home({ profile, online, drafts, start, openCase, go, refreshVersion }: {
+export function Home({ profile, online, drafts, start, openCase, go, openAdvisories, refreshVersion }: {
   profile: Profile; online: boolean; drafts: Draft[]; start: () => void; openCase: (id: string) => void;
-  go: (name: Destination) => void; refreshVersion: number;
+  go: (name: Destination) => void; openAdvisories: () => void; refreshVersion: number;
 }) {
   const t = useCopy();
   const { width, fontScale } = useWindowDimensions();
@@ -60,8 +61,7 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
   const saved = drafts.filter(draft => draft.status === 'saved').length;
   return <Page>
     <View style={{ borderRadius: 24, minHeight: 172, overflow: 'hidden', backgroundColor: colors.forest }}>
-      <Image source={field} contentFit="cover" accessible={false}
-        style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} />
+      <FieldHero online={online} />
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0,
         backgroundColor: 'rgba(12, 42, 27, 0.79)' }} />
       <View style={{ marginTop: 'auto', padding: 18, flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
@@ -92,6 +92,7 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
       {technician && overview && <Badge warm={overview.more_info > 0}>{overview.more_info} awaiting Farmer information</Badge>}
       {farmer && overview && overview.more_info > 0 && <Message text={overview.more_info + ' report(s) are waiting for your reply.'} />}
     </Card>
+    <WorkspaceGuide profile={profile} />
     {farmer && <Card title="Drafts and uploads">
       <View style={s.row}><Badge>{saved} {t('Saved drafts')}</Badge><Badge warm={queued > 0}>{queued} {t('Waiting to upload')}</Badge></View>
       <Button label="Open saved drafts" tone="secondary" onPress={() => go('drafts')} />
@@ -105,6 +106,7 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
     <Card title={farmer ? 'Knowledge Center' : 'Workspace tools'}>
       {farmer ? <Button icon="book" label="Browse crop resources" tone="secondary" onPress={() => go('resources')} /> :
         <Button icon="bars" label="Report analytics" tone="secondary" onPress={() => go('analytics')} />}
+      <Button icon="bell" tone="secondary" label="Agricultural advisories" onPress={openAdvisories} />
       {data?.flags.sensors && <Button icon="radio" label="Sensor stations" tone="secondary" onPress={() => go('stations')} />}
       {profile.role === 'administrator' && <>
         <Button label="Manage accounts" tone="secondary" onPress={() => go('accounts')} />

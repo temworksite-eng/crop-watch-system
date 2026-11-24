@@ -1,3 +1,4 @@
+import { motionAllowed,mountDisplay } from './display.js';
 import { api, escapeHtml, icon, statusBadge } from './ui.js';
 import { siteContext } from './site.js';
 import { resourcePreview } from './resources.js';
@@ -51,7 +52,7 @@ async function renderHome(profile, offline = false) {
   title.innerHTML = '<span>' + view.title[0] + '</span> ' + view.title[1];
   document.querySelector('.landing-hero-intro').textContent = profile
     ? 'Welcome, ' + profile.full_name + '. ' + view.text : view.text;
-  actions.innerHTML = view.links.map(([href, text], index) =>
+  actions.innerHTML = (profile ? [...view.links,['/advisories','Agricultural advisories']] : view.links).map(([href, text], index) =>
     `<a class="button ${index ? 'quiet' : 'primary'}" href="${href}">${text} ${icon('arrow')}</a>`).join('');
   actions.setAttribute('aria-busy', 'false');
   for (const link of document.querySelectorAll('[data-journey]')) {
@@ -95,21 +96,27 @@ siteContext.then(({ profile }) => renderHome(profile)).catch(() => renderHome(nu
 const field = document.querySelector('#landing-field');
 const video = document.querySelector('#field-motion');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const display=document.createElement('details');
+display.className='field-display-options';
+display.innerHTML='<summary>Display and sound</summary><div></div>';
+document.querySelector('footer')?.prepend(display);
+mountDisplay(display.querySelector('div'));
+window.addEventListener('cropwatch-display',syncFieldMotion);
 let visible = true;
 let generation = 0;
 
 async function syncFieldMotion() {
   const request = ++generation;
-  if (reduced.matches || document.hidden || !visible) {
+  if (!motionAllowed() || document.hidden || !visible) {
     video.pause();
-    if (reduced.matches) field.classList.remove('is-playing');
+    if (!motionAllowed()) field.classList.remove('is-playing');
     return;
   }
   if (!video.hasAttribute('src')) video.src = '/assets/mindanao-field.mp4';
   try {
     await video.play();
     if (request === generation) field.classList.add('is-playing');
-    else if (reduced.matches || document.hidden || !visible) video.pause();
+    else if (!motionAllowed() || document.hidden || !visible) video.pause();
   } catch {
     field.classList.remove('is-playing');
   }

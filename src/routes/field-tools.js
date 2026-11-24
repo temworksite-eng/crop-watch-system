@@ -134,15 +134,55 @@ export function fieldRoutes(config, requireSession) {
     }
     res.json({ quiet:mutationData(await req.db.rpc('cw_quiet_hours', { p_write:true,p_start:start,p_end:end })) });
   });
-  router.post('/field-tools/advisories', requireSession, admin, writeLimit, async (req,res) => {
+  router.get('/field-tools/support',requireSession,async(req,res)=>{
+    res.set('Cache-Control','no-store').json({items:dataOf(await req.db.rpc('cw_support',{op:'list',a:{}}))});
+  });
+  router.post('/field-tools/support',requireSession,writeLimit,async(req,res)=>{
+    const {id,category,message}=req.body || {};
+    if(!isUuid(id) || !['problem','feedback'].includes(category) || typeof message!=='string'
+      || message.trim().length<10 || message.trim().length>1200) throw new HttpError(422,'Describe your question or issue in 10 to 1,200 characters.');
+    res.status(201).json({id:mutationData(await req.db.rpc('cw_support',{op:'send',a:{id,category,message}}))});
+  });
+  router.post('/field-tools/support/:id/resolve',requireSession,admin,writeLimit,async(req,res)=>{
+    if(!isUuid(req.params.id)) throw new HttpError(422,'Invalid support reference.');
+    mutationData(await req.db.rpc('cw_support',{op:'resolve',a:{id:req.params.id}})); res.status(204).end();
+  });
+  router.get('/field-tools/advisories', requireSession, async (req,res) => {
+    res.set('Cache-Control','no-store').json(dataOf(await req.db.rpc('cw_bulletins',{op:'list',a:{}})));
+  });
+  router.put('/field-tools/advisories/area', requireSession, writeLimit, async (req,res) => {
+    const { city = null, village = null } = req.body || {};
+    if ((city !== null && !municipalities.has(city)) || (village !== null && (!city || barangays.get(village)?.municipalityCode !== city))) {
+      throw new HttpError(422,'Choose a Caraga municipality and a barangay within it.');
+    }
+    mutationData(await req.db.rpc('cw_bulletins',{op:'subscribe',a:{city,village}})); res.status(204).end();
+  });
+  router.post('/field-tools/advisories/:id/archive', requireSession, admin, writeLimit, async (req,res) => {
+    if (!isUuid(req.params.id) || req.body?.confirmed !== true) throw new HttpError(422,'Confirm this advisory archive.');
+    res.json({ id:mutationData(await req.db.rpc('cw_bulletins',{op:'archive',a:{id:req.params.id}})) });
+  });
+  async function saveBulletin(req,res) {
     const { id, title, message, confirmed } = req.body ?? {};
     if (!isUuid(id) || confirmed !== true || typeof title !== 'string' || typeof message !== 'string'
       || /[\x00-\x1f\x7f]/.test(title) || /[\x00-\x08\x0b-\x1f\x7f]/.test(message)
       || title.trim().length < 3 || title.trim().length > 100 || message.trim().length < 10 || message.trim().length > 1200) {
       throw new HttpError(422, 'Confirm the advisory title and message.');
     }
-    res.status(201).json({ id:mutationData(await req.db.rpc('cw_publish_advisory', { p_id:id,p_title:title,p_message:message })) });
-  });
+    const { audience = 'all', priority = 'normal', area = '', expires = '', reference = '', revision } = req.body;
+    const edit = req.method === 'PATCH';
+    if ((edit && (id !== req.params.id || !Number.isInteger(revision) || revision < 1)) ||
+        (reference !== '' && (typeof reference !== 'string' || reference.length > 500 ||
+        !/^https:\/\/(?:[a-z0-9-]+\.)*(?:gov\.ph|irri\.org|fao\.org)\/[^\s]*$/u.test(reference)))) {
+      throw new HttpError(422,'Choose an official HTTPS reference on gov.ph, irri.org or fao.org and a current advisory.');
+    }
+    if (!['all','farmer','technician','administrator'].includes(audience) || !['normal','important','urgent'].includes(priority)
+      || (area !== '' && !municipalities.has(area) && !barangays.has(area))
+      || (expires !== '' && (typeof expires !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(expires) || !Number.isFinite(Date.parse(expires))
+      || new Date(expires).toISOString().slice(0,10) !== expires))) throw new HttpError(422,'Check the advisory area, audience, priority and expiry.');
+    res.status(edit ? 200 : 201).json({ id:mutationData(await req.db.rpc('cw_bulletins',{op:edit?'edit':'publish',a:{id,title,message,audience,priority,area,expires,reference,revision}})) });
+  }
+  router.post('/field-tools/advisories',requireSession,admin,writeLimit,saveBulletin);
+  router.patch('/field-tools/advisories/:id',requireSession,admin,writeLimit,saveBulletin);
   router.get('/field-tools', requireSession, async (req, res) => {
     const enabled = await availability(req);
     res.json({

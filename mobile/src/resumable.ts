@@ -1,5 +1,5 @@
 import { fetch as expoFetch } from 'expo/fetch';
-import type { File } from 'expo-file-system';
+import { withPlainFile } from './device';
 import { api, apiUrl, ApiError, getAccess, responseError } from './api';
 import type { LocalFile } from './contracts';
 
@@ -29,7 +29,7 @@ async function uploadPart(owner:string,path:string,bytes:Uint8Array<ArrayBuffer>
   } finally { clearTimeout(timeout); signal?.removeEventListener('abort',abort); }
 }
 
-export async function resumeLargeAttachment(owner:string,scope:string,item:LocalFile,file:File,
+export async function resumeLargeAttachment(owner:string,scope:string,item:LocalFile,
   progress?: (percentage:number) => void, signal?:AbortSignal,
 ) {
   if (item.size <= expectedChunkSize) return undefined;
@@ -43,21 +43,26 @@ export async function resumeLargeAttachment(owner:string,scope:string,item:Local
     throw error;
   }
   if (!validated(status,count)) throw new ApiError(503,'CropWatch could not verify upload progress.');
-  if (status.media_id) return status.media_id;
-  const handle = file.open();
-  try {
-    while (status.next_part < count) {
-      if (signal?.aborted) throw new ApiError(0,'The file upload was interrupted. The file is still saved on this device.');
-      const part = status.next_part;
-      handle.offset = part*expectedChunkSize;
-      const length = Math.min(expectedChunkSize,item.size-part*expectedChunkSize);
-      const bytes = await handle.readBytes(length);
-      if (bytes.length !== length) throw new Error('The saved attachment could not be read.');
-      progress?.(Math.min(99,Math.floor(100 * handle.offset/item.size)));
-      status = await uploadPart(owner,root+'/parts/'+part,bytes,signal);
-      if (!validated(status,count) || status.next_part <= part) throw new ApiError(503,'CropWatch could not verify upload progress.');
-    }
-  } finally { handle.close(); }
+  if (status.media_id) {
+    const { items } = await api<{ items: { id: string; ready: boolean }[] }>(owner, '/media/stage?scope=' + scope, { signal });
+    return items.some(entry => entry.id === status.media_id && entry.ready) ? status.media_id : undefined;
+  }
+  if (status.next_part < count) await withPlainFile(owner, item, async file => {
+    const handle = file.open();
+    try {
+      while (status.next_part < count) {
+        if (signal?.aborted) throw new ApiError(0,'The file upload was interrupted. The file is still saved on this device.');
+        const part = status.next_part;
+        handle.offset = part*expectedChunkSize;
+        const length = Math.min(expectedChunkSize,item.size-part*expectedChunkSize);
+        const bytes = await handle.readBytes(length);
+        if (bytes.length !== length) throw new Error('The saved attachment could not be read.');
+        progress?.(Math.min(99,Math.floor(100 * handle.offset/item.size)));
+        status = await uploadPart(owner,root+'/parts/'+part,bytes,signal);
+        if (!validated(status,count) || status.next_part <= part) throw new ApiError(503,'CropWatch could not verify upload progress.');
+      }
+    } finally { handle.close(); }
+  });
   const finished = await api<Status>(owner,root+'/finish',{method:'POST',body:{},signal});
   if (!finished.media_id) throw new ApiError(503,'CropWatch could not confirm the attachment.');
   return finished.media_id;

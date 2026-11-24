@@ -1,7 +1,7 @@
 let request;
 
 export function loadCaraga() {
-  request ??= fetch('/assets/geography/caraga.json').then((response) => {
+  request ??= fetch('/assets/geography/caraga.json', { signal: AbortSignal.timeout(15000) }).then((response) => {
     if (!response.ok) throw new Error('The Caraga location directory could not load.');
     return response.json();
   }).catch((error) => { request = null; throw error; });

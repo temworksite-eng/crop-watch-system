@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import type { LocalFile } from './contracts';
+import { useCopy } from './copy';
 import { eraseFile, holdFile, withPlainFile } from './device';
 import { PhotoGuide, cleanTemp, preparePhoto } from './PhotoTools';
 import { Badge, Button, Message, Page, Title, colors, errorText, s } from './ui';
@@ -27,11 +28,12 @@ function PreviewVideo({ uri }: { uri: string }) {
   return <VideoView player={player} nativeControls style={{ height: 260, backgroundColor: colors.dark }} />;
 }
 
-export function Files({ owner, files, change, disabled, progress, guideEnabled = false, crop }: {
+export function Files({ owner, files, change, disabled, progress, guideEnabled = false, crop, onBusyChange }: {
   owner: string; files: LocalFile[]; change: (files: LocalFile[]) => Promise<void>;
-  disabled?: boolean; progress?: string; guideEnabled?: boolean; crop?: string;
+  disabled?: boolean; progress?: string; guideEnabled?: boolean; crop?: string; onBusyChange?: (busy: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const t = useCopy();
   const [message, setMessage] = useState('');
   const [info, setInfo] = useState('');
   const [guide, setGuide] = useState<'evidence' | 'rice'>();
@@ -98,8 +100,8 @@ export function Files({ owner, files, change, disabled, progress, guideEnabled =
     setInfo(kept.join(' '));
   }
   async function run(work: () => Promise<void>) {
-    setBusy(true); setMessage(''); setInfo('');
-    try { await work(); } catch (error) { setMessage(errorText(error)); } finally { setBusy(false); }
+    setBusy(true); onBusyChange?.(true); setMessage(''); setInfo('');
+    try { await work(); } catch (error) { setMessage(errorText(error)); } finally { setBusy(false); onBusyChange?.(false); }
   }
   const pick = () => run(async () => {
     const result = await Picker.getDocumentAsync({ type: ['image/*', 'video/*'], multiple: !replacement, copyToCacheDirectory: true });
@@ -128,7 +130,7 @@ export function Files({ owner, files, change, disabled, progress, guideEnabled =
     {files.map(item => <View key={item.id} style={{ gap: 5, paddingVertical: 6 }}>
       <Text style={s.text}>{item.name} · {sizeLabel(item.size)}</Text>
       <Badge warm={Boolean(item.error || (!item.stageId && !item.local))}>
-        {item.error ? 'Needs upload' : item.stageId ? 'Uploaded for this draft' : item.local ? 'On this device' : 'On another device'}
+        {t(item.error && !item.local && !item.stageId ? 'Attachment unavailable' : item.local ? 'On this device' : item.stageId ? 'Uploaded for this draft' : 'No local copy')}
       </Badge>
       <View style={s.row}>
         {item.local && <Button label="Preview" icon="photo" tone="secondary" disabled={busy} onPress={() => { void openPreview(item); }} />}

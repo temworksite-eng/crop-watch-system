@@ -1,6 +1,6 @@
 # CropWatch Caraga acceptance checklist
 
-The table records the 2.1.0 gaps observed at the start of the 2.1.1 review. [Build 7 verification and remaining acceptance](VERIFICATION_2.1.1.md#android-build-7-candidate) records current disposition and outstanding account, device, and field checks.
+The table below is the historical 2.1.0 audit. For the current candidate, use the [Build 9 release matrix and remaining acceptance](VERIFICATION_2.1.1.md#build-9-release-candidate).
 
 Baseline captured before implementation on November 17, 2026. Audited the 2.1.0 archive, including START_HERE, the prior status and acceptance reports, model card, migrations, Express routes, workspace and Expo entry points, background jobs, gateway, release guides and existing tests. The original requirements were available in the conversation and were mapped to the archived release matrix. No requirement set had to be inferred from test names alone.
 

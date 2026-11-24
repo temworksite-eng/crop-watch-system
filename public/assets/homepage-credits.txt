@@ -1,5 +1,9 @@
 CropWatch media, map and type credits
 
+Selected Jiggicons free library artwork, adapted for CropWatch navigation and field controls.
+https://jiggicons.com/library
+https://jiggicons.com/docs/license
+
 Hero background
 - Rice harvesting in Dipolog, by Ronnie. CC BY 2.0.
   https://commons.wikimedia.org/wiki/File:Rice_harvesting_in_Dipolog_-_Flickr.jpg

@@ -50,14 +50,16 @@ export function renderAnalytics(main, profile) {
         <option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last 365 days</option>
       </select></div>
       <div class="button-row"><button class="button primary">Refresh</button>
-        <a class="button outline" id="analytics-export" href="/api/analytics/export?days=90">Download aggregate CSV</a></div>
+        <a class="button outline" id="analytics-export" href="/api/analytics/export?days=90">Download aggregate CSV</a><button class="button outline" type="button" disabled data-print>Print summary</button></div>
     </form></section><div id="analytics-out" aria-live="polite"></div>`;
   const form = main.querySelector('form');
   const output = main.querySelector('#analytics-out');
+  const print=main.querySelector('[data-print]');print.onclick=()=>window.print();
   const exportLink = main.querySelector('#analytics-export');
   const admin = profile.role === 'administrator';
   let version = 0;
   async function draw() {
+    print.disabled=true;
     const current = ++version;
     const days = form.elements.days.value;
     exportLink.href = '/api/analytics/export?days=' + days;
@@ -65,6 +67,7 @@ export function renderAnalytics(main, profile) {
     try {
       const data = await api('/api/analytics?days=' + days);
       if (current !== version) return;
+      print.disabled=false;
       const { counts, timing } = data;
       output.innerHTML = `<div class="field-tool-grid">
         ${metricPanel('Submission summary', [

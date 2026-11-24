@@ -1,3 +1,4 @@
+import { mountGuide } from './support.js';
 import { api, busy, dateText, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
@@ -188,6 +189,10 @@ export function renderOverview(main, profile, reportsOnly = false) {
     </section>${!reportsOnly ? `<details class="dashboard-insights"><summary>${farmer ? 'Notifications and field guides' : 'Reporting insights'} ${icon('chevron')}</summary><div id="reporting-insights" class="overview-bento"></div></details>` : ''}`;
 
   if (!reportsOnly) {
+    const guide = document.createElement('section');
+    guide.className = 'panel padded';
+    main.querySelector('.dashboard-insights').before(guide);
+    mountGuide(guide, profile);
     main.querySelector('.dashboard-insights').open = matchMedia('(min-width: 1000px)').matches || location.hash === '#reporting-insights';
     workAttention(main, profile.role);
     renderInsights(main, profile, view).then(() => {

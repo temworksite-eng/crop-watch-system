@@ -9,3 +9,5 @@
 #station-credential code { white-space: normal; overflow-wrap: anywhere; }
 #station-list .table-wrap { overflow-x: auto; }
 #case-field-tools { display: grid; gap: 1rem; }
+
+@media print { body:has(#analytics-out) :is(header, footer, #analysis-filter) { display: none; } #analytics-out .panel { break-inside: avoid; box-shadow: none; } }

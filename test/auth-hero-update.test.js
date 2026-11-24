@@ -31,5 +31,6 @@ test('hero retains only the original local field motion and its still fallback',
   assert.match(js, /video.src = '\/assets\/mindanao-field\.mp4'/);
   assert.doesNotMatch(js, /videos\.pexels|setTimeout|scenes =|advance\(/);
   assert.doesNotMatch(html, /field-motion-next|slide-toggle|field-motion-toggle|hero-label/);
-  assert.match(js, /reduced.matches \|\| document.hidden \|\| !visible/);
+  assert.match(js, /!motionAllowed\(\) \|\| document.hidden \|\| !visible/);
+  assert.match(get('public/assets/display.js'), /prefs\.motion && !reduced\.matches && navigator\.connection\?\.saveData!==true/);
 });

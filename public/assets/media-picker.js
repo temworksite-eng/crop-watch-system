@@ -43,15 +43,20 @@ async function uploadParts(item, scope, progress, signal) {
   const base = '/api/media/resume/' + item.localId;
   const options = { signal };
   const { file } = item;
-  let response = await api(base, { ...options, method:'POST', body:{ scope, size:file.size, type:file.type, name:file.name.slice(0,120) } });
-  if (response.media_id) return { id: response.media_id };
+  const size = file?.size ?? item.size_bytes;
+  let response = await api(base, { ...options, method:'POST', body:{ scope, size, type:file?.type || item.content_type, name:(file?.name || item.original_name).slice(0,120) } });
+  if (response.media_id) {
+    const staged = await api('/api/media/stage?scope=' + encodeURIComponent(scope), options);
+    return staged.items.some(row => row.id === response.media_id && row.ready) ? { id: response.media_id } : undefined;
+  }
   if (response.chunk_bytes !== 1024 ** 2 || !Number.isSafeInteger(response.next_part) || response.next_part < 0
-    || response.next_part > Math.ceil(file.size / response.chunk_bytes)) throw new Error('The server could not confirm upload progress.');
+    || response.next_part > Math.ceil(size / response.chunk_bytes)) throw new Error('The server could not confirm upload progress.');
   const chunk = response.chunk_bytes;
-  for (let part = response.next_part; part * chunk < file.size; part++) {
+  for (let part = response.next_part; part * chunk < size; part++) {
+    if (!file) return undefined;
     response = await api(base + '/parts/' + part, { ...options, method:'PUT', body:file.slice(part * chunk, (part + 1) * chunk) });
     if (response.next_part !== part + 1) throw new Error('The server could not confirm upload progress.');
-    progress(Math.min(100, Math.round((part + 1) * chunk * 100 / file.size)));
+    progress(Math.min(100, Math.round((part + 1) * chunk * 100 / size)));
   }
   response = await api(base + '/finish', { ...options, method:'POST' });
   if (!response.media_id) throw new Error('The server could not confirm the attachment.');
@@ -62,8 +67,8 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
   versioned = false, onChange = () => {} }) {
   const input=root.querySelector('input[type=file]'), list=root.querySelector('[data-media-list]'), feedback=root.querySelector('[data-media-feedback]');
   const status=root.querySelector('[data-upload-status]');
-  let items=restored.map(item=>({...item,localId:item.localId || newKey(),
-    preview:item.file ? URL.createObjectURL(item.file) : undefined})), busy=false, request;
+  let items=restored.map(item=>({...item,checked:false,localId:item.localId || newKey(),
+    preview:item.file ? URL.createObjectURL(item.file) : undefined})), busy=false, request, replacing, checking, checkFailed=false, disposed=false;
   const snapshot = () => items.map(item=>({id:item.id,localId:item.localId,original_name:item.file?.name||item.original_name,
     content_type:item.file?.type||item.content_type,size_bytes:item.file?.size??item.size_bytes,ready:Boolean(item.ready),
     ...(item.file ? { file:item.file, modified:item.file.lastModified } : {})}));
@@ -71,9 +76,13 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
   function draw() {
     list.innerHTML = items.map((item,index)=>{
       const name=item.file?.name||item.original_name, type=item.file?.type||item.content_type;
-      const source=item.preview || (item.ready && item.id ? `/api/media/stage/${encodeURIComponent(scopeKey)}/${encodeURIComponent(item.id)}`:'');
-      return `<figure class="media-selected">${source ? type.startsWith('video/') ? `<video src="${source}" controls playsinline preload="metadata" aria-label="Selected video"></video>` : `<img src="${source}" alt="Selected image" loading="lazy">` : '<span class="media-placeholder">Reattach this file or remove it.</span>'}
-        <figcaption><span data-user-content>${escapeHtml(name)}</span><small>${item.ready?'Uploaded, ready to submit':'Not uploaded yet'}</small>
+      const source=item.preview || (item.checked && item.ready && item.id ? `/api/media/stage/${encodeURIComponent(scopeKey)}/${encodeURIComponent(item.id)}`:'');
+      const label = item.file ? (item.checked && item.ready ? 'Uploaded, ready to submit' : 'Saved on this device')
+        : !navigator.onLine ? 'Reconnect to check the account copy.' : checkFailed ? 'Check the connection and retry. Your draft is still saved.'
+        : item.checked ? (item.ready ? 'Uploaded, ready to submit' : 'No local copy') : 'Checking for a saved copy';
+      return `<figure class="media-selected">${source ? type.startsWith('video/') ? `<video src="${source}" controls playsinline preload="metadata" aria-label="Selected video"></video>` : `<img src="${source}" alt="Selected image" loading="lazy">` : ''}
+        <figcaption><span data-user-content>${escapeHtml(name)}</span><small>${label}</small>
+        ${!item.file && navigator.onLine && !checkFailed && item.checked && !item.ready ? `<button class="button quiet" type="button" data-replace="${index}" ${busy?'disabled':''}>Replace file</button>` : ''}
         <button class="button quiet" type="button" data-remove="${index}" ${busy?'disabled':''} aria-label="Remove attachment">Remove</button></figcaption></figure>`;
     }).join('');
     input.disabled=busy;
@@ -81,13 +90,13 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
   function add(files) {
     if (busy) return 'An upload is already in progress.';
     if (mediaProblem(files)) { notice(feedback,mediaProblem(files),'error'); return mediaProblem(files); }
-    const fresh=files.filter(file=>!items.some(item=>item.file&&item.file.name===file.name&&item.file.size===file.size&&item.file.lastModified===file.lastModified));
-    const remaining=items.filter(item=>item.ready || item.file || !fresh.some(file=>file.name===item.original_name));
+    const remaining=items.filter(item => item !== replacing);
+    const fresh=(replacing ? files.slice(0,1) : files).filter(file=>!remaining.some(item=>item.file===file));
     const problem=mediaProblem([...remaining.map(item=>item.file||item),...fresh]);
     if(problem) { notice(feedback,problem,'error'); return problem; }
     notice(feedback);
     for(const file of fresh) {
-      const previous = items.findIndex(item => !item.ready && !item.file && item.original_name===file.name);
+      const previous = replacing ? items.indexOf(replacing) : -1;
       const candidate = { localId:newKey(), file, preview:URL.createObjectURL(file), ready:false };
       if (previous < 0) items.push(candidate);
       else items.splice(previous,1,candidate);
@@ -95,8 +104,11 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
     changed();
     return '';
   }
-  input.addEventListener('change',()=>{ const files=[...input.files]; input.value=''; add(files); });
+  input.addEventListener('change',()=>{ const files=[...input.files]; input.value=''; add(files); replacing=undefined; });
+  input.addEventListener('cancel',()=>{ replacing=undefined; });
   list.addEventListener('click',async event=>{
+    const replace=event.target.closest('[data-replace]');
+    if(replace && !busy){replacing=items[Number(replace.dataset.replace)];input.click();return;}
     const button=event.target.closest('[data-remove]'); if(!button||busy)return;
     const index=Number(button.dataset.remove), item=items[index]; if(!item)return;
     button.disabled=true;
@@ -105,21 +117,29 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
       if(item.preview)URL.revokeObjectURL(item.preview);items.splice(index,1);notice(feedback);changed();
     }catch(error){notice(feedback,error.message,'error');button.disabled=false;}
   });
-  async function restore() {
-    if((!restored.length&&!recover) || !navigator.onLine)return;
-    try {
-      const {items:serverItems}=await api('/api/media/stage?scope='+scopeKey);
-      items=items.map(item=>{
-        const found=serverItems.find(row=>row.id===item.id||(!versioned && !item.id&&row.original_name===item.original_name));
-        return found ? {...item,...found} : {...item,ready:false};
-      });
-      if (!versioned) for (const row of serverItems) if (!items.some(item=>item.id===row.id)) items.push({...row,localId:newKey()});
-      changed();
-    }catch(error){notice(feedback,'Uploaded attachments could not be checked. Keep this draft and retry.','warning');}
+  async function readStage() {
+    if(!navigator.onLine || (!items.some(item=>item.id || !item.file) && !recover)) return;
+    let serverItems;
+    try { ({items:serverItems}=await api('/api/media/stage?scope='+encodeURIComponent(scopeKey))); }
+    catch (error) { if (!disposed) { checkFailed=true; draw(); } throw error; }
+    if (disposed) return;
+    checkFailed=false;
+    items=items.map(item=>{
+      const found=serverItems.find(row=>row.id===item.id);
+      return {...item,checked:true,ready:Boolean(found?.ready)};
+    });
+    if (!versioned) for (const row of serverItems) if (!items.some(item=>item.id===row.id)) items.push({...row,checked:true,localId:newKey()});
+    await onChange(snapshot()); draw();
   }
-  draw(); const restoredReady=restore();
+  function restore() {
+    checking ??= readStage().finally(()=>{ checking=undefined; });
+    return checking;
+  }
+  const refresh=()=>restore().catch(()=>notice(feedback,'Uploaded attachments could not be checked. Keep this draft and retry.','warning'));
+  draw();
+  const restoredReady=refresh();
   return {
-    add, choose: () => input.click(),
+    add, refresh, choose: () => input.click(),
     get count(){return items.length;}, get files(){return items.map(item=>item.file||item);},
     get names(){return items.map(item=>item.file?.name||item.original_name);},
     get staged(){return snapshot();},
@@ -129,19 +149,22 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
       const problem=mediaProblem(items.map(item=>item.file||item)); if(problem)throw new Error(problem);
       busy=true;draw();status.hidden=!items.length;
       try {
+        await restore();
         for(let index=0;index<items.length;index++){
           const item=items[index];if(item.ready)continue;
-          if(!item.file)throw new Error('Reattach the unuploaded file or remove it before submitting.');
-          if (item.id && !item.ready) { await api('/api/media/stage/'+item.id,{method:'DELETE'}); item.id=null; onChange(snapshot()); }
           const progress=percent=>{
             status.querySelector('progress').value=percent;
             status.querySelector('p').textContent=percent<100?`Uploading file ${index+1} of ${items.length}… ${percent}%`:'Confirming upload…';
           };
           const controller = new AbortController();
-          const result = versioned && item.file.size > 1024 ** 2
+          let result = versioned && (item.file?.size ?? item.size_bytes) > 1024 ** 2
             ? await uploadParts(item,scopeKey,progress,(request=controller).signal)
-            : await uploadFile(item.file,scopeKey,incidentId,progress,xhr=>{request=xhr;});
-          Object.assign(item,result);item.ready=true;
+            : undefined;
+          if (!result) {
+            if (!item.file) throw new Error('No saved copy was found for ' + item.original_name + '. Choose its original file to submit it.');
+            result = await uploadFile(item.file,scopeKey,incidentId,progress,xhr=>{request=xhr;});
+          }
+          Object.assign(item,{id:result.id,ready:true,checked:true});
           const duplicate=items.findIndex((other,otherIndex)=>otherIndex<index&&other.id===item.id);
           if(duplicate>=0&&!versioned){if(item.preview)URL.revokeObjectURL(item.preview);items.splice(index,1);index--;}
           await onChange(snapshot());draw();
@@ -153,7 +176,7 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
       }finally{busy=false;request=null;draw();}
     },
     async discard(){for(const item of [...items])if(item.id)await api('/api/media/stage/'+item.id,{method:'DELETE'});this.dispose();items=[];changed();},
-    dispose(){request?.abort();for(const item of items)if(item.preview)URL.revokeObjectURL(item.preview);},
+    dispose(){disposed=true;request?.abort();for(const item of items)if(item.preview)URL.revokeObjectURL(item.preview);},
   };
 }
 export function mediaCards(items, base) {

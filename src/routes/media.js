@@ -19,6 +19,14 @@ export async function stagedItems(clients, actor, scope) {
 }
 const publicItem = row => ({ id: row.id, original_name: row.original_name, content_type: row.content_type,
   size_bytes: row.size_bytes, duration_seconds: row.duration_seconds });
+export function storageObjectReady(result) {
+  if (result.data && !result.error) return true;
+  const error = result.error;
+  if (Number(error?.statusCode ?? error?.status) === 404 ||
+      ['NoSuchKey', 'NoSuchObject'].includes(error?.code) ||
+      (Number(error?.statusCode ?? error?.status) === 400 && /^(object|resource) not found\.?$/i.test(error.message))) return false;
+  throw new HttpError(503, 'Uploaded attachments could not be checked. Keep this draft and retry.');
+}
 export async function stageValidatedMedia(clients, owner, scope, incident, name, media) {
   const [row] = mutationData(await clients.service.rpc('cw_stage_media', {
     p_actor: owner, p_scope: scope, p_incident: incident, p_digest: media.hash,
@@ -60,7 +68,7 @@ export function mediaRoutes(clients, requireSession) {
     for (const row of rows) {
       if (row.incident_id) await readCase(req, row.incident_id);
       const exists = await clients.service.storage.from(MEDIA_BUCKET).info(row.object_path);
-      items.push({ ...publicItem(row), ready: Boolean(exists.data && !exists.error) });
+      items.push({ ...publicItem(row), ready: storageObjectReady(exists) });
     }
     res.json({ items });
   });

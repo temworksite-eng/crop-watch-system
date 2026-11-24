@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -8,13 +8,13 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { runReportQueue } from '../mobile/src/reportQueue.js';
+import { runReportQueue, syncDraftMedia } from '../mobile/src/reportQueue.js';
 
 const source = await readFile(new URL('../mobile/src/device.ts', import.meta.url), 'utf8');
 const deviceCode = stripTypeScriptTypes(source.replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, ''));
 const key = bytes => ({ bytes, encoded: async () => bytes.toString('hex') });
 
-function openDevice(root) {
+function openDevice(root, upload) {
   const db = new DatabaseSync(join(root, 'drafts.sqlite'));
   class Directory {
     constructor(parent, name) { this.uri = join(parent.uri ?? parent, name); }
@@ -25,17 +25,21 @@ function openDevice(root) {
   class File {
     constructor(parent, name) { this.uri = name ? join(parent.uri ?? parent, name) : parent; }
     get parentDirectory() { return dirname(this.uri); }
+    get size() { return statSync(this.uri).size; }
     get exists() { return existsSync(this.uri); }
     create() { writeFileSync(this.uri, '', { flag: 'wx' }); }
     delete() { rmSync(this.uri); }
     bytes() { return readFile(this.uri); }
     write(bytes) { return writeFile(this.uri, bytes); }
     async move(destination) { await rename(this.uri, destination.uri); this.uri = destination.uri; }
+    createUploadTask(_url, options) {
+      return { uploadAsync: async () => upload(await this.bytes(), options.parameters.scope_key) };
+    }
   }
   const secretFile = name => join(root, 'secure-store', name);
   return {
     close: () => db.close(),
-    ...vm.runInNewContext(deviceCode + '\n({ holdFile, storeDraft, loadDrafts, withPlainFile, eraseFile })', {
+    ...vm.runInNewContext(deviceCode + '\n({ holdFile, storeDraft, loadDrafts, withPlainFile, eraseFile, recoverAttachment })', {
       TextEncoder, TextDecoder, URL, randomUUID, File, Directory,
       Paths: { document: join(root, 'documents'), cache: join(root, 'cache'), availableDiskSpace: 10 ** 8 },
       Constants: { expoConfig: { extra: { apiOrigin: 'https://cropwatch.example' } } },
@@ -127,4 +131,81 @@ test('disk-backed encrypted draft keeps its offline photo through reopening and 
   assert.equal(submitted.receipt.reference_number, 'CW-TEST');
   assert.equal(cases.size, 1);
   assert.deepEqual(staged.get(cases.get(id).attachments[0]), photo);
+});
+
+test('same-phone account sync recovers an older metadata-only draft, keeps the photo and permits a single submission from its private upload', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'cropwatch-sync-'));
+  let device;
+  t.after(() => { device?.close(); rmSync(root, { recursive:true, force:true, maxRetries:5, retryDelay:100 }); });
+  mkdirSync(join(root, 'secure-store'));
+  const owner = randomUUID(), id = randomUUID(), stageId = randomUUID();
+  const original = join(root, 'crop.jpg'), photo = Buffer.from('saved before upgrading');
+  let uploadCount = 0, reportCount = 0, record, uploaded;
+  const upload = (bytes, scope) => {
+    assert.equal(scope, id);
+    uploadCount++;
+    uploaded = bytes;
+    return { status:201, body:JSON.stringify({ media:{id:stageId} }) };
+  };
+  device = openDevice(root, upload);
+  await writeFile(original, photo);
+  const item = await device.holdFile(owner, { uri:original, name:'crop.jpg', type:'image/jpeg', size:photo.length });
+  const fields = { crop:'Rice' };
+  const base = { id, version:1, fields, status:'saved', pending:false, savedAt:new Date().toISOString() };
+  await device.storeDraft(owner, { ...base, files:[{ ...item, local:false, error:'On another device' }] });
+  rmSync(original);
+  device.close(); device = undefined;
+  device = openDevice(root, upload);
+  const [opened] = await device.loadDrafts(owner);
+  assert.equal(opened.files[0].local, true);
+  assert.equal(opened.files[0].error, undefined);
+  assert.equal(device.recoverAttachment(randomUUID(), item).local, false);
+
+  class ApiError extends Error { constructor(status, message) { super(message); this.status=status; } }
+  const api = async (actor,path,options) => {
+    assert.equal(actor, owner);
+    if (path === '/drafts/' + id) {
+      const { version, snapshot } = options.body;
+      record = { submission_key:id, updated_at:base.savedAt, version:version+1, snapshot };
+      return { version: record.version };
+    }
+    if (path === '/media/stage?scope=' + id) return { items:uploaded ? [{ id:stageId, ready:true }] : [] };
+    if (path === '/submissions/' + id) throw new ApiError(404,'No receipt');
+    assert.equal(path,'/incidents');
+    assert.equal(options.body.submission_key,id);
+    assert.deepEqual(Array.from(options.body.media_ids),[stageId]);
+    reportCount++;
+    return { report:{ id:randomUUID(),reference_number:'CW-SYNC' } };
+  };
+  const syncSource = await readFile(new URL('../mobile/src/sync.ts', import.meta.url),'utf8');
+  const code = stripTypeScriptTypes(syncSource.replace(/^import .*;\r?\n/gm, '').replace(/^export /gm,''));
+  const sync = vm.runInNewContext(code + '\n({ fromServer, syncAccountDraft, synchronizeReport })', {
+    api, ApiError, runReportQueue, syncDraftMedia, recoverAttachment:device.recoverAttachment, withPlainFile:device.withPlainFile,
+    apiUrl:x=>x, getAccess:async()=>({access_token:'fixture'}), UploadType:{ MULTIPART:'multipart' },
+    resumeLargeAttachment:async()=>undefined, AbortController, setTimeout, clearTimeout,
+  });
+  const signal = new AbortController().signal;
+  const manifest = { fields, files:[{ id:item.id,name:item.name,size:item.size,type:item.type }] };
+  const restored = sync.fromServer(owner, { submission_key:id, updated_at:base.savedAt, version:1, snapshot:manifest });
+  assert.equal(restored.files[0].local,true);
+  await sync.syncAccountDraft(owner, restored, value=>device.storeDraft(owner,value), signal);
+  assert.equal(reportCount,0);
+  assert.equal(record.snapshot.files[0].stageId,stageId);
+  assert.equal(uploadCount,1);
+  assert.deepEqual(uploaded,photo);
+  const [saved] = await device.loadDrafts(owner);
+  assert.equal(saved.pending,false);
+  assert.equal(saved.files[0].stageId,stageId);
+  const interrupted = sync.fromServer(owner,{ ...record,snapshot:manifest },saved);
+  assert.equal(interrupted.files[0].stageId,stageId);
+  assert.equal(interrupted.pending,true);
+
+  // Only the private upload is available to this copy. Submission must reuse its verified ID.
+  device.eraseFile(owner, item);
+  const remoteOnly = sync.fromServer(owner, record);
+  assert.equal(remoteOnly.files[0].local,false);
+  await sync.synchronizeReport(owner,remoteOnly,value=>device.storeDraft(owner,value),()=>{},signal);
+  assert.equal(reportCount,1);
+  assert.equal(uploadCount,1);
+  assert.equal((await device.loadDrafts(owner))[0].receipt.reference_number,'CW-SYNC');
 });

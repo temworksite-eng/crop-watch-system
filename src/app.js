@@ -37,7 +37,7 @@ export function createApp(config = readConfig()) {
   app.disable('x-powered-by');
   if (config.trustedProxyHops) app.set('trust proxy', config.trustedProxyHops);
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+    res.set('Permissions-Policy', `camera=(self), microphone=${['/farmer/report','/cropwatch-offline-report'].includes(req.path) ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
     next();
   });
   app.use(helmet({
@@ -64,7 +64,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 7 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 9 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.set('Cache-Control', 'no-cache');
     file(res, 'cropwatch-worker.js');
@@ -150,7 +150,7 @@ export function createApp(config = readConfig()) {
     const { profileCard } = await import('./routes/profiles.js');
     await profileCard(req,req.params.id); file(res,'workspace.html');
   });
-  app.get(['/profile', '/notifications'], protectedPage, (req, res) => file(res, 'workspace.html'));
+  app.get(['/profile', '/notifications', '/advisories', '/support'], protectedPage, (req, res) => file(res, 'workspace.html'));
   app.get('/notifications/open/:id', protectedPage, async (req, res) => {
     const target = await noticeTarget(req, config, req.params.id);
     res.redirect(303, target.incident_id ? '/incidents/' + encodeURIComponent(target.incident_id)

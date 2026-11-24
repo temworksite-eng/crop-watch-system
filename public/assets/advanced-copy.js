@@ -1408,5 +1408,210 @@ export const advancedCopy = [
     "No authorized stations match this view.",
     "Walang awtorisadong estasyon na tumutugma rito.",
     "Walay estasyon nga mahimo nimong makita nga motugma niini."
+  ],
+  [
+    "Edits are saved automatically on this phone.",
+    "Awtomatikong nase-save ang mga pagbabago sa teleponong ito.",
+    "Awtomatikong matipig ang mga kausaban niining telepono."
+  ],
+  [
+    "Save and close",
+    "I-save at isara",
+    "Tipigi ug isira"
+  ],
+  [
+    "On this device",
+    "Nasa device na ito",
+    "Naa niining device"
+  ],
+  [
+    "No local copy",
+    "Walang kopya sa device na ito",
+    "Walay kopya niining device"
+  ],
+  [
+    "Attachment unavailable",
+    "Hindi magamit ang kalakip",
+    "Dili magamit ang gilakip"
+  ],
+  [
+    "Uploaded for this draft",
+    "Na-upload para sa draft na ito",
+    "Na-upload para niining draft"
+  ],
+  [
+    "This saved file is missing from this device. Restore a synced copy or choose the file again.",
+    "Walang kopya ng file sa device na ito. Ibalik ang naka-sync na kopya o piliing muli ang file.",
+    "Walay kopya sa file niining device. Ibalik ang na-sync nga kopya o pilia pag-usab ang file."
+  ],
+  [
+    "The account copy has different edits. Compare the two versions.",
+    "Magkaiba ang mga pagbabago sa dalawang kopya. Ihambing ang mga ito.",
+    "Lahi ang mga kausaban sa kopya sa account. Itandi ang duha ka bersiyon."
+  ],
+  [
+    "Synced",
+    "Naka-sync",
+    "Na-sync"
+  ],
+  [
+    "Checking for a saved copy",
+    "Hinahanap ang naka-save na kopya",
+    "Gipangita ang natipig nga kopya"
+  ],
+  [
+    "No saved copy found",
+    "Walang nakitang naka-save na kopya",
+    "Walay nakitang natipig nga kopya"
+  ],
+  [
+    "Check the connection and retry. Your draft is still saved.",
+    "Suriin ang koneksiyon at subukan muli. Naka-save pa rin ang draft.",
+    "Susiha ang koneksiyon ug sulayi pag-usab. Natipig gihapon ang draft."
+  ],
+  [
+    "Dictate description",
+    "Idikta ang paglalarawan",
+    "Idikta ang deskripsiyon"
+  ],
+  [
+    "Review dictated words",
+    "Suriin ang idiniktang mga salita",
+    "Susiha ang gidiktang mga pulong"
+  ],
+  [
+    "Add to description",
+    "Idagdag sa paglalarawan",
+    "Idugang sa deskripsiyon"
+  ],
+  [
+    "Discard dictated words",
+    "Alisin ang idiniktang mga salita",
+    "Isalikway ang gidiktang mga pulong"
+  ],
+  [
+    "Speech input is unavailable. You can type your description.",
+    "Hindi magamit ang pagdidikta. Maaari mong i-type ang paglalarawan.",
+    "Dili magamit ang pagdikta. Mahimo nimong i-type ang deskripsiyon."
+  ],
+  [
+    "Optional dictation uses your device speech service, which may process audio online.",
+    "Ginagamit ng pagdidikta ang serbisyo ng iyong device, na maaaring magproseso ng audio online.",
+    "Ang pagdikta mogamit sa serbisyo sa imong device, nga mahimong moproseso sa tingog online."
+  ],
+  [
+    "Navigation sounds",
+    "Mga tunog sa paglipat ng pahina",
+    "Mga tingog sa pagbalhin sa panid"
+  ],
+  [
+    "Field animation",
+    "Galaw ng larawan ng bukid",
+    "Lihok sa hulagway sa uma"
+  ],
+  [
+    "Workspace guide",
+    "Gabay sa paggamit",
+    "Giya sa paggamit"
+  ],
+  [
+    "Skip guide",
+    "Laktawan ang gabay",
+    "Laktawi ang giya"
+  ],
+  [
+    "Finish guide",
+    "Tapusin ang gabay",
+    "Humanon ang giya"
+  ],
+  [
+    "Replay workspace guide",
+    "Ulitin ang gabay",
+    "Usba ang giya"
+  ],
+  [
+    "Agricultural advisories",
+    "Mga abisong pang-agrikultura",
+    "Mga pahibalo sa agrikultura"
+  ],
+  [
+    "Official notices",
+    "Mga opisyal na abiso",
+    "Mga opisyal nga pahibalo"
+  ],
+  [
+    "Save area",
+    "I-save ang lugar",
+    "I-save ang dapit"
+  ],
+  [
+    "Priority",
+    "Prayoridad",
+    "Prayoridad"
+  ],
+  [
+    "Audience",
+    "Mga tatanggap",
+    "Mga makadawat"
+  ],
+  [
+    "Help and feedback",
+    "Tulong at puna",
+    "Tabang ug komento"
+  ],
+  [
+    "Open help",
+    "Buksan ang tulong",
+    "Ablihi ang tabang"
+  ],
+  [
+    "Close help",
+    "Isara ang tulong",
+    "Isira ang tabang"
+  ],
+  [
+    "Send message",
+    "Ipadala ang mensahe",
+    "Ipadala ang mensahe"
+  ],
+  [
+    "Report a problem",
+    "Mag-ulat ng problema",
+    "Ireport ang problema"
+  ],
+  [
+    "Give feedback",
+    "Magbigay ng puna",
+    "Paghatag og komento"
+  ],
+  [
+    "Continue with Facebook",
+    "Magpatuloy gamit ang Facebook",
+    "Padayon gamit ang Facebook"
+  ],
+  [
+    "Contact the CropWatch administrator",
+    "Makipag-ugnayan sa administrador ng CropWatch",
+    "Kontaka ang administrador sa CropWatch"
+  ],
+  [
+    "Review the words before adding them.",
+    "Suriin ang mga salita bago idagdag.",
+    "Susiha ang mga pulong sa dili pa idugang."
+  ],
+  [
+    "Start listening",
+    "Simulan ang pagdidikta",
+    "Sugdi ang pagdikta"
+  ],
+  [
+    "Stop listening",
+    "Itigil ang pagdidikta",
+    "Hunonga ang pagdikta"
+  ],
+  [
+    "Cancel dictation",
+    "Kanselahin ang pagdidikta",
+    "Kanselaha ang pagdikta"
   ]
 ];

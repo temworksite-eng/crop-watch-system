@@ -5,11 +5,12 @@ import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
+import { startFacebook, finishFacebook, pendingFacebook, cancelFacebook } from './facebook';
 import { api, ApiError, authClient, clearAuthSession, deviceIdentityKey, origin, publicRequest, vaultNamespace } from './api';
 import { clearCache, clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
 import { cancelPendingAnalysis,flushPendingAnalysis,queuedAnalysis,requestPhotoAnalysis } from './analysisQueue';
 import { activePush, disablePush, enablePush, flushRevocation, pushProjectId } from './push';
-import { fromServer, isOnline, newDraft, saveServerDraft, serverDrafts, synchronizeReport } from './sync';
+import { fromServer, isOnline, newDraft, sameDraftContents, serverDrafts, syncAccountDraft, synchronizeReport } from './sync';
 import type { Draft, NoticeTarget, Profile, ServerDraft } from './contracts';
 import { CaseView, IncidentList } from './Case';
 import { DraftList, Report } from './Report';
@@ -25,7 +26,7 @@ import { ModuleSettings } from './ModuleSettings';
 import { Badge, Busy, Button, Card, Field, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
-const field = require('../assets/field.webp');
+import { FieldHero, TabMotion, navigationSound } from './Display';
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const onlineState = () => Network.getNetworkStateAsync().then(isOnline).catch(() => false);
 const profileKey = (id: string) => 'cropwatch.profile.' + vaultNamespace + '.' + id;
@@ -57,6 +58,30 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [resend, setResend] = useState(false);
+  const providers = useResource(() => available ? publicRequest<{facebook:boolean}>('/auth/providers') : Promise.resolve(undefined), [available]);
+  const [browserPending, setBrowserPending] = useState(false);
+  const beginRef=useRef(begin);
+  beginRef.current=begin;
+  useEffect(() => {
+    let active=true;
+    const handle = async (link:string) => {
+      if (!link.startsWith('cropwatch://auth/facebook?')) return;
+      setBusy(true);
+      try { const session=await finishFacebook(link); if (session && active) beginRef.current(session); }
+      catch (error) { if (active) setFeedback(errorText(error)); }
+      finally { if (active) {setBusy(false); setBrowserPending(false);} }
+    };
+    const listener=Linking.addEventListener('url',event=>void handle(event.url));
+    void (async () => {
+      const waiting=await pendingFacebook();
+      if (active && waiting) {
+        setBrowserPending(true);
+        const initial=await Linking.getInitialURL();
+        if (active && initial) await handle(initial);
+      }
+    })().catch(()=>{ if (active) setFeedback('Start Facebook sign-in again.'); });
+    return ()=>{active=false;listener.remove();};
+  }, []);
   async function authenticate() {
     setBusy(true); setFeedback(''); setInfo('');
     try {
@@ -92,7 +117,7 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
     </Card>
   </Page>;
   return <View style={{ flex: 1, backgroundColor: colors.sage }}>
-    <Image source={field} contentFit="cover" accessible={false} style={StyleSheet.absoluteFill} />
+    <FieldHero online={available} />
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(13, 40, 26, 0.78)' }]} />
     <Page>
       <View style={{ padding: 17, gap: 7, alignItems: 'flex-start', backgroundColor: 'rgba(22, 65, 43, 0.87)',
@@ -113,11 +138,17 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
         autoComplete={register ? 'new-password' : 'current-password'} />
       <Button label={showPassword ? "Hide password" : "Show password"} tone="quiet" onPress={() => setShowPassword(!showPassword)} />
       {register && <Field label="Confirm password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />}
-      <Button label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy}
+      <Button label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
         onPress={() => { void authenticate(); }} />
       <Button label={register ? 'Back to sign in' : 'Create a Farmer account'} tone="secondary" disabled={busy} onPress={() => {
         setRegister(!register); setFeedback(''); setInfo('');
       }} />
+      {browserPending ? <Button label="Cancel browser sign-in" tone="quiet" disabled={busy} onPress={async () => {
+        try {await cancelFacebook();setBrowserPending(false);} catch(error){setFeedback(errorText(error));}
+      }} /> : providers.data?.facebook && <Button label="Continue with Facebook" tone="secondary" disabled={!available || busy}
+        onPress={async () => { setBusy(true);setFeedback('');setBrowserPending(true);
+          try { await startFacebook(); } catch(error){setFeedback(errorText(error));setBrowserPending(false);} finally{setBusy(false);}
+        }} />}
       {!register && <>
         <Button label="Forgot password?" tone="quiet" onPress={() => { setFeedback(''); setRecovery(true); }} />
         {resend && <Button label="Resend confirmation email" tone="quiet" disabled={!available || busy} onPress={async () => {
@@ -141,7 +172,7 @@ type Screen = { name: 'home' | 'cases' | 'drafts' | 'inbox' | 'profile' | 'accou
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void> };
 function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps) {
   const owner = profile.id;
-  const [screen, setScreen] = useState<Screen>({ name: 'home' });
+  const [screen, setScreen] = useState<Screen>({ name: profile.contactRequired && online ? 'profile' : 'home' });
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const draftsRef = useRef<Draft[]>([]);
   const [message, setMessage] = useState('');
@@ -157,6 +188,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const writing = useRef(Promise.resolve());
   const syncing = useRef<{ id: string; controller: AbortController } | null>(null);
+  const accountSync = useRef<{ id: string; controller: AbortController } | null>(null);
   const discarding = useRef(new Set<string>());
   const requestingPhoto = useRef(new Set<string>());
   const current = useRef(true);
@@ -191,12 +223,15 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     const close = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
     return () => { open.remove(); close.remove(); };
   }, []);
-  const persist = useCallback((draft: Draft) => {
-    if (draft.analysis?.state === 'prepared' && (draft.fields.crop?.trim().toLowerCase() !== 'rice'
-      || !draft.files.some(file => file.id === draft.analysis?.fileId && file.type.startsWith('image/')))) {
-      draft = { ...draft, analysis: undefined };
-    }
+  const persist = useCallback((change: Draft | (() => Draft | undefined)) => {
     const task = writing.current.then(async () => {
+      let draft = typeof change === 'function' ? change() : change;
+      if (!draft) return;
+      const analysis = draft.analysis;
+      if (analysis?.state === 'prepared' && (draft.fields.crop?.trim().toLowerCase() !== 'rice'
+        || !draft.files.some(file => file.id === analysis.fileId && file.type.startsWith('image/')))) {
+        draft = { ...draft, analysis: undefined };
+      }
       await storeDraft(owner, draft);
       const before = draftsRef.current.find(item => item.id === draft.id);
       draftsRef.current = [draft, ...draftsRef.current.filter(item => item.id !== draft.id)];
@@ -223,7 +258,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       }).catch(error => { if (current.current) { setDraftsError(errorText(error)); setDraftsLoading(false); } });
     }
     activePush(owner).then(record => { if (current.current) setPushOn(!!record); }).catch(() => undefined);
-    return () => { current.current = false; app.remove(); syncing.current?.controller.abort(); lockWorkspace(owner); };
+    return () => { current.current = false; app.remove(); syncing.current?.controller.abort(); accountSync.current?.controller.abort(); lockWorkspace(owner); };
   }, [owner, profile.role]);
 
   useEffect(() => {
@@ -361,10 +396,13 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     await writing.current;
     for (const item of result.drafts) {
       const own = getStored(item.submission_key);
-      if (!own || (!own.pending && own.status === 'saved' && item.version > own.version)) {
+      if (draftBusy(item.submission_key)) continue;
+      if (!own || (own.status === 'saved' && item.version > own.version && (!own.pending || sameDraftContents(own, item.snapshot)))
+          || (own.status === 'conflict' && !own.receipt && item.version >= own.version && sameDraftContents(own, item.snapshot))) {
         await useRemote(own, item);
-      } else if (own?.status === 'saved' && own.pending && own.version > 0 && item.version > own.version) {
-        await persist({ ...own, status: 'conflict', error: 'Your other device saved a newer version.' });
+      } else if (own.status === 'saved' && own.pending && item.version > own.version) {
+        await persist(() => getStored(own.id) === own && !draftBusy(own.id)
+          ? { ...own, status: 'conflict', error: 'The account copy has different edits. Compare the two versions.' } : undefined);
       }
     }
     const remoteKeys = new Set(result.drafts.map(item => item.submission_key));
@@ -372,40 +410,57 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       try {
         const response = await api<{ report: Draft['receipt'] }>(owner, '/submissions/' + local.id);
         if (!response.report) continue;
-        if (local.pending) await persist({ ...local, status: 'conflict', receipt: response.report,
-          error: 'Another device already submitted this report. Review the submitted case and your saved copy.' });
-        else await persist({ ...local, status: 'submitted', receipt: response.report, files: [], pending: false });
+        await persist(() => getStored(local.id) !== local || draftBusy(local.id) ? undefined
+          : local.pending ? { ...local, status: 'conflict', receipt: response.report,
+            error: 'A report already exists for this draft. Review the submitted case and your saved copy.' }
+          : { ...local, status: 'submitted', receipt: response.report, files: [], pending: false });
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 404)) throw error;
-        if (result.drafts.length < 50) await persist({ ...local, status: 'conflict', error: 'This synced draft is no longer on the server.' });
+        if (result.drafts.length < 50) await persist(() => getStored(local.id) === local && !draftBusy(local.id)
+          ? { ...local, status: 'conflict', error: 'This synced draft is no longer on the server.' } : undefined);
       }
     }
   }
-  async function useRemote(own: Draft | undefined, record: ServerDraft) {
-    const revised = fromServer(record, own);
-    await persist(revised);
-    own?.files.filter(item => !revised.files.some(file => file.id === item.id)).forEach(item => eraseFile(owner, item));
+  function draftBusy(id: string) {
+    return syncing.current?.id === id || accountSync.current?.id === id || discarding.current.has(id);
   }
-  async function editDraft(draft: Draft) {
-    await writing.current;
-    const before = getStored(draft.id);
-    await persist({ ...draft, version: Math.max(draft.version, before?.version || 0), attempted: false,
-      status: 'saved', pending: true, error: undefined, savedAt: new Date().toISOString() });
+  async function useRemote(own: Draft | undefined, record: ServerDraft, explicit = false) {
+    const revised = fromServer(owner, record, own);
+    await persist(() => {
+      if (getStored(revised.id) === own && !draftBusy(revised.id)) return revised;
+      if (explicit) throw new Error('This draft has changed. Check its current version and retry.');
+    });
+    if (getStored(revised.id) === revised) own?.files.filter(item => !revised.files.some(file => file.id === item.id)).forEach(item => eraseFile(owner, item));
+  }
+  function editableDraft(id: string) {
+    const draft = getStored(id);
+    if (!draft || !['saved', 'failed'].includes(draft.status) || discarding.current.has(id)) throw new Error('Open the current draft before editing.');
+    return draft;
+  }
+  function editDraft(id: string, changes: Partial<Pick<Draft, 'fields' | 'files' | 'analysis'>>) {
+    if (accountSync.current?.id === id) return Promise.reject(new Error('The draft is syncing. Wait for it to finish.'));
+    return persist(() => ({ ...editableDraft(id), ...changes, attempted: false, status: 'saved', pending: true,
+      error: undefined, savedAt: new Date().toISOString() }));
   }
   async function syncDraft(draft: Draft) {
-    const currentDraft = { ...draft, pending: true };
-    await persist(currentDraft);
+    if (accountSync.current) throw new Error('A draft is already syncing.');
+    const controller = new AbortController();
+    accountSync.current = { id: draft.id, controller };
     try {
-      const saved = await saveServerDraft(owner, currentDraft);
-      const stored = getStored(draft.id)!;
-      await persist({ ...stored, version: saved.version, pending: JSON.stringify([stored.fields, stored.files]) !== JSON.stringify([draft.fields, draft.files]) });
+      await writing.current;
+      const currentDraft = { ...editableDraft(draft.id), fields: draft.fields, pending: true };
+      await persist(currentDraft);
+      await syncAccountDraft(owner, currentDraft, persist, controller.signal);
+      if (controller.signal.aborted) throw new Error('Draft sync was interrupted.');
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) await persist({ ...(getStored(draft.id) || draft), status: 'conflict', error: error.message });
       throw error;
-    }
+    } finally { accountSync.current = null; }
   }
   async function queueDraft(draft: Draft) {
-    await persist({ ...draft, status: 'waiting', error: undefined, savedAt: new Date().toISOString() });
+    if (accountSync.current?.id === draft.id) throw new Error('The draft is syncing. Wait for it to finish.');
+    await persist(() => ({ ...editableDraft(draft.id), fields: draft.fields, status: 'waiting', error: undefined,
+      savedAt: new Date().toISOString() }));
   }
   async function cancelDraftPhoto(draft: Draft) {
     if (requestingPhoto.current.has(draft.id)) throw new Error('Wait for the current analysis request to finish.');
@@ -415,7 +470,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     }
   }
   async function discardDraft(draft: Draft) {
-    if (syncing.current?.id === draft.id) throw new Error('Wait for the active submission before discarding this draft.');
+    if (syncing.current?.id === draft.id || accountSync.current?.id === draft.id) throw new Error('Wait for the active upload before discarding this draft.');
     discarding.current.add(draft.id);
     try {
       await writing.current;
@@ -432,6 +487,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   }
   async function logout() {
     syncing.current?.controller.abort();
+    accountSync.current?.controller.abort();
     await writing.current;
     await signOut();
   }
@@ -461,7 +517,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       {!!notification && online && <Button label="Retry opening alert" tone="secondary" onPress={() => { setMessage(''); setRetryNotice(value => value + 1); }} />}
     </View>}
     {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
-      openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
+      openCase={openCase} openAdvisories={()=>{ show({name:'inbox'}); setAnnouncement(true); }} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
       openStation={id => show({ name: 'station', id })} refreshVersion={accessVersion} />}
     {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics owner={owner} online={online} admin={profile.role === 'administrator'} />}
@@ -469,7 +525,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       <Stations owner={owner} online={online} admin={profile.role === 'administrator'} id={screen.name === 'station' ? screen.id : undefined}
         open={id => show(id ? { name: 'station', id } : { name: 'stations' })} />}
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
-      <ContentPage key={screen.name} type={screen.name} back={backScreen} />}
+      <ContentPage profile={profile} online={online} key={screen.name} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion} profile={profile} online={online} open={openCase} />}
     {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} openStation={id=>show({name:'station',id})} />}
     {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Title title="Saved drafts" /><Skeleton label="Unlocking drafts…" /></Page>
@@ -481,11 +537,11 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount}
       analysisWaiting={analysisWaiting} cancelAnalysis={async () => { await cancelPendingAnalysis(owner); setAnalysisWaiting(0); }} />)}
     {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress} guideEnabled={guideEnabled.current}
-      edit={editDraft} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase} cancelPhoto={cancelDraftPhoto}
+      edit={changes => editDraft(draft.id, changes)} close={() => show({ name: 'drafts' })} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase} cancelPhoto={cancelDraftPhoto}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
-      useServer={useRemote} />}
+      useServer={(current, remote) => useRemote(current, remote, true)} />}
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + announcement} owner={owner} online={online} openCase={openCase}
-      announcements={announcement} openStation={id => show({ name:'station',id })} />}
+      admin={profile.role === 'administrator'} announcements={announcement} openStation={id => show({ name:'station',id })} />}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} changePush={async enabled => {
         if (enabled) { await enablePush(owner, true); setPushOn(true); }
@@ -495,23 +551,23 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
     {screen.name === 'modules' && profile.role === 'administrator' && <ModuleSettings owner={owner} online={online} onChange={flags.refresh} />}
     {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
-      borderColor: '#c0d3c3', backgroundColor: 'rgba(247, 251, 245, 0.96)', padding: 4,
+      borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
       marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: 740,
       borderRadius: 23, justifyContent: 'center' }}>
-      {navItems.map(item => {
+      {navItems.map((item,index) => {
         const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
           || (item.name === 'map' && ['stations','station'].includes(screen.name))
           || (item.name === 'profile' && ['accounts','audit','privacy','terms'].includes(screen.name));
         return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
-          onPress={() => show({ name: item.name })} style={{ flexBasis: width / fontScale < 280 ? '33%' : '20%', minHeight: 52,
+          onPress={() => { navigationSound(index / Math.max(navItems.length-1,1)*2-1); show({ name: item.name }); }} style={{ flexBasis: width / fontScale < 280 ? '33%' : '20%', minHeight: 52,
             gap: 4, paddingVertical: 5, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 17,
-            backgroundColor: selected ? colors.forest : 'transparent' }}>
-          <View>
-            <Icon name={item.icon} size={20} color={selected ? colors.white : colors.muted} />
+            backgroundColor: selected ? '#d3e9ae' : 'transparent' }}>
+          <TabMotion selected={selected}>
+            <Icon name={item.icon} size={20} color={selected ? '#173c2a' : '#e5f0e7'} />
             {item.name==='inbox' && !!unreadInbox.data?.unread && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
               style={{position:'absolute',right:-5,top:-2,width:9,height:9,borderRadius:5,backgroundColor:selected ? colors.gold : colors.leaf}} />}
-          </View>
-          <Text style={{ color: selected ? colors.white : colors.ink, fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
+          </TabMotion>
+          <Text style={{ color: selected ? '#173c2a' : '#e5f0e7', fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
         </Pressable>;
       })}
     </View>}

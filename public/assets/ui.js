@@ -1,3 +1,4 @@
+import { jiggicons } from './jiggicons.js';
 import { getLanguage } from './i18n.js';
 export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Needs More Information', 'Verified', 'Resolved', 'Rejected', 'Closed'];
 export const roleLabels = { farmer: 'Farmer', administrator: 'MAO administrator', technician: 'Agricultural technician' };
@@ -39,6 +40,7 @@ const paths = {
 };
 
 export function icon(name) {
+  if (Object.hasOwn(jiggicons,name)) return jiggicons[name].replace('<svg ', '<svg class="app-icon jiggicon" ');
   return `<svg class="app-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[name] || ''}</svg>`;
 }
 

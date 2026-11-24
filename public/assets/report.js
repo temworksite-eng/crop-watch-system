@@ -5,6 +5,7 @@ import { mountCameraGuide } from './camera-guide.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
 import { resourceCrops } from './resource-catalog.js';
 import { newKey } from './ids.js';
+import { mountDictation } from './dictation.js';
 import { reportVault } from './report-vault.js';
 import { flushPhotos, mountReportPhotoSuggestions, photoRequestMarkup, queuePhoto, requestPhoto } from './photo-request.js';
 
@@ -85,8 +86,17 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   document.title = 'Report a suspected incident | CropWatch';
   main.innerHTML = loading('Getting the report form ready…');
   const key = 'cropwatch:draft:' + profile.id;
-  const vault = await reportVault(profile.id).catch(() => undefined);
-  let draft = await vault?.get('report').catch(() => undefined);
+  let vault, draft;
+  try {
+    if (globalThis.indexedDB && globalThis.crypto?.subtle) {
+      vault = await reportVault(profile.id);
+      draft = await vault.get('report');
+    }
+  } catch {
+    main.innerHTML = '<section class="panel"><h1>Saved draft could not be opened</h1><p>CropWatch kept the saved copy. Retry to open it.</p><button class="button primary" type="button">Retry</button></section>';
+    main.querySelector('button').addEventListener('click', () => renderReport(main, profile, { offline }), { once: true });
+    return;
+  }
   const legacy = !draft && (loadDraft(sessionStorage, key) || loadDraft(localStorage, key));
   if (legacy) draft = { ...legacy };
   let savedToDevice = Boolean(draft), saving = Promise.resolve(true);
@@ -164,7 +174,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     catch (error) {
       draftMessage = error.status !== 404
         ? 'The last attempt could not be checked. Keep the same details and retry, or open My Reports.'
-        : draft.hadPhoto ? 'Keep this draft. Reattach any unuploaded files before retrying your previous submission.' : '';
+        : 'Your previous submission has no receipt yet. Retry with this saved draft.';
     }
   } else if (draft) draftMessage = draft.queued ? 'This report will wait until CropWatch reconnects.' : 'Your encrypted draft is ready.';
 
@@ -217,7 +227,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
           </div>
           <div id="other-suspected-issue" hidden>${inputField('suspected_issue', 'maxlength="120" placeholder="Describe the other issue"')}</div>
           ${inputField('symptoms', 'maxlength="500" placeholder="Optional, e.g. spots or wilting"')}
-          ${textArea('description', 'maxlength="2000" minlength="10" required placeholder="What changed, when did you notice it, and how much of the crop was affected?"')}
+          ${textArea('description', 'maxlength="2000" minlength="10" required placeholder="What changed, when did you notice it, and how much of the crop was affected?"')}<div data-dictation class="hint"></div>
           <details class="report-photo-guidance"><summary>Crop photography guide</summary>
             <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
             <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>
@@ -243,6 +253,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     </aside></div>`;
 
   const form = main.querySelector('#report-form');
+  mountDictation(form.querySelector('[data-dictation]'), form.elements.description);
   const feedback = main.querySelector('#report-message');
   const photo = mountReportPhotoSuggestions(main.querySelector('[data-photo-request]'), async value => {
     draft.analysis = value;
@@ -446,7 +457,11 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       if (button.isConnected) { busy(button, false); showStep(step, false); }
     }
   }
-  const resumeQueued = () => { if (form.isConnected && draft.queued) void sendReport(); };
+  const resumeQueued = () => {
+    if (!form.isConnected) return;
+    if (draft.queued) void sendReport();
+    else void mediaPicker.refresh();
+  };
   addEventListener('online', resumeQueued);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -473,5 +488,5 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   });
   updatePhoto();
   showStep(draft.queued ? 2 : 0, false);
-  resumeQueued();
+  if (draft.queued) void sendReport();
 }

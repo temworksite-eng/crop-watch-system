@@ -3,6 +3,45 @@
 /** @typedef {import('./contracts').LocalFile} LocalFile */
 
 /**
+ * Save the manifest needed for resumable uploads, checkpoint each staged file locally,
+ * then publish the confirmed media IDs. Syncing a draft never submits a report.
+ * @param {Draft} original
+ * @param {{ persist: (value: Draft) => Promise<void>, saveRevision: (value: Draft) => Promise<number>,
+ *   readyFiles: (key: string) => Promise<Set<string>>, upload: (key: string, file: LocalFile) => Promise<string>,
+ *   signal: AbortSignal }} effects
+ */
+async function syncDraftMedia(original, effects) {
+  let draft = original;
+  /** @param {Partial<Draft>} updates */
+  async function save(updates) {
+    draft = { ...draft, ...updates };
+    await effects.persist(draft);
+  }
+  const version = await effects.saveRevision(draft);
+  await save({ version, pending: draft.files.length > 0 });
+  if (!draft.files.length || effects.signal.aborted) return draft;
+  const ready = await effects.readyFiles(draft.id);
+  for (const item of draft.files) {
+    if (effects.signal.aborted) return draft;
+    if (item.stageId && ready.has(item.stageId)) continue;
+    let stageId;
+    try {
+      stageId = await effects.upload(draft.id, item);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The attachment upload needs another attempt.';
+      await save({ files: draft.files.map(file => file.id === item.id ? { ...file, error: message } : file) });
+      // An upload-part conflict can be retried without replacing the entire draft.
+      if (error?.status === 409) throw new Error(message, { cause: error });
+      throw error;
+    }
+    await save({ files: draft.files.map(file => file.id === item.id ? { ...file, stageId, error: undefined } : file) });
+  }
+  if (!effects.signal.aborted) await save({ version: await effects.saveRevision(draft), pending: false,
+    files: draft.files.map(file => file.error ? { ...file, error: undefined } : file) });
+  return draft;
+}
+
+/**
  * Run the durable queue for one report. Each callback performs the actual
  * transport or device write. A retry starts at the last saved file.
  * @param {Draft} original
@@ -19,7 +58,7 @@
  * }} effects
  */
 async function runReportQueue(original, effects) {
-  const { persist, receipt, saveRevision, readyFiles, upload, send, online, announceSubmit, signal } = effects;
+  const { persist, receipt, send, online, announceSubmit, signal } = effects;
   /** @type {Draft} */
   let draft = { ...original, status: 'submitting', error: undefined };
   /** @param {Partial<Draft>} updates */
@@ -47,23 +86,9 @@ async function runReportQueue(original, effects) {
       return save({ status: 'conflict', receipt: confirmed,
         error: 'A report from this draft already exists. Review your saved copy and the submitted report.' });
     }
-    await save({ version: await saveRevision(draft), pending: false });
-    const ready = await readyFiles(draft.id);
-    for (let index = 0; index < draft.files.length; index++) {
-      if (signal.aborted) return;
-      const item = draft.files[index];
-      if (item.stageId && ready.has(item.stageId)) continue;
-      try {
-        const stageId = await upload(draft.id, item);
-        await save({ files: draft.files.map(file => file.id === item.id ? { ...file, stageId, error: undefined } : file) });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'This file needs uploading.';
-        await save({ files: draft.files.map(file => file.id === item.id ? { ...file, stageId: undefined, error: message } : file) });
-        throw error;
-      }
-    }
+    await syncDraftMedia(draft, { ...effects, persist: current => save(current) });
     if (signal.aborted) return;
-    await save({ version: await saveRevision(draft), attempted: true });
+    await save({ attempted: true });
     if (signal.aborted) return;
     announceSubmit();
     await submitted(await send(draft));
@@ -74,8 +99,8 @@ async function runReportQueue(original, effects) {
       const confirmed = await receipt(draft.id).catch(() => undefined);
       return save({
         status: 'conflict', receipt: confirmed,
-        error: confirmed ? 'Another device already submitted this report. Review the submitted case and your saved copy.'
-          : 'The draft changed on another device or an attachment expired. Compare your saved copy with the synced version before sending.',
+        error: confirmed ? 'A report already exists for this draft. Review the submitted case and your saved copy.'
+          : problem.message,
       });
     }
     const message = error instanceof Error ? error.message : 'The submission did not finish.';
@@ -84,4 +109,4 @@ async function runReportQueue(original, effects) {
   }
 }
 
-module.exports = { runReportQueue };
+module.exports = { runReportQueue, syncDraftMedia };

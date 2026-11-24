@@ -6,6 +6,16 @@ import { PGlite } from '@electric-sql/pglite';
 import express from 'express';
 import sharp from 'sharp';
 import { PART_BYTES, QUARANTINE, resumableMediaRoutes } from '../src/routes/resumable-media.js';
+import { storageObjectReady } from '../src/routes/media.js';
+
+test('private media checks distinguish a missing object from a temporary storage or authorization failure', () => {
+  assert.equal(storageObjectReady({data:{name:'photo'}}), true);
+  assert.equal(storageObjectReady({error:{statusCode:'404',message:'Object not found'}}), false);
+  assert.equal(storageObjectReady({error:{status:400,message:'Object not found'}}), false);
+  for (const result of [{data:null},{error:{status:403}},{error:{status:503}}]) {
+    assert.throws(()=>storageObjectReady(result), { status:503 });
+  }
+});
 
 test('a lost chunk response resumes from private Storage without exposing chunks or duplicating staged media', async t => {
   const db = new PGlite();

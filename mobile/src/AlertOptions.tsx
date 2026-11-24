@@ -1,3 +1,5 @@
+import { AreaPicker } from './Bulletins';
+import { Select } from './ui';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Text } from 'react-native';
 import { randomUUID } from 'expo-crypto';
@@ -40,6 +42,9 @@ export function QuietHours({ owner }: { owner:string }) {
 
 export function AdvisoryForm({ owner }: { owner:string }) {
   const t = useCopy();
+  const [area,setArea] = useState({city:'',village:''});
+  const [audience,setAudience] = useState('all'), [priority,setPriority] = useState('normal'), [expires,setExpires] = useState('');
+  const [reference,setReference] = useState('');
   const [title,setTitle] = useState('');
   const [message,setMessage] = useState('');
   const [feedback,setFeedback] = useState('');
@@ -50,16 +55,21 @@ export function AdvisoryForm({ owner }: { owner:string }) {
     setBusy(true); setFeedback(''); setError(false);
     key.current ||= randomUUID();
     try {
-      await api(owner,'/field-tools/advisories',{ method:'POST',body:{ id:key.current,title,message,confirmed:true } });
-      setTitle(''); setMessage(''); key.current = ''; setFeedback('MAO advisory published.');
+      await api(owner,'/field-tools/advisories',{ method:'POST',body:{ id:key.current,title,message,area:area.village || area.city,audience,priority,expires,reference,confirmed:true } });
+      setTitle(''); setMessage(''); setReference(''); key.current = ''; setFeedback('MAO advisory published.');
     } catch (problem) { setError(true); setFeedback(errorText(problem)); } finally { setBusy(false); }
   }
   return <Card title="MAO advisory">
-    <Text style={s.muted}>{t('Write a public advisory for all active CropWatch accounts.')}</Text>
+    <Text style={s.muted}>{t('Publish an official notice for a role and reporting area.')}</Text>
     <Field label="Advisory title" value={title} onChangeText={setTitle} maxLength={100} editable={!busy} />
     <Field label="Advisory message" value={message} onChangeText={setMessage} maxLength={1200} multiline editable={!busy} />
+    <AreaPicker value={area} change={setArea} disabled={busy} />
+    <Select label="Audience" disabled={busy} value={audience} options={['all','farmer','technician','administrator'].map(value=>({value,label:value}))} onChange={setAudience} />
+    <Select label="Priority" disabled={busy} value={priority} options={['normal','important','urgent'].map(value=>({value,label:value}))} onChange={setPriority} />
+    <Field label="Official supporting document or image (optional)" placeholder="https://www.da.gov.ph/" maxLength={500} value={reference} onChangeText={setReference} editable={!busy} />
+    <Field label="Expires on (optional)" placeholder="YYYY-MM-DD" maxLength={10} value={expires} editable={!busy} onChangeText={setExpires} />
     <Button label="Publish advisory" tone="secondary" disabled={busy || title.trim().length<3 || message.trim().length<10}
-      onPress={() => Alert.alert(t('Publish this advisory?'),t('All active accounts will receive it in the Activity Inbox.'),[
+      onPress={() => Alert.alert(t('Publish this advisory?'),t('Matching active accounts will receive this notice.'),[
         { text:t('Cancel'),style:'cancel' }, { text:t('Publish advisory'),onPress:() => { void send(); } },
       ])} />
     <Message text={feedback} error={error} />

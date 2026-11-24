@@ -1,3 +1,5 @@
+import { BulletinBoard } from './Bulletins';
+import { DisplayOptions } from './Display';
 import { QuietHours } from './AlertOptions';
 import { useCopy } from "./copy";
 import { useState } from 'react';
@@ -24,6 +26,7 @@ export function ProfileView({ owner, online, pushOn, changePush, signOut, refres
     {online && result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data && <ProfileForm account={result.data} onSave={async () => { await refreshIdentity(); result.refresh(); }} />}
     <Card title="Device settings">
+      <DisplayOptions />
       <Text style={s.muted}>Allow Android to show a generic alert for case activity. Activity Inbox keeps the full record.</Text>
       <PushToggle pushOn={pushOn} change={changePush} online={online} owner={owner} />
     </Card>
@@ -176,8 +179,8 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
   </Card></>;
 }
 
-export function Inbox({ owner, online, openCase, openStation, announcements }: {
-  owner: string; online: boolean; openCase: (id: string) => void; openStation: (id:string) => void; announcements:boolean;
+export function Inbox({ owner, online, openCase, openStation, announcements, admin }: {
+  owner: string; online: boolean; openCase: (id: string) => void; openStation: (id:string) => void; announcements:boolean; admin:boolean;
 }) {
   const [page, setPage] = useState(1);
   const t = useCopy();
@@ -208,6 +211,7 @@ export function Inbox({ owner, online, openCase, openStation, announcements }: {
       }} />
       <Button label="Refresh" tone="quiet" disabled={!online || result.loading} onPress={result.refresh} />
     </View>
+    {scope === 'announcements' && online && <BulletinBoard owner={owner} admin={admin} />}
     <View style={s.row}>{[['','All'],['reports','My reports'],['updates','Updates'],['announcements','Announcements']].map(([key,label]) =>
       <Button key={key} tone={scope===key?'primary':'secondary'} label={label} onPress={() => { setScope(key);setPage(1); }} />)}
     </View>

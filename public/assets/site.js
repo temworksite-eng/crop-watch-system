@@ -1,3 +1,4 @@
+import './display.js';
 import { api, busy, dateText, escapeHtml, icon, loading, notice, roleLabels, rolePaths } from './ui.js';
 import { getLanguage, initializeLanguage, saveLanguage, tr } from './i18n.js';
 import { avatar } from './profiles.js';

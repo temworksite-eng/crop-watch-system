@@ -114,4 +114,8 @@ function renderArticle(main) {
 
 const article = document.querySelector('[data-resource]');
 if (article) renderArticle(article);
-else renderLibrary();
+else {
+  renderLibrary();
+  const link=document.createElement('a'); link.href='/support'; link.textContent='CropWatch help and feedback';
+  document.querySelector('main')?.append(link);
+}

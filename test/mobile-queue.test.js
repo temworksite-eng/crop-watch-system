@@ -11,6 +11,20 @@ const confirmed = { id: 'existing-case', reference_number: 'CW-FICTIONAL', creat
 const conflict = () => Object.assign(new Error('Version mismatch'), { status: 409 });
 const lostConnection = () => Object.assign(new Error('Network interrupted'), { status: 0 });
 
+test('a temporary upload conflict keeps the file and the old upload reference for the next retry', async () => {
+  let saved, sent = 0;
+  const current = { ...seed, files:[{ ...seed.files[0], stageId:'existing-id' }] };
+  await runReportQueue(current, {
+    persist:async value=>{saved=value;}, receipt:async()=>undefined, saveRevision:async draft=>draft.version+1,
+    readyFiles:async()=>new Set(), upload:async()=>{throw conflict();}, send:async()=>{sent++;return confirmed;},
+    online:async()=>true, announceSubmit(){}, signal:new AbortController().signal,
+  });
+  assert.equal(saved.status,'failed');
+  assert.equal(saved.files[0].stageId,'existing-id');
+  assert.equal(saved.files[0].local,true);
+  assert.equal(sent,0);
+});
+
 test('offline queue retains both files, skips a completed photo and recovers a lost submission response', async () => {
   let stored, online = false, report, failure = true, attempts = 0;
   const uploaded = [];

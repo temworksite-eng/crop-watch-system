@@ -64,20 +64,32 @@ async function open(account: string, label: string, bytes: Uint8Array) {
   }) as Uint8Array;
 }
 async function protectFile(account: string, label: string, bytes: Uint8Array, destination: File) {
-  const pending = new File(destination.parentDirectory, randomUUID() + '.tmp');
+  const directory = destination.parentDirectory;
+  const tempName = randomUUID() + '.tmp';
+  const pending = new File(directory, tempName);
   const protectedBytes = await seal(account, label, bytes);
   try {
     pending.create();
     await pending.write(protectedBytes);
-    await pending.move(destination, { overwrite: true });
-  }
-  finally {
-    // move updates the File object's URI to the destination on success.
-    if (pending.uri !== destination.uri && pending.exists) pending.delete();
+    await pending.move(destination);
+    if (!destination.exists || destination.size !== protectedBytes.length) {
+      throw new Error('The encrypted attachment could not be saved. Keep the original file and try again.');
+    }
+  } catch (error) {
+    // A native move can retarget the File handle. Only unlink the original temporary path.
+    const incomplete = new File(directory, tempName);
+    if (incomplete.exists) incomplete.delete();
+    throw error;
   }
 }
 
 const missingAttachment = 'This saved file is missing from this device. Restore a synced copy or choose the file again.';
+
+export function recoverAttachment(owner: string, item: LocalFile): LocalFile {
+  const local = encryptedMedia(owner, item.id).exists;
+  // An old account snapshot can lack the local flag even though this account still has the bytes.
+  return { ...item, local, error: local || item.stageId ? undefined : missingAttachment };
+}
 
 export async function loadDrafts(owner: string) {
   const db = await database();
@@ -86,8 +98,7 @@ export async function loadDrafts(owner: string) {
   );
   const drafts = await Promise.all(rows.map(async row => {
     const draft = JSON.parse(decode(await open(owner, row.id, row.payload))) as Draft;
-    const files = draft.files.map(item => item.local && !encryptedMedia(owner, item.id).exists
-      ? { ...item, error: missingAttachment } : item);
+    const files = draft.files.map(item => recoverAttachment(owner, item));
     return { ...draft, files, status: draft.status === 'submitting' ? 'waiting' as const : draft.status };
   }));
   return drafts.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
@@ -124,7 +135,6 @@ export async function eraseDraft(owner: string, draft: Draft) {
 }
 export async function withPlainFile<T>(owner: string, item: LocalFile, work: (file: File) => Promise<T>) {
   const encrypted = encryptedMedia(owner, item.id);
-  if (!item.local) throw new Error('This file is only on the original device. Upload it there or choose it again here.');
   if (!encrypted.exists) throw new Error(missingAttachment);
   if (Paths.availableDiskSpace < item.size + 4 * 1024 ** 2) {
     throw new Error('Storage is low. Free space to open this saved attachment.');

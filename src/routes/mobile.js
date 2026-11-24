@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
 import { authUnavailable, roleRequired } from '../middleware/session.js';
 import { isUuid } from '../validation.js';
+import { normalizePhone } from '../contact.js';
 import { registrationInput } from './auth.js';
 import { noticeTarget } from './notice-target.js';
 import { accountError, emailPattern } from './auth-flow.js';
@@ -98,8 +99,21 @@ export function mobileRoutes(config, clients, requireSession) {
     if (!clients) throw new HttpError(503, 'CropWatch accounts are unavailable in this environment.');
   };
   router.get('/session', requireSession, async (req, res) => {
-    const preferences = dataOf(await req.db.from('account_preferences').select('language').eq('profile_id', req.actor.id).maybeSingle());
-    res.json({ profile: { ...req.actor, language: preferences?.language || 'en' } });
+    const preferences = dataOf(await req.db.from('account_preferences').select('language,phone').eq('profile_id', req.actor.id).maybeSingle());
+    res.json({ profile: { ...req.actor, language: preferences?.language || 'en', contactRequired: !normalizePhone(preferences?.phone) } });
+  });
+  router.get('/auth/providers', publicLimit, async (_req, res) => {
+    res.set('Cache-Control','no-store').json({ facebook: Boolean(config.ready && config.facebook && clients && await clients.facebookAvailable()) });
+  });
+  router.post('/auth/facebook/start', publicLimit, async (req, res) => {
+    configured();
+    if (!config.facebook || !await clients.facebookAvailable()) throw new HttpError(403,'Facebook sign-in is unavailable.');
+    const challenge = req.body?.challenge;
+    if (typeof challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) throw new HttpError(422,'Start a new sign-in attempt.');
+    const target = new URL('/auth/v1/authorize',config.supabaseUrl);
+    target.search = new URLSearchParams({provider:'facebook', scopes:'email', redirect_to:'cropwatch://auth/facebook',
+      code_challenge_method:'s256', code_challenge:challenge}).toString();
+    res.set('Cache-Control','no-store').json({url:target.href});
   });
   router.get('/config', (req, res) => {
     configured();

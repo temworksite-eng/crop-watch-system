@@ -3,8 +3,8 @@ import { File, UploadType } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { api, apiUrl, ApiError, getAccess, responseError } from './api';
 import { resumeLargeAttachment } from './resumable';
-import { withPlainFile } from './device';
-import { runReportQueue } from './reportQueue';
+import { recoverAttachment, withPlainFile } from './device';
+import { runReportQueue, syncDraftMedia } from './reportQueue';
 import type { Draft, LocalFile, Receipt, ServerDraft, Snapshot } from './contracts';
 
 export const isOnline = (state: Network.NetworkState) =>
@@ -18,12 +18,25 @@ export function snapshot(draft: Draft): Snapshot {
   };
 }
 
-export function fromServer(record: ServerDraft, previous?: Draft): Draft {
-  const localIds = new Set(previous?.files.filter(item => item.local).map(item => item.id));
+export function sameDraftContents(draft: Draft, remote: Snapshot) {
+  const keys = new Set([...Object.keys(draft.fields), ...Object.keys(remote.fields)]) as Set<keyof Draft['fields']>;
+  return [...keys].every(key => (draft.fields[key] || '') === (remote.fields[key] || ''))
+    && draft.files.length === remote.files.length && draft.files.every((file, i) => {
+      const other = remote.files[i];
+      return file.id === other.id && file.name === other.name && file.type === other.type && file.size === other.size;
+    });
+}
+
+export function fromServer(owner: string, record: ServerDraft, previous?: Draft): Draft {
+  const files = record.snapshot.files.map(item => {
+    const prior = previous?.files.find(file => file.id === item.id && file.size === item.size && file.type === item.type);
+    return recoverAttachment(owner, { ...item, stageId: item.stageId || prior?.stageId, local: false });
+  });
   return {
     id: record.submission_key, version: record.version, fields: record.snapshot.fields,
-    files: record.snapshot.files.map(item => ({ ...item, local: localIds.has(item.id) })),
-    status: 'saved', savedAt: record.updated_at, pending: false,
+    files, analysis: previous?.analysis,
+    status: 'saved', savedAt: record.updated_at,
+    pending: files.some((file, i) => Boolean(file.stageId && !record.snapshot.files[i].stageId)),
   };
 }
 
@@ -35,11 +48,11 @@ export async function uploadFile(
   owner: string, scope: string, item: LocalFile, incident?: string,
   progress?: (percentage: number) => void, signal?: AbortSignal,
 ) {
+  if (!incident) {
+    const resumed = await resumeLargeAttachment(owner,scope,item,progress,signal);
+    if (resumed) return resumed;
+  }
   return withPlainFile(owner, item, async file => {
-    if (!incident) {
-      const resumed = await resumeLargeAttachment(owner,scope,item,file,progress,signal);
-      if (resumed) return resumed;
-    }
     const session = await getAccess(owner);
     const controller = new AbortController();
     const abort = () => controller.abort();
@@ -96,20 +109,29 @@ export async function saveServerDraft(owner: string, draft: Draft, signal?: Abor
 
 export const serverDrafts = (owner: string) => api<{ drafts: ServerDraft[] }>(owner, '/drafts');
 
+function mediaSync(owner: string, signal: AbortSignal, progress?: (text: string) => void) {
+  return {
+    signal, saveRevision: async (draft: Draft) => (await saveServerDraft(owner, draft, signal)).version,
+    readyFiles: async (key: string) => {
+      const response = await api<{ items: { id: string; ready: boolean }[] }>(owner, '/media/stage?scope=' + key, { signal });
+      return new Set(response.items.filter(item => item.ready).map(item => item.id));
+    },
+    upload: (key: string, item: LocalFile) => uploadFile(owner, key, item, undefined,
+      amount => progress?.('Uploading ' + item.name + ' · ' + amount + '%'), signal),
+  };
+}
+
+export function syncAccountDraft(owner: string, draft: Draft, persist: (value: Draft) => Promise<void>, signal: AbortSignal) {
+  return syncDraftMedia(draft, { ...mediaSync(owner, signal), persist });
+}
+
 export async function synchronizeReport(
   owner: string, original: Draft, persist: (draft: Draft) => Promise<void>,
   progress: (text: string) => void, signal: AbortSignal,
 ) {
   return runReportQueue(original, {
-    persist, signal,
+    persist, ...mediaSync(owner, signal, progress),
     receipt: key => reported(owner, key, signal),
-    saveRevision: async draft => (await saveServerDraft(owner, draft, signal)).version,
-    readyFiles: async key => {
-      const response = await api<{ items: { id: string; ready: boolean }[] }>(owner, '/media/stage?scope=' + key, { signal });
-      return new Set(response.items.filter(item => item.ready).map(item => item.id));
-    },
-    upload: (key, item) => uploadFile(owner, key, item, undefined,
-      amount => progress('Uploading ' + item.name + ' · ' + amount + '%'), signal),
     send: async draft => {
       const media = [...new Set(draft.files.flatMap(item => item.stageId ? [item.stageId] : []))];
       const result = await api<{ report: Receipt }>(owner, '/incidents', {

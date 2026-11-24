@@ -1,4 +1,5 @@
-import Svg, { Path } from 'react-native-svg';
+import jiggicons from '../assets/jiggicons.json';
+import Svg, { Path, SvgXml } from 'react-native-svg';
 
 const paths = {
   home: 'M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z',
@@ -22,6 +23,8 @@ const paths = {
 export type IconName = keyof typeof paths;
 
 export function Icon({ name, size = 22, color = '#164d2d' }: { name: IconName; size?: number; color?: string }) {
+  const art = (jiggicons as Record<string,string>)[name];
+  if (art) return <SvgXml accessible={false} xml={art} width={size} height={size} color={color} />;
   return <Svg accessible={false} width={size} height={size} viewBox="0 0 24 24">
     <Path d={paths[name]} fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
   </Svg>;

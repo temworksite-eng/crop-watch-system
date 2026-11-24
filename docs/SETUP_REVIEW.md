@@ -1,5 +1,7 @@
 # Setup review
 
+Build 9 retains the Build 7 and 8 preview signer. The new advisory and support features require `20261124172100_cropwatch_bulletins.sql` on the matching Supabase project before the web deployment. Render last reported Build 7. The GitHub connector returned 404 and the connected Supabase account did not list CropWatch. See the [Build 9 verification](VERIFICATION_2.1.1.md#build-9-release-candidate).
+
 Candidate build 7 was reconciled against the supplied main export at commit `8084b0318d2bad1b6a10f86fee5a5e1a30137fec`. The 308 exported files have the same content as the reviewed ZIP after line-ending normalization. The reviewed ZIP also supplies the Git-ignored Android Firebase client file used by the existing preview APK. The assembled preview APK was verified as `ph.cropwatch.caraga` with version code 7 and the supplied Firebase client resources. Expo FCM V1 credentials still need account-side verification. See [build 7 verification and remaining acceptance](VERIFICATION_2.1.1.md#android-build-7-candidate).
 
 ## Reviewed build 6 source

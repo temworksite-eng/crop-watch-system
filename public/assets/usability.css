@@ -51,7 +51,7 @@ h1, h2, h3, .button, summary, .status-badge, .detail-facts dd { overflow-wrap: a
 .glass-nav .mobile-register, .mobile-work-actions { display: none; }
 
 @media (max-width: 1000px) {
-  .public-header { width: calc(100% - 24px); inset-block-start: 10px; padding: 6px 8px; grid-template-columns: minmax(0, 1fr) auto auto; gap: .3rem; }
+  .public-header { inset-block-start: 10px; padding: 6px 8px; grid-template-columns: minmax(0, 1fr) auto auto; gap: .3rem; }
   .public-header .glass-nav { grid-column: 2; grid-row: 1; border: 0; }
   .public-header .glass-account { grid-column: 3; grid-row: 1; }
   .public-header .brand-mark span { font-size: 2rem; }
@@ -184,3 +184,12 @@ h1, h2, h3, .button, summary, .status-badge, .detail-facts dd { overflow-wrap: a
 .station-map-marker { border: 2px solid #fff; border-radius: 4px; background: #285a76; color: #fff; text-align: center; font-weight: 700; }
 .station-map-marker.offline { background: #575e59; }
 .report-photo-guidance { margin-block: .75rem; padding: .7rem 1rem; border: 1px solid #d9e2d6; border-radius: 12px; }
+
+.field-panel { margin-block: 1rem; }
+.field-panel article + article { border-top: 1px solid #becfbd; margin-top: 1rem; padding-top: 1rem; }
+.field-disclosure { margin-block: .7rem; padding: .65rem .85rem; background: #f3f7ed; border: 1px solid #becfbd; border-radius: .85rem; }
+.field-disclosure > summary { cursor: pointer; min-height: 2.75rem; align-content: center; font-weight: 700; color: #20482d; }
+.field-disclosure p { margin-block: .5rem; }
+.field-disclosure :is(button, textarea) { margin-block: .25rem; }
+.field-disclosure [data-review] textarea, .field-form > label :is(textarea, select, input) { display: block; width: 100%; min-height: 2.8rem; padding: .7rem; border: 1px solid #a9bcac; border-radius: .65rem; background: #fffef8; color: #1a3023; font: inherit; }
+.field-disclosure [data-review] textarea { min-height: 5.5rem; }

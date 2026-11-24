@@ -37,6 +37,18 @@ def exercise(captures):
         page.locator("#description").wait_for()
         page.locator("#save-draft").click()
         page.get_by_text("Draft saved on this device.",exact=True).wait_for()
+        # Seed a Build 7 metadata-only save, including a second photo available solely in private staging.
+        assert page.evaluate("""async owner => {
+          const {reportVault}=await import('/assets/report-vault.js');
+          const vault=await reportVault(owner), draft=await vault.get('report');
+          const file=new File(['offline-fixture-photo'],'leaf.jpg',{type:'image/jpeg'});
+          const local={localId:crypto.randomUUID(),original_name:file.name,content_type:file.type,size_bytes:file.size};
+          const remote={...local,localId:crypto.randomUUID(),id:'00000000-0000-4000-8000-000000000014',ready:false};
+          await vault.put('report',{...draft,media:[{...local,file},remote]});
+          await vault.put('report',{...draft,media:[local,remote]});
+          const saved=await vault.get('report');
+          return await saved.media[0].file.text()==='offline-fixture-photo' && !saved.media[1].file;
+        }""",PERSON)
         context.set_offline(True)
         page.reload(wait_until="domcontentloaded")
         page.get_by_role("heading",name="Report a suspected incident").wait_for()
@@ -56,8 +68,18 @@ def exercise(captures):
         isolated.goto(URL + "/farmer/report",wait_until="domcontentloaded")
         isolated.get_by_role("heading",name="Workspace unavailable").wait_for()
         assert isolated.locator("#description").count() == 0
+        submissions = []
+        page.on("request", lambda req: submissions.append(req.post_data_json) if req.method == "POST" and req.url == URL+"/api/incidents" else None)
+        context.set_offline(False)
+        page.get_by_text("Uploaded attachments could not be checked. Keep this draft and retry.",exact=True).wait_for()
+        assert not submissions
+        page.locator("#step-next").click()
+        page.get_by_role("dialog",name="Submit this suspected incident?").locator("button[value=confirm]").click()
+        page.get_by_role("heading",name="Your report was received").wait_for()
+        page.get_by_text("CW-OFFLINE-QA",exact=True).wait_for()
+        assert len(submissions) == 1 and len(submissions[0]["media_ids"]) == 2
         browser.close()
-    print("Service worker offline shell, private API exclusion, encrypted draft reopen, persistent offline queue, and tab isolation passed.")
+    print("Offline shell, private API exclusion, encrypted media reopen, metadata-only save, scoped remote photo, storage-outage retry, tab isolation and one two-photo submission passed.")
 
 
 if __name__ == "__main__":

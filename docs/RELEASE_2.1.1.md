@@ -1,6 +1,6 @@
 # CropWatch 2.1.1 staging and release
 
-Candidate build 7 pairs with the Express 2.1.1 service. For staging, set the app build's origin to the exact HTTPS staging address. Visiting `/version.json` on that address must return version `2.1.1` and `androidBuild` 7. The standard source configuration defaults to the existing public CropWatch hostname. Changing the Supabase schema alone does not change the deployed version.
+Android build 8 pairs with the Express 2.1.1 service. Set a staging APK's origin to its exact HTTPS staging address. For the build 8 deployment, that address's `/version.json` returns version `2.1.1` and `androidBuild` 8. The standard preview targets the existing public CropWatch hostname. Existing build 7 databases already have the schema needed by build 8.
 
 ## Database and web deployment
 
@@ -12,6 +12,7 @@ Candidate build 7 pairs with the Express 2.1.1 service. For staging, set the app
    2. `20261117050250_cropwatch_web_push.sql`
    3. `20261117053005_cropwatch_station_assignments.sql`
    4. `20261123150914_cropwatch_release_guards.sql`
+   5. `20261124172100_cropwatch_bulletins.sql` (Build 9). For a database already through Build 7 or 8, this is the only new file.
 
 4. From the source root, run `npm.cmd ci` followed by `npm.cmd test -- --test-concurrency=1` on Windows. In `mobile`, run `npm.cmd ci` and `npm.cmd run check`. On Linux or macOS use `npm`.
 5. Deploy this revision to the staging web service with build command `npm ci --omit=dev`, start command `npm start` and health check `/healthz`. Configure existing Supabase Auth redirects and private buckets for that project. Test the deployed `/version.json` and roles before enabling notifications or the sensor pilot.

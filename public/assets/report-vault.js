@@ -88,7 +88,23 @@ export async function reportVault(owner) {
         }
       }
       const payload = await encrypt(id, '', encoder.encode(JSON.stringify(meta)));
-      await perform(db, 'records', 'readwrite', store => store.put({ payload, media }, scoped(id)));
+      // Keep ciphertext for the same report and file ID when a restored manifest has metadata only.
+      // Read and merge inside the write transaction so a stale tab cannot erase the saved media bytes.
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('records', 'readwrite');
+        const records = transaction.objectStore('records');
+        const prior = records.get(scoped(id));
+        prior.onsuccess = () => {
+          const retained = new Set((meta.media || []).map(item => item.localId));
+          const replaced = new Set(media.map(item => item.id));
+          for (const item of prior.result?.media || []) {
+            if (retained.has(item.id) && !replaced.has(item.id)) media.push(item);
+          }
+          records.put({ payload, media }, scoped(id));
+        };
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+      });
     },
   };
 }
