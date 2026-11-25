@@ -52,5 +52,22 @@
       "same-role/period analytics and single verified-finding count",
       "website CSV opens and matches authorized records/filters"
     ]
+  },
+  "finalOwnerAcceptance": {
+    "date": "2026-11-26",
+    "statement": "They all checks, next",
+    "interpretation": "Owner reports the remaining core acceptance checks completed; not independent agent observation",
+    "scope": [
+      "remaining modules and saved preferences",
+      "device reliability and accessibility",
+      "targeted Android alerts",
+      "reported operational/recovery checks"
+    ],
+    "evidenceLimits": "SPF/DKIM/DMARC values, restore logs and signing-backup files were not supplied to the agent. Keep operator evidence privately.",
+    "exclusions": [
+      "second-phone push test remains paused",
+      "AI release requires passing field evaluation",
+      "physical sensors require calibration and hardware acceptance"
+    ]
   }
 }

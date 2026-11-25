@@ -25,15 +25,11 @@ All 72 local Node tests, Android TypeScript and the signed APK checks passed. Al
 | Optional AI suggestions and enhanced camera guidance | Research/queue/consent logic tested; release model has not passed its field gate. Feature switches were disabled at inspection | Keep gated until an independently labeled field cohort, specialist review and passing class/uncertainty/quality metrics exist. Do not enable a failed model merely to complete the checklist. |
 | Physical sensor features | Signed-ingest, replay, station scope and simulated gateway tests exist | Real hardware, calibration/reference readings, disconnect/restart/reconnect and alert recovery are still required before field acceptance. Simulation is not physical validation. |
 
-## Consolidated final round
+## Owner acceptance and release handover
 
-Reporting views are now owner-confirmed passed; do not repeat them unless relevant code or configuration changes.
+26 November 2026. The owner subsequently reported that the remaining checks are complete. Record this as owner acceptance of the core Build 10 release, rather than direct agent observation of each device or operational check. No SPF/DKIM/DMARC values, restore logs or signing-backup files were supplied to the agent; retain that operational evidence privately with the release records.
 
-1. **Remaining modules:** test a controlled advisory's create/edit/archive and intended Farmer visibility; a Farmer support message and Administrator resolution; profile/photo edits; English/Filipino/Cebuano; saved preferences after restart; help/resources and final public operator/privacy/deletion information. Select controlled recipients before publishing or messaging.
-2. **Device reliability:** camera/gallery/video, deny/regrant permission, interrupted upload/retry without duplicate cases, large text, keyboard, landscape and TalkBack. Offline text/photo recovery and draft sync already passed.
-3. **Alerts:** targeted Android receipt, tap to the correct authorized case, quiet-hours deferral and opt-out. Normal Edge desktop receipt already passed. Other browser products need their own display checks. The second-phone push test stays paused.
-4. **Email and recovery:** obtain SPF/DKIM/DMARC results and sender domain from Gmail desktop Show original to diagnose Spam placement. Rehearse database plus private Storage-byte recovery in an isolated target; compare representative rows/file hashes and preserve signing credentials. Never share full reset links, tokens or private keys.
-5. **Release closure:** record results/fixes for the four groups above, reconcile final source and release evidence, and obtain owner approval for the final distribution scope. Optional AI and physical sensors remain conditional on their field/hardware gates.
+The accepted runtime source and APK are unchanged. Use [the Build 10 release handover](RELEASE_HANDOVER_BUILD10.md) for the artifact identity, pilot scope, rollback and maintenance instructions. The second-phone push test remains paused. AI and physical-sensor acceptance remain conditional on their separate field/hardware gates.
 
 ## Security follow-up
 
