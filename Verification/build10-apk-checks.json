@@ -27,6 +27,8 @@
     "offlineHelperIncompleteApkRejected": true,
     "offlineHelperExactSignedApkRecreatedInChromiumLoopbackFixture": true
   },
-  "physicalFacebookDashboardAcceptance": "Pending owner Build 10 retest",
-  "secondPhonePushTest": "Paused"
+  "physicalFacebookDashboardAcceptance": "Owner confirmed Build 10 works after the in-place update on 2026-11-26",
+  "secondPhonePushTest": "Paused",
+  "physicalOfflineDraftRecoveryAcceptance": "Owner confirmed text and photo survive Airplane mode, Save and close, app closure and reopening on Build 10",
+  "physicalDraftSyncAcceptance": "Owner confirmed recovered draft syncs to the account online and retains its photo"
 }
