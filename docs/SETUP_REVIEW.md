@@ -1,6 +1,6 @@
 # Setup review
 
-Current review, 26 November 2026, Philippine time. GitHub and Supabase access work. The hosted database lists all 20 repository migrations, including the advisory/support schema and security/index correction. Render reports version 2.1.1, Android build 9. Both push schedules are active and their corrected workers return HTTP 200. This proves worker execution, while actual browser/phone notification appearance remains an acceptance check. The second-phone push test remains paused.
+Current review, 26 November 2026, Philippine time. GitHub and Supabase access work. The hosted database lists all 20 repository migrations, including the advisory/support schema and security/index correction. Render reports version 2.1.1, Android build 9. Both push schedules are active. Browser worker version 4 accepted the approved test in one attempt and retained its registration, and the owner confirmed desktop display in normal Edge. No Android test delivery was queued. Other browsers and actual phone receipt have separate acceptance records. The second-phone push test remains paused.
 
 The Expo dashboard screenshot supplied by the owner shows an FCM V1 service account for Firebase project `cropwatch-caraga` under Android package `ph.cropwatch.caraga`. Its managed upload keystore has a different certificate from the installed Build 9 preview. Preserve both credentials and the installed app. A future update must use the compatible signer or follow a separately planned migration that protects drafts. Do not uninstall the app to resolve a signing error.
 
