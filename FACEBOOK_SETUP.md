@@ -24,11 +24,17 @@ Under **Authentication → URL Configuration**, retain the existing settings you
 | Purpose | Allowed redirect URL |
 | --- | --- |
 | Facebook return to CropWatch | `https://cropwatch-caraga.onrender.com/auth/facebook/callback` |
+| Android Facebook return to the installed app | `cropwatch://auth/facebook` |
 | Email confirmation | `https://cropwatch-caraga.onrender.com/auth/confirmation/callback` |
+| Android registration confirmation page | `https://cropwatch-caraga.onrender.com/auth/mobile-confirmation` |
 | Password recovery | `https://cropwatch-caraga.onrender.com/auth/recovery/callback` |
 | Optional signed-in account linking | `https://cropwatch-caraga.onrender.com/auth/facebook-link/callback` |
 
 Set **Site URL** to `https://cropwatch-caraga.onrender.com`. For local testing, also allow the same paths beginning `http://localhost:3000`. Keep the hosted Site URL on production when sharing one Supabase project across computers. The server supplies the local redirect explicitly during local tests.
+
+For Android, add `cropwatch://auth/facebook` exactly to Supabase's **Redirect URLs**, without a trailing slash. Keep the existing web callbacks and Site URL. This app URL belongs in Supabase, while Meta's Valid OAuth Redirect URI remains the project's HTTPS Supabase callback from section 1. The installed Build 9 APK already declares the `cropwatch` scheme and uses a persisted PKCE verifier.
+
+If Facebook started from Android finishes on the CropWatch website, verify this allowlist first. A live diagnostic observed the mobile endpoint request `cropwatch://auth/facebook` while Supabase stored the website homepage as the flow's referrer. After saving the allowed mobile URL, cancel the old sign-in attempt and start a new one from the app. Retrying an old browser tab can retain the earlier return destination. This configuration correction does not require reinstalling the app or replacing its signing credentials.
 
 Leave the existing four migrations and profile trigger in place. Public registrations still receive `farmer`; neither registration method accepts a staff role from a browser. Existing profiles retain their roles and case relationships.
 
