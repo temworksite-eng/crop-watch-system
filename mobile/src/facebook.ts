@@ -34,8 +34,12 @@ export async function startFacebook() {
 }
 let exchanging = false;
 export async function finishFacebook(link: string) {
-  if (!link.startsWith(callback+'?') || link.includes('#') || exchanging) return;
-  const query = new URL(link).searchParams;
+  if (!link.startsWith(callback+'?') || exchanging) return;
+  const returned = new URL(link);
+  // Facebook may append its non-authentication #_=_ marker. It must not
+  // suppress the PKCE code exchange. Never accept implicit token fragments.
+  if (returned.hash && returned.hash !== '#_=_') return;
+  const query = returned.searchParams;
   exchanging=true;
   try {
     const verifier = await pendingFacebook();

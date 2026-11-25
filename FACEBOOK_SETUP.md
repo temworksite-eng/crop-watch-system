@@ -1,6 +1,6 @@
 # Facebook setup for CropWatch Caraga
 
-This update completes the existing Supabase OAuth route. It does not create a second login system. A real Facebook account has **not** been tested. Keep `ENABLE_FACEBOOK_AUTH=0` until the provider is configured and you are ready to test it.
+CropWatch uses the existing Supabase OAuth route. The owner has confirmed website Facebook sign-in. After adding the native Redirect URL, Android returns to the app but its session completion still needs the Build 10 device retest. For a new deployment, keep `ENABLE_FACEBOOK_AUTH=0` until the provider is configured and ready to test.
 
 ## 1. Configure your dedicated Meta app
 
@@ -35,6 +35,10 @@ Set **Site URL** to `https://cropwatch-caraga.onrender.com`. For local testing, 
 For Android, add `cropwatch://auth/facebook` exactly to Supabase's **Redirect URLs**, without a trailing slash. Keep the existing web callbacks and Site URL. This app URL belongs in Supabase, while Meta's Valid OAuth Redirect URI remains the project's HTTPS Supabase callback from section 1. The installed Build 9 APK already declares the `cropwatch` scheme and uses a persisted PKCE verifier.
 
 If Facebook started from Android finishes on the CropWatch website, verify this allowlist first. A live diagnostic observed the mobile endpoint request `cropwatch://auth/facebook` while Supabase stored the website homepage as the flow's referrer. After saving the allowed mobile URL, cancel the old sign-in attempt and start a new one from the app. Retrying an old browser tab can retain the earlier return destination. This configuration correction does not require reinstalling the app or replacing its signing credentials.
+
+Build 10 also allows Facebook's harmless `#_=_` return marker through the existing PKCE completion handler. Build 9 discarded any callback containing a fragment without showing an error. Implicit access-token fragments remain rejected. Install the compatible update over the existing app, then start a fresh Facebook attempt and verify that the dashboard opens.
+
+Run `npm.cmd run check:facebook -- https://cropwatch-caraga.onrender.com` to check the effective web and mobile return destinations. The command starts and cancels isolated Supabase OAuth flows without contacting Facebook, signing in a real user, creating an application account or sending email. It reports if Supabase substitutes the homepage. A successful command checks the allowlist behavior; the installed phone still needs its real Facebook return test. On a Node 24 Cloud host with an environment proxy, enable Node's `NODE_USE_ENV_PROXY=1` for the command.
 
 Leave the existing four migrations and profile trigger in place. Public registrations still receive `farmer`; neither registration method accepts a staff role from a browser. Existing profiles retain their roles and case relationships.
 
