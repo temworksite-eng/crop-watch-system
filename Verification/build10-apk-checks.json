@@ -41,5 +41,16 @@
       "cross-client reference, contacts, private media, status and timeline",
       "other-Farmer and reassigned-Technician access restrictions"
     ]
+  },
+  "physicalReportingViewsAcceptance": {
+    "date": "2026-11-26",
+    "source": "Owner confirmed all five reporting-view checks passed",
+    "scope": [
+      "reference/crop/status search and filtering",
+      "role-scoped dashboard comparison across clients",
+      "permitted approximate map areas",
+      "same-role/period analytics and single verified-finding count",
+      "website CSV opens and matches authorized records/filters"
+    ]
   }
 }
