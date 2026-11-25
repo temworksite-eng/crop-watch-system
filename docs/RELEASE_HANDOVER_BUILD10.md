@@ -7,7 +7,7 @@
 - Application: CropWatch Caraga 2.1.1, Android build 10, package `ph.cropwatch.caraga`.
 - Website: https://cropwatch-caraga.onrender.com
 - Release files: https://chatgpt.com/space/page_722b598f8fa481919363abb04b4dcae0
-- Release tag: `v2.1.1-build10` in the private repository, created after merging the acceptance/handover records.
+- Planned release tag: `v2.1.1-build10` in the private repository. The documentation PR is ready for review; merging it and creating the final tag are pending explicit owner approval. Automatic approval review blocked the immediate default-branch merge because it may trigger deployment.
 - APK: `CropWatch_Caraga_2.1.1_Build10_Preview.apk`, 65,440,894 bytes.
 - APK SHA-256: `1a83c0376c58f9effe175d2a8cef8a777685e7df022721f740dd0b7d3a8262b6`.
 - Preview signing certificate SHA-256: `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
