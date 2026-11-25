@@ -53,6 +53,10 @@ export function createApp(config = readConfig()) {
   }));
   app.use(cookieParser(signingKey));
   app.use(auth.callbacks);
+  app.get('/manifest.webmanifest', (_req,res) => {
+    res.type('application/manifest+json');
+    file(res,'manifest.webmanifest');
+  });
   app.use('/assets', express.static(`${publicRoot}assets`, {
     index: false, dotfiles: 'ignore', redirect: false, maxAge: '1h',
     setHeaders: (res, path) => {

@@ -178,3 +178,17 @@ The architecture and case relationships are described in MOBILE_ARCHITECTURE.md,
 For ISO/IEC 25010:2023 product quality evaluation, the functional tests support functional suitability, interaction capability, reliability and security. Platform checks contribute compatibility evidence. Type and migration checks contribute maintainability evidence. Layout adaptation contributes flexibility evidence. Local timing and simulated sensor results do not establish field performance efficiency or operational safety. The model's abstention and technician-review gates should be included in the safety evaluation. No participant ratings, certification, physical-device pass or field diagnosis is claimed.
 
 For the supervised walkthrough, recruit consenting participants representing Farmer, Technician and MAO workflows and record the actual participant counts. Record task completion, time, retries, observed errors, accessibility needs and participant comments for reporting a case, reviewing it, resolving it and retrieving its history. Keep private images and personal data out of shared screenshots unless specifically authorized. The operational staff and research supervisor determine the full UAT sample and acceptance decision.
+
+
+## Browser notification compatibility update
+
+25 November 2026. The server accepts the HTTPS Web Push services used by Chrome and Brave (Google FCM), Edge (Microsoft WNS and FCM), Firefox (Mozilla) and Safari (Apple). Edge WNS uses a regional notify.windows.com hostname and a token-bearing /w/ path. Host lookalikes, credentials, HTTP and nonstandard ports remain rejected. This update supersedes the earlier Edge-only patch and needs a web deployment. It adds no SQL migration or APK.
+
+The browser UI uses capability detection. A web app manifest, PNG icons and Home Screen metadata are included for standalone installation. An iPhone or iPad browsing tab is directed to open CropWatch from its Home Screen. If Brave cannot reach its push service, the error explains its Google push messaging setting. Unsupported browsers retain Activity Inbox. The Google search app and embedded browsers require the same browser capabilities as any other client.
+
+The provider and worker regression tests passed. Eleven isolated Chromium scenarios exercised successful capability-based registration, blocked permission, unavailable service, Brave settings guidance, iPhone Home Screen guidance, missing APIs and disabled server configuration. These scenarios emulate browser capabilities and service responses. They do not establish native Edge, Firefox, Safari or Brave delivery. VAPID settings and a running delivery worker remain deployment prerequisites.
+
+References
+- https://support.brave.app/hc/en-us/articles/360017989132-How-do-I-change-my-Privacy-Settings
+- https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
+- https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/notifications-badges

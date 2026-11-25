@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "CropWatch Caraga",
+  "short_name": "CropWatch",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#edf2e9",
+  "theme_color": "#15422d",
+  "icons": [
+    {
+      "src": "/assets/cropwatch-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/cropwatch-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

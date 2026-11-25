@@ -1,6 +1,18 @@
 import { api, busy, notice } from './ui.js';
 import { tr } from './i18n.js';
 
+export function notificationProblem(error, { ios = false, standalone = false, brave = false } = {}) {
+  if (ios && !standalone) return 'On iPhone or iPad, add CropWatch to your Home Screen and open it there to enable notifications. Activity Inbox remains available.';
+  if (error?.name === 'NotAllowedError') return 'Allow notifications for CropWatch in your browser site settings, then try again. Activity Inbox remains available.';
+  if (error?.name === 'AbortError' || /push service error/i.test(error?.message || '')) {
+    return brave
+      ? 'In Brave settings, enable “Use Google services for push messaging”, restart Brave and try again. Activity Inbox remains available.'
+      : 'Your browser could not register with its notification service. Check browser updates, notification settings and network access, then try again. Activity Inbox remains available.';
+  }
+  if (error?.name === 'NotSupportedError') return 'This browser or device cannot register web notifications. Use an updated browser with Web Push support. Activity Inbox remains available.';
+  return error?.message || 'Notifications could not be enabled. Try again. Activity Inbox remains available.';
+}
+
 const optedIn = 'cropwatch:web-push-owner';
 let worker;
 function registration() {
@@ -52,9 +64,16 @@ export async function mountWebPush(root, owner) {
   const feedback = root.querySelector('[data-browser-push]');
   const enable = root.querySelector('[data-enable]'), disable = root.querySelector('[data-disable]');
   const quietForm = root.querySelector('[data-quiet-hours]');
+  const platform = {
+    ios: /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+    standalone: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches,
+    brave: Boolean(navigator.brave),
+  };
   function show(enabled) { enable.hidden = enabled; disable.hidden = !enabled; }
-  if (!(isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-    notice(feedback, 'This browser does not support CropWatch notifications.', 'warning');
+  if (platform.ios && !platform.standalone) {
+    notice(feedback, notificationProblem(null, platform), 'warning');
+  } else if (!(isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    notice(feedback, notificationProblem({ name: 'NotSupportedError' }, platform), 'warning');
   } else {
     try {
       const config = await api('/api/web-push/settings');
@@ -85,7 +104,7 @@ export async function mountWebPush(root, owner) {
             if (await decision !== 'granted') throw new Error('Browser notifications are blocked. Review the site permissions in your browser.');
             await subscribe();
             notice(feedback, 'Browser notifications enabled.');
-          } catch (error) { notice(feedback, tr(error.message), 'error'); }
+          } catch (error) { notice(feedback, tr(notificationProblem(error, platform)), 'error'); }
           finally { busy(enable, false); }
         });
         disable.addEventListener('click', async () => {
@@ -101,7 +120,7 @@ export async function mountWebPush(root, owner) {
         });
         if (Notification.permission === 'granted' && localStorage.getItem(optedIn) === owner) {
           try { await subscribe(); }
-          catch (problem) { notice(feedback,tr(problem.message),'error'); }
+          catch (problem) { notice(feedback,tr(notificationProblem(problem, platform)),'error'); }
         }
       }
     } catch (error) { notice(feedback, 'Browser notification settings could not load. Reload to try again.', 'error'); }

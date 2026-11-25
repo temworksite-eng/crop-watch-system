@@ -19,6 +19,28 @@ test('browser notification config validates provider addresses, subscription key
   };
   assert.deepEqual(browserPushConfig(env),vapid);
   assert.equal(browserPushConfig({...env,CROPWATCH_WEB_PUSH_PUBLIC_KEY:webPush.generateVAPIDKeys().publicKey}),null);
+  for (const host of ['https://wns2-bl2p.notify.windows.com','https://wns2-par02p.notify.windows.com']) {
+    const endpoint=host+'/w/?token=fictional';
+    assert.equal(pushEndpoint(endpoint),endpoint);
+    const valid=subscription('fixture');
+    assert.deepEqual(pushSubscription({...valid,endpoint}),{...valid,endpoint});
+  }
+  for (const host of ['https://notify.windows.com.attacker.test','https://attacker-notify.windows.com',
+    'https://notify.windows.com','https://a.b.notify.windows.com','https://wns2.notify.windows.com:8443',
+    'http://wns2.notify.windows.com','https://wns2.notify.windows.com@127.0.0.1']) {
+    assert.equal(pushEndpoint(host+'/w/?token=fictional'),null);
+  }
+  for (const endpoint of [
+    'https://fcm.googleapis.com/fcm/send/fictional',
+    'https://fcm.googleapis.com/wp/fictional',
+    'https://updates.push.services.mozilla.com/wpush/v2/fictional',
+    'https://web.push.apple.com/QHfictional',
+  ]) {
+    const candidate={...subscription('fixture'),endpoint};
+    assert.deepEqual(pushSubscription(candidate),candidate);
+    assert.equal(pushEndpoint(endpoint+'#fragment'),null);
+    assert.equal(pushEndpoint(endpoint.replace('https://','http://')),null);
+  }
   const sub = subscription('made-up-test-id');
   assert.deepEqual(pushSubscription(sub),sub);
   assert.equal(pushSubscription({...sub,keys:{...sub.keys,auth:'broken'}}),null);

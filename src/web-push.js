@@ -13,8 +13,12 @@ export function pushEndpoint(value) {
   if (typeof value !== 'string' || value.length > 1800 || /[\x00-\x20\x7f]/.test(value)) return null;
   try {
     const address = new URL(value);
-    if (address.protocol !== 'https:' || !providers.has(address.hostname) || address.port || address.hash
-      || address.username || address.password || address.pathname.length < 8) return null;
+    const windows = /^[a-z0-9-]+\.notify\.windows\.com$/.test(address.hostname);
+    const validPath = windows
+      ? address.pathname === '/w/' && Boolean(address.searchParams.get('token'))
+      : address.pathname.length >= 8;
+    if (address.protocol !== 'https:' || !(providers.has(address.hostname) || windows) || address.port
+      || address.hash || address.username || address.password || !validPath) return null;
     return address.href;
   } catch { return null; }
 }
