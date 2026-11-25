@@ -49,9 +49,15 @@ test('Android Facebook uses the configured provider, PKCE, verified identity and
   assert.equal(await runtime().finishFacebook('cropwatch://wrong?code=123'),undefined);
   await runtime().finishFacebook(callback);await runtime().finishFacebook(callback);
   assert.equal(exchanges,1);assert.equal(accepted,1);assert.equal(store.size,0);
+  await runtime().startFacebook();await runtime().finishFacebook(callback+'#_=_');
+  assert.equal(exchanges,2);assert.equal(accepted,2);assert.equal(store.size,0);
+  await runtime().startFacebook();await runtime().finishFacebook(callback+'#');
+  assert.equal(exchanges,3);assert.equal(accepted,3);assert.equal(store.size,0);
+  await runtime().startFacebook();await runtime().finishFacebook(callback+'#access_token=untrusted');
+  assert.equal(exchanges,3);assert.ok(await runtime().pendingFacebook());await runtime().cancelFacebook();
   await runtime().startFacebook();await assert.rejects(runtime().finishFacebook('cropwatch://auth/facebook?error=access_denied'),/cancelled/i);
   verified=false;await runtime().startFacebook();await assert.rejects(runtime().finishFacebook(callback));
-  assert.equal(accepted,1);enabled=false;assert.equal((await request('/auth/providers')).facebook,false);
+  assert.equal(accepted,3);enabled=false;assert.equal((await request('/auth/providers')).facebook,false);
   await assert.rejects(runtime().startFacebook(),/HTTP 403/);assert.equal(store.size,0);
 });
 

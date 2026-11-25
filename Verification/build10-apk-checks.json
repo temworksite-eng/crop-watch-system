@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-26",
+  "version": "2.1.1",
+  "androidBuild": 10,
+  "package": "ph.cropwatch.caraga",
+  "apkBytes": 65440894,
+  "apkSha256": "1a83c0376c58f9effe175d2a8cef8a777685e7df022721f740dd0b7d3a8262b6",
+  "signerSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+  "abis": [
+    "arm64-v8a",
+    "x86_64"
+  ],
+  "targetSdk": 36,
+  "build": "Full local Gradle assembleRelease with existing preview keystore",
+  "checks": {
+    "signatureV2": true,
+    "samePreviewSigner": true,
+    "zipIntegrity": true,
+    "zipAndElf16KiBAlignment": true,
+    "manifestAndDeepLink": true,
+    "firebaseResources": true,
+    "bundledCredentialScan": true,
+    "callbackMarkerInHermesBundle": true,
+    "nodeTestsPassed": 72,
+    "androidTypecheck": true,
+    "liveWebAndNativeRedirectDiagnostic": true,
+    "offlineHelperIncompleteApkRejected": true,
+    "offlineHelperExactSignedApkRecreatedInChromiumLoopbackFixture": true
+  },
+  "physicalFacebookDashboardAcceptance": "Pending owner Build 10 retest",
+  "secondPhonePushTest": "Paused"
+}
