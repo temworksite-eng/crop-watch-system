@@ -25,7 +25,7 @@ A local regression reproduced the native callback being silently ignored when Fa
 
 The candidate uses Android version code 10, unchanged app version 2.1.1, package `ph.cropwatch.caraga` and draft-storage namespace. Its source is proposed in draft PR 1. Render remains on Android build 9 until the proposed source is merged and deployed. No additional SQL migration, Facebook secret or VAPID rotation is needed for the callback correction. Preserve the installed app and use a compatible signed update; do not uninstall an app containing drafts.
 
-26 November 2026, Philippine time. GitHub and Supabase access now work. The baseline is GitHub main commit 3524e532d2d805944f365e1cee7ac2cecf6488b3. The checkout matches the previously delivered application source after line-ending normalization. Only three release documents and additional verification evidence differed. Changes in this review preserve that baseline and are proposed on the codex/hosted-release-verification branch.
+26 November 2026, Philippine time. GitHub and Supabase access now work. The baseline is GitHub main commit 3524e532d2d805944f365e1cee7ac2cecf6488b3. The checkout matches the previously delivered application source after line-ending normalization. Only three release documents and additional verification evidence differed. Changes in this review preserve that baseline and are proposed on the codex/hosted-release-verification branch. The owner later imported the verified source on main at 4ece231. The review branch incorporates that commit and preserves its Verification/hosted-final-checks.json artifact; the newer Android callback correction remains proposed in the draft PR.
 
 ### Changes completed in the hosted project
 
