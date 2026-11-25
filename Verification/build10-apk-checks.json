@@ -30,5 +30,16 @@
   "physicalFacebookDashboardAcceptance": "Owner confirmed Build 10 works after the in-place update on 2026-11-26",
   "secondPhonePushTest": "Paused",
   "physicalOfflineDraftRecoveryAcceptance": "Owner confirmed text and photo survive Airplane mode, Save and close, app closure and reopening on Build 10",
-  "physicalDraftSyncAcceptance": "Owner confirmed recovered draft syncs to the account online and retains its photo"
+  "physicalDraftSyncAcceptance": "Owner confirmed recovered draft syncs to the account online and retains its photo",
+  "physicalSharedCaseWorkflowAcceptance": {
+    "date": "2026-11-26",
+    "source": "Owner-confirmed completion of the Page shared-case test",
+    "scope": [
+      "single Android submission and matching website fields/photo",
+      "Administrator review and assignment",
+      "Technician investigation, information request, Farmer reply, verified finding and resolution/closure",
+      "cross-client reference, contacts, private media, status and timeline",
+      "other-Farmer and reassigned-Technician access restrictions"
+    ]
+  }
 }
