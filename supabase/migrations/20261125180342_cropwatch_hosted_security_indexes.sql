@@ -38,4 +38,3 @@ create index if not exists cw_fk_notifications_85007bf4 on public.notifications 
 create index if not exists cw_fk_mao_advisories_7e705402 on cropwatch_private.mao_advisories (author_id);
 
 commit;
-
