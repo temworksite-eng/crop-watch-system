@@ -192,3 +192,17 @@ References
 - https://support.brave.app/hc/en-us/articles/360017989132-How-do-I-change-my-Privacy-Settings
 - https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
 - https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/notifications-badges
+
+
+## Browser delivery without Render Shell
+
+25 November 2026. The optional cropwatch-web-push-deliver Supabase Edge Function reuses src/web-push.js and its existing authoritative queue. The dedicated webhook key authenticates scheduled calls. Database credentials stay in function secrets. A separate two-minute Cron job invokes only browser delivery, including retries and quiet-hour deferrals. Its repeatable SQL setup revokes execution from public, anon and authenticated.
+
+Deno type checking and a runtime encryption/queue smoke test passed. Six targeted Node tests covered the scheduler gate, POST-only requests, disabled configuration, database failure, provider validation, queue outcomes, private SQL execution and repeatable scheduling. SQL tests used PostgreSQL WASM with pg_net and Cron interfaces substituted by recording functions. Real Supabase extension behavior, deployed invocations and browser display remain hosted acceptance work. The connected account exposes an unrelated inactive project, so this workspace could not deploy into CropWatch.
+
+Deployment and exact secret names are in CROPWATCH_FREE_PUSH_SETUP.md under Browser delivery using Supabase. This addition does not require a new APK or a change to the paused second-phone test.
+
+
+## Supabase Buffer runtime correction
+
+The hosted browser worker raised ReferenceError: Buffer is not defined during VAPID validation. The shared module now imports Buffer explicitly from node:buffer. The prior Deno smoke test covered encryption and the queue but omitted the handler's configuration path. The updated Deno check executes the actual handler without global Buffer and checks unauthenticated 401, authenticated empty-queue 200 and invalid VAPID 503. Seven targeted Node tests passed. The fix requires redeploying cropwatch-web-push-deliver from the corrected source. Existing Vault entries, secrets, schedule and APK remain applicable. Hosted success still requires observing the redeployed function.

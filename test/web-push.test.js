@@ -116,3 +116,44 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   assert.equal((await run(async () => assert.fail('Revoked subscription received a delivery'))).accepted,0);
   assert.equal((await db.query('select count(*)::int n from cropwatch_private.web_push_subscriptions')).rows[0].n,0);
 });
+
+test('browser schedule is repeatable, private and separate from the Android worker',async t=>{
+  const db=new PGlite();t.after(()=>db.close());
+  await db.exec(`create role anon;create role authenticated;create schema cropwatch_private;
+    create schema vault;create table vault.decrypted_secrets(name text primary key,decrypted_secret text);
+    create schema net;create table net.calls(url text,headers jsonb,body jsonb,timeout_milliseconds int);
+    create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns bigint language plpgsql as $$
+      begin insert into net.calls values(url,headers,body,timeout_milliseconds);return 1;end;$$;
+    create schema cron;create table cron.jobs(name text primary key,schedule text,command text);
+    create function cron.schedule(n text,s text,c text) returns bigint language plpgsql as $$
+      begin insert into cron.jobs values(n,s,c) on conflict(name) do update set schedule=excluded.schedule,command=excluded.command;return 1;end;$$;`);
+  const script=(await readFile(new URL('../docs/CROPWATCH_WEB_PUSH_SCHEDULE.sql',import.meta.url),'utf8'))
+    .replace(/^create extension .*;\r?\n/gm,'');
+  await db.exec(script);await db.exec(script);
+  assert.equal((await db.query('select * from cron.jobs')).rows.length,1);
+  await db.exec('select cropwatch_private.invoke_web_push_worker()');
+  assert.equal((await db.query('select * from net.calls')).rows.length,0);
+  await db.query("insert into vault.decrypted_secrets values('cropwatch_web_push_url','https://example.supabase.co'),('cropwatch_web_push_webhook_key',$1)",['a'.repeat(64)]);
+  await db.exec('select cropwatch_private.invoke_web_push_worker()');
+  const call=(await db.query('select * from net.calls')).rows[0];
+  assert.equal(call.url,'https://example.supabase.co/functions/v1/cropwatch-web-push-deliver');
+  assert.equal(call.headers['x-cropwatch-web-push-key'],'a'.repeat(64));
+  assert.deepEqual(call.body,{});assert.equal(call.timeout_milliseconds,30000);
+  assert.deepEqual((await db.query("select has_function_privilege('anon','cropwatch_private.invoke_web_push_worker()','execute') as guest, has_function_privilege('authenticated','cropwatch_private.invoke_web_push_worker()','execute') as member")).rows,[{guest:false,member:false}]);
+});
+
+
+test('browser push validates keys without a global Buffer in the Edge runtime',()=>{
+  const previous=globalThis.Buffer;
+  const sub=subscription('runtime-regression');
+  try {
+    delete globalThis.Buffer;
+    assert.deepEqual(browserPushConfig({
+      CROPWATCH_WEB_PUSH_ENABLED:'1',
+      CROPWATCH_WEB_PUSH_PUBLIC_KEY:vapid.publicKey,
+      CROPWATCH_WEB_PUSH_PRIVATE_KEY:vapid.privateKey,
+      CROPWATCH_WEB_PUSH_SUBJECT:vapid.subject,
+    }),vapid);
+    assert.deepEqual(pushSubscription(sub),sub);
+  } finally {globalThis.Buffer=previous;}
+});

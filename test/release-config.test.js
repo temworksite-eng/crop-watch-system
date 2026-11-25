@@ -63,3 +63,40 @@ test('push webhook uses its dedicated credential and confines database credentia
   assert.deepEqual(await result.json(), { processed: 0 });
   assert.equal(calls, 1);
 });
+
+test('browser Edge worker authenticates its scheduler and uses only the web queue',async()=>{
+  const webPush=await import('web-push');
+  const {browserPushConfig}=await import('../src/web-push.js');
+  const vapid=webPush.default.generateVAPIDKeys();
+  const secrets={SUPABASE_URL:'https://example.supabase.co',CROPWATCH_DB_SECRET_KEY:'fictional-db-secret',
+    CROPWATCH_WEB_PUSH_ENABLED:'1',CROPWATCH_WEB_PUSH_PUBLIC_KEY:vapid.publicKey,
+    CROPWATCH_WEB_PUSH_PRIVATE_KEY:vapid.privateKey,CROPWATCH_WEB_PUSH_SUBJECT:'mailto:test@example.test',
+    CROPWATCH_WEB_PUSH_WEBHOOK_KEY:'a'.repeat(64)};
+  let handle,calls=0,fail=false;
+  const source=await readFile(new URL('../supabase/functions/cropwatch-web-push-deliver/index.ts',import.meta.url),'utf8');
+  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\r?\n/gm,'')),{
+    URL,TextEncoder,Response,AbortSignal,timingSafeEqual,console,
+    browserPushConfig,Deno:{env:{get:name=>secrets[name]},serve:fn=>{handle=fn;}},
+    processWebPush:async(db,details)=>{
+      assert.equal(details.publicKey,vapid.publicKey);
+      assert.throws(()=>db.rpc('cw_mobile_push_claim',{}),/Invalid/);
+      const {data,error}=await db.rpc('cw_web_push_claim',{p_limit:12}).abortSignal(AbortSignal.timeout(1000));
+      if(error)throw Error('Database failed');
+      assert.deepEqual(data,[]);return {accepted:0};
+    },
+    fetch:async(url,opts)=>{
+      calls++;assert.equal(url.href,'https://example.supabase.co/rest/v1/rpc/cw_web_push_claim');
+      assert.equal(opts.headers.apikey,secrets.CROPWATCH_DB_SECRET_KEY);assert.equal(opts.redirect,'error');
+      return fail?new Response('',{status:500}):Response.json([]);
+    },
+  });
+  const request=(key='',method='POST')=>new Request('https://example.supabase.co/functions/v1/cropwatch-web-push-deliver',{
+    method,headers:{'x-cropwatch-web-push-key':key}});
+  assert.equal((await handle(request('', 'GET'))).status,405);
+  assert.equal((await handle(request())).status,401);assert.equal(calls,0);
+  const valid=request(secrets.CROPWATCH_WEB_PUSH_WEBHOOK_KEY);
+  const result=await handle(valid);assert.equal(result.status,200);assert.deepEqual(await result.json(),{accepted:0});
+  fail=true;assert.equal((await handle(request(secrets.CROPWATCH_WEB_PUSH_WEBHOOK_KEY))).status,503);
+  secrets.CROPWATCH_WEB_PUSH_ENABLED='0';
+  assert.equal((await handle(request(secrets.CROPWATCH_WEB_PUSH_WEBHOOK_KEY))).status,503);
+});

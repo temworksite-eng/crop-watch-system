@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { createECDH, ECDH, timingSafeEqual } from 'node:crypto';
 import webPush from 'web-push';
 import { mutationData } from './errors.js';

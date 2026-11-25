@@ -1,2 +1,5 @@
 [functions.cropwatch-push-deliver]
 verify_jwt = false
+
+[functions.cropwatch-web-push-deliver]
+verify_jwt = false
