@@ -3,6 +3,18 @@
 
 ## Connected release review
 
+### Browser receipt and legacy runtime correction
+
+26 November 2026, Philippine time. The owner observed an unsupported-registration error inside the browser embedded in Codex, then confirmed that enabling browser notifications succeeded in a normal Edge window. The database confirmed one active Farmer registration using Microsoft WNS, valid session, account alerts enabled and no quiet hours. The embedded-browser registration remains unsupported; do not claim every embedded browser can provide Web Push.
+
+With explicit owner approval, one clearly labeled test inbox entry was created for that registered account. Exactly one browser delivery and zero Android deliveries were committed. Test-specific Android queue rows were removed within the same transaction before pg_net dispatch. No case or other account was changed, and the second-phone test remained paused. The owner reported that a desktop notification appeared. However, the worker recorded web_unregistered and removed the browser registration. These conflicting observations did not establish a reliable completed delivery gate.
+
+The review found that subscription validation used ECDH.convertKey, which throws "not implemented" in Deno 2.1.4. Using native computeSecret to validate malformed public points also panics in that runtime. Validation now checks the canonical uncompressed P-256 public point against the curve equation and coordinate bounds. Encryption/signing remain in web-push and the runtime crypto library. Invalid private-scalar configuration is rejected before invoking legacy native crypto. Tests compare 64 generated and 64 modified points with Node/OpenSSL and reject out-of-field coordinates. Local validation failures now retry while retaining registration. Only provider HTTP 404/410 results expire it, and safe logs include only provider hostname and status, never endpoint tokens, keys or message content.
+
+All ten targeted Node tests and the complete 72-test suite passed. The Deno 2.1.4 runtime check passed valid/invalid point validation, invalid private scalars, VAPID configuration, payload encryption and queue lifecycle with controlled transport. The older-runtime check used --no-lock because that runtime cannot read the newer version-5 lockfile; the committed lockfile was preserved. Browser Edge Function version 4 is deployed and active. The existing Vault keys and schedule remain applicable. No SQL migration, VAPID rotation, APK update or app reinstall is needed.
+
+After the owner re-registered and explicitly approved a retry, the same inbox entry was queued for exactly one browser. The private browser invoker ran the deployed worker. The delivery finished in one attempt with web_accepted at 03:58:20 Philippine time on 26 November 2026. The browser registration remained present, and Android deliveries remained zero. A fresh desktop-receipt confirmation for this corrected attempt is pending. The earlier notification appearance was owner-reported; no physical display was observed directly by the agent.
+
 26 November 2026, Philippine time. GitHub and Supabase access now work. The baseline is GitHub main commit 3524e532d2d805944f365e1cee7ac2cecf6488b3. The checkout matches the previously delivered application source after line-ending normalization. Only three release documents and additional verification evidence differed. Changes in this review preserve that baseline and are proposed on the codex/hosted-release-verification branch.
 
 ### Changes completed in the hosted project

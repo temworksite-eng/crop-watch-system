@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { ECDH, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
@@ -12,6 +12,50 @@ const subscription = suffix => ({
   keys:{p256dh:webPush.generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')},
 });
 
+test('subscription validation works when the Edge runtime has no ECDH.convertKey implementation', () => {
+  const original = ECDH.convertKey;
+  try {
+    ECDH.convertKey = () => { throw new Error('Not implemented: crypto.ECDH.prototype.convertKey'); };
+    const valid = subscription('edge-runtime');
+    assert.deepEqual(pushSubscription(valid), valid);
+    const offCurve = Buffer.alloc(65); offCurve[0] = 4;
+    assert.equal(pushSubscription({ ...valid, keys: { ...valid.keys, p256dh: offCurve.toString('base64url') } }), null);
+  } finally { ECDH.convertKey = original; }
+});
+
+test('portable P-256 validation agrees with OpenSSL for generated and modified public points', () => {
+  for (let index = 0; index < 64; index++) {
+    const valid = subscription('curve-cross-check');
+    assert.deepEqual(pushSubscription(valid), valid);
+    const point = Buffer.from(valid.keys.p256dh, 'base64url');
+    point[1 + index % 64] ^= 1;
+    let accepted = true;
+    try { ECDH.convertKey(point, 'prime256v1'); } catch { accepted = false; }
+    assert.equal(Boolean(pushSubscription({ ...valid, keys: { ...valid.keys, p256dh: point.toString('base64url') } })), accepted);
+  }
+  const prime = Buffer.from('ffffffff00000001000000000000000000000000ffffffffffffffffffffffff', 'hex');
+  const valid = subscription('range-check');
+  for (const start of [1, 33]) {
+    const point = Buffer.from(valid.keys.p256dh, 'base64url');
+    prime.copy(point, start);
+    assert.equal(pushSubscription({ ...valid, keys: { ...valid.keys, p256dh: point.toString('base64url') } }), null);
+  }
+});
+
+test('local subscription validation failure retries without expiring the browser registration', async () => {
+  const operations = [];
+  const row = { notification_id: randomUUID(), subscription_id: randomUUID(), lease: randomUUID(),
+    attempts: 1, locale: 'en', endpoint: 'https://fcm.googleapis.com/fcm/send/fixture', p256dh: 'invalid', auth_key: 'invalid' };
+  const db = { rpc(name, args) { return { abortSignal: async () => {
+    operations.push({ name, args });
+    return { data: name === 'cw_web_push_claim' ? [row] : true };
+  } }; } };
+  const result = await processWebPush(db, vapid, { send: async () => assert.fail('Invalid keys must not reach the provider') });
+  assert.equal(result.retry, 1);
+  assert.equal(result.unregistered, 0);
+  assert.equal(operations.at(-1).args.p_outcome, 'retry');
+});
+
 test('browser notification config validates provider addresses, subscription keys and the VAPID key pair', () => {
   const env = {
     CROPWATCH_WEB_PUSH_ENABLED:'1', CROPWATCH_WEB_PUSH_SUBJECT:vapid.subject,
@@ -19,6 +63,9 @@ test('browser notification config validates provider addresses, subscription key
   };
   assert.deepEqual(browserPushConfig(env),vapid);
   assert.equal(browserPushConfig({...env,CROPWATCH_WEB_PUSH_PUBLIC_KEY:webPush.generateVAPIDKeys().publicKey}),null);
+  for (const invalid of [Buffer.alloc(32), Buffer.alloc(32,255)]) {
+    assert.equal(browserPushConfig({...env,CROPWATCH_WEB_PUSH_PRIVATE_KEY:invalid.toString('base64url')}),null);
+  }
   for (const host of ['https://wns2-bl2p.notify.windows.com','https://wns2-par02p.notify.windows.com']) {
     const endpoint=host+'/w/?token=fictional';
     assert.equal(pushEndpoint(endpoint),endpoint);
