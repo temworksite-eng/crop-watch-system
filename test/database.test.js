@@ -10,6 +10,7 @@ const baseSql = `
   create role anon;
   create role authenticated;
   create role service_role bypassrls;
+  create function public.rls_auto_enable() returns event_trigger language plpgsql security definer as $$ begin return; end; $$;
   create schema auth;
   create schema storage;
   grant usage on schema auth, storage to anon, authenticated, service_role;
@@ -38,6 +39,12 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   for (const file of files.filter((file) => file !== caragaMigration)) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }
+
+  const helperGrant = (await db.query("select has_function_privilege('anon','public.rls_auto_enable()','execute') guest, has_function_privilege('authenticated','public.rls_auto_enable()','execute') member")).rows[0];
+  assert.deepEqual(helperGrant,{guest:false,member:false});
+  const securityMigration = files.find(file => file.endsWith('_cropwatch_hosted_security_indexes.sql'));
+  await db.exec(await readFile(new URL(securityMigration,migrations),'utf8'));
+  assert.equal((await db.query("select count(*)::int n from pg_indexes where indexname like 'cw_fk_%'")).rows[0].n,24);
 
   const releaseGuard = files.find((file) => file.endsWith('_cropwatch_release_guards.sql'));
   await db.exec("update storage.buckets set public=true where id='cropwatch-case-media'");

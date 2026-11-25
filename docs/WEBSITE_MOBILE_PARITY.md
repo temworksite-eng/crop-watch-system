@@ -1,5 +1,7 @@
 # CropWatch website and Android feature inventory
 
+For the connected project's current verification and remaining gates, see [Connected release review](VERIFICATION_2.1.1.md#connected-release-review). Historical baseline entries follow.
+
 Statuses in the baseline column describe the supplied 2.0 project. The release verification notes record which additions were exercised.
 
 | Feature | Android baseline | Planned Android and shared changes |

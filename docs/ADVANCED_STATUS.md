@@ -1,5 +1,7 @@
 # CropWatch 2.1.0 release status
 
+For the connected project's current verification and remaining gates, see [Connected release review](VERIFICATION_2.1.1.md#connected-release-review). Historical baseline entries follow.
+
 “Complete and verified” below applies to the narrow check named in the row. Device, hosted service and field evidence have separate gates.
 
 | Requirement | Status | Verification or blocker |

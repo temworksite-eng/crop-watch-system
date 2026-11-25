@@ -38,3 +38,8 @@ The Render free-plan Shell is unavailable. Browser notifications can use a separ
 To pause browser delivery, deactivate only cropwatch-web-push-retry in Supabase Cron. Pending messages retain their existing queue behavior.
 
 Local verification covered scheduler authorization, POST-only invocation, missing secrets, database failure, browser-only RPCs, repeatable SQL setup, private execution grants, Deno type checking and a Deno encryption/queue smoke test with controlled transport. Actual hosted execution and real browser delivery require the CropWatch project. The connected account did not expose that project.
+
+
+## Existing mobile scheduler credentials
+
+The Android worker accepts its dedicated CROPWATCH_PUSH_WEBHOOK_KEY. For older deployments without that secret it derives a scoped HMAC credential from its existing CROPWATCH_DB_SECRET_KEY. The operations SQL initializes cropwatch_push_webhook_key from the older cropwatch_push_key Vault entry using the same HMAC context, entirely inside the database. Existing dedicated keys take precedence. New installations can use the explicit dedicated-key setup above. Keep the legacy Vault database key synchronized when rotating the worker's database credential.

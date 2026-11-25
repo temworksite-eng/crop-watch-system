@@ -6,6 +6,26 @@ begin;
 create extension if not exists pg_net with schema extensions;
 create extension if not exists pg_cron with schema pg_catalog;
 
+create extension if not exists pgcrypto with schema extensions;
+
+-- Migrate the older Vault configuration without exposing its database key.
+-- Explicit webhook credentials take precedence and are never overwritten.
+do $$
+declare legacy_key text;
+begin
+  if not exists(select 1 from vault.secrets where name='cropwatch_push_webhook_key') then
+    select decrypted_secret into legacy_key from vault.decrypted_secrets where name='cropwatch_push_key';
+    if legacy_key is not null then
+      perform vault.create_secret(
+        encode(extensions.hmac(convert_to('cropwatch-mobile-push-scheduler-v1','UTF8'),
+          convert_to(legacy_key,'UTF8'),'sha256'),'hex'),
+        'cropwatch_push_webhook_key','Scoped CropWatch mobile scheduler credential');
+    end if;
+  end if;
+end;
+$$;
+
+
 create or replace function cropwatch_private.invoke_push_worker()
 returns void language plpgsql security definer set search_path = '' as $$
 declare project_url text; webhook_key text;

@@ -1,5 +1,30 @@
 # CropWatch 2.1.1 release verification
 
+
+## Connected release review
+
+26 November 2026, Philippine time. GitHub and Supabase access now work. The baseline is GitHub main commit 3524e532d2d805944f365e1cee7ac2cecf6488b3. The checkout matches the previously delivered application source after line-ending normalization. Only three release documents and additional verification evidence differed. Changes in this review preserve that baseline and are proposed on the codex/hosted-release-verification branch.
+
+### Changes completed in the hosted project
+
+- Applied 20261125180342_cropwatch_hosted_security_indexes. The public RLS event-trigger helper no longer grants execution to anonymous or ordinary authenticated clients. Its owner-operated event trigger remains enabled. All 24 foreign-key indexes identified by the performance advisor were created and verified.
+- Confirmed all 46 application tables have RLS enabled, all four application Storage buckets are private, and ordinary clients have zero direct grants on cropwatch_private tables. Its RLS-without-policy advisor entries represent deliberately inaccessible private tables.
+- Compared the deployed application function definitions with the complete local migration chain. All matching signatures have identical normalized definitions. One historical JSON-media overload is absent in production. Current web and Android submission routes use the deployed UUID-media functions and are covered by the hosted test.
+- Executed pilots/qa/hosted-role-rollback.sql against the hosted database. Report replay, Farmer ownership, evidence metadata, internal assessment privacy, administrative guards, assignment, reassignment and session revocation passed. The test rolled back its fixture rows and queued events. The profile count remained ten, with zero retained isolated QA profiles. PostgreSQL sequences can have ordinary gaps after rolled-back inserts.
+- Repaired Android worker authentication. Its scheduler expected a dedicated Vault credential that was missing, while the deployed worker accepted the older apikey scheme. Version 17 uses the scoped scheduler credential. The credential was derived inside Vault from the existing legacy key, and no secret values were put into source, output, or documentation. Three scheduled version-17 calls returned HTTP 200 during verification.
+- Confirmed the browser worker source matches the repository, its schedule is active, and post-fix calls return HTTP 200. Both delivery queues had zero pending messages at review. This establishes worker execution and configuration, while actual device display remains a separate acceptance check. The second-phone test remains paused.
+
+### Verification and remaining gates
+
+The complete Node suite and Android TypeScript check are recorded with the review. A regression fixture supplies Supabase's RLS event-trigger helper and verifies its revoked client grants plus repeatable index creation. The historical mobile fixture intentionally omits the parallel case-events migration and its optional index migration, while full-history tests apply and test both.
+
+The security advisor's anonymous SECURITY DEFINER warning and all missing foreign-key index findings are resolved. Eight authenticated SECURITY DEFINER entry points remain intentional and enforce the active-user, role and case checks exercised by the tests. Leaked-password protection remains disabled in Supabase Auth and needs account-level review. A duplicate notification index remains a performance advisory. No incident, history or evidence data was removed.
+
+The nineteen earlier schema scripts were applied manually and have no rows in Supabase's migration-history table. The new security migration is recorded. Automatic approval review blocked directly marking the earlier baseline versions as applied. Reconciliation awaits the owner's explicit approval because it changes which scripts future migration tooling skips. Avoid replaying the baseline scripts through db push while that history is unresolved.
+
+Remaining external evidence includes Expo's matching FCM V1 credential, real browser notification display, email delivery and password recovery, Facebook consent and native return, physical Android behavior, production signing custody, and a database plus private-media restore rehearsal. The optional AI, sensor and enhanced-guide database switches were disabled at inspection. AI remains gated pending independent field labels and passing evaluation, and physical sensors require real hardware. The hosted rollback test establishes database behavior and does not establish email, OAuth-provider, browser-display or phone behavior.
+
+
 Release candidate 2.1.1, Android build 5, November 17, 2026. The local web shells were served at `http://127.0.0.1:3090` and `http://127.0.0.1:3091`. Google Chrome for Testing Headless Shell 157.0.8103.78 exercised the actual website assets with disposable API fixtures. There is no hosted staging URL for this verification. ADB detected zero connected devices. The available Supabase connection listed no CropWatch staging project. There was no physical station, Expo/FCM project configuration, or organization signing key.
 
 “Local test” refers to actual code running against the documented fixture. For hosted or physical gates it is narrower than “Verified working.”
