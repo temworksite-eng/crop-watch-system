@@ -1,4 +1,6 @@
-> **CropWatch 2.0** — Follow the [mobile release guide](docs/MOBILE_RELEASE.md) for the current migration and deployment sequence. The [Profile and UI update](PROFILE_UI_UPDATE.md) describes the earlier web release.
+> **Current release: CropWatch 2.1.1, Android Build 9.** Existing installations should start with the [current setup review](docs/SETUP_REVIEW.md) and [connected verification](docs/VERIFICATION_2.1.1.md#connected-release-review). The connected project already lists all 20 migrations. Preserve your existing environment files, signing credentials and unsynced drafts. The fresh-project instructions below are for a separate new installation.
+
+After deploying, run `npm.cmd run check:release -- https://cropwatch-caraga.onrender.com` for the 15 read-only public release checks. Run `node --test test/hosted-acceptance.test.js` for the rollback acceptance scripts against an isolated local database. Signed-in browser workflows, real email and notification receipt, and physical-device/field checks have separate acceptance records.
 
 # CropWatch
 

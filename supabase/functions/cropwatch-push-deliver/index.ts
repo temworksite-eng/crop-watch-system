@@ -1,5 +1,5 @@
 // Invoked by the database webhook and the Supabase retry schedule.
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const encoder = new TextEncoder();
 const endpoint = 'https://exp.host/--/api/v2/push';
@@ -20,7 +20,10 @@ function outcome(item: Result | undefined, job: Job, receipt: boolean): [string,
 
 Deno.serve(async (request) => {
   const key = Deno.env.get('CROPWATCH_DB_SECRET_KEY');
-  const webhookKey = Deno.env.get('CROPWATCH_PUSH_WEBHOOK_KEY');
+  // Older deployments already keep the database key in Vault. Derive a scoped
+  // scheduler credential until an explicitly provisioned webhook key is present.
+  const webhookKey = Deno.env.get('CROPWATCH_PUSH_WEBHOOK_KEY')
+    || (key ? createHmac('sha256', key).update('cropwatch-mobile-push-scheduler-v1').digest('hex') : undefined);
   const expoToken = Deno.env.get('EXPO_PUSH_ACCESS_TOKEN');
   const url = Deno.env.get('SUPABASE_URL');
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });

@@ -24,7 +24,10 @@ async function setup(t, { includeParallelHistory = true } = {}) {
   await db.exec((await readFile(source, 'utf8')).match(/const baseSql = `([\s\S]*?)`;/)[1]);
   const files = (await readdir(migrations)).sort();
   for (const file of files) {
-    if (!includeParallelHistory && file.startsWith('20261108093000_')) continue;
+    // This fixture exercises the older history without the parallel case-events schema.
+    // Its optional indexes are covered by the full-history database tests.
+    if (!includeParallelHistory && (file.startsWith('20261108093000_')
+      || file.endsWith('_cropwatch_hosted_security_indexes.sql'))) continue;
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }
   async function identity(role) {

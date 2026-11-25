@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
@@ -45,7 +45,7 @@ test('push webhook uses its dedicated credential and confines database credentia
   let handle;
   let calls = 0;
   vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\r?\n/m, '')), {
-    timingSafeEqual, TextEncoder, Response, AbortSignal,
+    createHmac, timingSafeEqual, TextEncoder, Response, AbortSignal,
     Deno: { env: { get: key => secrets[key] }, serve: callback => { handle = callback; } },
     fetch: async (url, options) => {
       calls++;
@@ -62,6 +62,12 @@ test('push webhook uses its dedicated credential and confines database credentia
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { processed: 0 });
   assert.equal(calls, 1);
+  delete secrets.CROPWATCH_PUSH_WEBHOOK_KEY;
+  const derived=createHmac('sha256',secrets.CROPWATCH_DB_SECRET_KEY)
+    .update('cropwatch-mobile-push-scheduler-v1').digest('hex');
+  assert.equal((await handle(request({'x-cropwatch-push-key':derived}))).status,200);
+  assert.equal(calls,2);
+  assert.equal((await handle(request({apikey:secrets.CROPWATCH_DB_SECRET_KEY}))).status,401);
 });
 
 test('browser Edge worker authenticates its scheduler and uses only the web queue',async()=>{

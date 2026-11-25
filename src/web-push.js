@@ -1,9 +1,22 @@
 import { Buffer } from 'node:buffer';
-import { createECDH, ECDH, timingSafeEqual } from 'node:crypto';
+import { createECDH, timingSafeEqual } from 'node:crypto';
 import webPush from 'web-push';
 import { mutationData } from './errors.js';
 
 const providers = new Set(['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com']);
+// NIST P-256 field/curve constants. Public-point validation only; transport
+// encryption and signatures remain in web-push and the runtime crypto library.
+const p256Prime = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+const p256B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
+const p256Order = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+function curvePoint(point) {
+  if (!point || point.length !== 65 || point[0] !== 4) return false;
+  const x = BigInt('0x' + point.subarray(1, 33).toString('hex'));
+  const y = BigInt('0x' + point.subarray(33).toString('hex'));
+  if (x >= p256Prime || y >= p256Prime) return false;
+  const rhs = ((x * x % p256Prime * x - 3n * x + p256B) % p256Prime + p256Prime) % p256Prime;
+  return y * y % p256Prime === rhs;
+}
 const compactKey = (value, length) => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   const raw = Buffer.from(value, 'base64url');
@@ -28,8 +41,9 @@ export function pushSubscription(input) {
   const endpoint = pushEndpoint(input?.endpoint);
   const p256dh = input?.keys?.p256dh, auth = input?.keys?.auth;
   const point = compactKey(p256dh, 65);
-  if (!endpoint || !point || point[0] !== 4 || !compactKey(auth, 16)) return null;
-  try { ECDH.convertKey(point, 'prime256v1'); } catch { return null; }
+  // Older Deno runtimes leave ECDH.convertKey unimplemented, and can panic
+  // on invalid points passed to computeSecret. Check the public curve equation.
+  if (!endpoint || !curvePoint(point) || !compactKey(auth, 16)) return null;
   return { endpoint, keys: { p256dh, auth } };
 }
 
@@ -42,6 +56,8 @@ export function browserPushConfig(env) {
   const validSubject = target && (target.protocol === 'mailto:' && target.pathname.includes('@') ||
     target.protocol === 'https:' && target.hostname !== 'localhost' && !target.username && !target.password);
   if (!point || !secret || !validSubject) return null;
+  const scalar = BigInt('0x' + secret.toString('hex'));
+  if (scalar === 0n || scalar >= p256Order) return null;
   try {
     const ecdh = createECDH('prime256v1');
     ecdh.setPrivateKey(secret);
@@ -65,7 +81,12 @@ export async function processWebPush(db, vapidDetails, { send = webPush.sendNoti
     let outcome = 'deferred';
     if (await withDeadline(db, 'cw_web_push_current', keys)) {
       const sub = pushSubscription({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth_key } });
-      if (!sub) outcome = 'unregistered';
+      if (!sub) {
+        // Local/runtime validation failure is not provider expiration.
+        // Keep the registration so a runtime repair can recover queued work.
+        console.warn('CropWatch browser subscription validation failed; delivery will retry.');
+        outcome = 'retry';
+      }
       else {
         try {
           await send(sub, JSON.stringify({ notificationId: row.notification_id, message: copy[row.locale] || copy.en }), {
@@ -74,6 +95,10 @@ export async function processWebPush(db, vapidDetails, { send = webPush.sendNoti
           outcome = 'accepted';
         } catch (error) {
           const code = error.statusCode;
+          if (code === 404 || code === 410) {
+            // Never log the endpoint path/token, subscription keys or payload.
+            console.warn('CropWatch browser push provider expired a registration.', code, new URL(sub.endpoint).hostname);
+          }
           outcome = code === 404 || code === 410 ? 'unregistered'
             : !code || code === 429 || code >= 500 ? 'retry' : 'failed';
         }
