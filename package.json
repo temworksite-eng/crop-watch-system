@@ -13,6 +13,7 @@
     "demo:accounts": "node --env-file-if-exists=.env scripts/demo-accounts.js",
     "test": "node --test",
     "test:supabase": "node --env-file-if-exists=.env scripts/check-supabase.js",
+    "check:release": "node scripts/check-public-release.js",
     "analysis:register": "node --env-file-if-exists=.env scripts/run-analysis.js register",
     "analysis:deliver": "node --env-file-if-exists=.env scripts/run-analysis.js",
     "station:ops": "node --env-file-if-exists=.env scripts/manage-station.js",
