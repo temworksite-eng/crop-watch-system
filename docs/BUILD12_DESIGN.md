@@ -23,6 +23,6 @@ Update the installed Build 11 preview in place with the compatible Build 12 prev
 
 ## Verification
 
-The 70-test Node suite and Android TypeScript check pass. Chromium fixtures cover browser preference persistence, sign-out recovery, account isolation, failed registration and durable OFF. The layout fixture covers 320×568 through 1920×1080, profile/alert placement, header panel bounds, authentication and analytics. The actual mobile map HTML loads public street tiles and safely opens a scoped fixture report; popup text is escaped. Existing role-workflow, camera/gallery, encrypted-draft and offline checks are recorded with the release evidence.
+The 70-test Node suite and Android TypeScript check pass. Chromium fixtures cover browser preference persistence, sign-out recovery, account isolation, failed registration and durable OFF. The layout fixture covers 320×568 through 1920×1080 and short landscape windows, profile/alert placement, header panel bounds, authentication and analytics. The actual mobile map HTML loads public street tiles and safely opens a scoped fixture report; popup text is escaped. Existing role-workflow, camera/gallery, encrypted-draft and offline checks are recorded with the release evidence.
 
 Native device acceptance remains necessary for the new video composition, WebView gestures and keyboard/font scaling. Test notification ON after closing/reopening, then explicit OFF, on the installed Build 12 app. The second-phone notification test remains paused. This revision does not publish to an app store.

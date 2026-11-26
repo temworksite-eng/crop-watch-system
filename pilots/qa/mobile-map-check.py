@@ -36,5 +36,10 @@ with sync_playwright() as pw:
  p.screenshot(path=str(out/'native-map.png'));assert not errors,errors;assert tiles
  loaded=p.locator('.leaflet-tile-loaded').count();print('Map bridge, safe popup, scoped report opening, Leaflet and tile status passed. Loaded street tiles:',loaded,flush=True)
  assert loaded>0,'Live public tiles did not load; retry before claiming visual map verification.'
+ context.unroute('https://tile.openstreetmap.org/**',tile)
+ context.route('https://tile.openstreetmap.org/**',lambda route:route.abort())
+ p.reload();p.wait_for_function("messages.some(m=>m.type==='tiles-error')")
+ assert 'reports list remains available' in p.locator('#map-status').inner_text()
+ print('Tile outage keeps the map controls and reports-list guidance available.',flush=True)
  browser.close()
 server.shutdown()
