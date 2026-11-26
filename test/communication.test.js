@@ -38,25 +38,54 @@ test('scoped bulletins and support across roles',async t=>{
   async function as(user,callback){await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user.id,session_id:user.session,is_anonymous:false})]);await db.exec('set role authenticated');try{return await callback();}finally{await db.exec('reset role');}}
   const key=randomUUID(), details={province_code:null,municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon'};
   const submit=(user=farmer,hash='a'.repeat(64),media=[])=>db.query('select * from cw_submit_report_media($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10::uuid[])',[user.id,key,hash,'Fictional rice','2026-01-01','Not sure','Fictional changes observed in the leaves.',details,[],media]);
-  await t.test('official notices honor area, role, archive, expiry and retried writes',async()=>{
-    const rpc=(user,op,a)=>as(user,async()=>(await db.query('select public.cw_bulletins($1,$2) result',[op,a])).rows[0].result);
-    const area={city:'1606701000',village:null};
-    await rpc(farmer,'subscribe',area);await rpc(tech,'subscribe',area);
-    const data={id:randomUUID(),title:'Field meeting',message:'Join the local field meeting.',audience:'farmer',priority:'important',area:area.city};
-    await assert.rejects(rpc(tech,'publish',data),{code:'42501'});
-    assert.equal(await rpc(admin,'publish',data),data.id);assert.equal(await rpc(admin,'publish',data),data.id);
-    assert.equal((await rpc(farmer,'list',{})).items[0].id,data.id);
-    assert.equal((await rpc(other,'list',{})).items.length,0);assert.equal((await rpc(tech,'list',{})).items.length,0);
-    assert.deepEqual((await db.query('select recipient_id from public.notifications where event_key=$1',['advisory:'+data.id])).rows,[{recipient_id:farmer.id}]);
-    const change={...data,title:'Updated meeting',revision:1,reference:'https://www.da.gov.ph/'};
-    await assert.rejects(rpc(tech,'edit',change),{code:'42501'});
-    await rpc(admin,'edit',change);
-    assert.equal((await rpc(farmer,'list',{})).items[0].reference_url,change.reference);
-    await assert.rejects(rpc(admin,'edit',change),{code:'CW409'});
+  await t.test('scoped drafts, independent review, notification deduplication, bookmarks and archive',async()=>{
+    const rpc=(user,op,a={})=>as(user,async()=>(await db.query('select public.cw_bulletins($1,$2) result',[op,a])).rows[0].result);
+    const city='1606701000';
+    const data={id:randomUUID(),title:'Field meeting',message:'Join the local field meeting.',priority:'urgent',
+      area:city,category:'Programs and activities',crop:'Rice',reference:'https://www.da.gov.ph/'};
+    await rpc(farmer,'subscribe',{city,village:null});
+    await assert.rejects(rpc(farmer,'draft',data),{code:'42501'});
+    await assert.rejects(rpc(tech,'draft',data),{code:'42501'});
+    await assert.rejects(rpc(admin,'draft',data),{code:'42501'});
+    await assert.rejects(rpc(admin,'publish',data),{code:'42501'});
+    await rpc(admin,'permission',{profile:tech.id,scope:city,enabled:true,review:false});
+    await rpc(admin,'permission',{profile:tech2.id,scope:city,enabled:true,review:true});
+    await assert.rejects(rpc(tech,'draft',{...data,area:''}),{code:'42501'});
+    assert.equal(await rpc(tech,'draft',data),data.id);
+    assert.equal((await rpc(farmer,'detail',{id:data.id})).items.length,0);
+    assert.equal((await rpc(tech2,'list')).items.length,0);
+    assert.equal((await rpc(admin,'list')).items[0].state,'draft');
+    await assert.rejects(rpc(tech,'review',{id:data.id,revision:2}),{code:'CW409'});
+    await db.query("insert into storage.objects(bucket_id,name) values('cropwatch-advisory-files',$1)",[data.id+'/'+randomUUID()+'.pdf']);
+    const file=(await db.query("select name from storage.objects where bucket_id='cropwatch-advisory-files'")).rows[0].name;
+    await rpc(tech,'attach',{id:data.id,revision:1,path:file,name:'Field programme.pdf'});
+    await rpc(tech,'review',{id:data.id,revision:2});
+    await assert.rejects(rpc(tech,'approve',{id:data.id,revision:3}),{code:'42501'});
+    await assert.rejects(rpc(admin,'approve',{id:data.id,revision:3}),{code:'42501'});
+    await rpc(tech2,'approve',{id:data.id,revision:3});
+    await assert.rejects(rpc(tech2,'approve',{id:data.id,revision:3}),{code:'42501'});
+    const published=(await rpc(farmer,'detail',{id:data.id})).items[0];
+    assert.equal(published.state,'published');
+    assert.match(published.published_at,/\+08:00$/);
+    assert.equal(published.attachment_path,file);
+    assert.equal(published.authority,'Fictional technician');
+    assert.equal((await rpc(other,'list')).items.length,0);
+    assert.deepEqual((await db.query('select recipient_id,advisory_id from public.notifications where event_key=$1',['advisory:'+data.id])).rows,
+      [{recipient_id:farmer.id,advisory_id:data.id}]);
+    await rpc(farmer,'bookmark',{id:data.id,enabled:true});
+    await rpc(farmer,'bookmark',{id:data.id,enabled:true});
+    assert.equal((await rpc(farmer,'list')).items[0].bookmarked,true);
     await assert.rejects(rpc(farmer,'archive',{id:data.id}),{code:'42501'});
-    await assert.rejects(rpc(admin,'publish',{...data,id:randomUUID(),expires:'2000-01-01'}),{code:'22023'});
-    await rpc(admin,'archive',{id:data.id});assert.equal((await rpc(farmer,'list',{})).items.length,0);
-    assert.ok((await rpc(admin,'list',{})).items[0].archived_at);
+    await db.query("update cropwatch_private.mao_advisories set expires_on='2000-01-01' where id=$1",[data.id]);
+    assert.equal((await rpc(farmer,'list')).items[0].is_archived,true);
+    const future={...data,id:randomUUID(),publish:'2099-01-01'};
+    await rpc(tech,'draft',future);
+    await rpc(tech,'review',{id:future.id,revision:1});
+    await rpc(tech2,'approve',{id:future.id,revision:2});
+    assert.equal((await rpc(admin,'detail',{id:future.id})).items[0].state,'scheduled');
+    assert.equal((await rpc(farmer,'detail',{id:future.id})).items.length,0);
+    await db.query("update cropwatch_private.mao_advisories set publish_on=current_date-1 where id=$1",[future.id]);
+    assert.equal((await rpc(farmer,'detail',{id:future.id})).items[0].state,'published');
   });
   await t.test('support inbox preserves ownership, retries and administrative resolution',async()=>{
     const rpc=(user,op,a)=>as(user,async()=>(await db.query('select public.cw_support($1,$2) result',[op,a])).rows[0].result);

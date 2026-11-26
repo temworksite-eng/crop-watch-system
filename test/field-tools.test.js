@@ -106,7 +106,7 @@ test('analytics CSV escapes executable cells and labels suspicions independently
     groups:[{ kind:'crop', label:'  =1+1', total:1 },{ kind:'suspected',label:'Possible pest',total:1 },
       { kind:'conditions',label:'@payload',total:1 }] });
   assert.match(value,/"'  =1\+1"/);
-  assert.match(value,/"Farmer suspected category","Possible pest","1"/);
+  assert.doesNotMatch(value,/Farmer suspected category|Possible pest/);
   assert.match(value,/"Technician verified condition","'@payload","1"/);
 });
 
@@ -155,37 +155,26 @@ test('retirement revokes every AI and sensor overload while preserving core anal
   }
 });
 
-test('MAO advisory deduplication, quiet hours and provider outcomes use the authoritative inbox', async t => {
+test('stored quiet hours no longer defer Android delivery or change the inbox', async t => {
   const { db,identity,as } = await database(t);
-  const admin = await identity('administrator','Advisory author');
   const farmer = await identity('farmer','Advisory reader');
-  const device = randomUUID(), advisory = randomUUID();
-  const publish = (title='Rice photography workshop') => db.query('select cw_publish_advisory($1,$2,$3)',
-    [advisory,title,'Register at your municipal agriculture office.']);
-  const actor = (account,work) => as('authenticated',account,work);
+  const device = randomUUID();
+  const actor = work => as('authenticated',farmer,work);
   const service = work => as('service_role',null,work);
-  await actor(farmer,() => assert.rejects(publish(),{code:'42501'}));
-  const p = await service(() => db.query(`select cropwatch_private.delay_for_quiet_hours(1260,360,'2026-11-16T15:30:00Z') value`));
-  assert.equal(new Date(p.rows[0].value).toISOString(),'2026-11-16T22:00:00.000Z');
+  assert.equal((await service(() => db.query(`select cropwatch_private.delay_for_quiet_hours(1260,360,'2026-11-16T15:30:00Z') value`))).rows[0].value.toISOString(),'2026-11-16T15:30:00.000Z');
   await service(() => db.query('select cw_mobile_push_register($1,$2,$3,$4,$5)',
     [farmer.id,farmer.session,device,'ExpoPushToken[test_fixture]','a'.repeat(64)]));
   const localMinute = (Math.floor(Date.now()/60000)+8*60)%1440;
-  await actor(farmer,() => db.query('select cw_quiet_hours(true,$1,$2)',[(localMinute+1430)%1440,(localMinute+10)%1440]));
-  await actor(admin,async () => {
-    await publish(); await publish();
-    await assert.rejects(publish('Different title'),{code:'CW409'});
-  });
-  const inbox = await actor(farmer,() => db.query("select count(*)::int from notifications where event_type='mao_advisory'"));
+  await db.query('insert into cropwatch_private.push_quiet_hours values($1,$2,$3)',[farmer.id,(localMinute+1430)%1440,(localMinute+10)%1440]);
+  await actor(()=>db.query('select cw_quiet_hours(true,null,null)'));
+  assert.equal((await db.query('select count(*)::int as count from cropwatch_private.push_quiet_hours')).rows[0].count,1);
+  await db.query("insert into notifications(recipient_id,title,message,event_type) values($1,'Advisory','Testing delivery','mao_advisory')",[farmer.id]);
+  const inbox = await actor(() => db.query("select count(*)::int from notifications where event_type='mao_advisory'"));
   assert.equal(inbox.rows[0].count,1);
-  const claim = ()=>db.query('select * from cw_mobile_push_claim(20)');
-  assert.equal((await service(claim)).rows.length,0);
-  await actor(farmer,() => db.query('select cw_quiet_hours(true,null,null)'));
-  await db.exec("update cropwatch_private.mobile_deliveries set available_at=now()-interval '1 minute'");
-  const [job] = (await service(claim)).rows;
+  const [job] = (await service(()=>db.query('select * from cw_mobile_push_claim(20)'))).rows;
   assert.equal(job.device_id,device);
   await service(() => db.query("select cw_mobile_push_finish($1,$2,$3,'ticket','ticket-test',60)",
     [job.notification_id,job.device_id,job.lease]));
-  const [event]=(await db.query('select event_type,outcome from cropwatch_private.push_operation_events')).rows;
-  assert.deepEqual(event,{event_type:'mao_advisory',outcome:'ticket'});
-  assert.equal((await db.query('select count(*)::int count from cropwatch_private.push_operation_events')).rows[0].count,1);
+  assert.deepEqual((await db.query('select event_type,outcome from cropwatch_private.push_operation_events')).rows,
+    [{event_type:'mao_advisory',outcome:'ticket'}]);
 });

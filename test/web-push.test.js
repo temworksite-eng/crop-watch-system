@@ -104,10 +104,16 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   await db.exec(fixture.match(/const baseSql = `([\s\S]*?)`;/)[1]);
   const directory = new URL('../supabase/migrations/', import.meta.url);
   const names = (await readdir(directory)).sort();
+  const replayable = new Set([
+    '20261124172100_cropwatch_bulletins.sql',
+    '20261125180342_cropwatch_hosted_security_indexes.sql',
+    '20261126071552_cropwatch_retire_ai_sensor_features.sql',
+  ]);
   for (const file of names.filter(name => !name.endsWith('_cropwatch_caraga_locations.sql'))) {
-    await db.exec(await readFile(new URL(file,directory),'utf8'));
+    const sql = await readFile(new URL(file,directory),'utf8');
+    await db.exec(sql);
+    if (replayable.has(file)) await db.exec(sql);
   }
-  for (const file of names.slice(-3)) await db.exec(await readFile(new URL(file,directory),'utf8'));
   const one = randomUUID(), two = randomUUID(), sessionA = randomUUID(), sessionB = randomUUID();
   for (const [id,session] of [[one,sessionA],[two,sessionB]]) {
     await db.query('insert into auth.users values ($1,$2,false)',[id,{full_name:'Test Member'}]);
@@ -144,18 +150,15 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   let calls = 0;
   const accepted = await run(async (seen,body,options) => {
     calls++;
-    assert.deepEqual(seen,subB);
     assert.deepEqual(Object.keys(JSON.parse(body)).sort(),['message','notificationId']);
     assert.ok(!body.includes('Private'));
     assert.equal(options.topic.length,32);
+    if (seen.endpoint===subA.endpoint) throw Object.assign(new Error('Temporary'),{statusCode:503});
+    assert.deepEqual(seen,subB);
   });
   assert.equal(accepted.accepted,1);
-  assert.equal(calls,1);
-  await db.exec('delete from cropwatch_private.push_quiet_hours; update cropwatch_private.web_push_deliveries set available_at=now()');
-  assert.equal((await run(async seen => {
-    assert.deepEqual(seen,subA);
-    throw Object.assign(new Error('Temporary'),{statusCode:503});
-  })).retry,1);
+  assert.equal(accepted.retry,1);
+  assert.equal(calls,2);
   await db.exec('update cropwatch_private.web_push_deliveries set available_at=now()');
   assert.equal((await run(async () => {throw Object.assign(new Error('Expired'),{statusCode:410});})).unregistered,1);
   await notice(two);
