@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.os.Build
 import android.os.PowerManager
 import android.os.Bundle
 import android.os.Handler
@@ -73,8 +74,7 @@ class FieldDeviceModule : Module() {
             }
             override fun onError(code: Int) {
               if (recognizer === listener) {
-                val unsupported = code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
-                finish(null, code != SpeechRecognizer.ERROR_NO_MATCH && code != SpeechRecognizer.ERROR_SPEECH_TIMEOUT, unsupported)
+                finish(null, code != SpeechRecognizer.ERROR_NO_MATCH && code != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
               }
             }
           })
@@ -82,6 +82,12 @@ class FieldDeviceModule : Module() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (Build.VERSION.SDK_INT >= 34) {
+              val languages = arrayListOf("en-PH", "fil-PH", "ceb-PH")
+              putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+              putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, languages)
+              putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, languages)
+            }
           })
           main.postDelayed(timeout, 60000)
         } catch (error: Exception) {
@@ -99,14 +105,14 @@ class FieldDeviceModule : Module() {
   private var recognizer: SpeechRecognizer? = null
   private val timeout = Runnable { finish(null) }
 
-  private fun finish(text: String?, failed: Boolean = false, unsupported: Boolean = false) {
+  private fun finish(text: String?, failed: Boolean = false) {
     main.removeCallbacks(timeout)
     val result = pending
     pending = null
     val listener = recognizer
     recognizer = null
     listener?.destroy()
-    if (failed) result?.reject("E_SPEECH", if (unsupported) "Speech service does not support the selected language." else "Speech recognition is unavailable.", null)
+    if (failed) result?.reject("E_SPEECH", "Speech recognition is unavailable.", null)
     else result?.resolve(text)
   }
 }

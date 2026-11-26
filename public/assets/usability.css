@@ -94,7 +94,7 @@ h1, h2, h3, .button, summary, .status-badge, .detail-facts dd { overflow-wrap: a
   .public-header .brand-mark img { width: 27px; height: 27px; }
   .public-header .glass-sign-in { font-size: .9rem; max-width: none; }
   .public-nav-menu > summary { padding-inline: .4rem; }
-  .landing .landing-hero { padding-inline: 16px; padding-bottom: 16px; }
+  .landing .landing-hero { padding-inline: 16px; padding-bottom: clamp(24px, 4svh, 36px); }
   .landing .landing-hero h1 { font-size: clamp(3.15rem, 12.2vw, 4.4rem); line-height: .98; margin-top: 0; }
   .landing .landing-hero-intro { font-size: 1rem; line-height: 1.55; }
   .landing .landing-hero-actions .button { font-size: .9rem; min-height: 46px; }
@@ -103,7 +103,8 @@ h1, h2, h3, .button, summary, .status-badge, .detail-facts dd { overflow-wrap: a
   .landing .preview-content h2 { font-size: 2.1rem; }
   .landing .landing-field-bar { margin-top: 0; min-height: 0; padding: 0; }
   .landing .landing-section-title h2, .landing .landing-features h2, .landing .landing-knowledge h2 { font-size: 2.35rem; line-height: 1.05; }
-  .landing .landing-guide, .landing .landing-features, .landing .landing-knowledge, .landing .landing-questions { padding-block: 1.7rem; }
+  .landing .landing-features, .landing .landing-knowledge, .landing .landing-questions { padding-block: 1.7rem; }
+  .landing .landing-guide { padding-top: .75rem; }
   .landing .landing-tile { padding: .95rem; min-height: 0; }
   .landing .landing-tile h3, .resource-card-body h3 { font-size: 1.9rem; line-height: 1.08; }
   .work-heading h1, .dashboard-hero h1, .account-card h1, .public-intro h1, .coverage-hero h1, .resource-article h1 { font-size: clamp(2.35rem, 8.4vw, 3rem); }

@@ -37,5 +37,6 @@ export function readConfig(env = process.env) {
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
     browserPush: browserPushConfig(env),
+    dictationKey: env.CROPWATCH_DICTATION_API_KEY?.trim(),
   };
 }

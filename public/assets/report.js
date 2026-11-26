@@ -197,7 +197,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     </aside></div>`;
 
   const form = main.querySelector('#report-form');
-  mountDictation(form.querySelector('[data-dictation-button]'), form.querySelector('[data-dictation]'), form.elements.description);
+  const cancelDictation = mountDictation(form.querySelector('[data-dictation-button]'), form.querySelector('[data-dictation]'), form.elements.description);
   const feedback = main.querySelector('#report-message');
   const mediaPicker = mountMediaPicker(main.querySelector('[data-picker]'), { scopeKey: draft.id, restored: draft.media || [],
     recover: Boolean(draft.attempted), versioned: true,
@@ -227,9 +227,10 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     return save();
   }
 
-  function revokePreviews() { mediaPicker.dispose(); removeEventListener('online', resumeQueued); }
+  function revokePreviews() { cancelDictation(); mediaPicker.dispose(); removeEventListener('online', resumeQueued); }
 
   function showStep(next, focus = true) {
+    if (next !== 1) cancelDictation();
     step = next;
     sections.forEach((section, index) => { section.hidden = index !== next; });
     main.querySelectorAll('.report-steps li').forEach((item, index) => {

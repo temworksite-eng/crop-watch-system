@@ -15,6 +15,7 @@ import { resumableMediaRoutes } from './routes/resumable-media.js';
 import { mediaRoutes } from './routes/media.js';
 import { draftRoutes, mobileRoutes } from './routes/mobile.js';
 import { fieldRoutes } from './routes/field-tools.js';
+import { dictationRoutes } from './routes/dictation.js';
 import { webPushRoutes } from './routes/web-push.js';
 import { noticeTarget } from './routes/notice-target.js';
 import { normalizePhone } from './contact.js';
@@ -36,7 +37,7 @@ export function createApp(config = readConfig()) {
   app.disable('x-powered-by');
   if (config.trustedProxyHops) app.set('trust proxy', config.trustedProxyHops);
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', `camera=(self), microphone=${['/farmer/report','/cropwatch-offline-report'].includes(req.path) ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
+    res.set('Permissions-Policy', `camera=(self), microphone=${['/farmer/report','/farmer/report/','/cropwatch-offline-report'].includes(req.path) ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
     next();
   });
   app.use(helmet({
@@ -67,7 +68,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 14 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 15 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.set('Cache-Control', 'no-cache');
     file(res, 'cropwatch-worker.js');
@@ -106,6 +107,7 @@ export function createApp(config = readConfig()) {
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
+  app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
   app.use('/api', ...sharedApi);
   app.use('/api', (req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
