@@ -22,13 +22,18 @@ with subprocess.Popen(['node','src/server.js'],cwd=root,env={**os.environ,'PORT'
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
    context=browser.new_context(reduced_motion='reduce');context.route('**/*',handle);p=context.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
-   for width,height in [(320,568),(844,390),(640,360),(390,844),(768,1024),(1024,768),(1366,768),(1536,864),(1920,1080)]:
+   for width,height in [(320,568),(844,390),(640,360),(390,844),(768,1024),(1024,768),(1366,768),(1536,864),(1920,1080),(3064,1456),(4642,2206)]:
     p.set_viewport_size({'width':width,'height':height})
     for path in ['/','/profile','/analytics','/sign-in','/register']:
      p.goto(host+path);p.wait_for_timeout(450);p.evaluate('document.fonts.ready');p.wait_for_timeout(100)
      assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,path,'horizontal overflow')
      if path=='/':
       p.locator('.preview-counts').wait_for();rect=p.locator('.landing-scroll').bounding_box();assert rect and rect['y']+rect['height']<=height,(width,height,'scroll cue',rect)
+      if width>=1024 and height>=768:
+       title=p.locator('#hero-title').bounding_box();card=p.locator('.landing-preview').bounding_box();hero=p.locator('.landing-hero').bounding_box()
+       content_center=(title['y']+card['y']+card['height'])/2
+       assert abs(content_center-height/2)<height*.09,(width,height,'hero content off center',content_center)
+       assert hero['width']>=width-33,(width,height,'hero width capped',hero)
      if path=='/profile':
       p.locator('[data-browser-alerts] h2').wait_for();assert p.evaluate("""()=>{const a=document.querySelector('.profile-about').getBoundingClientRect(),b=document.querySelector('[data-browser-alerts]').getBoundingClientRect();return b.top>=a.bottom;}""")
       p.locator('.glass-bell summary').click();panel=p.locator('.glass-bell .glass-drop-panel');panel.wait_for();rect=panel.bounding_box();assert rect['x']>=0 and rect['x']+rect['width']<=width+1,(width,rect)
