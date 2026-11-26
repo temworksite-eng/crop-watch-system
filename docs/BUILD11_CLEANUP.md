@@ -19,6 +19,9 @@ The new forward migration revokes API execution for the named retired function o
 - Removed browser imports resolve, retained language controls have Filipino/Cebuano copy, and the forward migration is repeatable with retired API grants revoked.
 - Original web/native design files, decorative videos and font files are restored. Existing hero behavior has its original regression check.
 - Chromium checks pass for camera capture/retake and attachment handoff, encrypted photo/text recovery, frozen report replay after a lost response, Cebuano camera fallback, responsive sign-in widths, all three role views, assignment/account controls, staff-only assessments, and the report map. Offline service-worker/cache isolation and two-photo submission recovery pass with local API fixtures.
-- Signed APK verification is in progress. Build 11 is not yet deployed or accepted on the owner's phone.
+- Signed APK verification passes: package `ph.cropwatch.caraga`, version 2.1.1/build 11, compatible preview signer, target SDK 36, arm64-v8a/x86_64, 16 KiB ZIP/ELF alignment, Firebase resources, HTTPS/backup restrictions, Facebook callback marker and bundled-credential scan.
+- The APK contains the retained field-video/animation configuration and excludes the retired station/photo-analysis UI strings checked in the bundle. Size: 52,586,758 bytes; SHA-256: `d9b8f160278e9c2ac66bd777fde5790c633cf9294796cbd66ff7fc107900509b`.
+- The offline updater rejected an incomplete base and reconstructed the exact signed APK in Chromium without external network requests.
+- Build 11 is not yet deployed or accepted on the owner's phone.
 
 Build 10's previous owner-operated acceptance remains historical evidence; it does not establish that this changed candidate has passed device acceptance. The second-phone push test remains paused. No public app-store release or signing change is included.
