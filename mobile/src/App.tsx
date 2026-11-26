@@ -1,3 +1,4 @@
+import { BulletinBoard } from './Bulletins';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
@@ -115,12 +116,12 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
   </Page>;
   return <View style={{ flex: 1, backgroundColor: colors.sage }}>
     <FieldHero online={available} />
-    <Page>
-      <View style={{ padding: 17, gap: 7, alignItems: 'flex-start', backgroundColor: 'rgba(255,254,250,0.94)',
+    <Page centered>
+      <View style={{ padding: 17, gap: 7, alignItems: 'center', backgroundColor: 'rgba(255,254,250,0.94)',
         borderColor: colors.line, borderWidth: 1, borderRadius: 23 }}>
         <Image source={brand} accessible={false} style={{ width: 45, height: 45, borderRadius: 13 }} contentFit="contain" />
         <Text accessibilityRole="header" style={[s.heading, { color: colors.ink }]}>CropWatch Caraga</Text>
-        <Text style={[s.muted, { color: colors.muted }]}>Report crop concerns and follow updates from your agriculture office.</Text>
+        <Text style={[s.muted, { color: colors.muted, textAlign:'center' }]}>Report crop concerns and follow updates from your agriculture office.</Text>
       </View>
     <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
@@ -133,7 +134,7 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
       <AuthField icon="lock" label="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPassword} reveal={showPassword} onReveal={()=>setShowPassword(!showPassword)} autoCapitalize="none"
         autoComplete={register ? 'new-password' : 'current-password'} />
       {register && <AuthField icon="lock" label="Confirm password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />}
-      <Button icon={register?'profile':'next'} label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
+      <Button label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
         onPress={() => { void authenticate(); }} />
       <Button label={register ? 'Back to sign in' : 'Create a Farmer account'} tone="secondary" disabled={busy} onPress={() => {
         setRegister(!register); setFeedback(''); setInfo('');
@@ -163,7 +164,7 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
 
 type Screen = { name: 'home' | 'cases' | 'drafts' | 'inbox' | 'profile' | 'accounts' | 'audit'
   | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' }
-  | { name: 'draft' | 'case'; id: string };
+  | { name: 'draft' | 'case'; id: string } | { name:'advisories'; id?:string };
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void> };
 function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps) {
   const owner = profile.id;
@@ -175,7 +176,6 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const [draftsError, setDraftsError] = useState('');
   const [progress, setProgress] = useState('');
   const [pushOn, setPushOn] = useState(false);
-  const [announcement, setAnnouncement] = useState(false);
   const [notification, setNotification] = useState('');
   const [retryNotice, setRetryNotice] = useState(0);
   const [syncedCount, setSyncedCount] = useState(0);
@@ -199,7 +199,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     { name: 'profile', label: 'Profile', icon: 'profile' },
   ] as const;
   const caseReturn = useRef<'home' | 'cases' | 'inbox' | 'map' | 'drafts'>('cases');
-  const show = (next: Screen) => { setMessage(''); setAnnouncement(false); setScreen(next); };
+  const show = (next: Screen) => { setMessage(''); setScreen(next); };
   const openCase = (id: string) => {
     const previous = screen.name;
     caseReturn.current = previous === 'home' || previous === 'inbox' || previous === 'map' || previous === 'drafts' ? previous : 'cases';
@@ -314,7 +314,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         const target = await api<NoticeTarget>(owner, '/notifications/' + notification + '/target');
         if (!live) return;
         if (target.incident_id) openCase(target.incident_id);
-        else if (target.announcement) { show({ name:'inbox' }); setAnnouncement(true); }
+        else if (target.announcement) show({name:'advisories',id:target.advisory_id});
         await api(owner, '/notifications/read', { method: 'POST', body: { id: notification } }).catch(() => undefined);
       } catch (error) {
         finished = error instanceof ApiError && [400, 401, 403, 404].includes(error.status);
@@ -451,7 +451,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       {!!notification && online && <Button label="Retry opening alert" tone="secondary" onPress={() => { setMessage(''); setRetryNotice(value => value + 1); }} />}
     </View>}
     {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
-      openCase={openCase} openAdvisories={()=>{ show({name:'inbox'}); setAnnouncement(true); }} go={name => show({ name })} refreshVersion={accessVersion} />}
+      openCase={openCase} openAdvisories={()=>show({name:'advisories'})} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
       refreshVersion={accessVersion} />}
     {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics owner={owner} online={online} admin={profile.role === 'administrator'} />}
@@ -470,8 +470,13 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       edit={changes => editDraft(draft.id, changes)} close={() => show({ name: 'drafts' })} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={(current, remote) => useRemote(current, remote, true)} />}
-    {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + announcement} owner={owner} online={online} openCase={openCase}
-      admin={profile.role === 'administrator'} announcements={announcement} />}
+    {screen.name === 'inbox' && <Inbox key={accessVersion} owner={owner} online={online} openCase={openCase}
+      openAdvisory={id=>show({name:'advisories',id})} />}
+    {screen.name === 'advisories' && <Page>
+      <Title title="Agricultural advisories" />
+      {online ? <BulletinBoard owner={owner} role={profile.role} id={screen.id}
+        changeId={id=>show({name:'advisories',id})} /> : <Message text="Connect to view agricultural advisories." />}
+    </Page>}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} changePush={async enabled => {
         if (enabled) {

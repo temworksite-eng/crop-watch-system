@@ -32,7 +32,7 @@ export function Analytics({ owner, online, admin }: { owner: string; online: boo
   const result = useResource(signal => online ? api<AnalyticsResult>(owner, '/analytics?days=' + days, { signal }) : Promise.resolve(undefined), [owner, days, online]);
   const record = result.data;
   const groups = [
-    ['period', 'Reports by submission month'], ['crop', 'Reports by crop'], ['suspected', 'Farmer suspected concerns'],
+    ['period', 'Reports by submission month'], ['crop', 'Reports by crop'],
     ['verified', 'Technician verified categories'], ['conditions', 'Technician verified findings'],
     ['status', 'Current case status'], ...(admin ? [['workload', 'Technician workload']] : []),
   ];
@@ -63,7 +63,6 @@ export function Analytics({ owner, online, admin }: { owner: string; online: boo
       {groups.map(([kind, title]) => <Card key={kind} title={title}><MetricBars rows={record.groups.filter(item => item.kind === kind)} /></Card>)}
       <Card title="Report completeness"><MetricBars rows={[
         { label: 'Barangay label recorded', total: record.counts.has_area },
-        { label: 'Symptoms recorded', total: record.counts.has_symptoms },
         { label: 'Observation date recorded', total: record.counts.has_observed_date },
       ]} /></Card>
       {admin && <Card title="Approximate areas this calendar year">

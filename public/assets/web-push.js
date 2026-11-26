@@ -83,9 +83,6 @@ export function reconcileBrowserPush(owner) {
   });
 }
 
-const clock = minutes => minutes == null ? '' : [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, '0')).join(':');
-const minutesBetween = value => value.split(':').reduce((sum, part) => 60 * sum + Number(part), 0);
-
 export async function mountWebPush(root, owner) {
   if (!root) return;
   root.innerHTML = `<h2>Browser notifications</h2>
@@ -93,19 +90,9 @@ export async function mountWebPush(root, owner) {
     <div class="button-row"><button class="button outline" type="button" data-enable disabled>Enable browser notifications</button>
 </div>
     <p class="notice" data-browser-push role="status" hidden></p>
-    <form data-quiet-hours hidden>
-      <h3>Quiet hours</h3><p class="hint">Quiet hours use Philippine time. Inbox messages remain available.</p>
-      <div class="two-fields">
-        <div class="field"><label for="quiet-start">Quiet hours start</label><input type="time" id="quiet-start" name="start" required></div>
-        <div class="field"><label for="quiet-end">Quiet hours end</label><input type="time" id="quiet-end" name="end" required></div>
-      </div>
-      <div class="button-row"><button class="button outline" type="submit">Save quiet hours</button>
-      <button class="button quiet" type="button" data-clear>Turn off quiet hours</button></div>
-      <p class="notice" role="status" hidden></p>
-    </form>`;
+`;
   const feedback = root.querySelector('[data-browser-push]');
   const enable = root.querySelector('[data-enable]');
-  const quietForm = root.querySelector('[data-quiet-hours]');
   const platform = {
     ios: /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
     standalone: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches,
@@ -167,30 +154,5 @@ export async function mountWebPush(root, owner) {
       }
     } catch (error) { notice(feedback, 'Browser notification settings could not load. Reload to try again.', 'error'); }
   }
-  const quietMessage = quietForm.querySelector('[role=status]');
-  function fillQuiet(value) {
-    quietForm.elements.start.value = clock(value?.start);
-    quietForm.elements.end.value = clock(value?.end);
-  }
-  try {
-    fillQuiet((await api('/api/push/quiet-hours')).quiet);
-    quietForm.hidden = false;
-  } catch { notice(feedback, 'Quiet hours could not load. Reload to try again.', 'error'); }
-  async function updateQuiet(button, values) {
-    busy(button, true, tr('Saving…'));
-    try {
-      fillQuiet((await api('/api/push/quiet-hours', { method: 'PATCH', body: values })).quiet);
-      notice(quietMessage, 'Quiet hours saved.');
-    } catch (error) { notice(quietMessage, tr(error.message), 'error'); }
-    finally { busy(button, false); }
-  }
-  quietForm.addEventListener('submit', event => {
-    event.preventDefault();
-    void updateQuiet(event.submitter, {
-      start: minutesBetween(quietForm.elements.start.value), end: minutesBetween(quietForm.elements.end.value),
-    });
-  });
-  quietForm.querySelector('[data-clear]').addEventListener('click', event => {
-    void updateQuiet(event.currentTarget, { start: null, end: null });
-  });
+
 }

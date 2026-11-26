@@ -67,9 +67,9 @@ async function request<T>(path: string, options: RequestOptions = {}, token?: st
       method: options.method || 'GET', credentials: 'omit', redirect: 'error', signal: controller.signal,
       headers: { Accept: 'application/json',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
-        ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(options.body === undefined || options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.body === undefined || options.body instanceof FormData ? options.body : JSON.stringify(options.body),
     });
     if (response.status === 204) return undefined as T;
     const data = await response.json().catch(() => undefined);

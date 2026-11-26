@@ -1,19 +1,23 @@
 package ph.cropwatch.device
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
 import android.os.PowerManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class FieldDeviceModule : Module() {
-  private val speechRequest = 61913
   private var pool: SoundPool? = null
   private var click = 0
   private var loaded = false
@@ -45,35 +49,61 @@ class FieldDeviceModule : Module() {
       }
     }
     Function("speechAvailable") {
-      val activity = appContext.currentActivity
-      activity != null && Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(activity.packageManager) != null
+      appContext.reactContext?.let { SpeechRecognizer.isRecognitionAvailable(it) } ?: false
     }
     AsyncFunction("dictate") { locale: String, promise: Promise ->
-      if (pending != null || locale !in setOf("en-PH","fil-PH","ceb-PH")) {
+      val context = appContext.reactContext
+      if (context == null || pending != null || locale !in setOf("en-PH", "fil-PH", "ceb-PH")) {
         promise.reject("E_SPEECH", "Start one supported dictation at a time.", null)
       } else {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-          putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
-          putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
         pending = promise
-        try { appContext.throwingActivity.startActivityForResult(intent, speechRequest) }
-        catch (error: Exception) {
-          pending = null
-          promise.reject("E_SPEECH", "Speech input is unavailable. Type your description.", error)
+        try {
+          val listener = SpeechRecognizer.createSpeechRecognizer(context)
+          recognizer = listener
+          listener.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(value: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(results: Bundle?) {}
+            override fun onEvent(type: Int, params: Bundle?) {}
+            override fun onResults(results: Bundle?) {
+              if (recognizer === listener) finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+            }
+            override fun onError(code: Int) {
+              if (recognizer === listener) finish(null, code != SpeechRecognizer.ERROR_NO_MATCH && code != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+            }
+          })
+          listener.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+          })
+          main.postDelayed(timeout, 60000)
+        } catch (error: Exception) {
+          finish(null, true)
         }
       }
-    }
-    OnActivityResult { _, (requestCode, resultCode, intent) ->
-      if (requestCode == speechRequest) {
-        val text = if (resultCode == Activity.RESULT_OK)
-          intent?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
-        pending?.resolve(text)
-        pending = null
-      }
-    }
-    OnDestroy { pending?.resolve(null); pending = null; loaded = false; pool?.release(); pool = null }
+    }.runOnQueue(Queues.MAIN)
+    Function("stopDictation") { main.post { recognizer?.stopListening() }; Unit }
+    Function("cancelDictation") { main.post { finish(null) }; Unit }
+    OnActivityEntersBackground { main.post { finish(null) } }
+    OnDestroy { main.post { finish(null) }; loaded = false; pool?.release(); pool = null }
+  }
+
+  private val main = Handler(Looper.getMainLooper())
+  private var recognizer: SpeechRecognizer? = null
+  private val timeout = Runnable { finish(null) }
+
+  private fun finish(text: String?, failed: Boolean = false) {
+    main.removeCallbacks(timeout)
+    val result = pending
+    pending = null
+    val listener = recognizer
+    recognizer = null
+    listener?.destroy()
+    if (failed) result?.reject("E_SPEECH", "Speech recognition is unavailable.", null)
+    else result?.resolve(text)
   }
 }
-

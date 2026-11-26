@@ -8,7 +8,6 @@ import { Files } from './Files';
 import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, s } from './ui';
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
-const typeChoices = ['Possible pest', 'Possible disease', 'Not sure', 'Others'];
 const steps = ['Incident details', 'Add photo', 'Review and submit'];
 const crops = ['Rice', 'Corn', 'Banana', 'Coconut', 'Cacao', 'Vegetables'];
 export const statusLabel = {
@@ -28,8 +27,6 @@ function validateStep(fields: Fields, step: number) {
     }
   }
   if (step === 1) {
-    if (!typeChoices.includes(fields.suspected_type || '')) return 'Choose a suspected issue category.';
-    if (fields.suspected_type === 'Others' && (fields.suspected_issue || '').trim().length < 2) return 'Describe the other issue.';
     if ((fields.description || '').trim().length < 10) return 'Describe what you observed in at least 10 characters.';
   }
 }
@@ -132,8 +129,7 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
         {remote && <View style={{ gap: 7 }}>
           <Text style={s.label}>Synced copy · {dateText(remote.updated_at)}</Text>
           <Text style={s.text}>{remote.snapshot.fields.crop || 'Untitled'} · {remote.snapshot.fields.barangay_name || 'Area incomplete'}</Text>
-          <Text style={s.muted}>{remote.snapshot.fields.observed_on || 'Date incomplete'} · {remote.snapshot.fields.suspected_type || 'Category incomplete'}</Text>
-          <Text style={s.text}>{remote.snapshot.fields.suspected_issue}</Text>
+          <Text style={s.muted}>{remote.snapshot.fields.observed_on || 'Date incomplete'}</Text>
           <Text style={s.text}>{remote.snapshot.fields.description}</Text>
           {remote.snapshot.files.map(file => <Text style={s.muted} key={file.id}>{file.name}</Text>)}
           <Button label="Use the synced copy" disabled={busy} onPress={() => Alert.alert('Replace this device’s draft?', 'The synced version will replace your current fields and file list.',
@@ -144,8 +140,7 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
       </Card>}
       {blocked ? <Card title="Saved report">
         <Text style={s.text}>{fields.crop || 'Crop incomplete'} · {fields.observed_on || 'Date incomplete'}</Text>
-        <Text style={s.muted}>{displayArea || 'Area incomplete'} · {fields.suspected_type || 'Category incomplete'}</Text>
-        {!!fields.suspected_issue && <Text style={s.text}>{fields.suspected_issue}</Text>}
+        <Text style={s.muted}>{displayArea || 'Area incomplete'}</Text>
         <Text style={s.text}>{fields.description}</Text>
         <Files owner={owner} files={draft.files} change={changeFiles} disabled progress={progress} />
         {draft.status === 'waiting' && <Message text="CropWatch will send this report when you reconnect with the app open." />}
@@ -183,16 +178,6 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
                 if (item) void update({ barangay_code: item.code, barangay_name: item.name });
               }} />
             <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
-            <Field label="Approximate landmark (optional)" value={fields.location_notes || ''} maxLength={300} onChangeText={set('location_notes')} />
-            <Text style={s.muted}>A barangay and nearby landmark are enough.</Text>
-            <Select label="What do you suspect?" options={typeChoices.map(value => ({ value, label: value }))} value={fields.suspected_type}
-              onChange={value => { void update({ suspected_type: value, suspected_issue: '' }); }} />
-            {fields.suspected_type === 'Others' && <Field label="Describe the other issue" value={fields.suspected_issue || ''} maxLength={120} onChangeText={set('suspected_issue')} />}
-            {fields.suspected_type && fields.suspected_type !== 'Others' && <Field label="Suspected concern (optional)"
-              value={fields.suspected_issue || ''} maxLength={120} onChangeText={set('suspected_issue')} />}
-            <Text style={s.muted}>Describe what you observed. A Technician records verified findings separately.</Text>
-            <Field label="Symptoms (optional)" maxLength={500} value={fields.symptoms || ''} onChangeText={set('symptoms')} />
-            <Field label="What did you observe?" multiline maxLength={2000} value={fields.description || ''} onChangeText={set('description')} />
             <VoiceNote description={fields.description || ''} change={set('description')} />
           </>}
           {step === 1 && <>
@@ -201,10 +186,7 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
             <Text style={s.text}>{displayArea}</Text>
-            {!!fields.location_notes && <Text style={s.muted}>{fields.location_notes}</Text>}
-            <Badge warm>{fields.suspected_issue || fields.suspected_type}</Badge>
             <Text style={s.text}>{fields.description}</Text>
-            {!!fields.symptoms && <Text style={s.muted}>{fields.symptoms}</Text>}
             <Files owner={owner} files={draft.files} change={changeFiles} disabled />
             <Text style={s.muted}>The agriculture office can review the report and its attachments after receiving them.</Text>
             <Message text={online ? 'CropWatch shows a reference number when the server receives the report.'

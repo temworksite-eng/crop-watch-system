@@ -15,7 +15,7 @@ export function validateReport(body = {}) {
     barangay_id: Number(trim(body.barangay_id)),
     crop: trim(body.crop),
     observed_on: trim(body.observed_on),
-    suspected_type: trim(body.suspected_type),
+    suspected_type: trim(body.suspected_type) || 'Not sure',
     description: trim(body.description),
   };
   const optional = { suspected_issue: 120, symptoms: 500, location_notes: 300 };
@@ -36,7 +36,7 @@ export function validateReport(body = {}) {
     fields.observed_on = 'Enter a valid date on or before today.';
   }
   if (!suspectedTypes.includes(input.suspected_type)) fields.suspected_type = 'Choose the closest option, or select Not sure.';
-  if (input.suspected_type === 'Others' && length(input.suspected_issue || '') < 2) fields.suspected_issue = 'Describe the other issue in 2 to 120 characters.';
+  if (input.suspected_type === 'Others' && length(input.suspected_issue || '') < 2) input.suspected_type = 'Not sure';
   if (length(input.description) < 10 || length(input.description) > 2000) fields.description = 'Describe what you observed in 10 to 2,000 characters.';
   if (Object.keys(fields).length) throw new HttpError(422, 'Check the marked fields and try again.', fields);
   return input;
