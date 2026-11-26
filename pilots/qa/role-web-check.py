@@ -61,6 +61,8 @@ def handle(route, actor):
                              | {"by_status": [], "by_month": [], "by_crop": []})
     if path == "/api/work-summary":
         return route.fulfill(json={"totals": dict.fromkeys(["needs-info", "unassigned", "unmatched", "follow-up", "action"], 0)})
+    if path == "/api/field-tools/advisories":
+        return route.fulfill(json={"items": [], "categories": [], "permissions": [], "staff": []})
     if path == "/api/notifications":
         return route.fulfill(json={"items": [], "page": 1, "pages": 1, "total": 0, "unread": 0})
     if path in {"/api/barangays", "/api/report-areas"}:

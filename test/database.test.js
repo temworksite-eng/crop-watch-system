@@ -50,7 +50,7 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   await db.exec("update storage.buckets set public=true where id='cropwatch-case-media'");
   await db.exec(await readFile(new URL(releaseGuard, migrations), 'utf8'));
   const buckets = await db.query('select public from storage.buckets');
-  assert.equal(buckets.rows.length, 4);
+  assert.equal(buckets.rows.length, 5);
   assert.ok(buckets.rows.every(bucket => bucket.public === false));
 
   async function identity(role) {

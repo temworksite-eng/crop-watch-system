@@ -49,9 +49,10 @@ test('authorized Administrator promotions are audited, revoke old sessions, and 
  await service(()=>assert.rejects(manage(admin,other,'administrator'),{code:'42501'}));
  assert.equal((await db.query("select count(*)::int n from audit_events where action='account_changed'")).rows[0].n,2);
 });
-test('Others requires custom text and removed queue controls do not replace status guidance',()=>{
+test('The observation is sufficient and legacy report details are preserved when supplied',()=>{
  const input={submission_key:randomUUID(),province_code:'1630400000',municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon',crop:'Rice',observed_on:'2026-01-01',suspected_type:'Others',description:'Fictional crop changes observed.'};
- assert.throws(()=>validateReport(input),{status:422});assert.throws(()=>validateReport({...input,suspected_issue:'x'.repeat(121)}),{status:422});
+ assert.equal(validateReport(input).suspected_type,'Not sure');
+ const {suspected_type,...simple}=input;assert.equal(validateReport(simple).description,input.description);assert.throws(()=>validateReport({...input,suspected_issue:'x'.repeat(121)}),{status:422});
  assert.equal(validateReport({...input,suspected_issue:'  Flooding observed  '}).suspected_issue,'Flooding observed');
  assert.deepEqual(queueChoices('farmer'),[]);assert.deepEqual(queueChoices('technician')[0],['','All reports']);assert.ok(!queueChoices('administrator').some(([id])=>id==='action'));
 });
