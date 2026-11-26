@@ -1,6 +1,6 @@
 # Facebook setup for CropWatch Caraga
 
-CropWatch uses the existing Supabase OAuth route. The owner has confirmed website Facebook sign-in. After adding the native Redirect URL, Android returns to the app but its session completion still needs the Build 10 device retest. For a new deployment, keep `ENABLE_FACEBOOK_AUTH=0` until the provider is configured and ready to test.
+CropWatch uses the existing Supabase OAuth route. The owner has confirmed website Facebook sign-in and successful Android Facebook sign-in after the Build 10 update. For a new deployment, keep `ENABLE_FACEBOOK_AUTH=0` until the provider is configured and ready to test.
 
 ## 1. Configure your dedicated Meta app
 

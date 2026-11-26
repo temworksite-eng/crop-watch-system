@@ -166,20 +166,12 @@ function CaseThumbnail({ owner, uri }: { owner:string; uri:string }) {
     style={{ width:76,height:76,borderRadius:13,backgroundColor:colors.sage }} />;
 }
 
-export function CaseView({ profile, id, online, refreshVersion,openStation }: { profile: Profile; id: string; online: boolean; refreshVersion: number;openStation:(id:string)=>void }) {
+export function CaseView({ profile, id, online, refreshVersion }: { profile: Profile; id: string; online: boolean; refreshVersion: number }) {
   const detail = useResource(async signal => {
     if (online) return api<Case>(profile.id, '/incidents/' + id, { signal });
   }, [profile.id, id, online, refreshVersion]);
   const [success, setSuccess] = useState('');
   const data = online ? detail.data : undefined;
-  const area = data?.incident.barangay_code;
-  const stationContext = useResource(async () => {
-    if (!online || profile.role==='farmer' || !area) return [];
-    const flags = await api<{sensors:boolean}>(profile.id,'/field-tools').catch(() => undefined);
-    if (!flags?.sensors) return [];
-    const {stations} = await api<{stations:{id:string;name:string;state:string;area_code:string}[]}>(profile.id,'/stations');
-    return stations.filter(row=>row.area_code===area);
-  },[profile.id,profile.role,online,area,refreshVersion]);
   if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." /></Page>;
   if (!data) return <Page><Title title="Report details" />
     {detail.loading ? <Skeleton label="Checking case access…" variant="detail" /> : <><Message text={detail.error} error /><Button label="Check case access again" onPress={detail.refresh} /></>}
@@ -215,12 +207,6 @@ export function CaseView({ profile, id, online, refreshVersion,openStation }: { 
       }))]} />
     </Card>
     <CaseFields data={data} profile={profile} online={online} />
-    {!!stationContext.data?.length && <Card title="Stations in the reporting area">
-      {stationContext.data.map(station=><View key={station.id} style={s.row}>
-        <Text style={[s.text,{flex:1}]}>{station.name}</Text><StatusPill status={station.state} />
-        <Button label="View station readings" tone="quiet" onPress={()=>openStation(station.id)} />
-      </View>)}
-    </Card>}
     {(assignment || data.people.length > 0) && <Card title="People on this case">
       {!!assignment && <Text style={s.text}>Assigned to {assignment.technician_name} by {assignment.administrator_name}</Text>}
       <CasePeople owner={profile.id} people={data.people} />

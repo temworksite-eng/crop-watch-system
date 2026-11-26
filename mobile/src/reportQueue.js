@@ -11,7 +11,8 @@
  *   signal: AbortSignal }} effects
  */
 async function syncDraftMedia(original, effects) {
-  let draft = original;
+  let draft = { ...original };
+  delete draft.analysis;
   /** @param {Partial<Draft>} updates */
   async function save(updates) {
     draft = { ...draft, ...updates };
@@ -61,6 +62,7 @@ async function runReportQueue(original, effects) {
   const { persist, receipt, send, online, announceSubmit, signal } = effects;
   /** @type {Draft} */
   let draft = { ...original, status: 'submitting', error: undefined };
+  delete draft.analysis;
   /** @param {Partial<Draft>} updates */
   async function save(updates) {
     draft = { ...draft, ...updates };
@@ -69,11 +71,8 @@ async function runReportQueue(original, effects) {
   /** @param {Receipt} confirmed */
   async function submitted(confirmed) {
     if (!confirmed?.reference_number) throw new Error('The server has yet to return a report reference. Retry to check its receipt.');
-    const analysis = draft.analysis;
-    const imageId = analysis && draft.files.find(file => file.id === analysis.fileId)?.stageId;
     await save({
       receipt: confirmed, files: [], pending: false, status: 'submitted', savedAt: new Date().toISOString(),
-      ...(analysis?.state === 'prepared' ? { analysis: { ...analysis, imageId, state: imageId ? 'waiting' : 'failed' } } : {}),
     });
   }
   await persist(draft);

@@ -15,11 +15,10 @@ function navigation(profile, language) {
     ] : [
       [rolePaths[profile.role] + '/reports', l('review'), 'queue'], ['/monitoring', l('map'), 'map'],
     ]),
-    ...(profile.role !== 'farmer' ? [['/analytics', 'Report analytics', 'dashboard'], ['/stations', 'Sensor stations', 'map']] : []),
+    ...(profile.role !== 'farmer' ? [['/analytics', 'Report analytics', 'dashboard']] : []),
     ...(profile.role === 'administrator' ? [
       ['/administrator/users', l('users'), 'user'], ['/administrator/audit', l('audit'), 'lock'],
       ['/administrator/settings', l('areas'), 'settings'],
-      ['/administrator/field-tools', 'Module settings', 'settings'],
     ] : []),
     ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/advisories','Agricultural advisories','bell'], ['/support','Help and feedback','book'], ['/profile', l('account'), 'user'],
   ];
@@ -50,11 +49,6 @@ try {
     if (contactRequired && path !== '/profile' && !path.startsWith('/profiles/')) { location.replace('/profile?required=phone'); }
     else {
     navigation(profile, language);
-    if (profile.role === 'farmer') {
-      const flush = () => { void import('./photo-request.js').then(({ flushPhotos }) => flushPhotos(profile.id)).catch(() => undefined); };
-      addEventListener('online', flush);
-      flush();
-    }
     if (path === '/farmer/report') {
       if (isSecureContext && 'serviceWorker' in navigator) {
         void navigator.serviceWorker.register('/cropwatch-worker.js', { scope:'/' }).catch(() => undefined);
@@ -66,9 +60,7 @@ try {
     else if (path === '/advisories') (await import('./bulletins.js')).renderBulletins(main, profile);
     else if (path === '/support') (await import('./support.js')).renderSupport(main,profile);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
-    else if (path === '/administrator/field-tools') (await import('./field-tools.js')).renderModuleSettings(main);
     else if (path === '/analytics') (await import('./field-tools.js')).renderAnalytics(main, profile);
-    else if (path === '/stations') await (await import('./field-tools.js')).renderStations(main, profile);
     else if (path === '/monitoring') (await import('./monitoring.js')).renderMonitoring(main, profile);
     else if (path === '/administrator/users') (await import('./admin.js')).renderUsers(main);
     else if (path === '/administrator/audit') (await import('./admin.js')).renderAudit(main);

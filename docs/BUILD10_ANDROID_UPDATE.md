@@ -1,6 +1,6 @@
 # Build 10 Android update
 
-26 November 2026, Philippine time. Build 10 fixes a callback handler that silently discarded Facebook returns containing the harmless `#_=_` marker. Existing PKCE verification and rejection of implicit token fragments remain in place. The owner has confirmed the corrected Supabase Redirect URL now returns to Android; opening the signed-in dashboard still needs this APK's device retest.
+26 November 2026, Philippine time. Build 10 fixes a callback handler that silently discarded Facebook returns containing the harmless `#_=_` marker. Existing PKCE verification and rejection of implicit token fragments remain in place. The owner confirmed that the Build 10 update and Facebook sign-in now work. This closes the owner-operated native Facebook acceptance check; other workflows retain their separate acceptance requirements.
 
 ## Install the compatible preview update
 

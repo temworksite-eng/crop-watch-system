@@ -37,10 +37,5 @@ export function readConfig(env = process.env) {
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
     browserPush: browserPushConfig(env),
-    legacyGateway: env.CROPWATCH_GATEWAY_LEGACY_BEARER === '1',
-    fieldSensors: env.CROPWATCH_SENSOR_PILOT === '1',
-    aiConsent: env.CROPWATCH_AI_RESEARCH_CONSENT === '1',
-    analysisResearchOrigin: env.CROPWATCH_AI_RESEARCH_ORIGIN?.trim(),
-    photoGuide: env.CROPWATCH_PHOTO_GUIDE === '1',
   };
 }

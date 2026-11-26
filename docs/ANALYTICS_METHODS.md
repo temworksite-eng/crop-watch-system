@@ -21,18 +21,6 @@ Analytics describe patterns in submitted CropWatch reports. Staff see only repor
 
 The CSV contains aggregate results and uses the existing spreadsheet-safe quoting and formula-prefix escape. It uses the same authorized SQL output as the browser and Android views.
 
-## Benchmark and scaling
+## Capacity review
 
-The included PGlite benchmark used isolated synthetic reports and Administrator role policies. Each row shows nine measured SQL calls after warm-up. The figures exclude HTTP and hosted network time.
-
-| Synthetic reports | Median | Slowest of nine |
-|---:|---:|---:|
-| 2,000 | 90.6 ms | 121.8 ms |
-| 20,000 | 855.4 ms | 993.6 ms |
-
-Run `node scripts/benchmark-field-analytics.js 2000 20000` for a repeat. These figures are PostgreSQL WASM measurements on this test host. Use hosted staging measurements with real query plans and representative data distribution to set production capacity.
-
-1. Record hosted endpoint P50/P95, query duration, shared-buffer usage, data size and requests by role. Use a target of P95 at or below 1 second for the dashboard under representative concurrency.
-2. If hosted P95 exceeds 1 second for seven consecutive reporting days, inspect `EXPLAIN (ANALYZE, BUFFERS)`. Test a submission-time index or narrow summary if a measured plan shows repeat range scans. Validate gains for both role scopes, and reject changes that weaken freshness or privacy.
-3. Evaluate a replica or incremental summaries when analytics contributes a sustained 30% of peak database CPU or when two successive measurements show an optimized query still exceeds the target under forecast traffic. Preserve current assignment and privacy rules.
-4. Evaluate a separate warehouse only when measured workload remains beyond the database target and a privacy-reviewed incremental export can enforce role scope and suppression. CropWatch uses PostgreSQL for this release.
+Use `scripts/benchmark-field-analytics.js` with isolated synthetic records to check query behavior. Local PGlite timings do not establish hosted capacity. Measure hosted latency and representative query plans before changing indexes or adding summaries; preserve current assignment scope, freshness and geographic suppression.

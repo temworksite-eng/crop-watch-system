@@ -9,7 +9,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import type { LocalFile } from './contracts';
 import { useCopy } from './copy';
 import { eraseFile, holdFile, withPlainFile } from './device';
-import { PhotoGuide, cleanTemp, preparePhoto } from './PhotoTools';
+import { cleanTemp, preparePhoto } from './PhotoTools';
 import { Badge, Button, Message, Page, Title, colors, errorText, s } from './ui';
 
 const limits: Record<string, number> = {
@@ -28,15 +28,14 @@ function PreviewVideo({ uri }: { uri: string }) {
   return <VideoView player={player} nativeControls style={{ height: 260, backgroundColor: colors.dark }} />;
 }
 
-export function Files({ owner, files, change, disabled, progress, guideEnabled = false, crop, onBusyChange }: {
+export function Files({ owner, files, change, disabled, progress, onBusyChange }: {
   owner: string; files: LocalFile[]; change: (files: LocalFile[]) => Promise<void>;
-  disabled?: boolean; progress?: string; guideEnabled?: boolean; crop?: string; onBusyChange?: (busy: boolean) => void;
+  disabled?: boolean; progress?: string; onBusyChange?: (busy: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const t = useCopy();
   const [message, setMessage] = useState('');
   const [info, setInfo] = useState('');
-  const [guide, setGuide] = useState<'evidence' | 'rice'>();
   const [optimize, setOptimize] = useState(false);
   const [replacement, setReplacement] = useState<LocalFile>();
   const [preview, setPreview] = useState<{ uri: string; file: LocalFile }>();
@@ -62,11 +61,11 @@ export function Files({ owner, files, change, disabled, progress, guideEnabled =
           if (!before || before > 40 * 1024 ** 2) { warnings.push('Choose a file smaller than 40 MB.'); continue; }
           if (type?.startsWith('image/') && optimize && before >= 450 * 1024) {
             try {
-              const result = await preparePhoto(asset.uri, asset.width || 0, asset.height || 0, true);
+              const result = await preparePhoto(asset.uri, asset.width || 0, asset.height || 0);
               copy = new File(result.uri);
               if (copy.size && copy.size < before && copy.size <= limits['image/jpeg'] * 1024 ** 2) {
                 file = copy; type = 'image/jpeg'; name = asset.name.replace(/\.[^.]+$/, '') + '-upload.jpg';
-                kept.push('Prepared ' + sizeLabel(before) + ' → ' + sizeLabel(copy.size) + ' in ' + result.elapsed + ' ms.');
+                kept.push('Prepared ' + sizeLabel(before) + ' → ' + sizeLabel(copy.size) + '.');
               }
             } catch { warnings.push('Photo compression was unavailable. CropWatch checked the original attachment.'); }
           }
@@ -155,13 +154,7 @@ export function Files({ owner, files, change, disabled, progress, guideEnabled =
         onPress={() => { void pick(); }} disabled={busy || (!replacement && files.length >= 6)} />
       <Button label="Take a photo" tone="secondary" onPress={() => { void camera(); }} disabled={busy || (!replacement && files.length >= 6)} />
       <Button label="Record a video" tone="secondary" onPress={() => { void camera(true); }} disabled={busy || (!replacement && files.length >= 6)} />
-      {guideEnabled && <Button label="Open photography guide" tone="quiet" onPress={() => setGuide('evidence')} disabled={busy || (!replacement && files.length >= 6)} />}
-      {crop?.trim().toLowerCase() === 'rice' && <Button label="Open rice photo scanner" tone="secondary" icon="leaf"
-        onPress={() => setGuide('rice')} disabled={busy || (!replacement && files.length >= 6)} />}
     </>}
-    {guide && <PhotoGuide scanner={guide === 'rice'} onClose={() => setGuide(undefined)}
-      gallery={() => { setGuide(undefined); void pick(); }} ordinary={() => { setGuide(undefined); void camera(); }}
-      onKeep={asset => { setGuide(undefined); void run(() => hold([{ ...asset, mimeType: 'image/jpeg', name: 'Guided crop photo.jpg' }])); }} />}
     {preview && <Modal visible animationType="slide" onRequestClose={closePreview}><SafeAreaView style={s.safe}>
       <Page><Title title={preview.file.name} />
         {preview.file.type.startsWith('video/') ? <PreviewVideo uri={preview.uri} /> :

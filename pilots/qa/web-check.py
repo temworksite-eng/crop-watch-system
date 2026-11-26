@@ -67,8 +67,6 @@ def browser_checks(directory):
             ctx.route(HOST + "/api/notifications?compact=1", lambda route: route.fulfill(json={"items":[],"pages":1,"unread":0}))
             ctx.route(HOST + "/api/barangays", lambda route: route.fulfill(json={"submissionKey":DRAFT,"barangays":[{"id":1,"name":"Isolated reporting area"}]}))
             ctx.route(HOST + "/api/media/stage?*",lambda route:route.fulfill(json={"items":[]}))
-            ctx.route(HOST + "/api/photo-suggestions", lambda route: route.fulfill(json={"crops":["Rice"],"available":True,
-                "model":{"version":"cw-rice-uci-1.0","suggestions_available":False}}))
             ctx.route(HOST + "/farmer/report", lambda route: route.fulfill(path=APP/"public/workspace.html",content_type="text/html"))
             screen=ctx.new_page()
             screen.goto(HOST + "/farmer/report",wait_until="networkidle")
@@ -77,7 +75,7 @@ def browser_checks(directory):
             return ctx,screen
 
         ctx,screen=preview("en")
-        dialog=screen.get_by_role("dialog",name="Crop camera guide")
+        dialog=screen.get_by_role("dialog",name="Take a photo")
         assert dialog.is_visible()
         camera=dialog.locator("[data-capture]")
         camera.wait_for(state="visible")
@@ -88,17 +86,14 @@ def browser_checks(directory):
         assert camera.is_enabled()
         camera.click()
         dialog.get_by_role("img",name="Captured crop photo").wait_for(state="visible",timeout=6000)
+        dialog.get_by_role("button",name="Retake",exact=True).click()
+        camera.click()
+        dialog.get_by_role("img",name="Captured crop photo").wait_for(state="visible",timeout=6000)
         screen.screenshot(path=str(directory / "Web_Camera_Review_390.png"),animations="disabled")
         dialog.get_by_role("button",name="Keep photo").click()
         assert not dialog.is_visible()
         assert screen.locator(".media-selected").count() == 1
         assert screen.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-        found_photo = screen.locator("#prepared-photo option").nth(1)
-        found_photo.wait_for(state="attached")
-        screen.locator("#prepared-photo").select_option(found_photo.get_attribute("value"))
-        screen.locator("[data-consent]").click()
-        screen.get_by_role("dialog",name="Optional photo research consent").locator("button[value=confirm]").click()
-        screen.locator("[data-remove-consent]").wait_for()
         screen.locator("#suspected_type").select_option("Possible disease")
         screen.locator("#description").fill("Isolated field photo for the browser acceptance check.")
         screen.locator("#save-draft").click()
@@ -113,18 +108,17 @@ def browser_checks(directory):
               r.onsuccess = () => resolve(r.result);
             };
           });
-          return {photo: draft.media[0].file.size, id:draft.media[0].localId, selected:draft.analysis.fileId,
+          return {photo: draft.media[0].file.size, id:draft.media[0].localId, retiredMetadata:!!draft.analysis,
             plaintext: JSON.stringify(raw).includes('Isolated field photo'),
             keyCopied: sessionStorage.getItem('cropwatch:draft:' + owner) !== null};
         }""",ACCOUNT)
-        assert saved["photo"] > 0 and saved["id"] == saved["selected"]
+        assert saved["photo"] > 0 and not saved["retiredMetadata"]
         assert not saved["plaintext"] and not saved["keyCopied"]
         screen.reload(wait_until="networkidle")
         screen.locator("#step-next").click()
         assert screen.locator("#description").input_value() == "Isolated field photo for the browser acceptance check."
-        screen.locator("[data-remove-consent]").wait_for()
         assert screen.locator(".media-selected img").get_attribute("src").startswith("blob:")
-        screen.screenshot(path=str(directory / "Web_Report_Photo_Consent_390.png"),animations="disabled",full_page=True)
+        screen.screenshot(path=str(directory / "Web_Report_Photo_390.png"),animations="disabled",full_page=True)
 
         attachment_id = "00000000-0000-4000-8000-000000000004"
         report_id = "00000000-0000-4000-8000-000000000005"
@@ -151,64 +145,35 @@ def browser_checks(directory):
         ctx.route(HOST + "/api/incidents",submit_report)
         ctx.route(HOST + "/api/submissions/" + DRAFT,lambda route:route.fulfill(json={"report":report}) if writes["submissions"]
                   else route.fulfill(status=404,json={"error":"Receipt unavailable"}))
-        def request_analysis(route):
-            payload = route.request.post_data_json
-            assert payload["image_id"] == attachment_id and payload["consent"] is True
-            assert payload["model_version"] == "cw-rice-uci-1.0"
-            writes["requests"].append(payload)
-            route.fulfill(status=202,json={"id":"fixture-analysis-job"})
-        ctx.route(HOST + "/api/incidents/" + report_id + "/analysis/requests",request_analysis)
         screen.locator("#step-next").click()
         screen.get_by_role("button",name="Submit report",exact=True).wait_for()
         screen.locator("#step-next").click()
         screen.get_by_role("dialog",name="Submit this suspected incident?").locator("button[value=confirm]").click()
-        screen.get_by_text("CW-QA-ONE",exact=True).wait_for()
-        for _ in range(30):
-            if writes["requests"]:
-                break
-            screen.wait_for_timeout(100)
-        assert len(writes["requests"]) == 1
+        try:
+            screen.get_by_text("CW-QA-ONE",exact=True).wait_for(timeout=12000)
+        except Exception:
+            screen.screenshot(path=str(directory/"Submission_failure.png"),full_page=True)
+            print("Isolated submission fixture state:",writes,flush=True)
+            print(screen.locator("#main").inner_text(),flush=True)
+            raise
         assert len(writes["submissions"]) == 2 and writes["submissions"][0] == writes["submissions"][1]
         ctx.close()
 
         ctx,screen=preview("ceb",unavailable=True)
-        dialog=screen.get_by_role("dialog",name="Giya sa pagkuha og litrato sa tanom")
+        dialog=screen.get_by_role("dialog",name="Kuha og litrato")
         assert dialog.is_visible()
         assert dialog.get_by_text("Dili maablihan dinhi ang kamera sa browser.",exact=False).is_visible()
         assert dialog.get_by_role("button",name="Pagpili gikan sa galeriya").is_enabled()
         assert dialog.locator("[data-capture]").is_disabled()
         screen.screenshot(path=str(directory / "Web_Camera_Fallback_Cebuano.png"),animations="disabled")
+        with screen.expect_file_chooser():
+            dialog.get_by_role("button",name="Pagpili gikan sa galeriya").click()
+        assert not dialog.is_visible()
         ctx.close()
-        staff = browser.new_context(viewport={"width": 390, "height": 860}, reduced_motion="reduce")
-        staff.route("**/*", local_only)
-        staff.route(HOST + "/api/context", lambda route: route.fulfill(json={"profile":{
-            "id":ACCOUNT,"full_name":"QA Technician","role":"technician","language":"en"},"language":"en"}))
-        staff.route(HOST + "/api/notifications?compact=1", lambda route: route.fulfill(json={"items":[],"pages":1,"unread":0}))
-        station_id="00000000-0000-4000-8000-000000000003"
-        route=HOST + "/stations?station=" + station_id
-        staff.route(route, lambda request: request.fulfill(path=APP/"public/workspace.html",content_type="text/html"))
-        stamp="2026-11-15T03:04:05.000Z"
-        reading={"sequence":1,"sensor_type":"air_temperature","value":26.5,"unit":"°C","quality":"valid",
-                 "measured_at":stamp,"received_at":stamp}
-        station={"id":station_id,"name":"QA sensor station","state":"Delayed","location":{"label":"Approximate test area"},
-                 "last_contact":stamp,"power_percent":None,"queue_depth":0,"firmware":"QA only","sample_seconds":300,
-                 "latest":[reading],"readings":[reading],"alerts":[],"thresholds":[],"maintenance_history":[],"calibration":{}}
-        staff.route(HOST + "/api/stations/" + station_id, lambda request: request.fulfill(json={"station":station}))
-        page=staff.new_page()
-        page.goto(route,wait_until="networkidle")
-        page.get_by_role("heading",name="QA sensor station").wait_for()
-        assert page.get_by_text("Readings may be stale.").is_visible()
-        assert page.get_by_role("heading",name="Station alerts").is_visible()
-        assert page.get_by_text("25.0 °C",exact=False).count() == 0
-        assert page.get_by_text("26.5 °C",exact=False).count() >= 1
-        assert page.get_by_text("Station settings",exact=True).count() == 0
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-        page.screenshot(path=str(directory / "Web_Sensor_Station_390.png"),animations="disabled",full_page=True)
-        staff.close()
         browser.close()
         print(f"Web widths 320/360/375/390/430/820 passed. Sign-in reload changed pixel ratio {changed:.4f}.")
-        print("Protected route redirect, preselected report draft, browser camera capture, attachment handoff, Cebuano fallback and Technician station layout passed.")
-        print("Encrypted browser draft and photo restore, frozen report replay after a lost response, and one correctly linked consent request passed with isolated API responses.")
+        print("Protected route redirect, preselected report draft, browser camera capture, attachment handoff, Cebuano fallback passed.")
+        print("Encrypted browser draft and photo restore, frozen report replay after a lost response, and receipt recovery passed with isolated API responses.")
 
 
 def main():

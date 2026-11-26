@@ -5,9 +5,6 @@
 .field-form { display: grid; gap: 1rem; max-width: 38rem; margin-block: 1rem; }
 .field-form fieldset { display: grid; gap: .65rem; }
 .field-form button { justify-self: start; }
-.field-research-entry { padding-block: .85rem; border-top: 1px solid #d9e2d6; }
-#station-credential code { white-space: normal; overflow-wrap: anywhere; }
-#station-list .table-wrap { overflow-x: auto; }
 #case-field-tools { display: grid; gap: 1rem; }
 
-@media print { body:has(#analytics-out) :is(header, footer, #analysis-filter) { display: none; } #analytics-out .panel { break-inside: avoid; box-shadow: none; } }
+@media print { body:has(#analytics-out) :is(header, footer, #analytics-filter) { display: none; } #analytics-out .panel { break-inside: avoid; box-shadow: none; } }

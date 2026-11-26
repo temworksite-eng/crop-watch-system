@@ -8,7 +8,6 @@ import type { Session } from '@supabase/supabase-js';
 import { startFacebook, finishFacebook, pendingFacebook, cancelFacebook } from './facebook';
 import { api, ApiError, authClient, clearAuthSession, deviceIdentityKey, origin, publicRequest, vaultNamespace } from './api';
 import { clearCache, clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
-import { cancelPendingAnalysis,flushPendingAnalysis,queuedAnalysis,requestPhotoAnalysis } from './analysisQueue';
 import { activePush, disablePush, enablePush, flushRevocation, pushProjectId } from './push';
 import { fromServer, isOnline, newDraft, sameDraftContents, serverDrafts, syncAccountDraft, synchronizeReport } from './sync';
 import type { Draft, NoticeTarget, Profile, ServerDraft } from './contracts';
@@ -21,8 +20,6 @@ import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { Stations } from './Stations';
-import { ModuleSettings } from './ModuleSettings';
 import { Badge, Busy, Button, Card, Field, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
@@ -167,8 +164,8 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
 }
 
 type Screen = { name: 'home' | 'cases' | 'drafts' | 'inbox' | 'profile' | 'accounts' | 'audit'
-  | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' | 'stations' | 'modules' }
-  | { name: 'draft' | 'case' | 'station'; id: string };
+  | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' }
+  | { name: 'draft' | 'case'; id: string };
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void> };
 function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps) {
   const owner = profile.id;
@@ -182,7 +179,6 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const [pushOn, setPushOn] = useState(false);
   const [announcement, setAnnouncement] = useState(false);
   const [notification, setNotification] = useState('');
-  const [analysisWaiting,setAnalysisWaiting] = useState(0);
   const [retryNotice, setRetryNotice] = useState(0);
   const [syncedCount, setSyncedCount] = useState(0);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -190,7 +186,6 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const syncing = useRef<{ id: string; controller: AbortController } | null>(null);
   const accountSync = useRef<{ id: string; controller: AbortController } | null>(null);
   const discarding = useRef(new Set<string>());
-  const requestingPhoto = useRef(new Set<string>());
   const current = useRef(true);
   const accessRefresh = useRef(0);
   const [accessVersion, setAccessVersion] = useState(0);
@@ -198,11 +193,8 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   const { width, fontScale } = useWindowDimensions();
   const t = useCopy();
   const [keyboard, setKeyboard] = useState(false);
-  const flags = useResource(() => online ? api<{ photoGuide: boolean }>(owner, '/field-tools') : Promise.resolve(undefined), [owner, online]);
   const unreadInbox = useResource(() => online
     ? api<{unread:number}>(owner,'/notifications?compact=1').catch(() => undefined) : Promise.resolve(undefined),[owner,online,accessVersion,screen.name]);
-  const guideEnabled = useRef(false);
-  if (flags.data) guideEnabled.current = flags.data.photoGuide;
   const navItems = [
     { name: 'home', label: 'Home', icon: 'home' }, { name: 'cases', label: 'Reports', icon: 'reports' },
     { name: 'map', label: 'Map', icon: 'map' }, { name: 'inbox', label: 'Inbox', icon: 'inbox' },
@@ -216,7 +208,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     show({ name: 'case', id });
   };
   const backScreen = () => show({ name: screen.name === 'draft' ? 'drafts'
-    : screen.name === 'case' ? caseReturn.current : screen.name === 'station' ? 'stations'
+    : screen.name === 'case' ? caseReturn.current
     : ['privacy','terms'].includes(screen.name) ? 'profile' : 'home' });
   useEffect(() => {
     const open = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
@@ -227,11 +219,6 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     const task = writing.current.then(async () => {
       let draft = typeof change === 'function' ? change() : change;
       if (!draft) return;
-      const analysis = draft.analysis;
-      if (analysis?.state === 'prepared' && (draft.fields.crop?.trim().toLowerCase() !== 'rice'
-        || !draft.files.some(file => file.id === analysis.fileId && file.type.startsWith('image/')))) {
-        draft = { ...draft, analysis: undefined };
-      }
       await storeDraft(owner, draft);
       const before = draftsRef.current.find(item => item.id === draft.id);
       draftsRef.current = [draft, ...draftsRef.current.filter(item => item.id !== draft.id)];
@@ -337,7 +324,6 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         const target = await api<NoticeTarget>(owner, '/notifications/' + notification + '/target');
         if (!live) return;
         if (target.incident_id) openCase(target.incident_id);
-        else if (target.station_id) show({ name:'station',id:target.station_id });
         else if (target.announcement) { show({ name:'inbox' }); setAnnouncement(true); }
         await api(owner, '/notifications/read', { method: 'POST', body: { id: notification } }).catch(() => undefined);
       } catch (error) {
@@ -354,41 +340,6 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     void open();
     return () => { live = false; };
   }, [notification, owner, online, retryNotice]);
-
-  useEffect(() => {
-    if (profile.role!=='farmer') return;
-    const controller = new AbortController();
-    let timer:ReturnType<typeof setTimeout>;
-    async function check() {
-      const waiting = await queuedAnalysis(owner).catch(() => []);
-      if (controller.signal.aborted) return;
-      setAnalysisWaiting(waiting.length);
-      if (waiting.length && online && foreground) {
-        const remaining = await flushPendingAnalysis(owner,controller.signal).catch(() => waiting.length);
-        if (!controller.signal.aborted) setAnalysisWaiting(remaining);
-      }
-      if (online && foreground) {
-        const next = draftsRef.current.find(draft => draft.status === 'submitted' && draft.receipt &&
-          draft.analysis?.state === 'waiting' && draft.analysis.imageId && !requestingPhoto.current.has(draft.id));
-        if (next?.receipt && next.analysis?.imageId) {
-          const analysis = next.analysis;
-          requestingPhoto.current.add(next.id);
-          try {
-            const job = await requestPhotoAnalysis(owner, '/incidents/' + next.receipt.id, next.analysis.imageId,
-              analysis.requestId, analysis.modelVersion, controller.signal);
-            if (!controller.signal.aborted) await persist({ ...next, analysis: { ...analysis, jobId: job.id, state: 'requested' } });
-          } catch (error) {
-            if (!controller.signal.aborted && error instanceof ApiError && [400,403,404,409,422].includes(error.status)) {
-              await persist({ ...next, analysis: { ...analysis, state: 'failed' } }).catch(() => undefined);
-            }
-          } finally { requestingPhoto.current.delete(next.id); }
-        }
-      }
-      if (!controller.signal.aborted && foreground) timer=setTimeout(check,15_000);
-    }
-    void check();
-    return () => { controller.abort();clearTimeout(timer); };
-  },[online,foreground,owner,persist,profile.role]);
 
   async function refreshDrafts() {
     const result = await serverDrafts(owner);
@@ -437,7 +388,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     if (!draft || !['saved', 'failed'].includes(draft.status) || discarding.current.has(id)) throw new Error('Open the current draft before editing.');
     return draft;
   }
-  function editDraft(id: string, changes: Partial<Pick<Draft, 'fields' | 'files' | 'analysis'>>) {
+  function editDraft(id: string, changes: Partial<Pick<Draft, 'fields' | 'files'>>) {
     if (accountSync.current?.id === id) return Promise.reject(new Error('The draft is syncing. Wait for it to finish.'));
     return persist(() => ({ ...editableDraft(id), ...changes, attempted: false, status: 'saved', pending: true,
       error: undefined, savedAt: new Date().toISOString() }));
@@ -461,13 +412,6 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     if (accountSync.current?.id === draft.id) throw new Error('The draft is syncing. Wait for it to finish.');
     await persist(() => ({ ...editableDraft(draft.id), fields: draft.fields, status: 'waiting', error: undefined,
       savedAt: new Date().toISOString() }));
-  }
-  async function cancelDraftPhoto(draft: Draft) {
-    if (requestingPhoto.current.has(draft.id)) throw new Error('Wait for the current analysis request to finish.');
-    const current = getStored(draft.id);
-    if (current?.analysis?.state === 'waiting') {
-      await persist({ ...current, analysis: { ...current.analysis, state: 'cancelled' } });
-    }
   }
   async function discardDraft(draft: Draft) {
     if (syncing.current?.id === draft.id || accountSync.current?.id === draft.id) throw new Error('Wait for the active upload before discarding this draft.');
@@ -519,29 +463,25 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
       openCase={openCase} openAdvisories={()=>{ show({name:'inbox'}); setAnnouncement(true); }} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
-      openStation={id => show({ name: 'station', id })} refreshVersion={accessVersion} />}
+      refreshVersion={accessVersion} />}
     {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics owner={owner} online={online} admin={profile.role === 'administrator'} />}
-    {(screen.name === 'stations' || screen.name === 'station') && profile.role !== 'farmer' &&
-      <Stations owner={owner} online={online} admin={profile.role === 'administrator'} id={screen.name === 'station' ? screen.id : undefined}
-        open={id => show(id ? { name: 'station', id } : { name: 'stations' })} />}
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
       <ContentPage profile={profile} online={online} key={screen.name} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion} profile={profile} online={online} open={openCase} />}
-    {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} openStation={id=>show({name:'station',id})} />}
+    {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} />}
     {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Title title="Saved drafts" /><Skeleton label="Unlocking drafts…" /></Page>
       : draftsError ? <Page><Title title="Saved drafts" /><Message text={draftsError} error />
         <Button label="Retry opening drafts" onPress={async () => {
           setDraftsLoading(true);
           try { const data = await loadDrafts(owner); draftsRef.current = data; setDrafts(data); setDraftsError(''); }
           catch (error) { setDraftsError(errorText(error)); } finally { setDraftsLoading(false); }
-        }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount}
-      analysisWaiting={analysisWaiting} cancelAnalysis={async () => { await cancelPendingAnalysis(owner); setAnalysisWaiting(0); }} />)}
-    {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress} guideEnabled={guideEnabled.current}
-      edit={changes => editDraft(draft.id, changes)} close={() => show({ name: 'drafts' })} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase} cancelPhoto={cancelDraftPhoto}
+        }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount} />)}
+    {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress}
+      edit={changes => editDraft(draft.id, changes)} close={() => show({ name: 'drafts' })} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={(current, remote) => useRemote(current, remote, true)} />}
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + announcement} owner={owner} online={online} openCase={openCase}
-      admin={profile.role === 'administrator'} announcements={announcement} openStation={id => show({ name:'station',id })} />}
+      admin={profile.role === 'administrator'} announcements={announcement} />}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} changePush={async enabled => {
         if (enabled) { await enablePush(owner, true); setPushOn(true); }
@@ -549,14 +489,12 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       }} />}
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
-    {screen.name === 'modules' && profile.role === 'administrator' && <ModuleSettings owner={owner} online={online} onChange={flags.refresh} />}
     {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
       marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: 740,
       borderRadius: 23, justifyContent: 'center' }}>
       {navItems.map((item,index) => {
         const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
-          || (item.name === 'map' && ['stations','station'].includes(screen.name))
           || (item.name === 'profile' && ['accounts','audit','privacy','terms'].includes(screen.name));
         return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
           onPress={() => { navigationSound(index / Math.max(navItems.length-1,1)*2-1); show({ name: item.name }); }} style={{ flexBasis: width / fontScale < 280 ? '33%' : '20%', minHeight: 52,
@@ -601,7 +539,6 @@ function Root() {
     await dropSecret(deviceIdentityKey);
     await dropSecret(profileKey(id));
     await clearAuthSession();
-    await cancelPendingAnalysis(id).catch(() => undefined);
     await clearCache(id).catch(() => undefined);
     lockWorkspace(id);
   }), [writeIdentity]);

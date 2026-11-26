@@ -179,8 +179,8 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
   </Card></>;
 }
 
-export function Inbox({ owner, online, openCase, openStation, announcements, admin }: {
-  owner: string; online: boolean; openCase: (id: string) => void; openStation: (id:string) => void; announcements:boolean; admin:boolean;
+export function Inbox({ owner, online, openCase, announcements, admin }: {
+  owner: string; online: boolean; openCase: (id: string) => void; announcements:boolean; admin:boolean;
 }) {
   const [page, setPage] = useState(1);
   const t = useCopy();
@@ -194,13 +194,12 @@ export function Inbox({ owner, online, openCase, openStation, announcements, adm
   async function open(item: Notice) {
     setMessage('');
     try {
-      if (!item.incident_id && !item.station_id) {
+      if (!item.incident_id) {
         await mark({ id: item.id }); result.refresh(); return;
       }
       const target = await api<import('./contracts').NoticeTarget>(owner, '/notifications/' + item.id + '/target');
       if (!item.read_at) await mark({ id: item.id });
-      if (target.station_id) openStation(target.station_id);
-      else if (target.incident_id) openCase(target.incident_id);
+      if (target.incident_id) openCase(target.incident_id);
     } catch (error) { setMessage(errorText(error)); }
   }
   const cards = online ? result.data?.items : [];
@@ -225,7 +224,7 @@ export function Inbox({ owner, online, openCase, openStation, announcements, adm
       <Pressable accessibilityRole="button" accessibilityHint={item.incident_id ? 'Checks your access and opens the report' : 'Marks this update as read'}
         onPress={() => { void open(item); }} style={{ padding: 10, minHeight: 60, flexDirection: 'row', alignItems: 'flex-start', gap: 11 }}>
         <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white }}>
-          <Icon name={item.station_id ? 'radio' : item.event_type === 'mao_advisory' ? 'book' : item.read_at ? 'inbox' : 'bell'} size={20} />
+          <Icon name={item.event_type === 'mao_advisory' ? 'book' : item.read_at ? 'inbox' : 'bell'} size={20} />
         </View>
         <View style={{ flex: 1, gap: 6 }}>
           <Text style={s.label}>{item.event_type === 'mao_advisory' ? item.title : t(item.title)}</Text>
@@ -235,7 +234,7 @@ export function Inbox({ owner, online, openCase, openStation, announcements, adm
           </Text>{item.reference_number && !item.message.includes(item.reference_number) && <Badge>{item.reference_number}</Badge>}
           {!item.read_at && <Badge>Unread</Badge>}</View>
         </View>
-        {(item.incident_id || item.station_id) && <Icon name="next" size={17} />}
+        {item.incident_id && <Icon name="next" size={17} />}
       </Pressable>
       {item.read_at && <Button label="Mark unread" tone="quiet" onPress={async () => {
         try { await mark({ id: item.id, read: false }); result.refresh(); } catch (error) { setMessage(errorText(error)); }

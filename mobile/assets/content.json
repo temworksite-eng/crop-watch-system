@@ -351,14 +351,6 @@
       },
       {
         "type": "h2",
-        "text": "Optional photo research"
-      },
-      {
-        "type": "p",
-        "text": "If the research pilot is opened, Farmers can choose whether a specific submitted photo may be analysed by a validated research model. Consent may be withdrawn in the case. Separate permission is required for model training. A Technician records verified findings through the normal case workflow."
-      },
-      {
-        "type": "h2",
         "text": "Contact and notifications"
       },
       {

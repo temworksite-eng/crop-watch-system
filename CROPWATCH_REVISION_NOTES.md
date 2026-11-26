@@ -1,4 +1,4 @@
-> Latest: see [Profile and UI update](PROFILE_UI_UPDATE.md) and [its test results](PROFILE_UI_TEST_RESULTS.md). For an existing installation with the first five migrations applied, run only the new sixth migration before deploying this version.
+> Historical revision notes. Use [the current Build 11 candidate guide](docs/BUILD11_CLEANUP.md) for this cleanup.
 
 # CropWatch Caraga usability update
 
