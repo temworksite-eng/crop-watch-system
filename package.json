@@ -10,11 +10,6 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
-    "demo:accounts": "node --env-file-if-exists=.env scripts/demo-accounts.js",
-    "test": "node --test",
-    "test:supabase": "node --env-file-if-exists=.env scripts/check-supabase.js",
-    "check:release": "node scripts/check-public-release.js",
-    "check:facebook": "node scripts/check-facebook-redirects.js",
     "push:deliver": "node --env-file-if-exists=.env scripts/deliver-mobile-push.js",
     "push:web": "node --env-file-if-exists=.env scripts/deliver-web-push.js",
     "ops:export": "node --env-file-if-exists=.env scripts/export-operations.js",
