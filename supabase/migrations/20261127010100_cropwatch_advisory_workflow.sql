@@ -1526,7 +1526,8 @@ begin
       'permissions',coalesce((select jsonb_agg(to_jsonb(g)) from cropwatch_private.advisory_permissions g where r='administrator' or g.profile_id=actor),'[]'::jsonb),
       'items',coalesce((select jsonb_agg(to_jsonb(x) order by x.is_archived, x.priority_order desc,x.created_at desc,x.id) from (
         select n.id,n.title,n.message,n.audience,n.priority,n.category,n.crop,n.area_code,n.expires_on,
-          n.created_at,n.archived_at,n.revision,n.reference_url,n.attachment_url,n.attachment_path,n.attachment_name,n.state,n.publish_on,n.published_at,
+          n.created_at,n.archived_at,n.revision,n.reference_url,n.attachment_url,n.attachment_path,n.attachment_name,n.state,n.publish_on,
+          to_char(n.published_at at time zone 'Asia/Manila','YYYY-MM-DD"T"HH24:MI:SS.MS') || '+08:00' as published_at,
           case when n.published_at is null then null else coalesce(p.full_name,'Municipal Agriculture Office') end as authority,
           n.archived_at is not null or coalesce(n.expires_on,today)<today as is_archived,
           n.author_id=actor and n.state in ('draft','review') and n.archived_at is null

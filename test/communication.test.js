@@ -66,6 +66,7 @@ test('scoped bulletins and support across roles',async t=>{
     await assert.rejects(rpc(tech2,'approve',{id:data.id,revision:3}),{code:'42501'});
     const published=(await rpc(farmer,'detail',{id:data.id})).items[0];
     assert.equal(published.state,'published');
+    assert.match(published.published_at,/\+08:00$/);
     assert.equal(published.attachment_path,file);
     assert.equal(published.authority,'Fictional technician');
     assert.equal((await rpc(other,'list')).items.length,0);

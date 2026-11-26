@@ -56,10 +56,8 @@ export function fieldRoutes(config, requireSession, clients) {
     if (!['30', '90', '365'].includes(raw)) throw new HttpError(422, 'Choose a 30, 90, or 365 day reporting period.');
     const args = { p_days:Number(raw) };
     const result = mutationData(await req.db.rpc('cw_case_analytics',args));
-    // Historical metrics remain stored in the database.
-  result.groups = result.groups.filter(row => row.kind !== 'suspected');
-  delete result.counts.has_symptoms;
-  result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));
+    // Older installed apps still read historical metrics. Current screens and exports omit them.
+    result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));
     return result;
   }
   router.get('/analytics', requireSession, staff, writeLimit, async (req, res) => res.json(await analytics(req)));
