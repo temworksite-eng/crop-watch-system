@@ -25,7 +25,7 @@ export type Case = {
   history: { to_status: string; rejection_reason?: string; remarks?: string; created_at: string; case_action_id?: string }[];
   assignment?: { technician_id: string; assigned_by: string; technician_name: string; administrator_name: string };
 };
-export type Notice = { id: string; incident_id: string | null; reference_number?: string; event_type?: string; title: string; message: string; created_at: string; read_at: string | null };
+export type Notice = { advisory_id?: string; id: string; incident_id: string | null; reference_number?: string; event_type?: string; title: string; message: string; created_at: string; read_at: string | null };
 export type DirectoryUser = Profile & { active: boolean; created_at: string };
 export type AuditEvent = { id: string; action: string; created_at: string; actor?: { full_name: string }; subject?: { full_name: string }; details?: Record<string, string | number | boolean> };
 export type FieldKey = 'province_code' | 'municipality_code' | 'barangay_code' | 'barangay_name' | 'barangay_id'
@@ -43,4 +43,4 @@ export type Snapshot = { fields: Fields; files: FileInfo[] };
 export type ServerDraft = { submission_key: string; version: number; snapshot: Snapshot; updated_at: string };
 export type PushRegistration = { id: string; key: string; session: string; owner: string };
 
-export type NoticeTarget = { incident_id?:string; announcement?:boolean };
+export type NoticeTarget = { advisory_id?: string; incident_id?:string; announcement?:boolean };

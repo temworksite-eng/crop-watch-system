@@ -44,10 +44,10 @@ module.exports = {
     icon: './assets/icon.png',
     android: {
       package: packageId,
-      versionCode: 12,
+      versionCode: 13,
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
-      blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.SYSTEM_ALERT_WINDOW'],
+      blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
       ...(googleServicesFile ? { googleServicesFile } : {}),
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',

@@ -103,7 +103,7 @@ export function accountRoutes(config, clients, requireSession) {
     if (!['', 'read', 'unread'].includes(state)) throw new HttpError(422, 'Choose a valid notification filter.');
     const scope = req.query.scope ?? '';
     if (!['','reports','updates','announcements'].includes(scope)) throw new HttpError(422, 'Choose a valid inbox category.');
-    let list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id', { count: 'exact' })
+    let list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id, advisory_id', { count: 'exact' })
       .order('created_at', { ascending: false }).order('id').range(start, start + (compact ? 3 : pageSize - 1));
     if (state) list = state === 'unread' ? list.is('read_at', null) : list.not('read_at', 'is', null);
     if (scope === 'reports') list = list.not('incident_id','is',null);
@@ -125,10 +125,13 @@ export function accountRoutes(config, clients, requireSession) {
   router.post('/notifications/read', requireSession, async (req, res) => {
     const id = req.body?.id;
     if (id !== undefined && !isUuid(id)) throw new HttpError(422, 'Choose a valid notification.');
+    const advisoryId = req.body?.advisoryId;
+    if (advisoryId !== undefined && (!id || !isUuid(advisoryId))) throw new HttpError(422, 'Choose a valid advisory notification.');
     const unread = req.body?.read === false;
     if (unread && !id) throw new HttpError(422, 'Choose one notification to mark unread.');
     let update = req.db.from('notifications').update({ read_at: unread ? null : new Date().toISOString() });
     if (id) update = update.eq('id', id); else update = update.is('read_at', null);
+    if (advisoryId) update = update.eq('advisory_id', advisoryId);
     const updated = dataOf(await update.select('id'));
     if (id && !updated.length) throw new HttpError(404, 'This notification is unavailable.');
     res.sendStatus(204);

@@ -43,6 +43,11 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
     ]);
     return { overview, work: work.totals, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
   }, [profile.id, online, refreshVersion]);
+  const advisories = useResource(
+    signal => online ? api<{items:{id:string;title:string;priority:string;state:string;is_archived:boolean}[]}>(profile.id,'/field-tools/advisories',{signal}) : Promise.resolve(undefined),
+    [profile.id,online,refreshVersion],
+  );
+  const recentAdvisories = advisories.data?.items.filter(item=>!item.is_archived && (profile.role !== 'farmer' || item.state==='published')).slice(0,2);
   const data = result.data;
   const farmer = profile.role === 'farmer';
   const technician = profile.role === 'technician';
@@ -61,17 +66,17 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
   return <Page>
     <View style={{ borderRadius: 24, minHeight: 212, overflow: 'hidden', backgroundColor: colors.forest }}>
       <FieldHero online={online} />
-      <View style={{ marginTop: 'auto', padding: 18, flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
-        <View style={{ flex:1,minWidth:0,gap:4,padding:12,borderRadius:14,backgroundColor:'rgba(255,254,250,0.94)',borderWidth:1,borderColor:colors.white }}>
-          <Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:24 }]}>{t('Welcome')}, {profile.full_name.trim().split(/\s+/u)[0]}</Text>
-          <Text style={[s.muted, { color: colors.muted }]}>{t(roleName[profile.role])} · Caraga</Text>
-        </View>
+      <View style={{ marginTop: 'auto', padding: 12 }}>
+        <View style={{ flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:14,backgroundColor:'rgba(255,254,250,0.94)',borderWidth:1,borderColor:colors.white }}>
+          <View style={{flex:1,minWidth:0,gap:4}}><Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:24 }]}>{t('Welcome')}, {profile.full_name}</Text>
+          <Text style={[s.muted, { color: colors.muted }]}>{t(roleName[profile.role])} · Caraga</Text></View>
         <Pressable onPress={() => go('inbox')} accessibilityRole="button"
           accessibilityLabel={t('Activity inbox') + (data?.unread ? ', ' + data.unread + ' unread' : '')}
-          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
+          style={{ flexShrink:0,width: 48, height: 48, borderRadius: 24, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="bell" />
-          {!!data?.unread && <View style={{ position: 'absolute', top: 7, right: 8, backgroundColor: colors.leaf, width: 8, height: 8, borderRadius: 4 }} />}
+          {!!data?.unread && <View style={{ position: 'absolute', top: 7, right: 8, backgroundColor: colors.leaf, minWidth:18,minHeight:18,paddingHorizontal:3,borderRadius:9,alignItems:'center',justifyContent:'center' }}><Text style={{color:colors.white,fontWeight:'800',fontSize:10}}>{data.unread>99?'99+':data.unread}</Text></View>}
         </Pressable>
+        </View>
       </View>
     </View>
     <Card title={farmer ? 'My reports' : technician ? 'My assignments' : 'Case monitoring'}>
@@ -108,11 +113,16 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
         : <Text style={s.muted}>No reports are available yet.</Text>}
       <Button label="View all" tone="quiet" onPress={() => go('cases')} />
     </Card>}
+    <Card title="Agricultural advisories">
+      {recentAdvisories?.map(item=><Text key={item.id} style={s.text} numberOfLines={2}>
+        {item.priority==='urgent' ? 'Urgent · ' : item.priority==='warning' ? 'Warning · ' : ''}{item.title}
+      </Text>)}
+      <Button icon="book" tone="secondary" label="View all advisories" onPress={openAdvisories} />
+    </Card>
     <Card title={farmer ? 'Knowledge Center' : 'Workspace tools'}>
       <ActionGrid>
       {farmer ? <Button icon="book" label="Browse crop resources" tone="secondary" onPress={() => go('resources')} /> :
         <Button icon="bars" label="Report analytics" tone="secondary" onPress={() => go('analytics')} />}
-      <Button icon="bell" tone="secondary" label="Agricultural advisories" onPress={openAdvisories} />
       {profile.role === 'administrator' && <Button icon="profile" label="Manage accounts" tone="secondary" onPress={() => go('accounts')} />}
       {profile.role === 'administrator' && <Button icon="reports" label="Staff activity" tone="secondary" onPress={() => go('audit')} />}
       </ActionGrid>

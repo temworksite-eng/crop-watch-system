@@ -26,10 +26,12 @@ function navigation(profile, language) {
     ? [[rolePaths[profile.role], l('dashboard'), 'dashboard'], ['/farmer/report', l('reportShort'), 'plus'], ['/farmer/reports', l('reports'), 'reports']]
     : [[rolePaths[profile.role], l('dashboard'), 'dashboard'], [rolePaths[profile.role] + '/reports', l('queue'), 'queue'],
       profile.role === 'administrator' ? ['/administrator/users', l('users'), 'user'] : ['/monitoring', l('map'), 'map']];
-  const active = path.startsWith('/incidents/') ? rolePaths[profile.role] + '/reports' : path;
+  primary.push(['/notifications', l('notifications'), 'bell']);
+  const reportsPath = profile.role === 'farmer' ? '/farmer/reports' : rolePaths[profile.role] + '/reports';
+  const active = path.startsWith('/incidents/') ? reportsPath : path;
   const sidebar = document.querySelector('#work-sidebar');
   sidebar.innerHTML = `<div class="side-inner"><p class="eyebrow">${escapeHtml(roleLabels[profile.role])}</p>
-    <nav class="mobile-work-actions" aria-label="${escapeHtml(l('primaryNavigation'))}">${primary.map(([href, name, symbol]) => `<a href="${href}" ${path === href ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('')}</nav>
+    <nav class="mobile-work-actions" aria-label="${escapeHtml(l('primaryNavigation'))}">${primary.map(([href, name, symbol]) => `<a href="${href}" ${active === href ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('')}</nav>
     <details class="workspace-menu"><summary>${escapeHtml(l('moreOptions'))} ${icon('chevron')}</summary>
     <nav aria-label="Workspace navigation">${links.map(([href, name, symbol]) => `<a class="side-link ${primary.some(([url]) => url === href) ? 'primary-work-link' : ''}" href="${href}" ${active === href ? 'aria-current="page"' : ''}>
       <span class="nav-icon">${icon(symbol)}</span> ${escapeHtml(name)}</a>`).join('')}</nav></details></div>`;

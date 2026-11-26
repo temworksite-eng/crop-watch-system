@@ -80,7 +80,7 @@ export async function renderCase(main, profile, id) {
       <div class="work-heading case-heading"><div>
         <a class="back-link" href="${back}">← ${backLabel}</a>
         <p class="eyebrow"><span>${incident.verified_at ? 'Verified incident' : 'Suspected incident'}</span> · <span data-user-content>${escapeHtml(incident.reference_number)}</span></p>
-        <h1 data-user-content>${escapeHtml(incident.crop)}</h1><p><span data-user-content>${escapeHtml(incident.location.label)}</span> · <span>${escapeHtml(incident.suspected_type)}</span></p>
+        <h1 data-user-content>${escapeHtml(incident.crop)}</h1><p><span data-user-content>${escapeHtml(incident.location.label)}</span></p>
         ${incident.location.match === 'pending' ? '<p class="case-location-note">Location needs verification</p>' : ''}
       </div>${statusBadge(incident.status)}</div>
       ${farmer ? `<section class="status-guidance ${incident.status === 'Needs More Information' ? 'attention-urgent' : ''}" aria-label="What happens next">
@@ -96,13 +96,10 @@ export async function renderCase(main, profile, id) {
               <div><dt>Date observed</dt><dd>${dateText(incident.observed_on)}</dd></div>
               <div><dt>Submitted</dt><dd>${dateText(incident.created_at, true)}</dd></div>
               ${incident.verified_at ? `<div><dt>Verified</dt><dd>${dateText(incident.verified_at, true)}</dd></div>` : ''}
-              ${incident.suspected_issue ? `<div><dt>Suspected issue</dt><dd data-user-content>${escapeHtml(incident.suspected_issue)}</dd></div>` : ''}
-              ${incident.location_notes ? `<div><dt>Approximate area</dt><dd data-user-content>${escapeHtml(incident.location_notes)}</dd></div>` : ''}
               <div><dt>Reported by</dt><dd>${personLink(reportingPerson, reporter || 'Reporting farmer')}</dd></div>
               <div><dt>Farmer phone number</dt><dd>${phoneLinks(reportingPerson?.phone)}</dd></div>
             </dl>
-            ${incident.symptoms ? `<h3>Observed symptoms</h3><p class="long-text" data-user-content>${escapeHtml(incident.symptoms)}</p>` : ''}
-            <h3>Farmer’s suspected concern</h3>
+            <h3>Farmer’s observation</h3>
             <p class="long-text" data-user-content>${escapeHtml(incident.description)}</p>
             ${photos.map((photo) => photoCard(base, photo)).join('')}
             ${mediaCards(reportMedia, base)}

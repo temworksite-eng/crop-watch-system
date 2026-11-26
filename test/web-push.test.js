@@ -144,18 +144,15 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   let calls = 0;
   const accepted = await run(async (seen,body,options) => {
     calls++;
-    assert.deepEqual(seen,subB);
     assert.deepEqual(Object.keys(JSON.parse(body)).sort(),['message','notificationId']);
     assert.ok(!body.includes('Private'));
     assert.equal(options.topic.length,32);
+    if (seen.endpoint===subA.endpoint) throw Object.assign(new Error('Temporary'),{statusCode:503});
+    assert.deepEqual(seen,subB);
   });
   assert.equal(accepted.accepted,1);
-  assert.equal(calls,1);
-  await db.exec('delete from cropwatch_private.push_quiet_hours; update cropwatch_private.web_push_deliveries set available_at=now()');
-  assert.equal((await run(async seen => {
-    assert.deepEqual(seen,subA);
-    throw Object.assign(new Error('Temporary'),{statusCode:503});
-  })).retry,1);
+  assert.equal(accepted.retry,1);
+  assert.equal(calls,2);
   await db.exec('update cropwatch_private.web_push_deliveries set available_at=now()');
   assert.equal((await run(async () => {throw Object.assign(new Error('Expired'),{statusCode:410});})).unregistered,1);
   await notice(two);

@@ -1,6 +1,4 @@
-import { BulletinBoard } from './Bulletins';
 import { DisplayOptions } from './Display';
-import { QuietHours } from './AlertOptions';
 import { useCopy } from "./copy";
 import { useState } from 'react';
 import { Alert, Linking, Pressable, Switch, Text, View } from 'react-native';
@@ -92,7 +90,6 @@ function PushToggle({ pushOn, change, online, owner }: { pushOn: boolean; change
         catch (error) { setFeedback(errorText(error)); } finally { setBusy(false); }
       }} />}
     <Message text={feedback} />
-    {online && available.data?.available && <QuietHours owner={owner} />}
     {/permission|notification settings/i.test(feedback) && <Button label="Open Android notification settings" tone="quiet" onPress={() => {
       void Linking.openSettings().catch(() => setFeedback('Open the CropWatch app settings in Android.'));
     }} />}
@@ -181,13 +178,13 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
   </Card></>;
 }
 
-export function Inbox({ owner, online, openCase, announcements, admin }: {
-  owner: string; online: boolean; openCase: (id: string) => void; announcements:boolean; admin:boolean;
+export function Inbox({ owner, online, openCase, openAdvisory }: {
+  owner: string; online: boolean; openCase: (id: string) => void; openAdvisory:(id?:string)=>void;
 }) {
   const [page, setPage] = useState(1);
   const t = useCopy();
   const [filter, setFilter] = useState('');
-  const [scope,setScope] = useState(announcements?'announcements':'');
+  const [scope,setScope] = useState('');
   const [message, setMessage] = useState('');
   const result = useResource(async signal => {
     if (online) return api<ResultPage<Notice>>(owner, '/notifications?' + new URLSearchParams({ page: String(page), state: filter, scope }).toString(), { signal });
@@ -196,12 +193,13 @@ export function Inbox({ owner, online, openCase, announcements, admin }: {
   async function open(item: Notice) {
     setMessage('');
     try {
-      if (!item.incident_id) {
+      if (!item.incident_id && item.event_type !== 'mao_advisory') {
         await mark({ id: item.id }); result.refresh(); return;
       }
       const target = await api<import('./contracts').NoticeTarget>(owner, '/notifications/' + item.id + '/target');
       if (!item.read_at) await mark({ id: item.id });
       if (target.incident_id) openCase(target.incident_id);
+      else if (target.announcement) openAdvisory(target.advisory_id);
     } catch (error) { setMessage(errorText(error)); }
   }
   const cards = online ? result.data?.items : [];
@@ -212,7 +210,6 @@ export function Inbox({ owner, online, openCase, announcements, admin }: {
       }} />
       <Button label="Refresh" tone="quiet" disabled={!online || result.loading} onPress={result.refresh} />
     </View>
-    {scope === 'announcements' && online && <BulletinBoard owner={owner} admin={admin} />}
     <View style={s.row}>{[['','All'],['reports','My reports'],['updates','Updates'],['announcements','Announcements']].map(([key,label]) =>
       <Button key={key} tone={scope===key?'primary':'secondary'} label={label} onPress={() => { setScope(key);setPage(1); }} />)}
     </View>
@@ -223,7 +220,7 @@ export function Inbox({ owner, online, openCase, announcements, admin }: {
     <Message text={online ? result.error || message : undefined} error />
     {cards?.map(item => <View key={item.id} style={{ borderRadius: 16, padding: 4, borderWidth: 1,
       borderColor: item.read_at ? colors.line : colors.leaf, backgroundColor: item.read_at ? colors.white : colors.sage }}>
-      <Pressable accessibilityRole="button" accessibilityHint={item.incident_id ? 'Checks your access and opens the report' : 'Marks this update as read'}
+      <Pressable accessibilityRole="button" accessibilityHint={item.incident_id ? 'Checks your access and opens the report' : item.event_type === 'mao_advisory' ? 'Opens the advisory' : 'Marks this update as read'}
         onPress={() => { void open(item); }} style={{ padding: 10, minHeight: 60, flexDirection: 'row', alignItems: 'flex-start', gap: 11 }}>
         <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white }}>
           <Icon name={item.event_type === 'mao_advisory' ? 'book' : item.read_at ? 'inbox' : 'bell'} size={20} />

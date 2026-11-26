@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
-import { barangays, municipalities, reportLocation } from '../geography.js';
+import { municipalities, reportLocation } from '../geography.js';
 import { roleRequired } from '../middleware/session.js';
 import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
+import { registerAdvisoryRoutes } from './advisories.js';
 import { readCase } from './incidents.js';
 import { csvRows, filteredReports, reportFilters } from './report-filters.js';
 
@@ -19,31 +20,23 @@ const tech = roleRequired('technician');
 
 export function analyticsCsv(result) {
   const rows = [['Metric', 'Group', 'Value']];
-  for (const [name, value] of Object.entries(result.counts)) rows.push(['Counts', name, value]);
+  for (const [name, value] of Object.entries(result.counts)) if (name !== 'has_symptoms') rows.push(['Counts', name, value]);
   for (const [name, value] of Object.entries(result.timing)) rows.push(['Timing in hours or sample count', name, value]);
   rows.push(['Reporting period', 'Days', result.days], ['Cases', 'Reassignment events', result.reassignments]);
-  const titles = { crop: 'Reports by crop', suspected: 'Farmer suspected category', verified: 'Technician verified category',
+  const titles = { crop: 'Reports by crop', verified: 'Technician verified category',
     conditions: 'Technician verified condition', status: 'Current case status', period: 'Submission month', workload: 'Open assigned cases' };
-  result.groups.forEach(({ kind, label, total }) => rows.push([titles[kind] || kind, label, total]));
+  result.groups.filter(row => row.kind !== 'suspected').forEach(({ kind, label, total }) => rows.push([titles[kind] || kind, label, total]));
   result.geography.forEach(({ label, total }) => rows.push(['Current-year municipality, suppressed below five distinct Farmers', label, total]));
   return csvRows(rows);
 }
 
-export function fieldRoutes(config, requireSession) {
+export function fieldRoutes(config, requireSession, clients) {
   const router = Router();
   const writeLimit = fieldLimit();
 
-  router.get('/push/quiet-hours', requireSession, async (req,res) => {
-    res.json({ quiet:mutationData(await req.db.rpc('cw_quiet_hours', { p_write:false,p_start:null,p_end:null })) });
-  });
-  router.patch('/push/quiet-hours', requireSession, writeLimit, async (req,res) => {
-    const { start, end } = req.body ?? {};
-    if (!(start === null && end === null) && (!Number.isInteger(start) || !Number.isInteger(end)
-      || start < 0 || start > 1439 || end < 0 || end > 1439 || start === end)) {
-      throw new HttpError(422, 'Choose different quiet-hour start and end times.');
-    }
-    res.json({ quiet:mutationData(await req.db.rpc('cw_quiet_hours', { p_write:true,p_start:start,p_end:end })) });
-  });
+  // Older installed clients may still open their notification settings.
+  router.get('/push/quiet-hours', requireSession, (req,res) => res.json({ quiet:null }));
+  router.patch('/push/quiet-hours', requireSession, writeLimit, (req,res) => res.json({ quiet:null }));
   router.get('/field-tools/support',requireSession,async(req,res)=>{
     res.set('Cache-Control','no-store').json({items:dataOf(await req.db.rpc('cw_support',{op:'list',a:{}}))});
   });
@@ -57,48 +50,16 @@ export function fieldRoutes(config, requireSession) {
     if(!isUuid(req.params.id)) throw new HttpError(422,'Invalid support reference.');
     mutationData(await req.db.rpc('cw_support',{op:'resolve',a:{id:req.params.id}})); res.status(204).end();
   });
-  router.get('/field-tools/advisories', requireSession, async (req,res) => {
-    res.set('Cache-Control','no-store').json(dataOf(await req.db.rpc('cw_bulletins',{op:'list',a:{}})));
-  });
-  router.put('/field-tools/advisories/area', requireSession, writeLimit, async (req,res) => {
-    const { city = null, village = null } = req.body || {};
-    if ((city !== null && !municipalities.has(city)) || (village !== null && (!city || barangays.get(village)?.municipalityCode !== city))) {
-      throw new HttpError(422,'Choose a Caraga municipality and a barangay within it.');
-    }
-    mutationData(await req.db.rpc('cw_bulletins',{op:'subscribe',a:{city,village}})); res.status(204).end();
-  });
-  router.post('/field-tools/advisories/:id/archive', requireSession, admin, writeLimit, async (req,res) => {
-    if (!isUuid(req.params.id) || req.body?.confirmed !== true) throw new HttpError(422,'Confirm this advisory archive.');
-    res.json({ id:mutationData(await req.db.rpc('cw_bulletins',{op:'archive',a:{id:req.params.id}})) });
-  });
-  async function saveBulletin(req,res) {
-    const { id, title, message, confirmed } = req.body ?? {};
-    if (!isUuid(id) || confirmed !== true || typeof title !== 'string' || typeof message !== 'string'
-      || /[\x00-\x1f\x7f]/.test(title) || /[\x00-\x08\x0b-\x1f\x7f]/.test(message)
-      || title.trim().length < 3 || title.trim().length > 100 || message.trim().length < 10 || message.trim().length > 1200) {
-      throw new HttpError(422, 'Confirm the advisory title and message.');
-    }
-    const { audience = 'all', priority = 'normal', area = '', expires = '', reference = '', revision } = req.body;
-    const edit = req.method === 'PATCH';
-    if ((edit && (id !== req.params.id || !Number.isInteger(revision) || revision < 1)) ||
-        (reference !== '' && (typeof reference !== 'string' || reference.length > 500 ||
-        !/^https:\/\/(?:[a-z0-9-]+\.)*(?:gov\.ph|irri\.org|fao\.org)\/[^\s]*$/u.test(reference)))) {
-      throw new HttpError(422,'Choose an official HTTPS reference on gov.ph, irri.org or fao.org and a current advisory.');
-    }
-    if (!['all','farmer','technician','administrator'].includes(audience) || !['normal','important','urgent'].includes(priority)
-      || (area !== '' && !municipalities.has(area) && !barangays.has(area))
-      || (expires !== '' && (typeof expires !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(expires) || !Number.isFinite(Date.parse(expires))
-      || new Date(expires).toISOString().slice(0,10) !== expires))) throw new HttpError(422,'Check the advisory area, audience, priority and expiry.');
-    res.status(edit ? 200 : 201).json({ id:mutationData(await req.db.rpc('cw_bulletins',{op:edit?'edit':'publish',a:{id,title,message,audience,priority,area,expires,reference,revision}})) });
-  }
-  router.post('/field-tools/advisories',requireSession,admin,writeLimit,saveBulletin);
-  router.patch('/field-tools/advisories/:id',requireSession,admin,writeLimit,saveBulletin);
+  registerAdvisoryRoutes(router, requireSession, writeLimit, clients);
   async function analytics(req) {
     const raw = req.query.days ?? '90';
     if (!['30', '90', '365'].includes(raw)) throw new HttpError(422, 'Choose a 30, 90, or 365 day reporting period.');
     const args = { p_days:Number(raw) };
     const result = mutationData(await req.db.rpc('cw_case_analytics',args));
-    result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));
+    // Historical metrics remain stored in the database.
+  result.groups = result.groups.filter(row => row.kind !== 'suspected');
+  delete result.counts.has_symptoms;
+  result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));
     return result;
   }
   router.get('/analytics', requireSession, staff, writeLimit, async (req, res) => res.json(await analytics(req)));

@@ -25,7 +25,7 @@ export function recentNotifications(refresh = false) {
 export function notificationItems(items, compact = false) {
   return items.length ? '<ul class="notification-list">' + items.map((item) => {
     const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '')
-      : item.event_type === 'mao_advisory' ? '/notifications?scope=announcements' : '/profile';
+      : item.event_type === 'mao_advisory' ? (item.advisory_id ? '/advisories?id=' + encodeURIComponent(item.advisory_id) + '&notice=' + encodeURIComponent(item.id) : '/advisories') : '/profile';
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.title)}</strong><span ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.message)}</span>
       <time datetime="${escapeHtml(item.created_at)}">${dateText(item.created_at, true)}</time></a>
@@ -174,6 +174,13 @@ function bindLanguage(profile) {
       catch(error) { notice(feedback,error.message,'warning'); }
     });
   }
+}
+
+export function mountDashboardBell(slot) {
+  void siteContext.then(() => {
+    const bell = header?.querySelector('.glass-bell');
+    if (slot?.isConnected && bell) slot.append(bell);
+  }).catch(() => undefined);
 }
 
 function bindAccount() {

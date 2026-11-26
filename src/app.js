@@ -67,7 +67,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 12 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 13 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.set('Cache-Control', 'no-cache');
     file(res, 'cropwatch-worker.js');
@@ -88,7 +88,7 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
-    fieldRoutes(config, requireSession),
+    fieldRoutes(config, requireSession, clients),
   ];
   mobile.use(...sharedApi);
   mobile.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
@@ -151,7 +151,8 @@ export function createApp(config = readConfig()) {
   app.get('/notifications/open/:id', protectedPage, async (req, res) => {
     const target = await noticeTarget(req, config, req.params.id);
     res.redirect(303, target.incident_id ? '/incidents/' + encodeURIComponent(target.incident_id)
-      : '/notifications?scope=announcements');
+      : target.advisory_id ? '/advisories?id=' + encodeURIComponent(target.advisory_id) + '&notice=' + encodeURIComponent(req.params.id)
+      : '/advisories');
   });
   app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit', '/administrator/settings'],
     protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));

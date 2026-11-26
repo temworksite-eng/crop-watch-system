@@ -46,7 +46,7 @@ export function filteredReports(query, filters, role) {
     ? ['Assigned', 'Under Investigation', 'Verified'] : ['Submitted', 'Under Review', 'Resolved']);
   if (work === 'follow-up') query = query.in('status', ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Verified'])
     .lte('updated_at', new Date(Date.now() - 7 * 86400000).toISOString());
-  if (q) query = query.or('reference_number.ilike.*' + q + '*,crop.ilike.*' + q + '*,suspected_issue.ilike.*' + q + '*,barangay_name.ilike.*' + q + '*');
+  if (q) query = query.or('reference_number.ilike.*' + q + '*,crop.ilike.*' + q + '*,barangay_name.ilike.*' + q + '*');
   if (crop) query = query.ilike('crop', '%' + crop + '%');
   if (status) query = query.eq('status', status);
   if (suspected) query = query.eq('suspected_type', suspected);
@@ -71,11 +71,11 @@ export function csvRows(rows) {
 
 export function reportCsv(incidents) {
   return csvRows([
-    ['Reference', 'Crop', 'Suspected category', 'Suspected issue', 'Barangay', 'City or municipality', 'Province',
+    ['Reference', 'Crop', 'Barangay', 'City or municipality', 'Province',
       'Location match', 'Observed date', 'Case status', 'Verified date', 'Submitted timestamp'],
     ...incidents.map((i) => {
       const area = reportLocation(i);
-      return [i.reference_number, i.crop, i.suspected_type, i.suspected_issue, area.barangay, area.municipality, area.province,
+      return [i.reference_number, i.crop, area.barangay, area.municipality, area.province,
         { catalog: 'PSGC barangay', pending: 'Needs location verification', legacy: 'Earlier reporting area' }[area.match],
         i.observed_on, i.status, i.verified_at, i.created_at];
     }),

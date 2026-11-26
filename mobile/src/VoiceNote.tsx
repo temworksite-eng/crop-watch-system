@@ -1,39 +1,71 @@
-import { useContext, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { PermissionsAndroid, Pressable, Text, TextInput, View } from 'react-native';
 import { CopyLanguage, useCopy } from './copy';
 import { fieldDevice } from './FieldDevice';
-import { Button, Field, Message, s } from './ui';
+import { Icon } from './Icons';
+import { Message, colors, s } from './ui';
 
 export function VoiceNote({ description, change }: { description: string; change: (value: string) => void }) {
   const t = useCopy();
   const language = useContext(CopyLanguage);
-  const [candidate, setCandidate] = useState<string | null>(null);
+  const latest = useRef(description);
+  latest.current = description;
+  const mounted = useRef(true);
   const [listening, setListening] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const [message, setMessage] = useState('');
   const available = fieldDevice?.speechAvailable();
-  async function listen() {
-    if (!fieldDevice || listening) return;
-    setListening(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; fieldDevice?.cancelDictation(); };
+  }, []);
+
+  async function toggle() {
+    if (!fieldDevice || requesting) return;
+    if (listening) { fieldDevice.stopDictation(); return; }
+    setRequesting(true);
     setMessage('');
     try {
+      const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+      if (!mounted.current) return;
+      if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+        setMessage('Allow microphone access in device settings or type your observation.');
+        return;
+      }
+      setRequesting(false);
+      setListening(true);
       const words = await fieldDevice.dictate(language + '-PH');
-      if (words?.trim()) setCandidate(words.trim());
-      else setMessage('No words added. You can type or try again.');
-    } catch { setMessage('Speech input is unavailable. You can type your description.'); }
-    finally { setListening(false); }
+      if (!mounted.current) return;
+      if (!words?.trim()) { setMessage('No speech recognized. You can type or try again.'); return; }
+      const next = [latest.current.trimEnd(), words.trim()].filter(Boolean).join(' ');
+      if (next.length > 2000) {
+        setMessage('The dictated words would exceed 2,000 characters. Shorten the observation and try again.');
+        return;
+      }
+      change(next);
+      setMessage('Review or edit the dictated words before submitting.');
+    } catch {
+      if (mounted.current) setMessage('Speech recognition was unavailable. You can type or try again.');
+    } finally {
+      if (mounted.current) { setListening(false); setRequesting(false); }
+    }
   }
-  return <View style={{ gap: 8 }}>
-    <Text style={s.muted}>{t(available ? 'Optional dictation uses your device speech service, which may process audio online.' : 'Speech input is unavailable. You can type your description.')}</Text>
-    {available && candidate === null && <Button tone="quiet" label={listening ? 'Listening…' : 'Dictate description'} disabled={listening} onPress={() => void listen()} />}
-    {candidate !== null && <>
-      <Field multiline label="Review dictated words" value={candidate} onChangeText={setCandidate} />
-      <Button label="Add to description" disabled={!candidate.trim()} onPress={() => {
-        const combined = [description.trimEnd(), candidate.trim()].filter(Boolean).join(' ');
-        if (combined.length > 2000) { setMessage('Shorten the words to fit the 2,000-character description.'); return; }
-        change(combined); setCandidate(null); setMessage('');
-      }} />
-      <Button tone="quiet" label="Discard dictated words" onPress={() => { setCandidate(null); setMessage(''); }} />
-    </>}
-    {!!message && <Message text={message} />}
+
+  return <View style={s.field}>
+    <Text style={s.label}>{t('What did you observe?')}</Text>
+    <View>
+      <TextInput style={[s.input, { minHeight: 130, textAlignVertical: 'top', paddingBottom: available ? 52 : 12 }]}
+        accessibilityLabel={t('What did you observe?')} multiline maxLength={2000}
+        placeholder={t('Describe what you noticed in your crops or farm.')} placeholderTextColor={colors.muted}
+        value={description} onChangeText={change} />
+      {available && <Pressable accessibilityRole="button" accessibilityLabel={t(listening ? 'Stop dictation' : 'Dictate observation')}
+        accessibilityState={{ disabled: requesting, selected: listening }} disabled={requesting} onPress={() => void toggle()}
+        style={{ position:'absolute', right:5, bottom:5, width:44, height:44, borderRadius:22,
+          borderWidth:1, borderColor:colors.line, backgroundColor:listening ? '#f6e4de' : colors.sage,
+          alignItems:'center', justifyContent:'center' }}>
+        <Icon name={listening ? 'stop' : 'mic'} color={listening ? colors.danger : colors.pine} />
+      </Pressable>}
+    </View>
+    <Message text={listening ? 'Listening…' : message} />
   </View>;
 }

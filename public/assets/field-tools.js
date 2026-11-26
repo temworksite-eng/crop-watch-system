@@ -5,7 +5,7 @@ const number = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
 const safe = escapeHtml;
 const heading = (title, text) => `<div class="work-heading"><div><h1>${safe(title)}</h1><p>${safe(text)}</p></div></div>`;
 const groupTitles = [
-  ['period','Reports by submission month'], ['crop','Reports by crop'], ['suspected','Farmer suspected concerns'],
+  ['period','Reports by submission month'], ['crop','Reports by crop'],
   ['verified','Technician verified categories'], ['conditions','Technician verified findings'], ['status','Current case status'],
   ['workload','Open Technician workloads'],
 ];
@@ -66,7 +66,7 @@ export function renderAnalytics(main, profile) {
         ${groupTitles.filter(([kind]) => admin || kind !== 'workload').map(([kind, title]) =>
           metricPanel(title, data.groups.filter(item => item.kind === kind))).join('')}
         ${metricPanel('Report completeness', [
-          { label: 'Barangay label recorded', total: counts.has_area }, { label: 'Symptoms recorded', total: counts.has_symptoms },
+          { label: 'Barangay label recorded', total: counts.has_area },
           { label: 'Observation date recorded', total: counts.has_observed_date },
         ])}
         ${admin ? `<section class="panel padded"><h2>Approximate areas this calendar year</h2>

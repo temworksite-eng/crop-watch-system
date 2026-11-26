@@ -1,6 +1,6 @@
 import { mountGuide } from './support.js';
 import { api, busy, dateText, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge } from './ui.js';
-import { notificationItems, recentNotifications } from './site.js';
+import { mountDashboardBell, notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
 import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
 
@@ -22,7 +22,7 @@ const roleView = {
   },
 };
 
-const filterFields = ['q', 'crop', 'status', 'suspected', 'barangay', 'from', 'to', 'sort', 'work'];
+const filterFields = ['q', 'crop', 'status', 'barangay', 'from', 'to', 'sort', 'work'];
 const areaFields = ['province', 'municipality', 'manual'];
 const months = new Intl.DateTimeFormat('en-PH', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const monthLabel = (label) => months.format(new Date(label + '-15T00:00:00Z'));
@@ -115,7 +115,7 @@ function reportTable(rows, role) {
       return `<tr class="${reply ? 'reply-needed' : ''}"><td><span class="case-ref">${escapeHtml(incident.reference_number)}</span>
       <a class="case-link" data-user-content href="${href}">${escapeHtml(incident.crop)}</a>
       <span class="case-place" data-user-content>${escapeHtml(incident.location.label)}</span>
-      <span class="case-place">${incident.verified_at ? 'Staff verification recorded' : 'Suspected incident'} · ${escapeHtml(incident.suspected_type)}</span></td>
+      <span class="case-place">${incident.verified_at ? 'Staff verification recorded' : 'Suspected incident'}</span></td>
       <td>${statusBadge(incident.status)}${guidance ? `<p class="case-status-meaning">${escapeHtml(guidance.title)}</p>` : ''}</td>
       <td><span class="mobile-cell-label">Submitted </span>${dateText(incident.created_at)}<small class="case-place">Updated ${dateText(incident.updated_at)}</small></td>
       <td><a class="button ${reply ? 'primary' : 'outline'}" href="${href}" aria-label="${escapeHtml(nextAction(incident.status, role) + ' — ' + incident.reference_number)}">${escapeHtml(nextAction(incident.status, role))} ${icon('arrow')}</a></td></tr>`;
@@ -154,11 +154,12 @@ export function renderOverview(main, profile, reportsOnly = false) {
     ${reportsOnly ? `<div class="work-heading"><div><p class="eyebrow">${view.label}</p><h1>${heading}</h1>
       <p>Search by crop, reference number, status, or reporting area.</p></div>
       ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
-    : `<section class="dashboard-hero"><div><p class="eyebrow"><span>${view.label}</span> · <span data-user-content>${escapeHtml(profile.full_name)}</span></p>
-      <h1>${heading}</h1><p>${view.description}</p></div>
+    : `<section class="dashboard-hero"><div class="dashboard-welcome"><div><p class="eyebrow">${view.label}</p><p class="dashboard-greeting" data-user-content>Welcome, ${escapeHtml(profile.full_name)}</p>
+      <h1>${heading}</h1><p>${view.description}</p></div><div data-dashboard-bell></div></div>
       <div class="button-row"><a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a>
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
+      <section class="panel padded" id="dashboard-advisories"><h2>Agricultural advisories</h2><div data-advisory-preview></div><a class="text-link" href="/advisories">View all advisories</a></section>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
@@ -173,7 +174,6 @@ export function renderOverview(main, profile, reportsOnly = false) {
         <div class="field"><label for="crop-filter">Crop</label><input id="crop-filter" name="crop" maxlength="60" placeholder="e.g. rice"></div>
         <div class="field"><label for="status">Case status</label><select id="status" name="status"><option value="">All statuses</option>
           ${statuses.map((status) => '<option>' + status + '</option>').join('')}</select></div>
-        <div class="field"><label for="suspected-filter">Suspected category</label><select id="suspected-filter" name="suspected"><option value="">All categories</option><option>Possible pest</option><option>Possible disease</option><option>Not sure</option></select></div>
         <div class="field"><label for="barangay-filter">Barangay</label><select id="barangay-filter" name="barangay"><option value="">All areas</option></select></div>
         <div class="field"><label for="sort-filter">Sort by</label><select id="sort-filter" name="sort"><option value="updated">Recently updated</option>
           <option value="newest">Newest submitted</option><option value="oldest">Oldest submitted</option><option value="crop">Crop name</option></select></div>
@@ -207,6 +207,17 @@ export function renderOverview(main, profile, reportsOnly = false) {
   const legacyFilter = form.elements.barangay.closest('.field');
   const initial = new URLSearchParams(location.search);
   if (!farmer && !initial.size) initial.set('sort', 'newest');
+  if (!reportsOnly) {
+    mountDashboardBell(main.querySelector('[data-dashboard-bell]'));
+    const preview = main.querySelector('[data-advisory-preview]');
+    void api('/api/field-tools/advisories').then(({items}) => {
+      const visible = items.filter(item=>!item.is_archived && (!farmer || item.state==='published')).slice(0,2);
+      if (preview?.isConnected && visible.length) preview.innerHTML = '<ul>' + visible.map(item =>
+        '<li><a href="/advisories?id=' + encodeURIComponent(item.id) + '">' +
+        (item.priority==='urgent' ? 'Urgent · ' : item.priority==='warning' ? 'Warning · ' : '') +
+        escapeHtml(item.title) + '</a></li>').join('') + '</ul>';
+    }).catch(()=>undefined);
+  }
   let filters = new URLSearchParams([...initial].filter(([name]) => filterFields.includes(name) || areaFields.includes(name)));
   let page = /^[1-9]\d{0,5}$/.test(initial.get('page')) ? Number(initial.get('page')) : 1;
   let requestNumber = 0;

@@ -194,14 +194,10 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
-    <Card title="Farmer’s suspected concern">
+    <Card title="Farmer’s observation">
       <Text style={s.label}>{incident.location.label}</Text>
       <Text style={s.muted}>Observed {dateText(incident.observed_on)}</Text>
-      <Text style={s.label}>Suspected issue · {incident.suspected_type}</Text>
-      {!!incident.suspected_issue && <Text style={s.text}>{incident.suspected_issue}</Text>}
       <Text style={s.text}>{incident.description}</Text>
-      {!!incident.symptoms && <Text style={s.muted}>Symptoms · {incident.symptoms}</Text>}
-      {!!incident.location_notes && <Text style={s.muted}>Approximate landmark · {incident.location_notes}</Text>}
       <Evidence owner={profile.id} items={[...media(null), ...data.photos.map((photo, index) => ({
         uri: apiUrl(base + '/photos/' + photo.id), name: 'report photo ' + (index + 1), type: 'image/webp',
       }))]} />

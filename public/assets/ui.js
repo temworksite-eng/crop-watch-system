@@ -16,6 +16,7 @@ export function statusBadge(status) {
 }
 
 const paths = {
+  microphone: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/>',
   home: '<path d="m3 11 9-8 9 8v9H6v-9m3 9v-6h6v6"/>',
   book: '<path d="M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3zm9 2v14"/>',
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9m-9 12a3 3 0 0 0 6 0"/>',
