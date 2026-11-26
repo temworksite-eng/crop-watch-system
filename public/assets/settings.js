@@ -61,6 +61,12 @@ export async function renderAccount(main, viewer, target = null) {
         <button class="button primary" type="submit">Change password</button></form>` : ''}
       <p><a class="text-link" href="/forgot-password">Request an email reset link</a></p>
     </section><section class="panel padded" data-browser-alerts></section></div>`;
+  const grid = main.querySelector('.settings-grid');
+  const left = document.createElement('div'), right = document.createElement('div');
+  left.className = right.className = 'settings-column';
+  left.append(grid.querySelector('.profile-about'), grid.querySelector('[data-browser-alerts]'));
+  right.append(grid.querySelector('.profile-security'));
+  grid.append(left, right);
   void mountWebPush(main.querySelector('[data-browser-alerts]'), viewer.id);
   const avatarForm = main.querySelector('#avatar-form');
   const picture = avatarForm.elements.picture, avatarFeedback = main.querySelector('#avatar-feedback');

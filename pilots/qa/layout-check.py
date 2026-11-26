@@ -1,0 +1,40 @@
+"""Check viewport fit and critical layout bounds using disposable account fixtures."""
+from pathlib import Path
+import json,os,runpy,subprocess,time,sys
+from urllib.parse import urlsplit
+from urllib.request import urlopen
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[2];base=runpy.run_path(str(root/'pilots/qa/role-web-check.py'));host='http://127.0.0.1:3095';base['handle'].__globals__['HOST']=host;out=Path(sys.argv[1]);out.mkdir(exist_ok=True)
+actor=base['ACTORS']['administrator'];person={**actor,'phone':'09123456789','created_at':base['STAMP'],'email':'fixture@example.invalid'}
+def handle(route):
+ path=urlsplit(route.request.url).path
+ if route.request.resource_type=='document' and path=='/profile':return route.fulfill(response=route.fetch(url=host+'/cropwatch-offline-report'))
+ if path=='/api/account':return route.fulfill(json={'profile':actor,'email':person['email'],'created_at':base['STAMP'],'providers':['email'],'preferences':{'phone':person['phone'],'case_updates':True,'language':'en'},'facebookLinking':False})
+ if path.startswith('/api/profiles/'):return route.fulfill(json={'person':person})
+ if path=='/api/push/quiet-hours':return route.fulfill(json={'quiet':None})
+ if path=='/api/web-push/settings':return route.fulfill(json={'available':False})
+ return base['handle'](route,actor)
+with subprocess.Popen(['node','src/server.js'],cwd=root,env={**os.environ,'PORT':'3095'},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as server:
+ try:
+  for _ in range(80):
+   try: urlopen(host+'/healthz',timeout=1);break
+   except OSError:time.sleep(.1)
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+   context=browser.new_context(reduced_motion='reduce');context.route('**/*',handle);p=context.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
+   for width,height in [(320,568),(844,390),(640,360),(390,844),(768,1024),(1024,768),(1366,768),(1536,864),(1920,1080)]:
+    p.set_viewport_size({'width':width,'height':height})
+    for path in ['/','/profile','/analytics','/sign-in','/register']:
+     p.goto(host+path);p.wait_for_timeout(450);p.evaluate('document.fonts.ready');p.wait_for_timeout(100)
+     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,path,'horizontal overflow')
+     if path=='/':
+      p.locator('.preview-counts').wait_for();rect=p.locator('.landing-scroll').bounding_box();assert rect and rect['y']+rect['height']<=height,(width,height,'scroll cue',rect)
+     if path=='/profile':
+      p.locator('[data-browser-alerts] h2').wait_for();assert p.evaluate("""()=>{const a=document.querySelector('.profile-about').getBoundingClientRect(),b=document.querySelector('[data-browser-alerts]').getBoundingClientRect();return b.top>=a.bottom;}""")
+      p.locator('.glass-bell summary').click();panel=p.locator('.glass-bell .glass-drop-panel');panel.wait_for();rect=panel.bounding_box();assert rect['x']>=0 and rect['x']+rect['width']<=width+1,(width,rect)
+      p.locator('.glass-bell summary').click()
+     if width in [390,1366]:p.screenshot(path=str(out/(str(width)+path.replace('/','_')+'.png')),full_page=path!='/')
+    print('viewport',width,height,'passed',flush=True)
+   assert not errors,errors
+   browser.close()
+ finally:server.terminate()

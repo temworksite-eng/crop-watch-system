@@ -1,99 +1,74 @@
-import { useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import Svg, { Circle, G, Path, Rect, Text as MapText } from 'react-native-svg';
-import boundary from '../assets/caraga-map.json';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Text, View, useWindowDimensions } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { useCopy } from './copy';
-import { api } from './api';
+import { api, origin } from './api';
+import { mapDocument } from './map-document';
 import type { Incident, Profile } from './contracts';
-import { Icon } from './Icons';
 import { ReportRow } from './Home';
-import { Badge, Button, Card, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
+import { ActionGrid, Button, Card, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
 
-export const caseStatuses = ['Submitted','Under Review','Assigned','Under Investigation','Needs More Information','Verified','Resolved','Closed','Rejected'];
-const mapColors = ['#e1edc8', '#d3e4bd', '#e6edca', '#d2e5ba', '#e3e9c5'];
-const bounds = (location: { latitude?: number | null; longitude?: number | null }) => {
-  if (typeof location.latitude !== 'number' || typeof location.longitude !== 'number') return;
-  const x = (location.longitude - 124.6) * 139;
-  const y = (10.65 - location.latitude) * 143;
-  if (x >= 0 && x <= 360 && y >= 0 && y <= 420) return { x, y };
-};
+export const caseStatuses=['Submitted','Under Review','Assigned','Under Investigation','Needs More Information','Verified','Resolved','Closed','Rejected'];
+const canPin=(item:Incident)=>item.location.match==='catalog' && Number.isFinite(item.location.latitude) && Number.isFinite(item.location.longitude)
+  && item.location.latitude!>=4 && item.location.latitude!<=22 && item.location.longitude!>=116 && item.location.longitude!<=128;
 
-
-export function MonitoringMap({ profile, online, openCase, refreshVersion }: {
-  profile: Profile; online: boolean; openCase: (id: string) => void; refreshVersion: number;
-}) {
-  const t = useCopy();
-  const [scale,setScale] = useState(1);
-  const [cluster,setCluster] = useState<string[]>([]);
-  const [center,setCenter] = useState({ x:180,y:210 });
-  const [status, setStatus] = useState('');
-  const [selected, setSelected] = useState('');
-  const [page, setPage] = useState(1);
-  const [listOnly, setListOnly] = useState(false);
-  const { fontScale } = useWindowDimensions();
-  const result = useResource(async signal => {
-    if (!online) return;
-    const reports = await api<{ items: Incident[]; pages: number }>(profile.id,
-      '/map-reports?' + new URLSearchParams({ status, page: String(page) }).toString(), { signal });
-    return reports;
-  }, [profile.id, online, page, status, refreshVersion]);
-  const report = online ? result.data?.items.find(item => item.id === selected) : undefined;
-  const chosenCluster = result.data?.items.filter(row => cluster.includes(row.id)) ?? [];
-  const byPosition = new Map<string, { x: number; y: number; items: Incident[] }>();
-  if (online) for (const item of result.data?.items || []) {
-    const point = bounds(item.location);
-    if (point) {
-      const bin = 15/scale;
-      const key = Math.round(point.x/bin) + '/' + Math.round(point.y/bin);
-      if (!byPosition.has(key)) byPosition.set(key, { ...point, items: [] });
-      byPosition.get(key)!.items.push(item);
-    }
-  }
-  return <Page>
-    <Title title="Monitoring map" subtitle="Pins mark approximate barangay locations for reports you can access." />
-    <View style={s.row}>
-      <Button label={listOnly ? 'Show map' : 'List view'} tone="secondary" icon={listOnly ? 'map' : 'reports'} onPress={() => setListOnly(!listOnly)} />
-      <Button label="Refresh" tone="quiet" disabled={!online} onPress={result.refresh} />
-    </View>
-    <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
-      value={status} onChange={value => { setStatus(value); setPage(1); setSelected(''); setCluster([]); }} />
-    {!listOnly && <View style={{ borderRadius: 20, overflow: 'hidden', backgroundColor: '#c4e0e8', borderWidth: 1, borderColor: colors.line }}>
-      <Svg width="100%" height={fontScale > 1.45 ? 280 : 365} viewBox={`${Math.max(0,Math.min(360-360/scale,center.x-180/scale))} ${Math.max(0,Math.min(420-420/scale,center.y-210/scale))} ${360/scale} ${420/scale}`}>
-        <Rect width={360} height={420} fill="#c4e0e8" />
-        {boundary.map((path, index) => <Path key={index} d={path} fillRule="evenodd" fill={mapColors[index % mapColors.length]} stroke="#fffef2" strokeWidth={1.1} />)}
-        {[...byPosition.values()].map(({ x, y, items }) => <G key={items[0].id}
-          onPress={() => { setSelected(items[0].id); setCluster(items.map(row=>row.id));setCenter({x,y}); }}>
-          <Circle cx={x} cy={y} r={17} fill="transparent" />
-          <Circle cx={x} cy={y} r={items.some(item => item.id === selected) ? 10 : 7} stroke="#fffefa" strokeWidth={2}
-            fill={items.some(item => item.status === 'Under Review' || item.status === 'Submitted') ? '#ad790b' : colors.pine} />
-          {items.length>1 && <MapText x={x} y={y+3} fontSize={8} textAnchor="middle" fill={colors.white} fontWeight="700">{items.length}</MapText>}
-        </G>)}
-      </Svg>
-      <View pointerEvents="none" style={{ position: 'absolute', left: 13, top: 14, borderRadius: 8, padding: 7, backgroundColor: colors.white }}>
-        <Text style={s.label}>CARAGA</Text>
+export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:Profile;online:boolean;openCase:(id:string)=>void;refreshVersion:number}) {
+  const t=useCopy(),web=useRef<WebView<{}>>(null);
+  const [status,setStatus]=useState(''),[page,setPage]=useState(1),[selected,setSelected]=useState('');
+  const [listOnly,setListOnly]=useState(false),[ready,setReady]=useState(false),[mapError,setMapError]=useState(''),[revision,setRevision]=useState(0),[touching,setTouching]=useState(false);
+  const {height}=useWindowDimensions();
+  const mapTimer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const document=useMemo(()=>({html:mapDocument(origin),baseUrl:origin+'/'}),[]);
+  const result=useResource(signal=>online?api<{items:Incident[];pages:number}>(profile.id,'/map-reports?'+new URLSearchParams({status,page:String(page)}),{signal}):Promise.resolve(undefined),[profile.id,online,page,status,refreshVersion]);
+  const items=result.data?.items??[],report=items.find(item=>item.id===selected);
+  useEffect(()=>{setReady(false);setMapError('');if(!online||listOnly)return;mapTimer.current=setTimeout(()=>setMapError('Street map could not load. Use the reports list or retry.'),18000);return()=>clearTimeout(mapTimer.current);},[online,listOnly,revision]);
+  useEffect(()=>{
+    if(!ready||!online)return;
+    web.current?.postMessage(JSON.stringify({type:'markers',openLabel:t('View report'),items:items.filter(canPin).map(item=>({id:item.id,reference:item.reference_number,crop:item.crop,status:item.status,latitude:item.location.latitude,longitude:item.location.longitude}))}));
+  },[ready,online,result.data,t('View report')]);
+  return <Page scrollEnabled={!touching}>
+    <Title title="Monitoring map" subtitle="Pins mark approximate barangay locations for reports you can access."/>
+    <ActionGrid>
+      <Button label={listOnly?'Show map':'List view'} tone="secondary" icon={listOnly?'map':'reports'} onPress={()=>{setListOnly(!listOnly);setTouching(false);}}/>
+      <Button label="Refresh" tone="secondary" icon="map" disabled={!online} onPress={result.refresh}/>
+    </ActionGrid>
+    <Select label="Case status" options={[{value:'',label:'All reports'},...caseStatuses.map(value=>({value,label:value}))]} value={status} onChange={value=>{setStatus(value);setPage(1);setSelected('');}}/>
+    {!listOnly&&online&&<>
+      <View style={{height:Math.max(340,Math.min(height*.55,500)),borderRadius:20,borderCurve:'continuous',overflow:'hidden',backgroundColor:colors.sage,borderWidth:1,borderColor:colors.line}}
+        onTouchStart={()=>setTouching(true)} onTouchEnd={()=>setTouching(false)} onTouchCancel={()=>setTouching(false)}>
+        <WebView<{}> key={revision} ref={web} source={document} originWhitelist={['https://*','http://localhost:*','http://127.0.0.1:*','http://10.0.2.2:*','about:blank']}
+          style={{flex:1,backgroundColor:colors.sage}} javaScriptEnabled domStorageEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
+          mixedContentMode="never" allowFileAccess={false} allowUniversalAccessFromFileURLs={false} javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={false}
+          geolocationEnabled={false} webviewDebuggingEnabled={false} nestedScrollEnabled userAgent="CropWatchCaraga/2.1.1 Android ReportingMap"
+          onShouldStartLoadWithRequest={request=>{if(request.url==='about:blank'||request.url.startsWith(origin+'/'))return true;if(request.url==='https://www.openstreetmap.org/copyright')void Linking.openURL(request.url);return false;}}
+          onError={()=>{setReady(false);setTouching(false);setMapError('Street map could not load. Use the reports list or retry.');}}
+          onMessage={event=>{try{
+            const message=JSON.parse(event.nativeEvent.data);
+            if(message.type==='ready'){clearTimeout(mapTimer.current);setReady(true);setMapError('');return;}
+            if(message.type==='loaded'){setMapError('');return;}
+            if(message.type==='error'||message.type==='tiles-error'){setMapError('Street map tiles are unavailable. Your reports list remains available.');return;}
+            if(!items.some(item=>item.id===message.id))return;
+            if(message.type==='select')setSelected(message.id);
+            if(message.type==='open')openCase(message.id);
+          }catch{/* Ignore malformed map messages. */}}}/>
       </View>
-    </View>}
-    {!listOnly && <View style={s.row}>
-      <Button label="Zoom in" tone="quiet" disabled={scale>=3} onPress={() => setScale(Math.min(3,scale+0.5))} />
-      <Button label="Zoom out" tone="quiet" disabled={scale<=1} onPress={() => setScale(Math.max(1,scale-0.5))} />
-      <Button label="Fit map" tone="quiet" onPress={() => { setCenter({x:180,y:210});setScale(1); }} />
-    </View>}
-    {report && <Card title={chosenCluster.length>1?'Reports near this marker':'Selected report'}>
-      {(chosenCluster.length>1?chosenCluster:[report]).map(item => <ReportRow key={item.id} item={item} open={openCase} />)}
-    </Card>}
-    {!online && <Message text="Connect to load report locations. Your local drafts are available from Home." />}
-    {online && result.loading && <Skeleton label="Loading locations…" variant="detail" />}
-    {online && result.error && <><Message text={result.error} error /><Button tone="secondary" label="Retry" onPress={result.refresh} /></>}
-    {online && result.data && <Card title="Approximate reporting areas">
-      {!result.data.items.length && <Text style={s.muted}>No authorized reports match this selection.</Text>}
-      {result.data.items.map(item => <View key={item.id} style={{ gap: 4 }}>
-        <ReportRow item={item} open={openCase} />
-        {!bounds(item.location) && <Text style={s.muted}>Map pin pending catalog match</Text>}
-      </View>)}
-      {result.data.pages > 1 && <View style={s.row}>
-        <Button label="Previous page" tone="quiet" disabled={page === 1} onPress={() => { setSelected(''); setPage(page - 1); }} />
-        <Button label="Next page" tone="secondary" disabled={page >= result.data!.pages} onPress={() => { setSelected(''); setPage(page + 1); }} />
-      </View>}
+      <ActionGrid>
+        <Button label="Philippines" tone="secondary" onPress={()=>web.current?.postMessage('{"type":"philippines"}')} disabled={!ready}/>
+        <Button label="Fit reports" tone="secondary" onPress={()=>web.current?.postMessage('{"type":"fit"}')} disabled={!ready||!items.some(canPin)}/>
+      </ActionGrid>
+      <Message text={mapError}/>{!!mapError&&<Button label="Reload map" tone="secondary" onPress={()=>setRevision(value=>value+1)}/>}
+    </>}
+    {report&&<Card title="Selected report"><ReportRow item={report} open={openCase}/></Card>}
+    {!online&&<Message text="Connect to load report locations. Your local drafts are available from Home."/>}
+    {online&&result.loading&&<Skeleton label="Loading locations…" variant="detail"/>}
+    {online&&result.error&&<><Message text={result.error} error/><Button label="Retry" tone="secondary" onPress={result.refresh}/></>}
+    {online&&result.data&&<Card title="Approximate reporting areas">
+      {!items.length&&<Text style={s.muted}>No authorized reports match this selection.</Text>}
+      {items.map(item=><View key={item.id} style={{gap:4}}><ReportRow item={item} open={openCase}/>{!canPin(item)&&<Text style={s.muted}>Map pin pending catalog match</Text>}</View>)}
+      {result.data.pages>1&&<ActionGrid>
+        <Button label="Previous page" tone="secondary" disabled={page===1} onPress={()=>{setSelected('');setPage(page-1);}}/>
+        <Button label="Next page" tone="secondary" disabled={page>=result.data.pages} onPress={()=>{setSelected('');setPage(page+1);}}/>
+      </ActionGrid>}
     </Card>}
   </Page>;
 }

@@ -8,7 +8,7 @@ import type { Session } from '@supabase/supabase-js';
 import { startFacebook, finishFacebook, pendingFacebook, cancelFacebook } from './facebook';
 import { api, ApiError, authClient, clearAuthSession, deviceIdentityKey, origin, publicRequest, vaultNamespace } from './api';
 import { clearCache, clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
-import { activePush, disablePush, enablePush, flushRevocation, pushProjectId } from './push';
+import { disablePush, enablePush, flushRevocation, pushEnabled, pushProjectId } from './push';
 import { fromServer, isOnline, newDraft, sameDraftContents, serverDrafts, syncAccountDraft, synchronizeReport } from './sync';
 import type { Draft, NoticeTarget, Profile, ServerDraft } from './contracts';
 import { CaseView, IncidentList } from './Case';
@@ -20,7 +20,7 @@ import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { Badge, Busy, Button, Card, Field, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
+import { ActionGrid, AuthField, Badge, Busy, Button, Card, Field, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 import { FieldHero, TabMotion, navigationSound } from './Display';
@@ -115,34 +115,32 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
   </Page>;
   return <View style={{ flex: 1, backgroundColor: colors.sage }}>
     <FieldHero online={available} />
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(13, 40, 26, 0.78)' }]} />
     <Page>
-      <View style={{ padding: 17, gap: 7, alignItems: 'flex-start', backgroundColor: 'rgba(22, 65, 43, 0.87)',
-        borderColor: '#759481', borderWidth: 1, borderRadius: 23 }}>
+      <View style={{ padding: 17, gap: 7, alignItems: 'flex-start', backgroundColor: 'rgba(255,254,250,0.94)',
+        borderColor: colors.line, borderWidth: 1, borderRadius: 23 }}>
         <Image source={brand} accessible={false} style={{ width: 45, height: 45, borderRadius: 13 }} contentFit="contain" />
-        <Text accessibilityRole="header" style={[s.heading, { color: colors.white }]}>CropWatch Caraga</Text>
-        <Text style={[s.muted, { color: '#e0edde' }]}>Report crop concerns and follow updates from your agriculture office.</Text>
+        <Text accessibilityRole="header" style={[s.heading, { color: colors.ink }]}>CropWatch Caraga</Text>
+        <Text style={[s.muted, { color: colors.muted }]}>Report crop concerns and follow updates from your agriculture office.</Text>
       </View>
     <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
       <Message text={info} />
       {register && <>
-        <Field label="Full name" value={name} onChangeText={setName} maxLength={80} autoComplete="name" />
-        <Field label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={40} />
+        <AuthField icon="profile" label="Full name" value={name} onChangeText={setName} maxLength={80} autoComplete="name" />
+        <AuthField icon="phone" label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={40} />
       </>}
-      <Field label="Email address" value={email} onChangeText={setEmail} maxLength={254} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPassword} autoCapitalize="none"
+      <AuthField icon="mail" label="Email address" value={email} onChangeText={setEmail} maxLength={254} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+      <AuthField icon="lock" label="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPassword} reveal={showPassword} onReveal={()=>setShowPassword(!showPassword)} autoCapitalize="none"
         autoComplete={register ? 'new-password' : 'current-password'} />
-      <Button label={showPassword ? "Hide password" : "Show password"} tone="quiet" onPress={() => setShowPassword(!showPassword)} />
-      {register && <Field label="Confirm password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />}
-      <Button label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
+      {register && <AuthField icon="lock" label="Confirm password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />}
+      <Button icon={register?'profile':'next'} label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
         onPress={() => { void authenticate(); }} />
       <Button label={register ? 'Back to sign in' : 'Create a Farmer account'} tone="secondary" disabled={busy} onPress={() => {
         setRegister(!register); setFeedback(''); setInfo('');
       }} />
       {browserPending ? <Button label="Cancel browser sign-in" tone="quiet" disabled={busy} onPress={async () => {
         try {await cancelFacebook();setBrowserPending(false);} catch(error){setFeedback(errorText(error));}
-      }} /> : providers.data?.facebook && <Button label="Continue with Facebook" tone="secondary" disabled={!available || busy}
+      }} /> : providers.data?.facebook && <Button icon="facebook" label="Continue with Facebook" tone="secondary" disabled={!available || busy}
         onPress={async () => { setBusy(true);setFeedback('');setBrowserPending(true);
           try { await startFacebook(); } catch(error){setFeedback(errorText(error));setBrowserPending(false);} finally{setBusy(false);}
         }} />}
@@ -155,10 +153,10 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
         }} />}
       </>}
     </Card>
-    <View style={[s.row, { justifyContent: 'center', alignSelf: 'center', backgroundColor: colors.white, borderRadius: 16 }]}>
+    <ActionGrid>
       <Button label="Privacy policy" tone="quiet" onPress={() => setLegal('privacy')} />
       <Button label="Terms of use" tone="quiet" onPress={() => setLegal('terms')} />
-    </View>
+    </ActionGrid>
     </Page>
   </View>;
 }
@@ -244,7 +242,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         draftsRef.current = data; setDrafts(data); setDraftsLoading(false);
       }).catch(error => { if (current.current) { setDraftsError(errorText(error)); setDraftsLoading(false); } });
     }
-    activePush(owner).then(record => { if (current.current) setPushOn(!!record); }).catch(() => undefined);
+    pushEnabled(owner).then(enabled => { if (current.current) setPushOn(enabled); }).catch(() => undefined);
     return () => { current.current = false; app.remove(); syncing.current?.controller.abort(); accountSync.current?.controller.abort(); lockWorkspace(owner); };
   }, [owner, profile.role]);
 
@@ -287,15 +285,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     if (!online || !foreground) return;
     const syncPush = async () => {
       await flushRevocation().catch(() => undefined);
-      const record = await activePush(owner);
-      if (record) {
-        const permission = await Notifications.getPermissionsAsync();
-        const state = permission.granted ? await api<{ registered: boolean }>(owner, '/push/devices/' + record.id) : { registered: false };
-        if (!state.registered) {
-          await disablePush(owner).catch(() => undefined);
-          if (current.current) setPushOn(false);
-        }
-      }
+      if (await pushEnabled(owner)) await enablePush(owner, false);
     };
     void syncPush().catch(() => undefined);
     if (!pushProjectId || !pushOn) return;
@@ -484,7 +474,10 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       admin={profile.role === 'administrator'} announcements={announcement} />}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} changePush={async enabled => {
-        if (enabled) { await enablePush(owner, true); setPushOn(true); }
+        if (enabled) {
+          try { await enablePush(owner, true); }
+          finally { if (current.current) setPushOn(await pushEnabled(owner)); }
+        }
         else { setPushOn(false); await disablePush(owner, !online); }
       }} />}
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
@@ -568,7 +561,7 @@ function Root() {
       if (error instanceof ApiError && [401, 403].includes(error.status)) {
         signedOut.current = true; setEndingSession(true);
         setAuthorized(false); setProfile(undefined); setSession(null); setLocalOwner(undefined);
-        await disablePush(owner, true).catch(() => undefined);
+        await disablePush(owner, true, true).catch(() => undefined);
         await clearIdentity(owner).catch(() => undefined);
         setError('Your session ended. Sign in again or contact your Administrator if the account was suspended.');
         setEndingSession(false);
@@ -651,7 +644,7 @@ function Root() {
       await writeIdentity(() => dropSecret(deviceIdentityKey));
       const client = await authClient();
       await client.auth.stopAutoRefresh();
-      await disablePush(owner, true).catch(() => undefined);
+      await disablePush(owner, true, true).catch(() => undefined);
       if (connected) void flushRevocation().catch(() => undefined);
       if (connected) await Promise.race([client.auth.signOut({ scope: 'local' }).catch(() => undefined), new Promise(resolve => setTimeout(resolve, 5000))]);
       await clearIdentity(owner);
