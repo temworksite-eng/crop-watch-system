@@ -176,13 +176,6 @@ function bindLanguage(profile) {
   }
 }
 
-export function mountDashboardBell(slot) {
-  void siteContext.then(() => {
-    const bell = header?.querySelector('.glass-bell');
-    if (slot?.isConnected && bell) slot.append(bell);
-  }).catch(() => undefined);
-}
-
 function bindAccount() {
   const signOut = header.querySelector('#site-sign-out');
   if (!signOut) return;
