@@ -104,10 +104,16 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   await db.exec(fixture.match(/const baseSql = `([\s\S]*?)`;/)[1]);
   const directory = new URL('../supabase/migrations/', import.meta.url);
   const names = (await readdir(directory)).sort();
+  const replayable = new Set([
+    '20261124172100_cropwatch_bulletins.sql',
+    '20261125180342_cropwatch_hosted_security_indexes.sql',
+    '20261126071552_cropwatch_retire_ai_sensor_features.sql',
+  ]);
   for (const file of names.filter(name => !name.endsWith('_cropwatch_caraga_locations.sql'))) {
-    await db.exec(await readFile(new URL(file,directory),'utf8'));
+    const sql = await readFile(new URL(file,directory),'utf8');
+    await db.exec(sql);
+    if (replayable.has(file)) await db.exec(sql);
   }
-  for (const file of names.slice(-3)) await db.exec(await readFile(new URL(file,directory),'utf8'));
   const one = randomUUID(), two = randomUUID(), sessionA = randomUUID(), sessionB = randomUUID();
   for (const [id,session] of [[one,sessionA],[two,sessionB]]) {
     await db.query('insert into auth.users values ($1,$2,false)',[id,{full_name:'Test Member'}]);

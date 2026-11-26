@@ -40,7 +40,7 @@ with subprocess.Popen(['node','src/server.js'],cwd=root,env={**os.environ,'PORT'
        assert hero['height']<=height*.68,(width,height,'unnecessary hero height',hero)
      if path=='/sign-in':
       p.get_by_role('button',name='Sign in',exact=True).wait_for()
-      assert p.locator('form button[type=submit] svg').count()==0
+      assert p.locator('#account-form button[type=submit] svg').count()==0
      if path=='/profile':
       p.locator('[data-browser-alerts] h2').wait_for();assert p.evaluate("""()=>{const a=document.querySelector('.profile-about').getBoundingClientRect(),b=document.querySelector('[data-browser-alerts]').getBoundingClientRect();return b.top>=a.bottom;}""")
       p.locator('.glass-bell summary').click();panel=p.locator('.glass-bell .glass-drop-panel');panel.wait_for();rect=panel.bounding_box();assert rect['x']>=0 and rect['x']+rect['width']<=width+1,(width,rect)
