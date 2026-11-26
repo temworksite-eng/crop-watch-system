@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Animated, AppState, StyleSheet, Switch, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, StyleSheet, Switch, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { origin } from './api';

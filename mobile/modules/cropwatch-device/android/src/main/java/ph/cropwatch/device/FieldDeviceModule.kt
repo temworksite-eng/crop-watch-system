@@ -72,7 +72,10 @@ class FieldDeviceModule : Module() {
               if (recognizer === listener) finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
             }
             override fun onError(code: Int) {
-              if (recognizer === listener) finish(null, code != SpeechRecognizer.ERROR_NO_MATCH && code != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+              if (recognizer === listener) {
+                val unsupported = code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                finish(null, code != SpeechRecognizer.ERROR_NO_MATCH && code != SpeechRecognizer.ERROR_SPEECH_TIMEOUT, unsupported)
+              }
             }
           })
           listener.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -96,14 +99,14 @@ class FieldDeviceModule : Module() {
   private var recognizer: SpeechRecognizer? = null
   private val timeout = Runnable { finish(null) }
 
-  private fun finish(text: String?, failed: Boolean = false) {
+  private fun finish(text: String?, failed: Boolean = false, unsupported: Boolean = false) {
     main.removeCallbacks(timeout)
     val result = pending
     pending = null
     val listener = recognizer
     recognizer = null
     listener?.destroy()
-    if (failed) result?.reject("E_SPEECH", "Speech recognition is unavailable.", null)
+    if (failed) result?.reject("E_SPEECH", if (unsupported) "Speech service does not support the selected language." else "Speech recognition is unavailable.", null)
     else result?.resolve(text)
   }
 }

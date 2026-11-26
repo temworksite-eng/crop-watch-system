@@ -4,11 +4,11 @@ const genericCopy = new Set([
   'Buksan ang inbox para makita ang bagong abiso.',
   'Ablihi ang inbox aron makita ang bag-ong pahibalo.',
 ]);
-const reportCache = 'cropwatch-report-2.1.1-13';
+const reportCache = 'cropwatch-report-2.1.1-14';
 const workShell = '/cropwatch-offline-report';
 const safeAssets = new Set([
   '/assets/styles.css?v=2', '/assets/theme.css', '/assets/usability.css', '/assets/communication.css',
-  '/assets/refinement.css', '/assets/styles.css', '/assets/brand.svg', '/assets/geography/caraga.json',
+  '/assets/refinement.css', '/assets/field-tools.css', '/assets/styles.css', '/assets/brand.svg', '/assets/geography/caraga.json',
   ...['workspace','ui','jiggicons','display','i18n','translations','site','profiles','locale','report','location-data','location-picker',
     'camera','media-picker','ids','resource-catalog','report-vault','dictation','web-push'].map(name => '/assets/' + name + '.js'),
 ]);

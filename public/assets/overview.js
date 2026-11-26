@@ -155,9 +155,9 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <p>Search by crop, reference number, status, or reporting area.</p></div>
       ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
     : `<section class="dashboard-hero"><div class="dashboard-welcome"><div><p class="eyebrow">${view.label}</p><p class="dashboard-greeting" data-user-content>Welcome, ${escapeHtml(profile.full_name)}</p>
-      <h1>${heading}</h1><p>${view.description}</p></div><div data-dashboard-bell></div></div>
+      <h1>${heading}</h1><p>${view.description}</p>
       <div class="button-row"><a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a>
-        ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></section>
+        ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div><div data-dashboard-bell></div></div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <section class="panel padded" id="dashboard-advisories"><h2>Agricultural advisories</h2><div data-advisory-preview></div><a class="text-link" href="/advisories">View all advisories</a></section>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}

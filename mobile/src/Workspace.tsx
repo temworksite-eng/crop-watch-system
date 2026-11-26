@@ -1,7 +1,8 @@
+import { Text } from './Typography';
 import { DisplayOptions } from './Display';
 import { useCopy } from "./copy";
 import { useState } from 'react';
-import { Alert, Linking, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, Switch, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';

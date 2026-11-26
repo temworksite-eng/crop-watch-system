@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useCopy } from './copy';
 import { api } from './api';
 import { Button, Card, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';

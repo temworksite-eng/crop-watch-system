@@ -1,6 +1,8 @@
+import { Text, bundledFonts } from './Typography';
+import { useFonts } from 'expo-font';
 import { BulletinBoard } from './Bulletins';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
@@ -678,6 +680,8 @@ function Root() {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts(bundledFonts);
+  if (!fontsLoaded && !fontError) return <SafeAreaProvider><SafeAreaView style={s.safe}><Busy label="Loading…" /></SafeAreaView></SafeAreaProvider>;
   return <SafeAreaProvider><SafeAreaView style={s.safe}>
     <StatusBar barStyle="dark-content" />
     <Root />

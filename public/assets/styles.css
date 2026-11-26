@@ -135,7 +135,7 @@ button:disabled { cursor: wait; opacity: .6; }
 
 .field { margin-bottom: 1.08rem; min-width: 0; }
 .field label, .field-label { display: block; margin-bottom: .38rem; font-size: .88rem; font-weight: 800; }
-.field input:not([type=file]), .field select, .field textarea {
+:is(.field, .field-form) input:not([type=file]), :is(.field, .field-form) select, :is(.field, .field-form) textarea {
   width: 100%; min-width: 0; min-height: 47px; padding: .62rem .76rem; border: 1px solid #b9cbbc;
   border-radius: 9px; color: var(--ink); background: #fff; font-size: 1rem; line-height: 1.45;
 }

@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useState } from 'react';
-import { Alert, Linking, Text, View } from 'react-native';
+import { Alert, Linking, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { getDocumentAsync } from 'expo-document-picker';
 import geo from '../assets/caraga.json';

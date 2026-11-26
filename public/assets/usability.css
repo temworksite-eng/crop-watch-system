@@ -189,5 +189,5 @@ h1, h2, h3, .button, summary, .status-badge, .detail-facts dd { overflow-wrap: a
 .field-disclosure > summary { cursor: pointer; min-height: 2.75rem; align-content: center; font-weight: 700; color: #20482d; }
 .field-disclosure p { margin-block: .5rem; }
 .field-disclosure :is(button, textarea) { margin-block: .25rem; }
-.field-disclosure [data-review] textarea, .field-form > label :is(textarea, select, input) { display: block; width: 100%; min-height: 2.8rem; padding: .7rem; border: 1px solid #a9bcac; border-radius: .65rem; background: #fffef8; color: #1a3023; font: inherit; }
+.field-disclosure [data-review] textarea, .field-form label :is(textarea, select, input) { display: block; width: 100%; min-height: 2.8rem; padding: .7rem; border: 1px solid #a9bcac; border-radius: .65rem; background: #fffef8; color: #1a3023; font: inherit; }
 .field-disclosure [data-review] textarea { min-height: 5.5rem; }

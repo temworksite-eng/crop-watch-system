@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import geography from '../assets/caraga.json';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
 import { useCopy } from './copy';

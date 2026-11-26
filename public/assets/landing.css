@@ -250,7 +250,7 @@
 .field-control:hover, .field-control[aria-pressed=true] { background: #28513a; }
 .field-control:focus-visible, .landing-scroll:focus-visible, .tile-staff a:focus-visible { outline-color: #f6c978; }
 
-.landing-guide { padding-block: clamp(56px, 7vw, 98px) clamp(50px, 6vw, 83px); }
+.landing-guide { padding-block: clamp(24px, 3vw, 40px) clamp(50px, 6vw, 83px); }
 .landing-section-title > p:last-child { max-width: 64ch; }
 .landing-section-title h2 { margin-block: .48rem .65rem; font-size: clamp(2.85rem, 6vw, 5.05rem); line-height: .94; }
 .landing-section-title > p:last-child { color: var(--muted); }
@@ -539,3 +539,6 @@
   .landing-hero-intro { font-size: .9rem; }
 
 }
+
+/* Keep the field extending below the scroll cue without adding a viewport-sized gap. */
+.landing-hero { padding-bottom: clamp(36px, 6svh, 60px); }

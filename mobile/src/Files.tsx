@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Text, View } from 'react-native';
+import { Alert, Modal, View } from 'react-native';
 import * as Picker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
@@ -147,7 +148,7 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
     {!disabled && <>
       {replacement && <View style={s.row}><Badge warm>Replacing {replacement.name}</Badge>
         <Button label="Cancel replacement" tone="quiet" onPress={() => setReplacement(undefined)} /></View>}
-      <Button label={optimize ? 'Upload compressed copies ✓' : 'Use compressed copies for upload'} tone="quiet"
+      <Button label="Use compressed copies for upload" selected={optimize} tone={optimize ? 'secondary' : 'quiet'}
         disabled={busy} onPress={() => setOptimize(!optimize)} />
       {optimize && <Text style={s.muted}>The gallery file stays as it is. Preview the upload copy to check that symptoms are visible.</Text>}
       <Button label={busy && !preview ? 'Preparing attachments…' : 'Add photos or videos'} icon="photo" tone="secondary"

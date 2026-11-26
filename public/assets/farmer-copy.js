@@ -2,6 +2,14 @@
 // wording needs a fluent local reviewer before this becomes production-final.
 // Server-owned crop values, case facts and account data are never translated.
 const lines = [
+  ["This speech service does not support the selected language. Choose another language or type your observation.", "Hindi suportado ng serbisyong ito ang napiling wika. Pumili ng ibang wika o i-type ang napansin mo.", "Dili suportado sa serbisyo ang gipiling pinulongan. Pagpili og laing pinulongan o i-type ang imong namatikdan."],
+  ["Review or edit the dictated words before submitting.", "Suriin o baguhin ang mga naidiktang salita bago isumite.", "Susihon o usba ang mga nadiktang pulong sa dili pa ipadala."],
+  ["Listening…", "Nakikinig…", "Nagpaminaw…"],
+  ["Stop dictation", "Itigil ang pagdidikta", "Hunonga ang pagdikta"],
+  ["Dictate observation", "Idikta ang napansin", "Idikta ang namatikdan"],
+  ["Describe what you noticed in your crops or farm.", "Ilarawan ang napansin mo sa iyong pananim o bukid.", "Ihulagway ang imong namatikdan sa imong mga tanom o uma."],
+  ["What did you observe?", "Ano ang iyong napansin?", "Unsay imong namatikdan?"],
+  ["Speech language", "Wika sa pagdidikta", "Pinulongan sa pagdikta"],
   ['Field dashboard','Dashboard sa bukid','Dashboard sa uma'],
   ['Farmer workspace','Espasyo ng magsasaka','Gamit sa mag-uuma'],
   ['Report a suspected crop incident and follow the agriculture office’s response.','Mag-ulat ng pinaghihinalaang problema sa pananim at subaybayan ang tugon ng tanggapan ng agrikultura.','Ireport ang posibleng problema sa tanom ug subaya ang tubag sa opisina sa agrikultura.'],
