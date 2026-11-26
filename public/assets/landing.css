@@ -442,7 +442,7 @@
 .landing-hero {
   min-height: calc(100svh - 16px);
   grid-template-rows: auto auto 1fr;
-  padding-top: calc(var(--header-height, 62px) + clamp(22px, 3.6svh, 38px));
+  padding-top: calc(var(--header-height, 62px) + clamp(44px, 6.8svh, 64px));
   row-gap: clamp(8px, 1.4svh, 18px);
 }
 .landing-hero-copy { min-width: 0; }
@@ -458,7 +458,7 @@
 .preview-counts { margin-block: .5rem; }
 .preview-update { overflow-wrap: anywhere; }
 .landing-hero .landing-field-bar { align-self: end; min-width: 0; }
-.landing-scroll { display: inline-flex; background: #14291db3; border: 1px solid #ffffff5c; padding-inline: .8rem; }
+.landing-scroll { display: inline-flex; background: transparent; border: 0; box-shadow: none; padding-inline: .8rem; }
 .landing #main, .landing #how-it-works, .landing #reporting-guide,
 .landing #for-staff, .landing #questions { scroll-margin-top: calc(var(--header-height, 62px) + 36px); }
 
@@ -469,7 +469,7 @@
   .preview-counts, .preview-tracker { margin-block: .35rem; }
 }
 @media (min-width: 721px) and (max-height: 640px) {
-  .landing-hero { padding-top: calc(var(--header-height, 62px) + 20px); }
+  .landing-hero { padding-top: calc(var(--header-height, 62px) + 32px); }
   .landing-hero h1 { font-size: clamp(2.5rem, 9svh, 4rem); }
   .preview-rail { gap: .5rem; padding: .7rem; }
 }
