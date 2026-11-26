@@ -26,7 +26,7 @@ test('Android prebuild configuration accepts the package client file and rejects
   await writeFile(filename, JSON.stringify(client));
   const accepted = run();
   assert.equal(accepted.status, 0, accepted.stderr);
-  assert.deepEqual(JSON.parse(accepted.stdout), { package: 'ph.cropwatch.caraga', versionCode: 13, push: true, cleartext: false });
+  assert.deepEqual(JSON.parse(accepted.stdout), { package: 'ph.cropwatch.caraga', versionCode: 14, push: true, cleartext: false });
   assert.notEqual(run('http://cropwatch.example').status, 0);
   await writeFile(filename, JSON.stringify({ ...client, private_key: 'fixture' }));
   const denied = run();
