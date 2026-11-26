@@ -7,6 +7,7 @@ import { dropSecret, newRevokeKey, readSecret, writeSecret } from './device';
 import type { PushRegistration } from './contracts';
 
 const recordKey = 'cropwatch.push.active.' + vaultNamespace;
+const preferenceKey = (owner: string) => 'cropwatch.push.enabled.' + vaultNamespace + '.' + owner;
 const pendingKey = 'cropwatch.push.revoke.' + vaultNamespace;
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
@@ -29,6 +30,13 @@ const readRecord = async (key: string) => {
 export async function activePush(owner: string) {
   const record = await readRecord(recordKey);
   return record?.owner === owner ? record : undefined;
+}
+export async function pushEnabled(owner: string) {
+  const saved = await readSecret(preferenceKey(owner));
+  if (saved != null) return saved === 'true';
+  const enabled = !!(await activePush(owner));
+  if (enabled) await writeSecret(preferenceKey(owner), 'true');
+  return enabled;
 }
 async function pendingRevocations(): Promise<PushRegistration[]> {
   const raw = await readSecret(pendingKey);
@@ -62,7 +70,11 @@ async function removeRegistration(owner: string, offline = false) {
   if (!offline) await revokePending();
 }
 
-export const disablePush = (owner: string, offline = false) => serializePush(() => removeRegistration(owner, offline));
+export const disablePush = (owner: string, offline = false, preservePreference = false) => serializePush(async () => {
+  if (preservePreference) await pushEnabled(owner); // Migrate an existing opt-in before removing its registration.
+  else await writeSecret(preferenceKey(owner), 'false');
+  await removeRegistration(owner, offline);
+});
 
 function claimSessionId(accessToken: string) {
   const claims = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -73,6 +85,7 @@ export const enablePush = (owner: string, ask: boolean, token?: Notifications.De
   serializePush(() => registerDevice(owner, ask, token));
 
 async function registerDevice(owner: string, ask: boolean, token?: Notifications.DevicePushToken) {
+  if (!ask && !(await pushEnabled(owner))) return; // Rotation/reconnect cannot opt an account in.
   if (!pushProjectId) throw new Error('Push delivery requires a configured CropWatch Android build.');
   const status = await api<{ available: boolean }>(owner, '/push/settings');
   if (!status.available) throw new Error('Push delivery is awaiting server configuration.');
@@ -89,6 +102,7 @@ async function registerDevice(owner: string, ask: boolean, token?: Notifications
     await removeRegistration(owner, true);
     throw new Error('CropWatch alerts are off. Check the app and case update notification settings on this device.');
   }
+  if (ask) await writeSecret(preferenceKey(owner), 'true');
   await revokePending();
   const access = await getAccess(owner);
   const session = claimSessionId(access.access_token);
@@ -98,7 +112,6 @@ async function registerDevice(owner: string, ask: boolean, token?: Notifications
     await removeRegistration(previous.owner);
   }
   const active = await activePush(owner);
-  if (!ask && !active) return; // A token rotation cannot opt the user back in.
   const record = active || { id: randomUUID(), key: newRevokeKey(), session, owner };
   const device = await Notifications.getExpoPushTokenAsync({ projectId: pushProjectId, ...(token ? { devicePushToken: token } : {}) });
   await writeSecret(recordKey, JSON.stringify(record));

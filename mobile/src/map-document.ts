@@ -1,0 +1,44 @@
+/** Public basemap resources only. Account requests and credentials stay in native code. */
+export function mapDocument(origin:string) {
+  const host=new URL(origin).origin;
+  if(!/^https:\/\//.test(host) && !/^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?$/.test(host)) throw new Error('Invalid map resource origin.');
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline' ${host};style-src 'unsafe-inline' ${host};img-src data: ${host} https://tile.openstreetmap.org;connect-src 'none';base-uri 'none';form-action 'none'">
+<link rel="stylesheet" href="${host}/assets/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="${host}/assets/vendor/leaflet/MarkerCluster.css">
+<style>html,body,#map{height:100%;width:100%;margin:0;background:#eaf0e9;font:14px system-ui,sans-serif}.leaflet-container{font-family:inherit}.case-pin{background:none;border:0}.case-pin span{display:block;width:19px;height:19px;border-radius:50%;background:#235937;border:3px solid #fffefa;box-shadow:0 2px 8px #123d3855}.case-pin.waiting span{background:#ac791c}.case-cluster{background:#235937;color:white;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:750;box-shadow:0 3px 12px #123d3844}.leaflet-popup-content{line-height:1.5}.leaflet-popup-content strong,.leaflet-popup-content span{display:block;overflow-wrap:anywhere}.leaflet-popup-content button{margin-top:8px;min-height:42px;border:0;border-radius:8px;padding:8px 14px;color:white;background:#235937;font:600 14px system-ui}.leaflet-control-attribution{font-size:10px}.leaflet-control-zoom a{width:44px!important;height:44px!important;line-height:44px!important}#map-status{position:absolute;z-index:900;bottom:28px;left:10px;right:10px;padding:10px;border-radius:10px;background:#fffefaed;color:#233e2e;pointer-events:none}#map-status[hidden]{display:none}</style></head><body>
+<div id="map" role="application" aria-label="Philippines reporting map"></div><p id="map-status" role="status">Loading the street map…</p>
+<script src="${host}/assets/vendor/leaflet/leaflet.js"></script><script src="${host}/assets/vendor/leaflet/leaflet.markercluster.js"></script>
+<script>
+(function(){
+const send=value=>window.ReactNativeWebView?.postMessage(JSON.stringify(value));
+const status=document.getElementById('map-status');
+if(!window.L){status.textContent='Street map could not load. Use the reports list or retry.';send({type:'error'});return;}
+const map=L.map('map',{zoomControl:true,scrollWheelZoom:true,attributionControl:true}).fitBounds([[4.4,116],[21.4,127]]);
+let failures=0,first=true;
+const tile=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{minZoom:4,maxZoom:18,updateWhenIdle:true,keepBuffer:0,detectRetina:false,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'});
+tile.on('loading',()=>{failures=0;});tile.on('tileerror',()=>{failures++;});tile.on('load',()=>{status.hidden=!failures;status.textContent='Street map tiles are unavailable. Your reports list remains available.';send({type:failures?'tiles-error':'loaded'});});tile.addTo(map);
+const layer=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:35,iconCreateFunction:c=>L.divIcon({className:'case-cluster',html:String(c.getChildCount()),iconSize:[38,38]})}).addTo(map);
+let points=[];
+function receive(event){
+ let input;try{input=JSON.parse(event.data);}catch{return;}
+ if(input?.type==='fit'){if(points.length)map.fitBounds(points,{padding:[35,35],maxZoom:12});return;}
+ if(input?.type==='philippines'){map.fitBounds([[4.4,116],[21.4,127]]);return;}
+ if(input?.type!=='markers'||!Array.isArray(input.items))return;
+ layer.clearLayers();points=[];
+ input.items.slice(0,500).forEach(item=>{
+  const {id,latitude:lat,longitude:lng}=item;
+  if(typeof id!=='string'||!/^[a-f0-9-]{36}$/i.test(id)||!Number.isFinite(lat)||!Number.isFinite(lng)||lat<4||lat>22||lng<116||lng>128)return;
+  points.push([lat,lng]);
+  const content=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span'),open=document.createElement('button');
+  title.textContent=item.reference;detail.textContent=item.crop+' · '+item.status;open.textContent=input.openLabel||'View report';open.onclick=()=>send({type:'open',id});content.append(title,detail,open);
+  const marker=L.marker([lat,lng],{title:String(item.reference),keyboard:true,icon:L.divIcon({className:'case-pin'+(['Submitted','Under Review'].includes(item.status)?' waiting':''),html:'<span></span>',iconSize:[25,25],iconAnchor:[12,12]})});
+  marker.bindPopup(content);marker.on('click',()=>send({type:'select',id}));layer.addLayer(marker);
+ });
+ if(first&&points.length){map.fitBounds(points,{padding:[45,45],maxZoom:11});first=false;}
+}
+window.addEventListener('message',receive);document.addEventListener('message',receive);
+window.addEventListener('resize',()=>map.invalidateSize());send({type:'ready'});
+})();</script></body></html>`;
+}

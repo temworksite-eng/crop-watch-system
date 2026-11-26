@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Children, useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCopy } from './copy';
 import { Icon, type IconName } from './Icons';
@@ -7,6 +7,7 @@ import { Icon, type IconName } from './Icons';
 export const colors = {
   ink: '#14291f', pine: '#235937', dark: '#122c20', muted: '#475d50', canvas: '#edf2e9',
   white: '#fffefa', glass: 'rgba(255, 254, 250, 0.94)', sage: '#e2eddb', line: '#d2dfd1',
+  cardShadow: '0 5px 18px rgba(20, 53, 35, 0.07)',
   gold: '#f7e7ba', danger: '#87382f', leaf: '#428151', forest: '#15422d', skeleton: '#dbe6d9',
 };
 export const roleName = { farmer: 'Farmer', technician: 'Technician', administrator: 'Administrator' };
@@ -15,7 +16,7 @@ export const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.canvas },
   scroll: { padding: 14, paddingBottom: 22, gap: 13, width: '100%', maxWidth: 740, alignSelf: 'center' },
   card: { backgroundColor: colors.glass, borderRadius: 21, padding: 15, gap: 12,
-    borderWidth: 1, borderColor: colors.line },
+    borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous', boxShadow: colors.cardShadow },
   skeletonCard: { borderRadius: 18, padding: 14, gap: 9, borderWidth: 1,
     borderColor: colors.line, backgroundColor: colors.glass },
   skeletonLine: { backgroundColor: colors.skeleton, borderRadius: 6, height: 12 },
@@ -36,8 +37,8 @@ export const s = StyleSheet.create({
   hero: { backgroundColor: colors.dark, borderRadius: 23, padding: 20, gap: 9 },
 });
 
-export function Page({ children }: { children: ReactNode }) {
-  return <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>{children}</ScrollView>;
+export function Page({ children, scrollEnabled=true }: { children: ReactNode; scrollEnabled?:boolean }) {
+  return <ScrollView scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>{children}</ScrollView>;
 }
 export function Title({ title, subtitle }: { title: string; subtitle?: string }) {
   const t = useCopy();
@@ -48,14 +49,14 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   const t = useCopy();
   return <View style={s.card}>{title ? <Text accessibilityRole="header" style={s.subhead}>{t(title)}</Text> : null}{children}</View>;
 }
-export function Button({ label, onPress, disabled, icon, tone = 'primary' }: {
-  label: string; onPress: () => void; disabled?: boolean; tone?: Tone; icon?: IconName;
+export function Button({ label, onPress, disabled, icon, selected, tone = 'primary' }: {
+  label: string; onPress: () => void; disabled?: boolean; selected?: boolean; tone?: Tone; icon?: IconName;
 }) {
   const t = useCopy();
   const filled = ['primary', 'danger'].includes(tone);
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled, ...(selected === undefined ? {} : {selected}) }} disabled={disabled}
     onPress={onPress} style={({ pressed }) => [s.button, {
-      flexDirection: 'row', gap: 9, opacity: disabled ? 0.52 : pressed ? 0.76 : 1,
+      flexDirection: 'row', gap: 9, flexShrink: 1, minWidth: 0, borderCurve: 'continuous', opacity: disabled ? 0.52 : pressed ? 0.76 : 1,
       backgroundColor: tone === 'danger' ? colors.danger : tone === 'primary' ? colors.pine
         : tone === 'secondary' ? colors.sage : 'transparent',
     }]}>
@@ -101,6 +102,31 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
       style={[s.input, props.multiline && { minHeight: 104, textAlignVertical: 'top' }]} />
   </View>;
 }
+/** Short action groups reflow by available width and system text size. */
+export function ActionGrid({ children }: { children: ReactNode }) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width / fontScale < 320 ? 1 : 2;
+  return <View style={{flexDirection:'row',flexWrap:'wrap',gap:10,alignItems:'stretch'}}>
+    {Children.toArray(children).map((child,index)=><View key={index} style={{flexBasis:columns===1?'100%':'46%',flexGrow:1,minWidth:0}}>{child}</View>)}
+  </View>;
+}
+
+export function AuthField({ label, icon, reveal, onReveal, ...props }: TextInputProps & {
+  label:string; icon:IconName; reveal?:boolean; onReveal?:()=>void;
+}) {
+  const t=useCopy();
+  return <View style={s.field}>
+    <Text style={s.label}>{t(label)}</Text>
+    <View style={[s.input,{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:0}]}>
+      <Icon name={icon} size={19} color={colors.muted}/>
+      <TextInput {...props} accessibilityLabel={t(label)} placeholderTextColor={colors.muted}
+        style={{flex:1,minWidth:0,paddingVertical:13,fontSize:16,color:colors.ink}}/>
+      {onReveal && <Pressable onPress={onReveal} accessibilityRole="button" accessibilityLabel={t(reveal?'Hide password':'Show password')}
+        style={{minHeight:46,minWidth:48,justifyContent:'center',alignItems:'center'}}><Text style={s.label}>{t(reveal?'Hide':'Show')}</Text></Pressable>}
+    </View>
+  </View>;
+}
+
 export type Option = { value: string; label: string };
 export function Select({ label, value, options, onChange, search = false, disabled = false, translateOptions = true }: {
   label: string; value?: string; options: Option[]; onChange: (value: string) => void; search?: boolean; disabled?: boolean; translateOptions?: boolean;

@@ -1,3 +1,7 @@
+## Build 12 design candidate
+
+The 70 Node tests and Android TypeScript pass. Responsive Chromium checks cover 320×568 through 1920×1080 with a visible hero scroll cue, bounded notification dropdown, grouped profile settings and no horizontal overflow. Browser/native notification preference fixtures cover restarts, sign-out, account isolation, failed registration recovery and persistent OFF. The mobile Leaflet document loads real public street tiles and safely opens the selected authorized fixture report. See [Build 12](BUILD12_DESIGN.md) for scope and device acceptance. Hosted Build 12 deployment and physical-device acceptance are not implied by these local checks.
+
 # CropWatch 2.1.1 release verification
 
 

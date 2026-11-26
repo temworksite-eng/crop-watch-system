@@ -12,7 +12,7 @@ import { uploadAvatar } from './sync';
 import { pushProjectId } from './push';
 import { Icon } from './Icons';
 import type { Account, AuditEvent, DirectoryUser, Notice, Page as ResultPage, Profile, Role } from './contracts';
-import { Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, dateText, errorText, roleName, s, useResource } from './ui';
+import { ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, dateText, errorText, roleName, s, useResource } from './ui';
 
 export function ProfileView({ owner, online, pushOn, changePush, signOut, refreshIdentity, openContent }: {
   owner: string; online: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
@@ -32,11 +32,13 @@ export function ProfileView({ owner, online, pushOn, changePush, signOut, refres
     </Card>
     <PasswordChange owner={owner} online={online} />
     <Card title="Resources and account">
+      <ActionGrid>
       <Button label="Knowledge Center" icon="book" tone="secondary" onPress={() => openContent('resources')} />
-      <Button label="Privacy policy" tone="quiet" onPress={() => openContent('privacy')} />
-      <Button label="Terms of use" tone="quiet" onPress={() => openContent('terms')} />
-      <Button label="Sign out" tone="danger" onPress={() => Alert.alert('Sign out of CropWatch?', 'Saved drafts will be available after you sign back into this account.',
+      <Button label="Privacy policy" icon="shield" tone="secondary" onPress={() => openContent('privacy')} />
+      <Button label="Terms of use" icon="reports" tone="secondary" onPress={() => openContent('terms')} />
+      <Button label="Sign out" icon="logout" tone="danger" onPress={() => Alert.alert('Sign out of CropWatch?', 'Saved drafts will be available after you sign back into this account.',
         [{ text: 'Stay signed in', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => { void signOut(); } }])} />
+      </ActionGrid>
     </Card>
   </Page>;
 }
@@ -79,19 +81,19 @@ function PushToggle({ pushOn, change, online, owner }: { pushOn: boolean; change
   const available = useResource(() => online && pushProjectId ? api<{ available: boolean }>(owner, '/push/settings') : Promise.resolve(undefined), [owner, online]);
   return <>
     {available.loading && online && !!pushProjectId && <Busy label="Checking mobile alerts…" />}
-    {pushOn && <Badge>Registered on this phone</Badge>}
+    {pushOn && <Badge>Mobile alerts on</Badge>}
     {!pushProjectId && <Message text="Mobile alerts are awaiting a configured Android build." />}
     {!!pushProjectId && online && available.data && !available.data.available && <Message text="Mobile alerts are awaiting server configuration." />}
     {available.error && <><Message text={available.error} error /><Button label="Retry" tone="quiet" onPress={available.refresh} /></>}
     {(available.data?.available || pushOn) && <Button label={busy ? 'Updating device alerts…' : pushOn ? 'Turn off mobile alerts' : 'Enable mobile alerts'}
-      tone="secondary" disabled={busy || (!online && !pushOn)} onPress={async () => {
+      icon="bell" selected={pushOn} tone={pushOn ? "primary" : "secondary"} disabled={busy || (!online && !pushOn)} onPress={async () => {
         setBusy(true); setFeedback('');
         try { await change(!pushOn); setFeedback(pushOn ? 'Mobile alerts were turned off.' : 'This phone is registered for mobile alerts.'); }
         catch (error) { setFeedback(errorText(error)); } finally { setBusy(false); }
       }} />}
     <Message text={feedback} />
     {online && available.data?.available && <QuietHours owner={owner} />}
-    {feedback.includes('permission') && <Button label="Open Android notification settings" tone="quiet" onPress={() => {
+    {/permission|notification settings/i.test(feedback) && <Button label="Open Android notification settings" tone="quiet" onPress={() => {
       void Linking.openSettings().catch(() => setFeedback('Open the CropWatch app settings in Android.'));
     }} />}
   </>;

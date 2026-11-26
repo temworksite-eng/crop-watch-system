@@ -44,7 +44,7 @@ module.exports = {
     icon: './assets/icon.png',
     android: {
       package: packageId,
-      versionCode: 11,
+      versionCode: 12,
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.SYSTEM_ALERT_WINDOW'],

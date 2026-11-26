@@ -32,7 +32,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     '/mobile/google-services.json', '/CropWatch-update.patch', '/docs/SETUP_REVIEW.md']) {
     assert.equal((await fetch(base + name)).status, 404, name);
   }
-  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.1', androidBuild: 11 });
+  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.1', androidBuild: 12 });
   const coverage = await fetch(base + '/coverage');
   assert.equal(coverage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.match(coverage.headers.get('content-security-policy'), /img-src[^;]*https:\/\/tile\.openstreetmap\.org/);

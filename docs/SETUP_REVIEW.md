@@ -1,3 +1,7 @@
+## Build 12 design update
+
+The accepted Build 11 database and service configuration remain applicable. Build 12 changes client layout, map rendering and saved notification preferences. No additional SQL or credential rotation is required. See [Build 12](BUILD12_DESIGN.md). The older notes below describe the Build 11 preparation history.
+
 # Current setup review
 
 26 November 2026. The hosted baseline is Build 10 with 20 recorded migrations. Both existing push workers are configured; normal Edge receipt and the Build 10 account/case/draft checks have owner-reported acceptance. Gmail messages previously reached Spam; actual sender authentication and backup evidence remain private operator records.

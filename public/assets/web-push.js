@@ -14,6 +14,21 @@ export function notificationProblem(error, { ios = false, standalone = false, br
 }
 
 const optedIn = 'cropwatch:web-push-owner';
+const preferenceKey = owner => 'cropwatch:web-push-enabled:' + owner;
+function enabledFor(owner) {
+  const saved = localStorage.getItem(preferenceKey(owner));
+  if (saved != null) return saved === 'true';
+  if (localStorage.getItem(optedIn) !== owner) return false;
+  localStorage.setItem(preferenceKey(owner), 'true');
+  return true;
+}
+let work = Promise.resolve();
+function serialize(action) {
+  const next = work.then(() => navigator.locks?.request
+    ? navigator.locks.request('cropwatch-browser-push', {mode:'exclusive'}, action) : action());
+  work = next.catch(() => undefined);
+  return next;
+}
 let worker;
 function registration() {
   worker ??= navigator.serviceWorker.register('/cropwatch-worker.js', { scope: '/' })
@@ -31,7 +46,9 @@ async function storeSubscription(subscription) {
   await api('/api/web-push/subscription', { method: 'PUT', body: subscription.toJSON() });
 }
 
-export async function forgetBrowserPush() {
+async function releaseBrowserPush() {
+  const owner = localStorage.getItem(optedIn);
+  if (owner) enabledFor(owner); // Preserve pre-existing registrations across sign-out.
   localStorage.removeItem(optedIn);
   if (!('serviceWorker' in navigator)) return;
   const existing = await navigator.serviceWorker.getRegistration('/');
@@ -39,6 +56,31 @@ export async function forgetBrowserPush() {
   for (const alert of await existing.getNotifications()) alert.close();
   const subscription = await existing.pushManager?.getSubscription();
   if (subscription) await subscription.unsubscribe();
+}
+export const forgetBrowserPush = () => serialize(releaseBrowserPush);
+
+async function subscribe(owner, config) {
+  const reg = await registration(), key = applicationKey(config.publicKey);
+  let selected = await reg.pushManager.getSubscription();
+  const existingKey = selected?.options.applicationServerKey;
+  if (selected && existingKey && (existingKey.byteLength !== key.byteLength
+    || new Uint8Array(existingKey).some((byte, index) => key[index] !== byte))) {
+    await api('/api/web-push/subscription', { method:'DELETE', body:{ endpoint:selected.endpoint } });
+    await selected.unsubscribe();
+    selected = null;
+  }
+  selected ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  // Remember this device even if the server is temporarily unavailable.
+  localStorage.setItem(optedIn, owner);
+  await storeSubscription(selected);
+}
+export function reconcileBrowserPush(owner) {
+  return serialize(async () => {
+    if (!owner || !enabledFor(owner) || !isSecureContext || !('serviceWorker' in navigator)
+      || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const config = await api('/api/web-push/settings');
+    if (config.available) await subscribe(owner, config);
+  });
 }
 
 const clock = minutes => minutes == null ? '' : [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, '0')).join(':');
@@ -49,7 +91,7 @@ export async function mountWebPush(root, owner) {
   root.innerHTML = `<h2>Browser notifications</h2>
     <p class="hint">Allow alerts in this browser. CropWatch keeps the full update in your Activity Inbox.</p>
     <div class="button-row"><button class="button outline" type="button" data-enable disabled>Enable browser notifications</button>
-    <button class="button quiet" type="button" data-disable hidden>Disable browser notifications</button></div>
+</div>
     <p class="notice" data-browser-push role="status" hidden></p>
     <form data-quiet-hours hidden>
       <h3>Quiet hours</h3><p class="hint">Quiet hours use Philippine time. Inbox messages remain available.</p>
@@ -62,14 +104,23 @@ export async function mountWebPush(root, owner) {
       <p class="notice" role="status" hidden></p>
     </form>`;
   const feedback = root.querySelector('[data-browser-push]');
-  const enable = root.querySelector('[data-enable]'), disable = root.querySelector('[data-disable]');
+  const enable = root.querySelector('[data-enable]');
   const quietForm = root.querySelector('[data-quiet-hours]');
   const platform = {
     ios: /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
     standalone: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches,
     brave: Boolean(navigator.brave),
   };
-  function show(enabled) { enable.hidden = enabled; disable.hidden = !enabled; }
+  function show(enabled) {
+    enable.textContent = tr(enabled ? 'Turn off browser notifications' : 'Enable browser notifications');
+    enable.setAttribute('aria-pressed', String(enabled));
+    enable.classList.toggle('primary', enabled);
+    enable.classList.toggle('outline', !enabled);
+  }
+  show(enabledFor(owner));
+  addEventListener('storage', event => {
+    if (event.key === preferenceKey(owner) && root.isConnected) show(enabledFor(owner));
+  });
   if (platform.ios && !platform.standalone) {
     notice(feedback, notificationProblem(null, platform), 'warning');
   } else if (!(isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
@@ -80,47 +131,38 @@ export async function mountWebPush(root, owner) {
       if (!root.isConnected) return;
       if (!config.available) notice(feedback, 'Browser notifications are awaiting server configuration.', 'warning');
       else {
-        const reg = await registration();
+        await registration();
         enable.disabled = false;
-        const key = applicationKey(config.publicKey);
-        async function subscribe() {
-          let selected = await reg.pushManager.getSubscription();
-          const existingKey = selected?.options.applicationServerKey;
-          if (selected && existingKey && (existingKey.byteLength !== key.byteLength
-            || new Uint8Array(existingKey).some((byte, index) => key[index] !== byte))) {
-            await api('/api/web-push/subscription', { method:'DELETE', body:{ endpoint:selected.endpoint } });
-            await selected.unsubscribe();
-            selected = null;
-          }
-          selected ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-          await storeSubscription(selected);
-          localStorage.setItem(optedIn, owner);
-          show(true);
-        }
         enable.addEventListener('click', async () => {
-          const decision = Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission);
+          const turningOn = !enabledFor(owner);
+          // Request permission directly in the click gesture, before asynchronous work.
+          const decision = turningOn && Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission);
           busy(enable, true, tr('Working…'));
           try {
-            if (await decision !== 'granted') throw new Error('Browser notifications are blocked. Review the site permissions in your browser.');
-            await subscribe();
-            notice(feedback, 'Browser notifications enabled.');
+            const permission = await decision;
+            await serialize(async () => {
+              if (turningOn) {
+                if (permission !== 'granted') throw new Error('Browser notifications are blocked. Review the site permissions in your browser.');
+                localStorage.setItem(preferenceKey(owner), 'true');
+                await subscribe(owner, config);
+              } else {
+                localStorage.setItem(preferenceKey(owner), 'false');
+                try {
+                  const reg = await navigator.serviceWorker.getRegistration('/');
+                  const current = await reg?.pushManager.getSubscription();
+                  if (current) await api('/api/web-push/subscription', { method:'DELETE', body:{ endpoint:current.endpoint } });
+                } finally { await releaseBrowserPush(); }
+              }
+            });
+            notice(feedback, turningOn ? 'Browser notifications enabled.' : 'Browser notifications disabled.');
           } catch (error) { notice(feedback, tr(notificationProblem(error, platform)), 'error'); }
-          finally { busy(enable, false); }
+          finally { busy(enable, false); show(enabledFor(owner)); }
         });
-        disable.addEventListener('click', async () => {
-          busy(disable, true, tr('Working…'));
-          try {
-            const current = await reg.pushManager.getSubscription();
-            if (current) await api('/api/web-push/subscription', { method: 'DELETE', body: { endpoint: current.endpoint } });
-            await forgetBrowserPush();
-            show(false);
-            notice(feedback, 'Browser notifications disabled.');
-          } catch (error) { notice(feedback, tr(error.message), 'error'); }
-          finally { busy(disable, false); }
-        });
-        if (Notification.permission === 'granted' && localStorage.getItem(optedIn) === owner) {
-          try { await subscribe(); }
-          catch (problem) { notice(feedback,tr(notificationProblem(problem, platform)),'error'); }
+        if (enabledFor(owner)) {
+          if (Notification.permission === 'granted') {
+            try { await reconcileBrowserPush(owner); }
+            catch (problem) { notice(feedback,tr(notificationProblem(problem, platform)),'error'); }
+          } else notice(feedback, 'Alerts are on in CropWatch. Allow notifications in your browser site settings to receive them.', 'warning');
         }
       }
     } catch (error) { notice(feedback, 'Browser notification settings could not load. Reload to try again.', 'error'); }

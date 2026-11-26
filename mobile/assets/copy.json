@@ -3788,5 +3788,40 @@
     "Ready to take a photo.",
     "Handa nang kumuha ng larawan.",
     "Andam na sa pagkuha og litrato."
+  ],
+  [
+    "Mobile alerts on",
+    "Naka-on ang mga alerto sa mobile",
+    "Naka-on ang mga alerto sa mobile"
+  ],
+  [
+    "Philippines",
+    "Pilipinas",
+    "Pilipinas"
+  ],
+  [
+    "Fit reports",
+    "Ipakita lahat ng ulat",
+    "Ipakita ang tanang report"
+  ],
+  [
+    "Reload map",
+    "I-load muli ang mapa",
+    "I-load pag-usab ang mapa"
+  ],
+  [
+    "Show map",
+    "Ipakita ang mapa",
+    "Ipakita ang mapa"
+  ],
+  [
+    "Street map could not load. Use the reports list or retry.",
+    "Hindi ma-load ang mapa. Gamitin ang listahan ng mga ulat o subukang muli.",
+    "Dili ma-load ang mapa. Gamita ang listahan sa mga report o sulayi pag-usab."
+  ],
+  [
+    "Street map tiles are unavailable. Your reports list remains available.",
+    "Hindi available ang mapa. Magagamit pa rin ang listahan ng mga ulat.",
+    "Dili available ang mapa. Magamit gihapon ang listahan sa mga report."
   ]
 ]

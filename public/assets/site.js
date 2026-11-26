@@ -231,6 +231,7 @@ siteContext.then(context => {
     bindLanguage(profile);
     bindAccount();
   }
+  if (profile) void import('./web-push.js').then(({reconcileBrowserPush}) => reconcileBrowserPush(profile.id)).catch(() => undefined);
   renderFooter(profile);
 }).catch(() => {
   if (header) {

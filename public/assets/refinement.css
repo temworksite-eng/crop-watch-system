@@ -103,3 +103,30 @@
 .profile-desktop-dashboard a:hover { background:#e3eadb; }
 /* Explicitly hide closed absolute panels, including browsers with details animations. */
 .glass-drop:not([open]) > .glass-drop-panel { display: none; }
+
+/* Build 12: fluid spacing follows the actual header, including translated labels. */
+html { scroll-padding-top: calc(var(--header-height, 62px) + 36px); }
+.workspace .work-layout { margin-top: calc(var(--header-height, 62px) + 36px); }
+.workspace .side-inner { top: calc(var(--header-height, 62px) + 36px); max-height: calc(100dvh - var(--header-height, 62px) - 52px); overflow-y: auto; }
+.settings-grid { align-items: start; }
+.settings-column { display: grid; gap: 1rem; min-width: 0; }
+.settings-column > .panel { width: 100%; min-width: 0; }
+.glass-bell { position: static; }
+.glass-bell .glass-drop-panel { right: 8px; left: auto; top: calc(100% + 8px); width: min(380px,calc(100vw - 40px)); max-height: calc(100dvh - var(--header-height,62px) - 52px); overscroll-behavior: contain; }
+.notification-list a, .notification-list strong, .notification-list span { min-width: 0; overflow-wrap: anywhere; }
+.notification-list li > button { margin-top: .6rem; max-width: 100%; white-space: normal; }
+[data-browser-alerts] h3 { margin-top: 1.3rem; }
+[data-browser-alerts] .button { white-space: normal; }
+#analytics-filter { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 1rem; align-items: end; }
+#analytics-filter .field { margin: 0; }
+#analytics-filter .button-row { display: flex; flex-wrap: wrap; max-width: 31rem; align-items: end; }
+.filters .button, .form-footer .button { white-space: normal; }
+input[type=password]::-ms-reveal, input[type=password]::-ms-clear { display: none; }
+.two-fields > *, .button-row > *, .filter-buttons > *, .detail-facts > * { min-width: 0; }
+@media(max-width:1000px) {
+ .workspace .side-inner { top: 0; max-height: none; overflow: visible; }
+}
+@media(max-width:760px) {
+ #analytics-filter { grid-template-columns: minmax(0,1fr); }
+ #analytics-filter .button-row { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); max-width: none; }
+}

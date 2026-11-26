@@ -10,7 +10,7 @@ export type Person = Profile & { phone?: string | null };
 export type Page<T> = { items: T[]; pages: number; page: number; unread?: number };
 export type Incident = {
   id: string; reference_number: string; crop: string; status: string; observed_on: string; created_at: string;
-  suspected_type: string; suspected_issue?: string; verified_at?: string; location: { label: string; latitude?: number | null; longitude?: number | null };
+  suspected_type: string; suspected_issue?: string; verified_at?: string; location: { label: string; match?: string; latitude?: number | null; longitude?: number | null };
   barangay_code?:string|null; description?: string; symptoms?: string; location_notes?: string;
 };
 export type Attachment = { id: string; action_id: string | null; original_name: string; content_type: string };

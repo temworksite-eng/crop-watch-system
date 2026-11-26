@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Animated, AppState, StyleSheet, Switch, Text, View } from 'react-native';
-import * as Network from 'expo-network';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { origin } from './api';
@@ -63,22 +62,19 @@ function FieldVideo() {
 export function FieldHero({ online }: { online: boolean }) {
   const state = useSyncExternalStore(subscribe, () => prefs);
   const [reduced,setReduced] = useState(true);
-  const [active,setActive] = useState(false), [wifi,setWifi]=useState(false);
+  const [active,setActive] = useState(AppState.currentState==='active');
   useEffect(() => {
     let live = true;
     void AccessibilityInfo.isReduceMotionEnabled().then(x => { if(live) setReduced(x); }).catch(() => {});
     const changed = AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);
-    const network = (s:Network.NetworkState) => { if(live) setWifi(s.type===Network.NetworkStateType.WIFI || s.type===Network.NetworkStateType.ETHERNET); };
-    void Network.getNetworkStateAsync().then(network).catch(()=>{});
-    const netListener=Network.addNetworkStateListener(network);
-    const check = () => setActive(AppState.currentState === 'active' && fieldDevice?.powerSaver() === false);
+    const check = () => setActive(AppState.currentState === 'active' && fieldDevice?.powerSaver() !== true);
     check();
     const listener = AppState.addEventListener('change',check);
     const poll = setInterval(check,15000);
-    return () => { live = false; clearInterval(poll); changed.remove(); listener.remove(); netListener.remove(); };
+    return () => { live = false; clearInterval(poll); changed.remove(); listener.remove(); };
   },[]);
   return <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={StyleSheet.absoluteFill}>
     <Image accessible={false} source={require('../assets/field.webp')} contentFit="cover" style={StyleSheet.absoluteFill} />
-    {online && wifi && active && !reduced && state.motion && <FieldVideo />}
+    {online && active && !reduced && state.motion && <FieldVideo />}
   </View>;
 }
