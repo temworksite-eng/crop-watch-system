@@ -24,7 +24,7 @@ export function recentNotifications(refresh = false) {
 
 export function notificationItems(items, compact = false) {
   return items.length ? '<ul class="notification-list">' + items.map((item) => {
-    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '') : item.station_id ? '/stations?station=' + encodeURIComponent(item.station_id)
+    const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '')
       : item.event_type === 'mao_advisory' ? '/notifications?scope=announcements' : '/profile';
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.title)}</strong><span ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.message)}</span>

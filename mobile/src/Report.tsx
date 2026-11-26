@@ -5,7 +5,6 @@ import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
 import { useCopy } from './copy';
 import { VoiceNote } from './VoiceNote';
 import { Files } from './Files';
-import { ReportPhotoSuggestions } from './ReportPhotoSuggestions';
 import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, s } from './ui';
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
@@ -35,8 +34,8 @@ function validateStep(fields: Fields, step: number) {
   }
 }
 
-export function DraftList({ drafts, online, refresh, create, open, syncedCount,analysisWaiting,cancelAnalysis }: {
-  drafts: Draft[]; online: boolean; refresh: () => Promise<void>; create: () => void; open: (id: string) => void; syncedCount: number; analysisWaiting:number; cancelAnalysis:() => Promise<void>;
+export function DraftList({ drafts, online, refresh, create, open, syncedCount }: {
+  drafts: Draft[]; online: boolean; refresh: () => Promise<void>; create: () => void; open: (id: string) => void; syncedCount: number;
 }) {
   const t = useCopy();
   const [feedback, setFeedback] = useState('');
@@ -53,13 +52,6 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount,a
       {!drafts.length && <Text style={s.muted}>No drafts saved on this device.</Text>}
       {syncedCount >= 50 && <Text style={s.muted}>Showing your most recent 50 synced drafts.</Text>}
     </Card>
-    {analysisWaiting>0 && <Card title="Pending photo analysis">
-      <Text style={s.text}>{t('Requests saved on this device')} · {analysisWaiting}</Text>
-      <Button label="Cancel queued analysis requests" tone="quiet" onPress={() => Alert.alert(t('Cancel queued analysis requests'),
-        t('This clears unsubmitted analysis requests on this device.'),[
-          { text:t('Back'),style:'cancel' },{ text:t('Confirm'),onPress:() => { void cancelAnalysis().catch(error => setFeedback(errorText(error))); } },
-        ])} />
-    </Card>}
     {drafts.map(draft => <Card key={draft.id} title={draft.fields.crop?.trim() || 'Untitled incident'}>
       <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{statusLabel[draft.status]}</Badge>
       <Text style={s.muted}>{draft.receipt?.reference_number || dateText(draft.savedAt)}{draft.version > 0 && !draft.pending && draft.files.every(file => file.stageId) ? ' · ' + t('Synced') : ''}</Text>
@@ -68,13 +60,12 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount,a
   </Page>;
 }
 
-export function Report({ owner, draft, online, progress, guideEnabled, edit, close, sync, queue, discard, findServer, useServer, openCase, cancelPhoto }: {
-  owner: string; draft: Draft; online: boolean; progress?: string; guideEnabled: boolean;
-  edit: (changes: Partial<Pick<Draft, 'fields' | 'files' | 'analysis'>>) => Promise<void>; close: () => void;
+export function Report({ owner, draft, online, progress, edit, close, sync, queue, discard, findServer, useServer, openCase }: {
+  owner: string; draft: Draft; online: boolean; progress?: string;
+  edit: (changes: Partial<Pick<Draft, 'fields' | 'files'>>) => Promise<void>; close: () => void;
   sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
   discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
   useServer: (draft: Draft, server: ServerDraft) => Promise<void>; openCase: (id: string) => void;
-  cancelPhoto: (draft: Draft) => Promise<void>;
 }) {
   const t = useCopy();
   const [step, setStep] = useState(0);
@@ -130,17 +121,6 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, clo
     <Message text={message || draft.error} error={Boolean(draft.error || (message && !['Saved on this device.', 'Draft synced to your account.'].includes(message)))} />
     {draft.receipt && <Card title={draft.receipt.reference_number}>
       <Text style={s.text}>{draft.status === 'submitted' ? 'The agriculture office received your report.' : 'A report with this reference already exists.'}</Text>
-      {draft.status === 'submitted' && draft.analysis && <View style={{ gap: 5 }}>
-        <Text style={s.label}>{t('AI Photo Suggestions')}</Text>
-        <Message text={({
-          prepared: 'Analysis starts after the report reaches CropWatch.',
-          waiting: online ? 'Photo analysis request saved for retry on this device.' : 'Analysis will wait for a connection.',
-          requested: 'Waiting for analysis', failed: 'Open the submitted report to review and retry photo analysis.',
-          cancelled: 'Analysis cancelled',
-        })[draft.analysis.state]} />
-        {draft.analysis.state === 'waiting' && <Button label="Remove analysis request" tone="quiet" disabled={busy}
-          onPress={() => { void run(() => cancelPhoto(draft)); }} />}
-      </View>}
       <Button label="Open submitted report" onPress={() => openCase(draft.receipt!.id)} />
     </Card>}
     {draft.status === 'submitted' ? null : <>
@@ -216,9 +196,7 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, clo
             <VoiceNote description={fields.description || ''} change={set('description')} />
           </>}
           {step === 1 && <>
-            <Files owner={owner} files={draft.files} change={changeFiles} disabled={working} onBusyChange={setPreparingFile} guideEnabled={guideEnabled} crop={fields.crop} />
-            <ReportPhotoSuggestions owner={owner} crop={fields.crop} files={draft.files} online={online} disabled={busy} selection={draft.analysis}
-              change={analysis => edit({ analysis })} />
+            <Files owner={owner} files={draft.files} change={changeFiles} disabled={working} onBusyChange={setPreparingFile} />
           </>}
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
@@ -229,8 +207,6 @@ export function Report({ owner, draft, online, progress, guideEnabled, edit, clo
             {!!fields.symptoms && <Text style={s.muted}>{fields.symptoms}</Text>}
             <Files owner={owner} files={draft.files} change={changeFiles} disabled />
             <Text style={s.muted}>The agriculture office can review the report and its attachments after receiving them.</Text>
-            <Text style={s.muted}>{t(draft.analysis ? 'Analysis starts after the report reaches CropWatch.'
-              : 'Photo analysis is optional. You can submit this report without it.')}</Text>
             <Message text={online ? 'CropWatch shows a reference number when the server receives the report.'
               : 'Offline. This report will wait on this device until CropWatch reconnects.'} />
           </>}

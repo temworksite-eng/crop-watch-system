@@ -46,11 +46,16 @@ def handle(route, actor):
     if url.netloc != urlsplit(HOST).netloc:
         return route.abort()
     if route.request.resource_type == "document" and (
-        path.startswith("/incidents/") or path.startswith("/" + role) or path == "/monitoring"
+        path.startswith("/incidents/") or path.startswith("/" + role) or path in ("/monitoring", "/analytics")
     ):
         return route.fulfill(response=route.fetch(url=HOST + "/cropwatch-offline-report"))
     if path == "/api/context":
         return route.fulfill(json={"profile": actor, "language": "en", "contactRequired": False})
+    if path == "/api/analytics":
+        return route.fulfill(json={"days":90,"counts":{"total":1,"waiting":0,"verified_cases":1,
+          "has_area":1,"has_symptoms":1,"has_observed_date":1},"timing":{"first_average":2,"first_median":2,
+          "resolution_average":None,"resolution_median":None,"first_count":1,"resolution_count":0},
+          "reassignments":0,"groups":[],"geography":[]})
     if path == "/api/overview":
         return route.fulfill(json={key: 0 for key in ["total", "awaiting", "queued", "more_info", "verified", "closed"]}
                              | {"by_status": [], "by_month": [], "by_crop": []})
@@ -91,12 +96,6 @@ def handle(route, actor):
         return route.fulfill(json={"items": [], "pages": 1, "page": 1, "total": 0})
     if path == "/api/monitoring":
         return route.fulfill(json={"areas": [], "truncated": False})
-    if path == "/api/field-tools":
-        return route.fulfill(json={"sensors": False, "photoGuide": False, "aiConsent": False})
-    if path.endswith("/ai-research"):
-        return route.fulfill(json={"items": [], "inferenceAvailable": False})
-    if path.endswith("/analysis"):
-        return route.fulfill(json={"jobs": [], "available": False})
     if path.endswith("/verified-finding"):
         return route.fulfill(json={"finding": None})
     if path == "/api/media/stage":
@@ -124,6 +123,8 @@ def exercise():
                   };""")
             context.route("**/*", lambda route: handle(route, ACTORS[role]))
             page = context.new_page()
+            errors=[]
+            page.on("pageerror",lambda error:errors.append(str(error)))
             page.goto(HOST + "/" + role)
             if role == "farmer":
                 page.get_by_text("Loading case totals…", exact=True).wait_for()
@@ -136,6 +137,7 @@ def exercise():
             page.get_by_text(REFERENCE, exact=True).first.wait_for()
             assert page.locator("main").get_by_text("Green leaves <tag> & markings", exact=True).is_visible()
             assert page.locator("main tag").count() == 0
+            page.get_by_role("heading",name="Technician-verified findings",exact=True).wait_for()
             page.get_by_role("img", name="Photo attached to the suspected incident report").wait_for()
             if role == "farmer":
                 assert not page.get_by_role("heading", name="Internal assessments").is_visible()
@@ -155,12 +157,20 @@ def exercise():
                 page.goto(HOST + "/monitoring")
                 page.locator("#map-stage.leaflet-container").wait_for()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            if role != "farmer":
+                page.goto(HOST+"/analytics")
+                page.get_by_role("heading",name="Response and resolution",exact=True).wait_for()
+                assert page.get_by_text("2 hours",exact=True).count()==2
+                page.locator("#analytics-days").select_option("30")
+                assert page.locator("#analytics-export").get_attribute("href").endswith("days=30")
+                assert page.get_by_text("Rice research benchmark",exact=True).count()==0
             assert page.evaluate("window.cspViolations") == []
+            assert errors==[],errors
             context.unroute_all(behavior="ignoreErrors")
             context.close()
         browser.close()
     print("Farmer report and private attachment, stalled view retry, Administrator assignment and account confirmation, "
-          "Technician investigation and staff-only assessment passed in Chromium with one shared fixture case.")
+          "Technician investigation, staff-only assessment, structured-finding panels and staff analytics passed in Chromium with one shared fixture case.")
 
 
 if __name__ == "__main__":

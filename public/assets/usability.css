@@ -181,8 +181,6 @@ h1, h2, h3, .button, summary, .status-badge, .detail-facts dd { overflow-wrap: a
   .workspace .mobile-work-actions { display: grid; }
 }
 
-.station-map-marker { border: 2px solid #fff; border-radius: 4px; background: #285a76; color: #fff; text-align: center; font-weight: 700; }
-.station-map-marker.offline { background: #575e59; }
 .report-photo-guidance { margin-block: .75rem; padding: .7rem 1rem; border: 1px solid #d9e2d6; border-radius: 12px; }
 
 .field-panel { margin-block: 1rem; }

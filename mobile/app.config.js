@@ -44,7 +44,7 @@ module.exports = {
     icon: './assets/icon.png',
     android: {
       package: packageId,
-      versionCode: 10,
+      versionCode: 11,
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.SYSTEM_ALERT_WINDOW'],
@@ -59,7 +59,6 @@ module.exports = {
       'expo-secure-store',
       'expo-sqlite',
       'expo-video',
-      ['expo-camera', { cameraPermission: 'Allow CropWatch to photograph crop evidence.', recordAudioAndroid: false }],
       ['expo-image-picker', { photosPermission: 'Choose a picture for your CropWatch profile.', cameraPermission: 'Allow CropWatch to capture crop photos.', microphonePermission: false }],
       ['expo-notifications', { color: '#233e2e', defaultChannel: 'case-updates' }],
       ...(allowLocalHttp ? ['./local-http-plugin.js'] : []),

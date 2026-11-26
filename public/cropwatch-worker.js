@@ -4,13 +4,13 @@ const genericCopy = new Set([
   'Buksan ang inbox para makita ang bagong abiso.',
   'Ablihi ang inbox aron makita ang bag-ong pahibalo.',
 ]);
-const reportCache = 'cropwatch-report-2.1.1-9';
+const reportCache = 'cropwatch-report-2.1.1-11';
 const workShell = '/cropwatch-offline-report';
 const safeAssets = new Set([
   '/assets/styles.css?v=2', '/assets/theme.css', '/assets/usability.css', '/assets/communication.css',
-  '/assets/refinement.css', '/assets/camera-guide.css', '/assets/brand.svg', '/assets/geography/caraga.json',
-  ...['workspace','ui','jiggicons','display','i18n','advanced-copy','translations','site','profiles','locale','report','location-data','location-picker',
-    'camera-guide','plant-frame','media-picker','ids','resource-catalog','report-vault','dictation','photo-request','web-push'].map(name => '/assets/' + name + '.js'),
+  '/assets/refinement.css', '/assets/styles.css', '/assets/brand.svg', '/assets/geography/caraga.json',
+  ...['workspace','ui','jiggicons','display','i18n','translations','site','profiles','locale','report','location-data','location-picker',
+    'camera','media-picker','ids','resource-catalog','report-vault','dictation','web-push'].map(name => '/assets/' + name + '.js'),
 ]);
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(reportCache);

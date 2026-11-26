@@ -34,7 +34,7 @@ export function fromServer(owner: string, record: ServerDraft, previous?: Draft)
   });
   return {
     id: record.submission_key, version: record.version, fields: record.snapshot.fields,
-    files, analysis: previous?.analysis,
+    files,
     status: 'saved', savedAt: record.updated_at,
     pending: files.some((file, i) => Boolean(file.stageId && !record.snapshot.files[i].stageId)),
   };

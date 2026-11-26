@@ -1,4 +1,4 @@
-> **Current release: CropWatch 2.1.1, Android Build 9.** Existing installations should start with the [current setup review](docs/SETUP_REVIEW.md) and [connected verification](docs/VERIFICATION_2.1.1.md#connected-release-review). The connected project already lists all 20 migrations. Preserve your existing environment files, signing credentials and unsynced drafts. The fresh-project instructions below are for a separate new installation.
+> **Cleanup candidate: CropWatch 2.1.1, Android Build 11.** The original design, decorative videos, fonts, glass effects and report media remain. AI/research and sensor/gateway features are removed. The currently deployed baseline is Build 10 until this candidate is approved and deployed. Start with [the release guide](docs/RELEASE_2.1.1.md). Preserve environment files, signing credentials, applied migrations and unsynced drafts.
 
 After deploying, run `npm.cmd run check:release -- https://cropwatch-caraga.onrender.com` for the 15 read-only public release checks. Run `node --test test/hosted-acceptance.test.js` for the rollback acceptance scripts against an isolated local database. Signed-in browser workflows, real email and notification receipt, and physical-device/field checks have separate acceptance records.
 
@@ -31,19 +31,7 @@ For the previous mobile usability, role queues, map, Facebook and single-video h
 ## 2. Set up a dedicated Supabase project
 
 1. In the [Supabase Dashboard](https://supabase.com/dashboard/projects), create a fresh project such as `cropwatch-capstone`. Enable the **Data API** with `public` among the exposed schemas. Keep the Auth and CropWatch private schemas outside the Data API.
-2. Open **SQL Editor > New query**. In VS Code, open the following migration files. Copy the entire contents of each file into a separate SQL query and run them in order, once on the new project.
-
-   | Order | File | What it creates |
-   | --- | --- | --- |
-   | 1 | `supabase/migrations/20261106023430_cropwatch_schema.sql` | Tables, indexes, five fictional barangays, and a private bucket |
-   | 2 | `supabase/migrations/20261106023440_cropwatch_permissions_and_workflow.sql` | Profile trigger, row permissions, Storage restrictions, and atomic case operations |
-   | 3 | `supabase/migrations/20261106170515_cropwatch_workspace_upgrade.sql` | Expanded cases, notifications, account preferences, auditing, and reporting aggregates |
-   | 4 | `supabase/migrations/20261106194648_cropwatch_caraga_locations.sql` | Structured Caraga incident locations, compatible submission, and geographic monitoring filters |
-   | 5 | `supabase/migrations/20261107233735_cropwatch_case_communication_media.sql` | Required contacts, guarded case contacts, action ledger, private media and event notifications |
-   | 6 | `supabase/migrations/20261108051628_cropwatch_profiles_roles_and_interface.sql` | Profiles, private pictures, Administrator role controls, and the Others category |
-   | 7 | `supabase/migrations/20261114151350_cropwatch_mobile_drafts_and_push.sql` | Shared mobile API support, versioned drafts, and queued push |
-
-   The complete uploaded history also contains a parallel case-event migration. See the release guide if it is already installed.
+2. Apply **every SQL file in `supabase/migrations/` in filename order**, once, to the fresh project. The complete history is required for dependencies and permission upgrades. Existing installations apply only migrations not already recorded; this candidate adds `20261126071552_cropwatch_retire_ai_sensor_features.sql` after the 20 baseline migrations. Do not replay baseline migrations or edit their history. Historical AI/sensor tables remain private for record retention; the new migration revokes their public API entry points.
 
 3. Use the project **Connect** dialog for the project URL and publishable key. Get a dedicated secret key under **Settings > API Keys**. In VS Code, edit `.env` with your own values.
 

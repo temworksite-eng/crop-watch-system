@@ -1,15 +1,13 @@
 import { api, busy, confirmAction, escapeHtml, fieldErrors, icon, loading, notice } from './ui.js';
 import { loadCaraga, barangayNamePattern, normalizePlace } from './location-data.js';
 import { bindLocationPicker, locationFields } from './location-picker.js';
-import { mountCameraGuide } from './camera-guide.js';
+import { mountCamera } from './camera.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
 import { resourceCrops } from './resource-catalog.js';
 import { newKey } from './ids.js';
 import { mountDictation } from './dictation.js';
 import { reportVault } from './report-vault.js';
-import { flushPhotos, mountReportPhotoSuggestions, photoRequestMarkup, queuePhoto, requestPhoto } from './photo-request.js';
 
-const types = ['image/jpeg', 'image/png', 'image/webp'];
 const fields = {
   crop: 'Crop', observed_on: 'Date observed', suspected_type: 'Suspected category',
   suspected_issue: 'Describe the other suspected issue', symptoms: 'Symptoms', description: 'Description', location_notes: 'Location notes',
@@ -99,9 +97,10 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   }
   const legacy = !draft && (loadDraft(sessionStorage, key) || loadDraft(localStorage, key));
   if (legacy) draft = { ...legacy };
+  if (draft) delete draft.analysis;
   let savedToDevice = Boolean(draft), saving = Promise.resolve(true);
   function save() {
-    if (!savedToDevice && !draft.attempted && !draft.queued && !draft.analysis) return Promise.resolve(true);
+    if (!savedToDevice && !draft.attempted && !draft.queued) return Promise.resolve(true);
     const current = { ...draft };
     saving = saving.then(async () => {
       if (!vault) return false;
@@ -117,22 +116,17 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   if (legacy) await save();
 
   async function receipt(report) {
-    const selection = draft.analysis;
-    const attachment = draft.media?.find(file => file.localId === selection?.fileId)?.id;
-    const intent = draft.photoIntent || (selection && attachment ? { ...selection, imageId: attachment } : undefined);
-    draft = { id: draft.id, values: {}, receipt: report, attempted: true, photoIntent: intent };
+    draft = { id: draft.id, values: {}, receipt: report, attempted: true };
     await save();
     main.innerHTML = `<section class="panel receipt">
       <span class="panel-icon">${icon('check')}</span><p class="eyebrow">Submission confirmed</p>
       <h1 tabindex="-1">Your report was received</h1><p>Keep the reference number to follow this suspected incident in My Reports.</p>
       <div class="reference-slip"><span>Reference number</span><strong>${escapeHtml(report.reference_number)}</strong></div>
-      <p class="notice" data-photo-feedback role="status" hidden></p>
       <div class="button-row"><a class="button primary" href="/incidents/${encodeURIComponent(report.id)}">View report ${icon('arrow')}</a>
         <a class="button outline" href="/farmer/reports">My Reports</a>
         <button type="button" class="button quiet" id="another-report">Report another incident</button></div></section>`;
     main.querySelector('h1').focus();
     const another = main.querySelector('#another-report');
-    another.disabled = Boolean(intent);
     another.addEventListener('click', async () => {
       await saving;
       await vault?.remove('report');
@@ -140,23 +134,6 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       removeDraft(sessionStorage, key);
       await renderReport(main, profile);
     });
-    if (intent) {
-      const feedback = main.querySelector('[data-photo-feedback]');
-      const base = '/api/incidents/' + encodeURIComponent(report.id);
-      try {
-        if (vault) {
-          await queuePhoto(profile.id, base, intent.imageId, intent.requestId, intent.modelVersion);
-          notice(feedback, 'Photo analysis request saved for retry on this device.');
-          void flushPhotos(profile.id).catch(() => undefined);
-        } else {
-          await requestPhoto(base, intent.imageId, intent.requestId, intent.modelVersion);
-          notice(feedback, 'Waiting for analysis');
-        }
-        draft.photoIntent = undefined;
-        await save();
-      } catch { notice(feedback, 'Open the submitted report to review and retry photo analysis.', 'warning'); }
-      finally { another.disabled = false; }
-    }
     dispatchEvent(new Event('cropwatch:notifications-read'));
   }
 
@@ -232,9 +209,9 @@ export async function renderReport(main, profile, { offline = false } = {}) {
             <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
             <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>
           </details>
-          <button type="button" class="button outline" id="show-camera-guide">Open crop camera guide</button>
+          <button type="button" class="button outline" id="show-camera-guide">Take a photo</button>
           ${mediaPickerMarkup('report-media')}
-          ${photoRequestMarkup()}
+
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Review your report</legend>
           <p class="muted">Check the information the agriculture office will receive.</p><div class="report-review" id="report-review"></div>
@@ -255,24 +232,10 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   const form = main.querySelector('#report-form');
   mountDictation(form.querySelector('[data-dictation]'), form.elements.description);
   const feedback = main.querySelector('#report-message');
-  const photo = mountReportPhotoSuggestions(main.querySelector('[data-photo-request]'), async value => {
-    draft.analysis = value;
-    if (!await save() && value) notice(feedback, 'Encrypted draft storage is unavailable in this browser.', 'warning');
-    updatePhoto();
-  });
-  function updatePhoto() {
-    if (draft.values.crop?.trim().toLowerCase() !== 'rice' || !draft.media?.some(item => item.localId === draft.analysis?.fileId)) {
-      draft.analysis = undefined;
-    }
-    photo.update({ crop: draft.values.crop, media: draft.media, analysis: draft.analysis });
-  }
   const mediaPicker = mountMediaPicker(main.querySelector('[data-picker]'), { scopeKey: draft.id, restored: draft.media || [],
     recover: Boolean(draft.attempted), versioned: true,
-    onChange: items => { draft.media = items; updatePhoto(); return save(); } });
-  if (!document.querySelector('link[href="/assets/camera-guide.css"]')) {
-    document.head.insertAdjacentHTML('beforeend','<link rel="stylesheet" href="/assets/camera-guide.css">');
-  }
-  mountCameraGuide(form.querySelector('#show-camera-guide'), mediaPicker.add, mediaPicker.choose);
+    onChange: items => { draft.media = items; return save(); } });
+  mountCamera(form.querySelector('#show-camera-guide'), mediaPicker.add, mediaPicker.choose);
   const button = form.querySelector('#step-next');
   const discard = form.querySelector('#discard-draft');
   const unqueue = main.querySelector('#unqueue-report');
@@ -316,11 +279,11 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       suspected_choice: choice,
       suspected_issue: choice === 'other' ? form.elements.suspected_issue.value.trim() : choice,
     };
-    updatePhoto();
+
     return save();
   }
 
-  function revokePreviews() { mediaPicker.dispose(); photo.dispose(); removeEventListener('online', resumeQueued); }
+  function revokePreviews() { mediaPicker.dispose(); removeEventListener('online', resumeQueued); }
 
   function showStep(next, focus = true) {
     step = next;
@@ -335,8 +298,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     if (step === 2) {
       const facts = [['Location', picker.label()], ['Suspected issue', draft.values.suspected_issue || 'Unknown / Not Sure'],
         ...Object.entries(fields).filter(([key]) => key !== 'suspected_issue').map(([key, label]) => [label, draft.values[key]]),
-        ['Attachments', mediaPicker.names.join(', ') || 'No attachments'],
-        ...(draft.analysis ? [['AI Photo Suggestions', 'Analysis starts after the report reaches CropWatch.']] : [])];
+        ['Attachments', mediaPicker.names.join(', ') || 'No attachments']];
       form.querySelector('#report-review').innerHTML = '<dl>' + facts.filter(([,value]) => value)
         .map(([label,value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd' + (label === 'Suspected category' || value === 'Unknown / Not Sure' || value === 'No attachments' ? '' : ' data-user-content') + '>' + escapeHtml(value) + '</dd></div>').join('') + '</dl>';
     }
@@ -486,7 +448,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     if (queued) { showStep(2,false); notice(feedback, 'This report will wait until CropWatch reconnects.'); }
     else await sendReport();
   });
-  updatePhoto();
+
   showStep(draft.queued ? 2 : 0, false);
   if (draft.queued) void sendReport();
 }

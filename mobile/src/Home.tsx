@@ -9,7 +9,7 @@ import { Badge, Button, Card, Message, Page, Skeleton, StatusPill, colors, dateT
 
 
 type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
-type Destination = 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'stations' | 'modules';
+type Destination = 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics';
 
 export function ReportRow({ item, open }: { item: Incident; open: (id: string) => void }) {
   return <Pressable accessibilityRole="button" onPress={() => open(item.id)} style={({ pressed }) => [{
@@ -35,14 +35,13 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
   const { width, fontScale } = useWindowDimensions();
   const result = useResource(async signal => {
     if (!online) return;
-    const [overview, work, reports, inbox, flags] = await Promise.all([
+    const [overview, work, reports, inbox] = await Promise.all([
       api<Summary>(profile.id, '/overview', { signal }),
       api<{ totals: Record<string, number> }>(profile.id, '/work-summary', { signal }),
       api<{ incidents: Incident[] }>(profile.id, '/incidents', { signal }),
       api<{ unread: number }>(profile.id, '/notifications?compact=1', { signal }),
-      api<{ sensors: boolean }>(profile.id, '/field-tools', { signal }).catch(() => ({ sensors: false })),
     ]);
-    return { overview, work: work.totals, recent: reports.incidents.slice(0, 3), unread: inbox.unread, flags };
+    return { overview, work: work.totals, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
   }, [profile.id, online, refreshVersion]);
   const data = result.data;
   const farmer = profile.role === 'farmer';
@@ -107,11 +106,9 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
       {farmer ? <Button icon="book" label="Browse crop resources" tone="secondary" onPress={() => go('resources')} /> :
         <Button icon="bars" label="Report analytics" tone="secondary" onPress={() => go('analytics')} />}
       <Button icon="bell" tone="secondary" label="Agricultural advisories" onPress={openAdvisories} />
-      {data?.flags.sensors && <Button icon="radio" label="Sensor stations" tone="secondary" onPress={() => go('stations')} />}
       {profile.role === 'administrator' && <>
         <Button label="Manage accounts" tone="secondary" onPress={() => go('accounts')} />
         <Button label="Staff activity" tone="secondary" onPress={() => go('audit')} />
-        <Button label="Module settings" tone="secondary" onPress={() => go('modules')} />
       </>}
     </Card>
   </Page>;

@@ -14,8 +14,7 @@ import { incidentRoutes, readCase } from './routes/incidents.js';
 import { resumableMediaRoutes } from './routes/resumable-media.js';
 import { mediaRoutes } from './routes/media.js';
 import { draftRoutes, mobileRoutes } from './routes/mobile.js';
-import { fieldRoutes, gatewayRoutes } from './routes/field-tools.js';
-import { analysisRoutes } from './routes/analysis.js';
+import { fieldRoutes } from './routes/field-tools.js';
 import { webPushRoutes } from './routes/web-push.js';
 import { noticeTarget } from './routes/notice-target.js';
 import { normalizePhone } from './contact.js';
@@ -68,7 +67,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 10 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 11 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.set('Cache-Control', 'no-cache');
     file(res, 'cropwatch-worker.js');
@@ -77,11 +76,6 @@ export function createApp(config = readConfig()) {
     res.set('Cache-Control', 'no-cache');
     file(res, 'workspace.html');
   });
-
-  app.use('/api/gateway', (req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  }, express.json({ limit: '16kb', verify: (req, res, bytes) => { req.gatewayBytes = bytes; } }), gatewayRoutes(config, clients));
 
   const mobile = express.Router();
   mobile.use((req, res, next) => {
@@ -94,7 +88,6 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
-    analysisRoutes(config, requireSession),
     fieldRoutes(config, requireSession),
   ];
   mobile.use(...sharedApi);
@@ -158,12 +151,11 @@ export function createApp(config = readConfig()) {
   app.get('/notifications/open/:id', protectedPage, async (req, res) => {
     const target = await noticeTarget(req, config, req.params.id);
     res.redirect(303, target.incident_id ? '/incidents/' + encodeURIComponent(target.incident_id)
-      : target.station_id ? '/stations?station=' + encodeURIComponent(target.station_id) : '/notifications?scope=announcements');
+      : '/notifications?scope=announcements');
   });
   app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit', '/administrator/settings'],
     protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
-  app.get(['/analytics', '/stations'], protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
-  app.get('/administrator/field-tools', protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
+  app.get(['/analytics'], protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
   app.get('/monitoring', protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
   app.get(['/technician', '/technician/reports'], protectedPage, roleRequired('technician'), (req, res) => file(res, 'workspace.html'));
   app.get('/incidents/:id', protectedPage, async (req, res) => {

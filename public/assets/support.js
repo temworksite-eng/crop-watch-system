@@ -22,7 +22,7 @@ export function renderSupport(main,profile) {
   main.innerHTML=`<h1>Help and feedback</h1><section class="panel padded field-panel" data-guide></section>
     <section class="panel padded field-panel"><h2>Common questions</h2>
     <details><summary>Where is my saved photo?</summary><p>Reopen the draft with the same account on the device that saved the file. Keep the app and its data while uploads are pending. Other devices can show the draft text without the local file.</p></details>
-    <details><summary>Who can review a crop photo?</summary><p>Submit the report for technician review. Automated photo suggestions are unavailable while independent field validation is pending.</p></details>
+    <details><summary>Who can review a crop photo?</summary><p>Submit the report with clear photos. Your assigned technician reviews the evidence and records the finding.</p></details>
     <p><a href="/knowledge">Crop guides</a> · <a href="/advisories">Official advisories</a></p></section>
     <section class="panel padded field-panel"><h2>Contact the CropWatch administrator</h2><p>Use the case history for incident updates. Keep passwords and private photos out of support messages.</p>
     <form class="field-form"><label>Message type<select name="category"><option value="problem">Report a problem</option><option value="feedback">Give feedback</option></select></label>

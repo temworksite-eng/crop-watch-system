@@ -1,6 +1,6 @@
 # CropWatch Caraga for Android
 
-For 2.1.1 and Android build 5, see [the staging deployment and signing guide](../docs/RELEASE_2.1.1.md) and [the release verification matrix](../docs/VERIFICATION_2.1.1.md).
+For 2.1.1 and Android Build 11, see [the staging deployment and signing guide](../docs/RELEASE_2.1.1.md) and [the release verification matrix](../docs/VERIFICATION_2.1.1.md).
 
 For the 2.0.1 source and Android build, see [the release guide](../docs/ANDROID_AND_RENDER_RELEASE.md) and [current verification](../docs/VERIFICATION_2.0.1.md).
 
@@ -58,4 +58,4 @@ For a test-only emulator build, set `EXPO_PUBLIC_CROPWATCH_ORIGIN=http://10.0.2.
 4. If a transfer fails, open the saved report to see which attachments remain. Completed files are reused when possible. A partially transferred file starts again from the beginning.
 5. Use **Sync draft to my account** to take a snapshot of an unfinished report. On a second device, use **Check synced drafts**. Files are kept on their original device until uploaded. Fields and attachment names can be synced before those uploads. Both devices’ edits are kept when a conflict is detected. Compare the versions or keep your device copy until ready to replace it.
 
-The browser sees submitted cases and the persistent inbox. Browser form drafts use the existing browser storage. The mobile app currently uses English, email/password sign-in, and the existing website for password recovery. Facebook sign-in remains available through the website when configured.
+The browser sees submitted cases and the persistent inbox. Browser form drafts use the existing browser storage. The mobile app supports English, Filipino and Cebuano, email/password sign-in and configured Facebook sign-in returning through `cropwatch://auth/facebook`. Password recovery uses the existing website.
