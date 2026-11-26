@@ -34,8 +34,8 @@ h3 { font-size: 1.6rem; line-height: 1; }
 .button { border-radius: 11px; font-weight: 750; transition: background-color .18s, border-color .18s, box-shadow .18s; }
 .button.primary { box-shadow: inset 0 1px 0 #ffffff2e, 0 5px 13px #122d2015; }
 .button.outline { background: #fdfef5bd; }
-.field :is(input, select, textarea):not([type=checkbox]):not([type=file]) { border-radius: 10px; background: #fffef9; }
-.field :is(input, select, textarea):focus-visible { outline-offset: 2px; }
+:is(.field, .field-form) :is(input, select, textarea):not([type=checkbox]):not([type=file]) { border-radius: 10px; background: #fffef9; }
+:is(.field, .field-form) :is(input, select, textarea):focus-visible { outline-offset: 2px; }
 .panel, .metric, .account-card {
   border: 1px solid #dce3d3; border-radius: var(--radius);
   background: var(--glass); box-shadow: var(--shadow), inset 0 1px 0 #fff;
