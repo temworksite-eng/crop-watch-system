@@ -3823,5 +3823,45 @@
     "Street map tiles are unavailable. Your reports list remains available.",
     "Hindi available ang mapa. Magagamit pa rin ang listahan ng mga ulat.",
     "Dili available ang mapa. Magamit gihapon ang listahan sa mga report."
+  ],
+  [
+    "Speech language",
+    "Wika sa pagdidikta",
+    "Pinulongan sa pagdikta"
+  ],
+  [
+    "What did you observe?",
+    "Ano ang iyong napansin?",
+    "Unsay imong namatikdan?"
+  ],
+  [
+    "Describe what you noticed in your crops or farm.",
+    "Ilarawan ang napansin mo sa iyong pananim o bukid.",
+    "Ihulagway ang imong namatikdan sa imong mga tanom o uma."
+  ],
+  [
+    "Dictate observation",
+    "Idikta ang napansin",
+    "Idikta ang namatikdan"
+  ],
+  [
+    "Stop dictation",
+    "Itigil ang pagdidikta",
+    "Hunonga ang pagdikta"
+  ],
+  [
+    "Listening…",
+    "Nakikinig…",
+    "Nagpaminaw…"
+  ],
+  [
+    "Review or edit the dictated words before submitting.",
+    "Suriin o baguhin ang mga naidiktang salita bago isumite.",
+    "Susihon o usba ang mga nadiktang pulong sa dili pa ipadala."
+  ],
+  [
+    "This speech service does not support the selected language. Choose another language or type your observation.",
+    "Hindi suportado ng serbisyong ito ang napiling wika. Pumili ng ibang wika o i-type ang napansin mo.",
+    "Dili suportado sa serbisyo ang gipiling pinulongan. Pagpili og laing pinulongan o i-type ang imong namatikdan."
   ]
 ]

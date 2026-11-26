@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useEffect, useRef, useState } from 'react';
-import { Text } from 'react-native';
+import {  } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import guides from '../assets/workspace-guide.json';
 import { api } from './api';

@@ -1,13 +1,15 @@
+import { Text, TextInput } from './Typography';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { PermissionsAndroid, Pressable, Text, TextInput, View } from 'react-native';
+import { PermissionsAndroid, Pressable, View } from 'react-native';
 import { CopyLanguage, useCopy } from './copy';
 import { fieldDevice } from './FieldDevice';
 import { Icon } from './Icons';
-import { Message, colors, s } from './ui';
+import { Message, Select, colors, s } from './ui';
 
 export function VoiceNote({ description, change }: { description: string; change: (value: string) => void }) {
   const t = useCopy();
   const language = useContext(CopyLanguage);
+  const [speechLanguage, setSpeechLanguage] = useState(language + '-PH');
   const latest = useRef(description);
   latest.current = description;
   const mounted = useRef(true);
@@ -34,7 +36,7 @@ export function VoiceNote({ description, change }: { description: string; change
       }
       setRequesting(false);
       setListening(true);
-      const words = await fieldDevice.dictate(language + '-PH');
+      const words = await fieldDevice.dictate(speechLanguage);
       if (!mounted.current) return;
       if (!words?.trim()) { setMessage('No speech recognized. You can type or try again.'); return; }
       const next = [latest.current.trimEnd(), words.trim()].filter(Boolean).join(' ');
@@ -44,8 +46,10 @@ export function VoiceNote({ description, change }: { description: string; change
       }
       change(next);
       setMessage('Review or edit the dictated words before submitting.');
-    } catch {
-      if (mounted.current) setMessage('Speech recognition was unavailable. You can type or try again.');
+    } catch (error) {
+      if (mounted.current) setMessage(error instanceof Error && error.message.includes('selected language')
+        ? 'This speech service does not support the selected language. Choose another language or type your observation.'
+        : 'Speech recognition was unavailable. You can type or try again.');
     } finally {
       if (mounted.current) { setListening(false); setRequesting(false); }
     }
@@ -66,6 +70,9 @@ export function VoiceNote({ description, change }: { description: string; change
         <Icon name={listening ? 'stop' : 'mic'} color={listening ? colors.danger : colors.pine} />
       </Pressable>}
     </View>
+    {available && <Select label="Speech language" value={speechLanguage} disabled={listening || requesting}
+      options={[{value:'en-PH',label:'English'},{value:'fil-PH',label:'Filipino'},{value:'ceb-PH',label:'Cebuano / Bisaya'}]}
+      translateOptions={false} onChange={setSpeechLanguage} />}
     <Message text={listening ? 'Listening…' : message} />
   </View>;
 }

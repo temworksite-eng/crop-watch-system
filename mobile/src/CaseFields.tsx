@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { useCopy } from './copy';
 import { api } from './api';
 import type { Case, Profile } from './contracts';

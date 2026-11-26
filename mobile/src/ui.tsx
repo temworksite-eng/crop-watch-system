@@ -1,5 +1,6 @@
+import { Text, TextInput } from './Typography';
 import { Children, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, type TextInputProps, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCopy } from './copy';
 import { Icon, type IconName } from './Icons';
@@ -20,8 +21,8 @@ export const s = StyleSheet.create({
   skeletonCard: { borderRadius: 18, padding: 14, gap: 9, borderWidth: 1,
     borderColor: colors.line, backgroundColor: colors.glass },
   skeletonLine: { backgroundColor: colors.skeleton, borderRadius: 6, height: 12 },
-  heading: { fontSize: 29, fontWeight: '800', letterSpacing: -0.8, color: colors.ink },
-  subhead: { fontSize: 20, fontWeight: '800', color: colors.ink, letterSpacing: -0.35 },
+  heading: { fontSize: 36, fontFamily: 'LeagueGothic', fontWeight: '400', letterSpacing: -0.8, color: colors.ink },
+  subhead: { fontSize: 28, fontFamily: 'LeagueGothic', fontWeight: '400', color: colors.ink, letterSpacing: -0.35 },
   text: { color: colors.ink, fontSize: 16, lineHeight: 23 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
   label: { color: colors.ink, fontWeight: '700', fontSize: 14 },
@@ -154,8 +155,10 @@ export function Select({ label, value, options, onChange, search = false, disabl
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }}>
           {shown.map(item => <Pressable key={item.value} accessibilityRole="button"
             accessibilityState={{ selected: value === item.value }} onPress={() => { onChange(item.value); setVisible(false); }}
-            style={{ paddingVertical: 13, borderBottomColor: colors.line, borderBottomWidth: 1 }}>
-            <Text style={s.text}>{labelFor(item.label)}{value === item.value ? ' ✓' : ''}</Text>
+            style={{ paddingVertical: 13, paddingHorizontal: 12, marginVertical: 2, minHeight: 48,
+              borderRadius: 10, backgroundColor: value === item.value ? colors.sage : 'transparent',
+              borderColor: value === item.value ? '#90aa8a' : colors.line, borderWidth: 1 }}>
+            <Text style={s.text}>{labelFor(item.label)}</Text>
           </Pressable>)}
           {!shown.length && <Text style={s.muted}>No matching options.</Text>}
         </ScrollView>

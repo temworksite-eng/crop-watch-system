@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useCopy } from './copy';
 import { api, origin } from './api';

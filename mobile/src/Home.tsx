@@ -1,4 +1,5 @@
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Text } from './Typography';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { WorkspaceGuide } from './Help';
 import { FieldHero } from './Display';
 import { api } from './api';
@@ -68,7 +69,7 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
       <FieldHero online={online} />
       <View style={{ marginTop: 'auto', padding: 12 }}>
         <View style={{ flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:14,backgroundColor:'rgba(255,254,250,0.94)',borderWidth:1,borderColor:colors.white }}>
-          <View style={{flex:1,minWidth:0,gap:4}}><Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:24 }]}>{t('Welcome')}, {profile.full_name}</Text>
+          <View style={{flex:1,minWidth:0,gap:4}}><Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:30 }]}>{t('Welcome')}, {profile.full_name}</Text>
           <Text style={[s.muted, { color: colors.muted }]}>{t(roleName[profile.role])} · Caraga</Text></View>
         <Pressable onPress={() => go('inbox')} accessibilityRole="button"
           accessibilityLabel={t('Activity inbox') + (data?.unread ? ', ' + data.unread + ' unread' : '')}

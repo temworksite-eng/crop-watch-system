@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useState } from 'react';
-import { Linking, Text } from 'react-native';
+import { Linking } from 'react-native';
 import content from '../assets/content.json';
 import { Support } from './Help';
 import type { Profile } from './contracts';
