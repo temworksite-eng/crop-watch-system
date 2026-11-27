@@ -142,6 +142,7 @@ input[type=password]::-ms-reveal, input[type=password]::-ms-clear { display: non
 .dictation-mic[aria-pressed=true] { background: #f6e4de; color: #833a31; }
 .account-page .account-layout { align-items: stretch; }
 .account-card > :is(.eyebrow,h1,h1+p,.account-link) { text-align: center; }
+.account-card:has(form:is([data-mode=sign-in],[data-mode=register])) > :is(h1,h1+p) { text-align: start; }
 @media (max-width: 720px) {
   .account-page .account-layout { padding-top: calc(var(--header-height, 65px) + 24px); }
   .workspace .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

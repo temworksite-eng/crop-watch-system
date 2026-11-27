@@ -64,7 +64,7 @@ Deno.serve(async (request) => {
       try {
         const response = await expo('/send', sending.map((job) => ({
           to: job.push_token, title: 'CropWatch', body: 'Open CropWatch to see an update.',
-          data: { notificationId: job.notification_id }, channelId: 'case-updates', ttl: 3600,
+          data: { notificationId: job.notification_id }, channelId: 'case-updates', priority: 'high', ttl: 3600,
           collapseId: job.notification_id, tag: job.notification_id,
         })));
         if (Array.isArray(response) && response.length === sending.length) results = response;

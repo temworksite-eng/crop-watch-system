@@ -479,7 +479,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       {online ? <BulletinBoard owner={owner} role={profile.role} id={screen.id}
         changeId={id=>show({name:'advisories',id})} /> : <Message text="Connect to view agricultural advisories." />}
     </Page>}
-    {screen.name === 'profile' && <ProfileView owner={owner} online={online} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
+    {screen.name === 'profile' && <ProfileView owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} changePush={async enabled => {
         if (enabled) {
           try { await enablePush(owner, true); }
