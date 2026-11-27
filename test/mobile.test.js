@@ -204,6 +204,10 @@ test('push worker handles tickets, receipts, privacy, provider failure and inval
       assert.equal(JSON.stringify(body).includes('private information'), false);
       assert.deepEqual(body[0].data, { notificationId: jobs[0].notification_id });
       assert.equal(body[0].tag, jobs[0].notification_id);
+      assert.equal(body[0].channelId, 'case-updates');
+      assert.equal(body[0].priority, 'high');
+      assert.equal(body[0].title, 'CropWatch');
+      assert.ok(body[0].body);
       return Response.json({ data: [{ status: 'ok', id: 'ticket-1' }, { status: 'error', details: { error: 'DeviceNotRegistered' } }] });
     }
     assert.deepEqual(body.ids, ['ticket-2']);

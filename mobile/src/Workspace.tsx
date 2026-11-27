@@ -2,24 +2,29 @@ import { Text } from './Typography';
 import { DisplayOptions } from './Display';
 import { useCopy } from "./copy";
 import { useState } from 'react';
-import { Alert, Linking, Pressable, Switch, View } from 'react-native';
+import { Alert, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
+import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 import { api, apiUrl, getAccess } from './api';
 import { uploadAvatar } from './sync';
-import { pushProjectId } from './push';
+import { caseUpdatesChannel, deviceAlertSettings, pushProjectId } from './push';
 import { Icon } from './Icons';
 import type { Account, AuditEvent, DirectoryUser, Notice, Page as ResultPage, Profile, Role } from './contracts';
 import { ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, dateText, errorText, roleName, s, useResource } from './ui';
 
-export function ProfileView({ owner, online, pushOn, changePush, signOut, refreshIdentity, openContent }: {
-  owner: string; online: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
+export function ProfileView({ owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent }: {
+  owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
   signOut: () => Promise<void>; refreshIdentity: () => Promise<void>;
   openContent: (name: 'resources' | 'privacy' | 'terms') => void;
 }) {
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const result = useResource(signal => online ? api<Account>(owner, '/account', { signal }) : Promise.resolve(undefined), [owner, online]);
-  return <Page><Title title="Profile" />
+  const dismissSignOut = () => { if (!signingOut) setConfirmSignOut(false); };
+  return <><Page><Title title="Profile" />
     {online && result.loading && <Skeleton label="Loading profile…" variant="detail" />}
     {!online && <Message text="Connect to view or edit your current profile." />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
@@ -27,7 +32,7 @@ export function ProfileView({ owner, online, pushOn, changePush, signOut, refres
     <Card title="Device settings">
       <DisplayOptions />
       <Text style={s.muted}>Allow Android to show a generic alert for case activity. Activity Inbox keeps the full record.</Text>
-      <PushToggle pushOn={pushOn} change={changePush} online={online} owner={owner} />
+      <PushToggle pushOn={pushOn} change={changePush} online={online} foreground={foreground} owner={owner} />
     </Card>
     <PasswordChange owner={owner} online={online} />
     <Card title="Resources and account">
@@ -35,11 +40,32 @@ export function ProfileView({ owner, online, pushOn, changePush, signOut, refres
       <Button label="Knowledge Center" icon="book" tone="secondary" onPress={() => openContent('resources')} />
       <Button label="Privacy policy" icon="shield" tone="secondary" onPress={() => openContent('privacy')} />
       <Button label="Terms of use" icon="reports" tone="secondary" onPress={() => openContent('terms')} />
-      <Button label="Sign out" icon="logout" tone="danger" onPress={() => Alert.alert('Sign out of CropWatch?', 'Saved drafts will be available after you sign back into this account.',
-        [{ text: 'Stay signed in', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => { void signOut(); } }])} />
+      <Button label="Sign out" icon="logout" tone="danger" onPress={() => { setSignOutError(''); setConfirmSignOut(true); }} />
       </ActionGrid>
     </Card>
-  </Page>;
+  </Page>
+    <Modal transparent animationType="fade" visible={confirmSignOut} onRequestClose={dismissSignOut}>
+      <ScrollView style={{ backgroundColor: 'rgba(18, 44, 32, 0.62)' }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 22 }} bounces={false}>
+        <View accessibilityViewIsModal style={[s.card, { width: '100%', maxWidth: 390, alignSelf: 'center',
+          backgroundColor: colors.white, padding: 22, gap: 16 }]}>
+          <Image source={require('../assets/brand.png')} style={{ width: 46, height: 46, borderRadius: 12 }} />
+          <Title title="Sign out of CropWatch?" subtitle="Saved drafts will be available after you sign back into this account." />
+          <Message text={signOutError} error />
+          <View style={{ gap: 8 }}>
+            <Button label="Stay signed in" onPress={dismissSignOut} disabled={signingOut} />
+            <Button label={signingOut ? 'Signing out…' : 'Sign out'} icon="logout" tone="secondary" disabled={signingOut}
+              onPress={async () => {
+                setSigningOut(true); setSignOutError('');
+                try { await signOut(); setConfirmSignOut(false); }
+                catch (error) { setSignOutError(errorText(error)); }
+                finally { setSigningOut(false); }
+              }} />
+          </View>
+        </View>
+      </ScrollView>
+    </Modal>
+  </>;
 }
 
 function PasswordChange({ owner, online }: { owner: string; online: boolean }) {
@@ -74,26 +100,46 @@ function PasswordChange({ owner, online }: { owner: string; online: boolean }) {
   </Card>;
 }
 
-function PushToggle({ pushOn, change, online, owner }: { pushOn: boolean; change: (next: boolean) => Promise<void>; online: boolean; owner: string }) {
+function PushToggle({ pushOn, change, online, foreground, owner }: {
+  pushOn: boolean; change: (next: boolean) => Promise<void>; online: boolean; foreground: boolean; owner: string;
+}) {
+  const t = useCopy();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [failed, setFailed] = useState(false);
   const available = useResource(() => online && pushProjectId ? api<{ available: boolean }>(owner, '/push/settings') : Promise.resolve(undefined), [owner, online]);
+  const device = useResource(() => foreground && pushProjectId ? deviceAlertSettings() : Promise.resolve(undefined), [foreground, pushOn], true);
+  const blocked = device.data?.blocked;
+  async function openAlertSettings() {
+    const packageName = Constants.expoConfig?.android?.package;
+    try {
+      if (Platform.OS === 'android' && packageName && !blocked) {
+        await Linking.sendIntent('android.settings.CHANNEL_NOTIFICATION_SETTINGS', [
+          { key: 'android.provider.extra.APP_PACKAGE', value: packageName },
+          { key: 'android.provider.extra.CHANNEL_ID', value: caseUpdatesChannel },
+        ]);
+        return;
+      }
+    } catch { /* Manufacturer variants may only support the app settings screen. */ }
+    await Linking.openSettings().catch(() => { setFailed(true); setFeedback('Open the CropWatch app settings in Android.'); });
+  }
   return <>
     {available.loading && online && !!pushProjectId && <Busy label="Checking mobile alerts…" />}
-    {pushOn && <Badge>Mobile alerts on</Badge>}
+    {pushOn && <Badge warm={blocked}>{t(blocked ? 'Android alerts blocked' : 'Mobile alerts enabled')}</Badge>}
+    {pushOn && blocked && <Message text="Allow CropWatch notifications and turn on Case updates in Android settings." />}
+    {pushOn && !blocked && device.data?.bannerLimited && <Message text="For pop-up alerts, set CropWatch case updates to Alerting, choose a sound, and enable Pop on screen if available." />}
     {!pushProjectId && <Message text="Mobile alerts are awaiting a configured Android build." />}
     {!!pushProjectId && online && available.data && !available.data.available && <Message text="Mobile alerts are awaiting server configuration." />}
     {available.error && <><Message text={available.error} error /><Button label="Retry" tone="quiet" onPress={available.refresh} /></>}
     {(available.data?.available || pushOn) && <Button label={busy ? 'Updating device alerts…' : pushOn ? 'Turn off mobile alerts' : 'Enable mobile alerts'}
       icon="bell" selected={pushOn} tone={pushOn ? "primary" : "secondary"} disabled={busy || (!online && !pushOn)} onPress={async () => {
-        setBusy(true); setFeedback('');
+        setBusy(true); setFeedback(''); setFailed(false);
         try { await change(!pushOn); setFeedback(pushOn ? 'Mobile alerts were turned off.' : 'This phone is registered for mobile alerts.'); }
-        catch (error) { setFeedback(errorText(error)); } finally { setBusy(false); }
+        catch (error) { setFailed(true); setFeedback(errorText(error)); }
+        finally { device.refresh(); setBusy(false); }
       }} />}
-    <Message text={feedback} />
-    {/permission|notification settings/i.test(feedback) && <Button label="Open Android notification settings" tone="quiet" onPress={() => {
-      void Linking.openSettings().catch(() => setFeedback('Open the CropWatch app settings in Android.'));
-    }} />}
+    <Message text={feedback} error={failed} />
+    {(pushOn || (failed && blocked)) && <Button label="Open Android notification settings" tone="quiet" onPress={openAlertSettings} />}
   </>;
 }
 

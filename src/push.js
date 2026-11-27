@@ -45,7 +45,7 @@ export async function runPushDelivery(service, accessToken, fetcher = fetch) {
     try {
       results = await expoRequest(fetcher, accessToken, '/send', sending.map((job) => ({
         to: job.push_token, title: 'CropWatch', body: 'Open CropWatch to see an update.',
-        data: { notificationId: job.notification_id }, channelId: 'case-updates', ttl: 3600,
+        data: { notificationId: job.notification_id }, channelId: 'case-updates', priority: 'high', ttl: 3600,
         collapseId: job.notification_id, tag: job.notification_id,
       })));
       if (!Array.isArray(results) || results.length !== sending.length) results = [];

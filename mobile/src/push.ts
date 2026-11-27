@@ -9,8 +9,9 @@ import type { PushRegistration } from './contracts';
 const recordKey = 'cropwatch.push.active.' + vaultNamespace;
 const preferenceKey = (owner: string) => 'cropwatch.push.enabled.' + vaultNamespace + '.' + owner;
 const pendingKey = 'cropwatch.push.revoke.' + vaultNamespace;
+export const caseUpdatesChannel = 'case-updates';
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
 const hasFirebaseClient = Constants.expoConfig?.extra?.androidPushConfigured === true;
@@ -37,6 +38,15 @@ export async function pushEnabled(owner: string) {
   const enabled = !!(await activePush(owner));
   if (enabled) await writeSecret(preferenceKey(owner), 'true');
   return enabled;
+}
+
+export async function deviceAlertSettings() {
+  const permission = await Notifications.getPermissionsAsync();
+  const channel = Platform.OS === 'android' ? await Notifications.getNotificationChannelAsync(caseUpdatesChannel) : null;
+  return {
+    blocked: !permission.granted || channel?.importance === Notifications.AndroidImportance.NONE,
+    bannerLimited: !!channel && (channel.importance < Notifications.AndroidImportance.HIGH || !channel.sound),
+  };
 }
 async function pendingRevocations(): Promise<PushRegistration[]> {
   const raw = await readSecret(pendingKey);
@@ -90,19 +100,18 @@ async function registerDevice(owner: string, ask: boolean, token?: Notifications
   const status = await api<{ available: boolean }>(owner, '/push/settings');
   if (!status.available) throw new Error('Push delivery is awaiting server configuration.');
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('case-updates', {
-      name: 'CropWatch case updates', importance: Notifications.AndroidImportance.DEFAULT,
+    await Notifications.setNotificationChannelAsync(caseUpdatesChannel, {
+      name: 'CropWatch case updates', importance: Notifications.AndroidImportance.HIGH, sound: 'default',
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
     });
   }
   const existing = await Notifications.getPermissionsAsync();
   const permission = !existing.granted && ask ? await Notifications.requestPermissionsAsync() : existing;
-  const channel = Platform.OS === 'android' ? await Notifications.getNotificationChannelAsync('case-updates') : null;
+  const channel = Platform.OS === 'android' ? await Notifications.getNotificationChannelAsync(caseUpdatesChannel) : null;
   if (!permission.granted || channel?.importance === Notifications.AndroidImportance.NONE) {
     await removeRegistration(owner, true);
     throw new Error('CropWatch alerts are off. Check the app and case update notification settings on this device.');
   }
-  if (ask) await writeSecret(preferenceKey(owner), 'true');
   await revokePending();
   const access = await getAccess(owner);
   const session = claimSessionId(access.access_token);
@@ -124,4 +133,5 @@ async function registerDevice(owner: string, ask: boolean, token?: Notifications
     await revokePending().catch(() => undefined);
     throw error;
   }
+  if (ask) await writeSecret(preferenceKey(owner), 'true');
 }
