@@ -28,7 +28,7 @@ test('hero retains only the original local field motion and its still fallback',
   assert.equal((html.match(/<video /g) || []).length, 1);
   assert.match(html, /id="field-motion"[^>]*autoplay muted playsinline loop/);
   assert.match(html, /mindanao-field-small\.webp/);
-  assert.match(js, /video.src = '\/assets\/mindanao-field\.mp4'/);
+  assert.match(js, /video.src = '\/assets\/mindanao-field\.mp4\?v=2'/);
   assert.doesNotMatch(js, /videos\.pexels|setTimeout|scenes =|advance\(/);
   assert.doesNotMatch(html, /field-motion-next|slide-toggle|field-motion-toggle|hero-label/);
   assert.match(js, /!motionAllowed\(\) \|\| document.hidden \|\| !visible/);

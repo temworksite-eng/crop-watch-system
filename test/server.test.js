@@ -56,6 +56,32 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   assert.equal((await post(config.origin)).status, 503);
 });
 
+test('public bandwidth savings preserve response bytes, cache updates and video ranges', async (t) => {
+  const server = createApp(readConfig({})).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const map = base + '/assets/geography/caraga-boundaries.geojson';
+  const compressed = await fetch(map, { headers: { 'Accept-Encoding': 'gzip' } });
+  const plain = await fetch(map, { headers: { 'Accept-Encoding': 'identity' } });
+  assert.equal(compressed.headers.get('content-encoding'), 'gzip');
+  assert.match(compressed.headers.get('vary'), /Accept-Encoding/i);
+  assert.deepEqual(await compressed.arrayBuffer(), await plain.arrayBuffer());
+
+  const video = base + '/assets/mindanao-field.mp4';
+  const part = await fetch(video + '?v=2', { headers: { Range: 'bytes=0-31', 'Accept-Encoding': 'gzip' } });
+  assert.equal(part.status, 206);
+  assert.match(part.headers.get('content-range'), /^bytes 0-31\/\d+$/);
+  assert.equal(part.headers.get('content-encoding'), null);
+  assert.match(part.headers.get('cache-control'), /max-age=2592000, immutable/);
+  assert.equal((await part.arrayBuffer()).byteLength, 32);
+  const unversioned = await fetch(video, { method: 'HEAD' });
+  assert.doesNotMatch(unversioned.headers.get('cache-control'), /immutable/);
+  const session = await fetch(base + '/api/incidents');
+  assert.equal(session.status, 401);
+  assert.equal(session.headers.get('cache-control'), 'private, no-store');
+});
+
 test('Photo validation decodes and re-encodes genuine images', async () => {
   const png = await sharp({ create: { width: 40, height: 25, channels: 3, background: '#345e2e' } }).png().toBuffer();
   const output = await encodePhoto({ buffer: png, size: png.length, mimetype: 'image/png' });
