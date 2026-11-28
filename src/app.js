@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { readConfig } from './config.js';
@@ -19,10 +20,12 @@ import { dictationRoutes } from './routes/dictation.js';
 import { webPushRoutes } from './routes/web-push.js';
 import { noticeTarget } from './routes/notice-target.js';
 import { normalizePhone } from './contact.js';
+import { trackResponseTraffic } from './response-traffic.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
 const file = (res, name) => res.sendFile(name, { root: publicRoot });
+const heroAssets = new Set(['/mindanao-field.mp4', '/mindanao-field.webp', '/mindanao-field-small.webp', '/mindanao-field-1440.webp']);
 
 export function createApp(config = readConfig()) {
   const app = express();
@@ -36,6 +39,14 @@ export function createApp(config = readConfig()) {
 
   app.disable('x-powered-by');
   if (config.trustedProxyHops) app.set('trust proxy', config.trustedProxyHops);
+  if (process.env.RENDER === 'true') app.use(trackResponseTraffic());
+  app.use(compression({
+    filter(req, res) {
+      const publicAsset = req.originalUrl.startsWith('/assets/');
+      const htmlFile = String(res.getHeader('Content-Type') || '').startsWith('text/html');
+      return (publicAsset || htmlFile) && !req.headers.range && compression.filter(req, res);
+    },
+  }));
   app.use((req, res, next) => {
     res.set('Permissions-Policy', `camera=(self), microphone=${['/farmer/report','/farmer/report/','/cropwatch-offline-report'].includes(req.path) ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
     next();
@@ -57,7 +68,11 @@ export function createApp(config = readConfig()) {
     res.type('application/manifest+json');
     file(res,'manifest.webmanifest');
   });
-  app.use('/assets', express.static(`${publicRoot}assets`, {
+  app.use('/assets', (req, res, next) => {
+    // Bump the matching asset URLs when replacing any of the versioned hero media.
+    if (heroAssets.has(req.path) && req.query.v === '2') res.set('Cache-Control', 'public, max-age=2592000, immutable');
+    next();
+  }, express.static(`${publicRoot}assets`, {
     index: false, dotfiles: 'ignore', redirect: false, maxAge: '1h',
     setHeaders: (res, path) => {
       if (/\.(?:css|js|html)$/.test(path)) res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
