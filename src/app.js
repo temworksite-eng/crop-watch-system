@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import compression from 'compression';
@@ -21,10 +22,14 @@ import { webPushRoutes } from './routes/web-push.js';
 import { noticeTarget } from './routes/notice-target.js';
 import { normalizePhone } from './contact.js';
 import { trackResponseTraffic } from './response-traffic.js';
+import { allowedPushPreviews } from './push-preview.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
 const file = (res, name) => res.sendFile(name, { root: publicRoot });
+// Keep the existing classic worker registration and use the same preview list as the senders.
+const workerScript = `const allowedPushPreviews = new Set(${JSON.stringify(allowedPushPreviews)});\n`
+  + readFileSync(new URL('../public/cropwatch-worker.js', import.meta.url), 'utf8');
 const heroAssets = new Set(['/mindanao-field.mp4', '/mindanao-field.webp', '/mindanao-field-small.webp', '/mindanao-field-1440.webp']);
 
 export function createApp(config = readConfig()) {
@@ -85,8 +90,7 @@ export function createApp(config = readConfig()) {
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
   app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 16 }));
   app.get('/cropwatch-worker.js', (req,res) => {
-    res.set('Cache-Control', 'no-cache');
-    file(res, 'cropwatch-worker.js');
+    res.type('application/javascript').set('Cache-Control', 'no-cache').send(workerScript);
   });
   app.get('/cropwatch-offline-report', (req,res) => {
     res.set('Cache-Control', 'no-cache');

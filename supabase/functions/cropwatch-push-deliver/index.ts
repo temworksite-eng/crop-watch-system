@@ -1,10 +1,14 @@
 // Invoked by the database webhook and the Supabase retry schedule.
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { pushPreview } from '../../../src/push-preview.js';
 
 const encoder = new TextEncoder();
 const endpoint = 'https://exp.host/--/api/v2/push';
 const pause = (attempt: number) => Math.min(1800, 30 * 2 ** attempt);
-type Job = { notification_id: string; device_id: string; lease: string; push_token: string; ticket: string | null; attempts: number };
+type Job = {
+  notification_id: string; device_id: string; lease: string; push_token: string;
+  ticket: string | null; attempts: number; locale: string; preview_type: string | null;
+};
 type Result = { status: string; id?: string; details?: { error?: string } };
 
 function outcome(item: Result | undefined, job: Job, receipt: boolean): [string, string | null, number] {
@@ -53,7 +57,7 @@ Deno.serve(async (request) => {
     return result.data;
   };
   try {
-    const jobs = await rpc('cw_mobile_push_claim', { p_limit: 50 }) as Job[];
+    const jobs = await rpc('cw_mobile_push_preview_claim', { p_limit: 50 }) as Job[];
     const sending = jobs.filter((job) => !job.ticket);
     const checking = jobs.filter((job) => job.ticket);
     const finish = (job: Job, [status, ticket, delay]: [string, string | null, number]) =>
@@ -63,7 +67,8 @@ Deno.serve(async (request) => {
       let results: Result[] = [];
       try {
         const response = await expo('/send', sending.map((job) => ({
-          to: job.push_token, title: 'CropWatch', body: 'Open CropWatch to see an update.',
+          to: job.push_token, title: 'CropWatch',
+          body: pushPreview(job.preview_type, job.locale) ?? 'Open CropWatch to see an update.',
           data: { notificationId: job.notification_id }, channelId: 'case-updates', priority: 'high', ttl: 3600,
           collapseId: job.notification_id, tag: job.notification_id,
         })));

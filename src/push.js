@@ -1,4 +1,5 @@
 import { dataOf } from './errors.js';
+import { pushPreview } from './push-preview.js';
 
 const endpoint = 'https://exp.host/--/api/v2/push';
 const retryDelay = (attempt) => Math.min(1800, 30 * 2 ** attempt);
@@ -31,7 +32,7 @@ function outcome(item, job, receipt) {
 
 export async function runPushDelivery(service, accessToken, fetcher = fetch) {
   if (!accessToken?.trim()) throw new Error('Expo push authorization is required.');
-  const jobs = dataOf(await service.rpc('cw_mobile_push_claim', { p_limit: 50 }));
+  const jobs = dataOf(await service.rpc('cw_mobile_push_preview_claim', { p_limit: 50 }));
   const sending = jobs.filter((job) => !job.ticket);
   const checking = jobs.filter((job) => job.ticket);
   const finish = async (job, [status, ticket, delay]) => {
@@ -44,7 +45,8 @@ export async function runPushDelivery(service, accessToken, fetcher = fetch) {
     let results = [];
     try {
       results = await expoRequest(fetcher, accessToken, '/send', sending.map((job) => ({
-        to: job.push_token, title: 'CropWatch', body: 'Open CropWatch to see an update.',
+        to: job.push_token, title: 'CropWatch',
+        body: pushPreview(job.preview_type, job.locale) ?? 'Open CropWatch to see an update.',
         data: { notificationId: job.notification_id }, channelId: 'case-updates', priority: 'high', ttl: 3600,
         collapseId: job.notification_id, tag: job.notification_id,
       })));

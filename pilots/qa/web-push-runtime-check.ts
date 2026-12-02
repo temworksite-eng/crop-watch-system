@@ -32,15 +32,17 @@ const operations: string[] = [];
 const db = { rpc(name: string, args: Record<string, unknown>) {
   operations.push(name);
   return { abortSignal: async () => {
-    if (name === 'cw_web_push_claim') return { data: [{ notification_id: '00000000-0000-4000-8000-000000000001',
+    if (name === 'cw_web_push_preview_claim') return { data: [{ notification_id: '00000000-0000-4000-8000-000000000001',
       subscription_id: 'fixture', lease: 'fixture', attempts: 1, locale: 'en', endpoint: subscription.endpoint,
-      p256dh: subscription.keys.p256dh, auth_key: subscription.keys.auth }] };
+      p256dh: subscription.keys.p256dh, auth_key: subscription.keys.auth, preview_type: 'case_action:resolve' }] };
     if (name === 'cw_web_push_finish' && args.p_outcome !== 'accepted') throw Error('Valid subscription was not accepted');
     return { data: true };
   } };
 } };
-const totals = await processWebPush(db, vapid, { send: async () => {} });
-if (totals.accepted !== 1 || operations.join(',') !== 'cw_web_push_claim,cw_web_push_current,cw_web_push_finish') {
+const totals = await processWebPush(db, vapid, { send: async (_subscription, body) => {
+  if (JSON.parse(body).preview !== 'Case resolved') throw Error('The runtime did not send the expected preview');
+} });
+if (totals.accepted !== 1 || operations.join(',') !== 'cw_web_push_preview_claim,cw_web_push_current,cw_web_push_finish') {
   throw Error('The runtime failed the queue lifecycle');
 }
 console.log('Deno runtime passed P-256 validation, invalid-point rejection, VAPID configuration, encryption and queue lifecycle. No external delivery was sent.');
