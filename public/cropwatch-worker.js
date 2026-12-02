@@ -36,7 +36,8 @@ self.addEventListener('push', event => {
   let payload;
   try { payload = event.data?.json(); } catch { return; }
   if (!noticeId.test(payload?.notificationId)) return;
-  const body = genericCopy.has(payload.message) ? payload.message : 'Open your inbox to view a new update.';
+  const fallback = genericCopy.has(payload.message) ? payload.message : 'Open your inbox to view a new update.';
+  const body = allowedPushPreviews.has(payload.preview) ? payload.preview : fallback;
   event.waitUntil(self.registration.showNotification('CropWatch', {
     body, tag: 'cropwatch-' + payload.notificationId, data: { notificationId: payload.notificationId },
   }));

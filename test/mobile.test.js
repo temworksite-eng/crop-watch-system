@@ -102,13 +102,14 @@ test('existing inbox drives opt-in push, honors reassignment and revocation, and
   const action = (who, incident, kind, techId = null, message = null) => db.query(
     'select * from cw_case_action($1,$2,$3,$4,$5,$6,$7,null,null,$8)',
     [who.id, incident, randomUUID(), hash, kind, techId, message, []]);
-  const claim = () => db.query('select * from cw_mobile_push_claim(50)');
+  const claim = () => db.query('select * from cw_mobile_push_preview_claim(50)');
   let caseId, revokedNotice;
   await service(async () => {
     await register(tech, device, 'test-token-one');
     await register(transfer, device2, 'test-token-two');
     await register(admin, adminDevice, 'test-token-admin');
     await register(farmer, farmerDevice, 'test-token-farmer');
+    await db.query("update account_preferences set language='ceb' where profile_id=$1", [farmer.id]);
     const result = await db.query(
       'select * from cw_submit_report_with_attachments($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10)',
       [farmer.id, randomUUID(), hash, fields.crop, fields.observed_on, 'Others', fields.description, details, [], []]);
@@ -116,6 +117,8 @@ test('existing inbox drives opt-in push, honors reassignment and revocation, and
     const report = (await claim()).rows;
     assert.equal(report.length, 2);
     assert.deepEqual(new Set(report.map(item => item.device_id)), new Set([adminDevice, farmerDevice]));
+    assert.equal(report.find(item => item.device_id === farmerDevice).locale, 'ceb');
+    assert.ok(report.every(item => item.preview_type === 'report_submitted' && !('message' in item)));
     assert.equal((await claim()).rows.length, 0);
 
     await action(admin, caseId, 'review');
@@ -127,6 +130,7 @@ test('existing inbox drives opt-in push, honors reassignment and revocation, and
     const remaining = (await claim()).rows;
     assert.ok(remaining.some(item => item.device_id === device2));
     assert.ok(remaining.every(item => item.device_id !== device));
+    assert.ok(remaining.some(item => item.preview_type === 'case_action:review'));
     await db.query('select cw_mobile_push_revoke($1,$2)', [device2, 'b'.repeat(64)]);
     assert.equal((await db.query('select id from cropwatch_private.mobile_devices where id=$1', [device2])).rows.length, 1);
     await db.query('select cw_mobile_push_revoke($1,$2)', [device2, hash]);
@@ -137,7 +141,7 @@ test('existing inbox drives opt-in push, honors reassignment and revocation, and
   await asRole('authenticated', tech, async () => {
     assert.equal((await db.query('select id from incidents where id=$1', [caseId])).rows.length, 0);
     assert.equal((await db.query('select id from notifications where id=$1', [revokedNotice])).rows.length, 0);
-    await assert.rejects(db.query('select * from cw_mobile_push_claim(1)'), { code: '42501' });
+    await assert.rejects(db.query('select * from cw_mobile_push_preview_claim(1)'), { code: '42501' });
   });
   await db.query('delete from auth.sessions where id=$1', [admin.session]);
   await service(async () => {
@@ -190,9 +194,11 @@ test('push worker handles tickets, receipts, privacy, provider failure and inval
   const synthetic = (value, ticket = null) => ({ notification_id: randomUUID(), device_id: randomUUID(), lease: randomUUID(),
     push_token: 'ExpoPushToken[' + value + ']', attempts: 1, ticket, message: 'private information' });
   const jobs = [synthetic('test'), synthetic('invalid'), synthetic('receipt', 'ticket-2')];
+  Object.assign(jobs[0], { preview_type: 'case_assigned', locale: 'ceb' });
+  jobs[1].preview_type = '__proto__';
   const changes = [];
   const service = { rpc: async (name, args) => {
-    if (name === 'cw_mobile_push_claim') return { data: jobs };
+    if (name === 'cw_mobile_push_preview_claim') return { data: jobs };
     changes.push(args);
     return { data: null };
   } };
@@ -207,7 +213,8 @@ test('push worker handles tickets, receipts, privacy, provider failure and inval
       assert.equal(body[0].channelId, 'case-updates');
       assert.equal(body[0].priority, 'high');
       assert.equal(body[0].title, 'CropWatch');
-      assert.ok(body[0].body);
+      assert.equal(body[0].body, 'Gitugyan ang kaso sa teknisyan');
+      assert.equal(body[1].body, 'Open CropWatch to see an update.');
       return Response.json({ data: [{ status: 'ok', id: 'ticket-1' }, { status: 'error', details: { error: 'DeviceNotRegistered' } }] });
     }
     assert.deepEqual(body.ids, ['ticket-2']);

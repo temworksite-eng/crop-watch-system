@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { ECDH, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
+import vm from 'node:vm';
 import { PGlite } from '@electric-sql/pglite';
 import webPush from 'web-push';
+import { createApp } from '../src/app.js';
 import { browserPushConfig, processWebPush, pushEndpoint, pushSubscription } from '../src/web-push.js';
 
 const vapid = { ...webPush.generateVAPIDKeys(), subject:'mailto:test@example.test' };
@@ -48,7 +50,7 @@ test('local subscription validation failure retries without expiring the browser
     attempts: 1, locale: 'en', endpoint: 'https://fcm.googleapis.com/fcm/send/fixture', p256dh: 'invalid', auth_key: 'invalid' };
   const db = { rpc(name, args) { return { abortSignal: async () => {
     operations.push({ name, args });
-    return { data: name === 'cw_web_push_claim' ? [row] : true };
+    return { data: name === 'cw_web_push_preview_claim' ? [row] : true };
   } }; } };
   const result = await processWebPush(db, vapid, { send: async () => assert.fail('Invalid keys must not reach the provider') });
   assert.equal(result.retry, 1);
@@ -125,12 +127,14 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   await db.exec('set role authenticated');
   await assert.rejects(register(one,sessionA,subA),{ code:'42501' });
   await assert.rejects(db.query('select * from cropwatch_private.web_push_subscriptions'),{ code:'42501' });
+  await assert.rejects(db.query('select * from cw_web_push_preview_claim(1)'),{ code:'42501' });
   await db.exec('set role service_role');
   await assert.rejects(register(one,sessionB,subA),{code:'42501'});
   await register(one,sessionA,subA); await register(one,sessionA,subA); await register(two,sessionB,subB);
   await db.exec('reset role');
   const notice = id => db.query("insert into notifications(recipient_id,title,message,event_type) values($1,'Private title','Private body','mao_advisory')", [id]);
   await notice(one); await notice(two);
+  await db.query("update account_preferences set language='fil' where profile_id=$1", [two]);
   // Quiet hours span the current minute in Philippine time.
   await db.query(`insert into cropwatch_private.push_quiet_hours(profile_id,starts,ends)
     select $1,local_minutes,mod(local_minutes+15,1440)
@@ -150,11 +154,14 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   let calls = 0;
   const accepted = await run(async (seen,body,options) => {
     calls++;
-    assert.deepEqual(Object.keys(JSON.parse(body)).sort(),['message','notificationId']);
+    const payload = JSON.parse(body);
+    assert.deepEqual(Object.keys(payload).sort(), ['message', 'notificationId', 'preview']);
     assert.ok(!body.includes('Private'));
     assert.equal(options.topic.length,32);
     if (seen.endpoint===subA.endpoint) throw Object.assign(new Error('Temporary'),{statusCode:503});
     assert.deepEqual(seen,subB);
+    assert.equal(payload.preview, 'Naglabas ng bagong abiso sa agrikultura');
+    assert.equal(payload.message, 'Buksan ang inbox para makita ang bagong abiso.');
   });
   assert.equal(accepted.accepted,1);
   assert.equal(accepted.retry,1);
@@ -165,6 +172,39 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
   await db.query('delete from auth.sessions where id=$1',[sessionB]);
   assert.equal((await run(async () => assert.fail('Revoked subscription received a delivery'))).accepted,0);
   assert.equal((await db.query('select count(*)::int n from cropwatch_private.web_push_subscriptions')).rows[0].n,0);
+});
+
+test('the served service worker displays approved previews and preserves the notification link', async t => {
+  const app = createApp({ ready: false, secure: false, origin: 'http://localhost:3000' });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise(resolve => server.once('listening', resolve));
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/cropwatch-worker.js');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-cache');
+
+  const handlers = new Map(), displayed = [], opened = [];
+  vm.runInNewContext(await response.text(), { self: {
+    addEventListener: (type, handle) => handlers.set(type, handle),
+    registration: { async showNotification(title, options) { displayed.push({ title, options }); } },
+    clients: { async matchAll() { return []; }, async openWindow(path) { opened.push(path); } },
+  } });
+
+  const notificationId = randomUUID();
+  let pending;
+  const waitUntil = promise => { pending = promise; };
+  const deliver = async (preview, message) => {
+    handlers.get('push')({ data: { json: () => ({ notificationId, preview, message }) }, waitUntil });
+    await pending;
+    return displayed.at(-1).options.body;
+  };
+  assert.equal(await deliver('More information requested'), 'More information requested');
+  assert.equal(await deliver('Private inbox text', 'Private message'), 'Open your inbox to view a new update.');
+  assert.equal(await deliver(undefined, 'Ablihi ang inbox aron makita ang bag-ong pahibalo.'),
+    'Ablihi ang inbox aron makita ang bag-ong pahibalo.');
+  handlers.get('notificationclick')({ notification: { ...displayed[0].options, close() {} }, waitUntil });
+  await pending;
+  assert.deepEqual(opened, ['/notifications/open/' + notificationId]);
 });
 
 test('browser schedule is repeatable, private and separate from the Android worker',async t=>{

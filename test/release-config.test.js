@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { pushPreview } from '../src/push-preview.js';
 
 test('Android prebuild configuration accepts the package client file and rejects private Firebase credentials', async t => {
   const root = await mkdtemp(join(tmpdir(), 'cropwatch-build-config-'));
@@ -44,12 +45,12 @@ test('push webhook uses its dedicated credential and confines database credentia
   };
   let handle;
   let calls = 0;
-  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\r?\n/m, '')), {
-    createHmac, timingSafeEqual, TextEncoder, Response, AbortSignal,
+  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\r?\n/gm, '')), {
+    createHmac, timingSafeEqual, TextEncoder, Response, AbortSignal, pushPreview,
     Deno: { env: { get: key => secrets[key] }, serve: callback => { handle = callback; } },
     fetch: async (url, options) => {
       calls++;
-      assert.equal(url, 'https://database.example/rest/v1/rpc/cw_mobile_push_claim');
+      assert.equal(url, 'https://database.example/rest/v1/rpc/cw_mobile_push_preview_claim');
       assert.equal(options.headers.apikey, secrets.CROPWATCH_DB_SECRET_KEY);
       assert.equal(options.redirect, 'error');
       return Response.json([]);
@@ -85,13 +86,13 @@ test('browser Edge worker authenticates its scheduler and uses only the web queu
     browserPushConfig,Deno:{env:{get:name=>secrets[name]},serve:fn=>{handle=fn;}},
     processWebPush:async(db,details)=>{
       assert.equal(details.publicKey,vapid.publicKey);
-      assert.throws(()=>db.rpc('cw_mobile_push_claim',{}),/Invalid/);
-      const {data,error}=await db.rpc('cw_web_push_claim',{p_limit:12}).abortSignal(AbortSignal.timeout(1000));
+      assert.throws(()=>db.rpc('cw_mobile_push_preview_claim',{}),/Invalid/);
+      const {data,error}=await db.rpc('cw_web_push_preview_claim',{p_limit:12}).abortSignal(AbortSignal.timeout(1000));
       if(error)throw Error('Database failed');
       assert.deepEqual(data,[]);return {accepted:0};
     },
     fetch:async(url,opts)=>{
-      calls++;assert.equal(url.href,'https://example.supabase.co/rest/v1/rpc/cw_web_push_claim');
+      calls++;assert.equal(url.href,'https://example.supabase.co/rest/v1/rpc/cw_web_push_preview_claim');
       assert.equal(opts.headers.apikey,secrets.CROPWATCH_DB_SECRET_KEY);assert.equal(opts.redirect,'error');
       return fail?new Response('',{status:500}):Response.json([]);
     },

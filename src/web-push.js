@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { createECDH, timingSafeEqual } from 'node:crypto';
 import webPush from 'web-push';
 import { mutationData } from './errors.js';
+import { pushPreview } from './push-preview.js';
 
 const providers = new Set(['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com']);
 // NIST P-256 field/curve constants. Public-point validation only; transport
@@ -67,14 +68,14 @@ export function browserPushConfig(env) {
 }
 
 const withDeadline = (db, name, args) => db.rpc(name, args).abortSignal(AbortSignal.timeout(12_000)).then(mutationData);
-const copy = {
+const fallbackCopy = new Map(Object.entries({
   en: 'Open your inbox to view a new update.',
   fil: 'Buksan ang inbox para makita ang bagong abiso.',
   ceb: 'Ablihi ang inbox aron makita ang bag-ong pahibalo.',
-};
+}));
 
 export async function processWebPush(db, vapidDetails, { send = webPush.sendNotification.bind(webPush), limit = 12 } = {}) {
-  const rows = await withDeadline(db, 'cw_web_push_claim', { p_limit: limit });
+  const rows = await withDeadline(db, 'cw_web_push_preview_claim', { p_limit: limit });
   const totals = { accepted: 0, unregistered: 0, retry: 0, failed: 0, deferred: 0 };
   await Promise.all(rows.map(async row => {
     const keys = { p_notice: row.notification_id, p_subscription: row.subscription_id, p_lease: row.lease };
@@ -89,7 +90,12 @@ export async function processWebPush(db, vapidDetails, { send = webPush.sendNoti
       }
       else {
         try {
-          await send(sub, JSON.stringify({ notificationId: row.notification_id, message: copy[row.locale] || copy.en }), {
+          const payload = {
+            notificationId: row.notification_id,
+            message: fallbackCopy.get(row.locale) ?? fallbackCopy.get('en'),
+            preview: pushPreview(row.preview_type, row.locale),
+          };
+          await send(sub, JSON.stringify(payload), {
             vapidDetails, timeout: 9_000, TTL: 3600, urgency: 'normal', topic: row.notification_id.replaceAll('-', ''),
           });
           outcome = 'accepted';

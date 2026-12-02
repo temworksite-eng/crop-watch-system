@@ -26,7 +26,7 @@ Deno.serve(async (request: Request) => {
   }
   const db = {
     rpc(name: string, body: Record<string, unknown>) {
-      if (!['cw_web_push_claim','cw_web_push_current','cw_web_push_finish'].includes(name)) throw new Error('Invalid worker operation');
+      if (!['cw_web_push_preview_claim','cw_web_push_current','cw_web_push_finish'].includes(name)) throw new Error('Invalid worker operation');
       return { abortSignal: async (signal: AbortSignal) => {
         const response = await fetch(new URL('/rest/v1/rpc/' + name, url), {
           method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' },
