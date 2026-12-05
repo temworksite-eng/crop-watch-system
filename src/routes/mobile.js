@@ -7,7 +7,7 @@ import { isUuid } from '../validation.js';
 import { normalizePhone } from '../contact.js';
 import { registrationInput } from './auth.js';
 import { noticeTarget } from './notice-target.js';
-import { accountError, emailPattern } from './auth-flow.js';
+import { accountError, normalizeAccountEmail } from './auth-flow.js';
 
 const fieldLimits = {
   province_code: 12, municipality_code: 12, barangay_code: 12, barangay_name: 120, barangay_id: 5,
@@ -147,8 +147,8 @@ export function mobileRoutes(config, clients, requireSession) {
   });
   router.post('/auth/resend', publicLimit, async (req, res) => {
     configured();
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (email.length > 254 || !emailPattern.test(email)) throw new HttpError(422, 'Enter a valid email address.');
+    const email = normalizeAccountEmail(req.body?.email);
+    if (!email) throw new HttpError(422, 'Enter a valid email address.');
     const { error } = await clients.auth({ flowType: 'pkce' }).auth.resend({
       type: 'signup', email, options: { emailRedirectTo: confirmationUrl },
     });

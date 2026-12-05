@@ -3,14 +3,13 @@ import multer from 'multer';
 import { encodePhoto } from '../photos.js';
 import { barangays, municipalities, provinces } from '../geography.js';
 import { HttpError, mutationData } from '../errors.js';
-import { isUuid } from '../validation.js';
+import { isCalendarDate, isUuid } from '../validation.js';
 
 const base = '/field-tools/advisories';
 const bucketName = 'cropwatch-advisory-files';
 const acceptFile = multer({ storage: multer.memoryStorage(), limits:{fileSize:5*1024*1024,files:1,fields:1,parts:3} }).single('file');
 const isArea = value => municipalities.has(value) || barangays.has(value) || provinces.has(value);
-const day = value => value === '' || (typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value)
-  && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value);
+const optionalDay = value => value === '' || isCalendarDate(value);
 const reference = value => value === '' || (typeof value === 'string' && value.length <= 500
   && /^https:\/\/(?:[a-z0-9-]+\.)*(?:gov\.ph|irri\.org|fao\.org)\/[^\s]*$/u.test(value));
 const call = async (req, op, a = {}) => mutationData(await req.db.rpc('cw_bulletins', { op, a }));
@@ -26,7 +25,7 @@ function validateDraft(body, id) {
       || title.trim().length < 3 || title.trim().length > 100 || message.trim().length < 10 || message.trim().length > 1200
       || category.length < 2 || category.length > 60 || crop.trim().length < 2 || crop.trim().length > 80
       || !['normal', 'important', 'warning', 'urgent'].includes(priority) || (area !== '' && !isArea(area))
-      || !day(expires) || !day(publish) || !reference(official) || !reference(attachment)) {
+      || !optionalDay(expires) || !optionalDay(publish) || !reference(official) || !reference(attachment)) {
     throw new HttpError(422, 'Check the title, message, crop, category, area, dates and official HTTPS links.');
   }
   return { id, title: title.trim(), message: message.trim(), category, crop: crop.trim(), revision, priority, area,

@@ -13,7 +13,7 @@ import { caseStatuses } from './Map';
 import { Files } from './Files';
 import { uploadFile } from './sync';
 import type { Case, Incident, LocalFile, Person, Profile } from './contracts';
-import { Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, dateText, errorText, s, useResource } from './ui';
+import { Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, dateText, errorText, s, useResource } from './ui';
 
 const actionNames: Record<string, string> = {
   assign: 'Assign technician', transfer: 'Reassign technician', review: 'Start review', review_note: 'Add internal review note',

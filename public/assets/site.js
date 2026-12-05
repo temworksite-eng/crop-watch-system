@@ -1,6 +1,6 @@
 import './display.js';
 import { api, busy, dateText, escapeHtml, icon, loading, notice, roleLabels, rolePaths } from './ui.js';
-import { getLanguage, initializeLanguage, saveLanguage, tr } from './i18n.js';
+import { getLanguage, initializeLanguage, saveLanguage } from './i18n.js';
 import { avatar } from './profiles.js';
 import { label } from './locale.js';
 import { clearOfflineOwner } from './report-vault.js';
@@ -58,8 +58,7 @@ function explore(profile, title) {
     'glass-explore');
 }
 
-function headerMarkup(context, pending) {
-  const { profile, language } = context;
+function headerMarkup(profile, pending) {
   const l = (key) => label(key, 'en');
   const home = navLink('/', l('home'), 'glass-home');
   const learn = navLink('/knowledge', l('knowledge'));
@@ -212,17 +211,17 @@ function bindAccount() {
 
 if (header) {
   header.classList.toggle('public-header', publicHeader);
-  header.innerHTML = headerMarkup({}, true);
+  header.innerHTML = headerMarkup(null, true);
   new ResizeObserver(() => document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px')).observe(header);
   const update = () => header.classList.toggle('is-scrolled', scrollY > 24);
   update();
   addEventListener('scroll', update, { passive: true });
 }
 siteContext.then(context => {
-  const { profile, language } = context;
+  const { profile } = context;
   initializeLanguage(context);
   if (header) {
-    header.innerHTML = headerMarkup({ profile, language });
+    header.innerHTML = headerMarkup(profile);
     bindDropdowns();
     bindLanguage(profile);
     bindAccount();
@@ -231,7 +230,7 @@ siteContext.then(context => {
   renderFooter(profile);
 }).catch(() => {
   if (header) {
-    header.innerHTML = headerMarkup({});
+    header.innerHTML = headerMarkup(null);
     bindDropdowns();
     bindLanguage(null);
   }

@@ -2,7 +2,7 @@ import { Text, bundledFonts } from './Typography';
 import { useFonts } from 'expo-font';
 import { BulletinBoard } from './Bulletins';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
@@ -23,7 +23,7 @@ import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { ActionGrid, AuthField, Badge, Busy, Button, Card, Field, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
+import { ActionGrid, AuthField, Busy, Button, Card, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 import { FieldHero, TabMotion, navigationSound } from './Display';
