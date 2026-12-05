@@ -57,10 +57,10 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
         <article class="panel padded"><p class="eyebrow">Field knowledge</p><h2>Get ready to report</h2><p class="muted">Find guides on visible symptoms and preparing a clear report.</p>
         <a class="text-link" href="/knowledge">Browse crop resources ${icon('arrow')}</a></article>`;
       const recent = insight.querySelector('#dashboard-notifications');
-      const loadRecent = async () => {
+      const loadRecent = async (refresh = false) => {
         recent.innerHTML = loading('Loading notifications…');
-        try { recent.innerHTML = notificationItems((await recentNotifications(true)).items, true); }
-        catch (error) { retryView(recent, error, loadRecent); }
+        try { recent.innerHTML = notificationItems((await recentNotifications(refresh)).items, true); }
+        catch (error) { retryView(recent, error, () => loadRecent(true)); }
       };
       void loadRecent();
       return;
