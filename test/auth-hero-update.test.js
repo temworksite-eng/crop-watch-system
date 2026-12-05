@@ -25,12 +25,15 @@ test('public signup ignores attempted staff roles', () => {
 test('hero retains only the original local field motion and its still fallback', () => {
   const js = get('public/assets/landing.js');
   const html = get('public/index.html');
+  const display = get('public/assets/display.js');
   assert.equal((html.match(/<video /g) || []).length, 1);
   assert.match(html, /id="field-motion"[^>]*autoplay muted playsinline loop/);
   assert.match(html, /mindanao-field-small\.webp/);
   assert.match(js, /video.src = '\/assets\/mindanao-field\.mp4\?v=3'/);
   assert.doesNotMatch(js, /videos\.pexels|setTimeout|scenes =|advance\(/);
   assert.doesNotMatch(html, /field-motion-next|slide-toggle|field-motion-toggle|hero-label/);
+  assert.doesNotMatch(html + js + display, /field-video-control|field-display-options|Field animation|prefs\.motion/);
+  assert.match(display, /Navigation sounds/);
   assert.match(js, /!motionAllowed\(\) \|\| document.hidden \|\| !visible/);
-  assert.match(get('public/assets/display.js'), /prefs\.motion && !reduced\.matches && navigator\.connection\?\.saveData!==true/);
+  assert.match(display, /!reduced\.matches && navigator\.connection\?\.saveData !== true/);
 });

@@ -1,4 +1,4 @@
-import { motionAllowed,mountDisplay } from './display.js';
+import { motionAllowed } from './display.js';
 import { api, escapeHtml, icon, statusBadge } from './ui.js';
 import { siteContext } from './site.js';
 import { resourcePreview } from './resources.js';
@@ -95,12 +95,6 @@ siteContext.then(({ profile }) => renderHome(profile)).catch(() => renderHome(nu
 
 const field = document.querySelector('#landing-field');
 const video = document.querySelector('#field-motion');
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const display=document.createElement('details');
-display.className='field-display-options';
-display.innerHTML='<summary>Display and sound</summary><div></div>';
-document.querySelector('footer')?.prepend(display);
-mountDisplay(display.querySelector('div'));
 window.addEventListener('cropwatch-display',syncFieldMotion);
 let visible = true;
 let generation = 0;
@@ -122,7 +116,6 @@ async function syncFieldMotion() {
   }
 }
 video.addEventListener('error', () => field.classList.remove('is-playing'));
-reduced.addEventListener('change', syncFieldMotion);
 document.addEventListener('visibilitychange', syncFieldMotion);
 if ('IntersectionObserver' in window) new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
