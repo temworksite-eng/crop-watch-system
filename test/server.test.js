@@ -69,7 +69,7 @@ test('public bandwidth savings preserve response bytes, cache updates and video 
   assert.deepEqual(await compressed.arrayBuffer(), await plain.arrayBuffer());
 
   const video = base + '/assets/mindanao-field.mp4';
-  const part = await fetch(video + '?v=2', { headers: { Range: 'bytes=0-31', 'Accept-Encoding': 'gzip' } });
+  const part = await fetch(video + '?v=3', { headers: { Range: 'bytes=0-31', 'Accept-Encoding': 'gzip' } });
   assert.equal(part.status, 206);
   assert.match(part.headers.get('content-range'), /^bytes 0-31\/\d+$/);
   assert.equal(part.headers.get('content-encoding'), null);
@@ -77,6 +77,10 @@ test('public bandwidth savings preserve response bytes, cache updates and video 
   assert.equal((await part.arrayBuffer()).byteLength, 32);
   const unversioned = await fetch(video, { method: 'HEAD' });
   assert.doesNotMatch(unversioned.headers.get('cache-control'), /immutable/);
+  const oldVersion = await fetch(video + '?v=2', { method: 'HEAD' });
+  assert.doesNotMatch(oldVersion.headers.get('cache-control'), /immutable/);
+  const poster = await fetch(base + '/assets/mindanao-field-1440.webp?v=2', { method: 'HEAD' });
+  assert.match(poster.headers.get('cache-control'), /max-age=2592000, immutable/);
   const session = await fetch(base + '/api/incidents');
   assert.equal(session.status, 401);
   assert.equal(session.headers.get('cache-control'), 'private, no-store');

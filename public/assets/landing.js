@@ -112,7 +112,7 @@ async function syncFieldMotion() {
     if (!motionAllowed()) field.classList.remove('is-playing');
     return;
   }
-  if (!video.hasAttribute('src')) video.src = '/assets/mindanao-field.mp4?v=2';
+  if (!video.hasAttribute('src')) video.src = '/assets/mindanao-field.mp4?v=3';
   try {
     await video.play();
     if (request === generation) field.classList.add('is-playing');

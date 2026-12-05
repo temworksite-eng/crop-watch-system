@@ -30,7 +30,12 @@ const file = (res, name) => res.sendFile(name, { root: publicRoot });
 // Keep the existing classic worker registration and use the same preview list as the senders.
 const workerScript = `const allowedPushPreviews = new Set(${JSON.stringify(allowedPushPreviews)});\n`
   + readFileSync(new URL('../public/cropwatch-worker.js', import.meta.url), 'utf8');
-const heroAssets = new Set(['/mindanao-field.mp4', '/mindanao-field.webp', '/mindanao-field-small.webp', '/mindanao-field-1440.webp']);
+const heroAssetVersions = new Map([
+  ['/mindanao-field.mp4', '3'],
+  ['/mindanao-field.webp', '2'],
+  ['/mindanao-field-small.webp', '2'],
+  ['/mindanao-field-1440.webp', '2'],
+]);
 
 export function createApp(config = readConfig()) {
   const app = express();
@@ -75,7 +80,7 @@ export function createApp(config = readConfig()) {
   });
   app.use('/assets', (req, res, next) => {
     // Bump the matching asset URLs when replacing any of the versioned hero media.
-    if (heroAssets.has(req.path) && req.query.v === '2') res.set('Cache-Control', 'public, max-age=2592000, immutable');
+    if (req.query.v && req.query.v === heroAssetVersions.get(req.path)) res.set('Cache-Control', 'public, max-age=2592000, immutable');
     next();
   }, express.static(`${publicRoot}assets`, {
     index: false, dotfiles: 'ignore', redirect: false, maxAge: '1h',
