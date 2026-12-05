@@ -89,7 +89,11 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
   }
   function add(files) {
     if (busy) return 'An upload is already in progress.';
-    if (mediaProblem(files)) { notice(feedback,mediaProblem(files),'error'); return mediaProblem(files); }
+    const incomingProblem = mediaProblem(files);
+    if (incomingProblem) {
+      notice(feedback, incomingProblem, 'error');
+      return incomingProblem;
+    }
     const remaining=items.filter(item => item !== replacing);
     const fresh=(replacing ? files.slice(0,1) : files).filter(file=>!remaining.some(item=>item.file===file));
     const problem=mediaProblem([...remaining.map(item=>item.file||item),...fresh]);
