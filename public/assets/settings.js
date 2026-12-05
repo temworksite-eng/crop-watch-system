@@ -1,6 +1,6 @@
-import { api, busy, confirmAction, dateText, escapeHtml, icon, loading, notice, fieldErrors, roleLabels } from './ui.js';
+import { api, busy, confirmAction, dateText, escapeHtml, loading, notice, fieldErrors, roleLabels } from './ui.js';
 import { avatar, profileHeader, phoneLinks } from './profiles.js';
-import { saveLanguage, getLanguage } from './i18n.js';
+import { applyLanguageLocally, getLanguage } from './i18n.js';
 import { notificationItems } from './site.js';
 import { mountWebPush } from './web-push.js';
 
@@ -113,7 +113,7 @@ export async function renderAccount(main, viewer, target = null) {
     await runAction(form.querySelector('[type=submit]'), feedback, async () => {
       try { await api('/api/account', { method: 'PATCH', body }); }
       catch(error) { fieldErrors(form, error.fields); throw error; }
-      await saveLanguage(body.language, profile);
+      applyLanguageLocally(body.language, profile);
       location.assign(new URLSearchParams(location.search).get('required') === 'phone' ? '/dashboard' : '/profile?result=saved');
     });
   });

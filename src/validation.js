@@ -6,6 +6,12 @@ export const suspectedTypes = ['Possible pest', 'Possible disease', 'Not sure', 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value) => typeof value === 'string' && uuidPattern.test(value);
 
+export function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
 const trim = (value) => typeof value === 'string' ? value.trim() : '';
 const length = (value) => Array.from(value).length;
 
@@ -28,10 +34,8 @@ export function validateReport(body = {}) {
   if (!isUuid(input.submission_key)) fields.submission_key = 'Reload the form before submitting.';
   validateLocation(body, input, fields);
   if (length(input.crop) < 2 || length(input.crop) > 80) fields.crop = 'Enter a crop name between 2 and 80 characters.';
-  const date = new Date(`${input.observed_on}T00:00:00Z`);
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Manila' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.observed_on) || Number.isNaN(date.valueOf())
-      || date.toISOString().slice(0, 10) !== input.observed_on || input.observed_on < '1900-01-01'
+  if (!isCalendarDate(input.observed_on) || input.observed_on < '1900-01-01'
       || input.observed_on > today) {
     fields.observed_on = 'Enter a valid date on or before today.';
   }

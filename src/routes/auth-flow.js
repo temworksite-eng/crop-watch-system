@@ -2,7 +2,17 @@ import { Router } from 'express';
 import { HttpError, dataOf } from '../errors.js';
 import { authUnavailable, clearSession, cookieName, cookieOptions, setSession } from '../middleware/session.js';
 
-export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeAccountEmail(value) {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 254 && emailPattern.test(email) ? email : null;
+}
+
+export function requireAccountsConfigured(clients) {
+  if (!clients) throw new HttpError(503, 'CropWatch accounts are not configured for this environment.');
+}
 export const passwordAllowed = (password) => typeof password === 'string'
   && password.length >= 10 && Buffer.byteLength(password) <= 72;
 export const accountError = (error, message) => new HttpError(
@@ -100,13 +110,10 @@ function facebookFailure(query) {
 
 export function authFlowRoutes(config, clients, sessions, limit) {
   const router = Router();
-  const configured = () => {
-    if (!clients) throw new HttpError(503, 'CropWatch accounts are not configured for this environment.');
-  };
   const callbackUrl = (flow) => config.origin + '/auth/' + flow + '/callback';
 
   async function beginFacebook(req, res, flow) {
-    configured();
+    requireAccountsConfigured(clients);
     const linking = flow === 'facebook-link';
     if (!config.facebook || (linking && !config.facebookLinking)) throw new HttpError(403, 'Facebook access is not enabled.');
     if (!await clients.facebookAvailable()) throw new HttpError(503, 'Facebook sign-in is unavailable. Use email and password, or try again later.');
@@ -126,9 +133,9 @@ export function authFlowRoutes(config, clients, sessions, limit) {
   router.post('/account/link-facebook', limit, sessions.required, (req, res) => beginFacebook(req, res, 'facebook-link'));
 
   router.post('/auth/resend-confirmation', limit, async (req, res) => {
-    configured();
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (!emailPattern.test(email) || email.length > 254) throw new HttpError(422, 'Enter a valid email address.');
+    requireAccountsConfigured(clients);
+    const email = normalizeAccountEmail(req.body?.email);
+    if (!email) throw new HttpError(422, 'Enter a valid email address.');
     const { auth, verifiers } = flowClient(clients);
     const { error } = await auth.resend({ email, type: 'signup', options: { emailRedirectTo: config.origin + confirmationPath } });
     if (authUnavailable(error) || error?.status === 429) {
@@ -139,9 +146,9 @@ export function authFlowRoutes(config, clients, sessions, limit) {
   });
 
   router.post('/auth/forgot-password', limit, async (req, res) => {
-    configured();
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (!emailPattern.test(email) || email.length > 254) throw new HttpError(422, 'Enter a valid email address.');
+    requireAccountsConfigured(clients);
+    const email = normalizeAccountEmail(req.body?.email);
+    if (!email) throw new HttpError(422, 'Enter a valid email address.');
     const { auth, verifiers } = flowClient(clients);
     const { error } = await auth.resetPasswordForEmail(email, { redirectTo: callbackUrl('recovery') });
     if (authUnavailable(error) || error?.status === 429) throw accountError(error, 'The email request could not be processed. Try again later.');
@@ -150,7 +157,7 @@ export function authFlowRoutes(config, clients, sessions, limit) {
   });
 
   router.post('/auth/reset-password', limit, async (req, res) => {
-    configured();
+    requireAccountsConfigured(clients);
     const password = req.body?.password;
     if (!passwordAllowed(password)) throw new HttpError(422, 'Use at least 10 characters and no more than 72 bytes.', { password: 'Choose a longer password.' });
     const ticket = req.signedCookies[cookieName(config, 'password-reset')];

@@ -4,9 +4,7 @@ import { encodePhoto, digest } from './photos.js';
 import { dataOf, HttpError } from './errors.js';
 
 export const MEDIA_BUCKET = 'cropwatch-case-media';
-export const MAX_MEDIA_FILES = 6;
 export const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
-export const MAX_MEDIA_TOTAL = 40 * 1024 * 1024;
 const types = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
 const invalid = (message, status = 422) => new HttpError(status, message, { media: message });
 export const acceptMedia = multer({ storage: multer.memoryStorage(),

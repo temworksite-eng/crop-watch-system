@@ -1,5 +1,5 @@
 import { HttpError } from '../errors.js';
-import { statuses, suspectedTypes } from '../validation.js';
+import { isCalendarDate, statuses, suspectedTypes } from '../validation.js';
 import { barangayNamePattern } from '../../public/assets/location-data.js';
 import { barangays, municipalities, provinces, reportLocation, validRegionGroup } from '../geography.js';
 
@@ -8,12 +8,6 @@ const sortOptions = {
   updated: ['updated_at', false], newest: ['created_at', false],
   oldest: ['created_at', true], crop: ['crop', true],
 };
-
-function validDay(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(value + 'T00:00:00Z');
-  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
-}
 
 export function reportFilters(query) {
   const { q = '', crop = '', status = '', suspected = '', barangay = '', province = '', municipality = '',
@@ -29,7 +23,7 @@ export function reportFilters(query) {
       || (municipality && (!city || (province && (city.provinceCode ?? city.code) !== province)))
       || (place && municipality && place.municipalityCode !== municipality)
       || (manual && (!city || barangay || !barangayNamePattern.test(manual)))
-      || (from && !validDay(from)) || (to && !validDay(to)) || (from && to && from > to)
+      || (from && !isCalendarDate(from)) || (to && !isCalendarDate(to)) || (from && to && from > to)
       || !['', 'action', 'needs-info', 'unassigned', 'unmatched', 'follow-up'].includes(work)
       || !Object.hasOwn(sortOptions, sort) || !/^[1-9]\d{0,5}$/.test(page)) {
     throw new HttpError(422, 'Check the search text, filters, and date range.');

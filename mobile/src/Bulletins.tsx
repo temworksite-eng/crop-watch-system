@@ -7,7 +7,7 @@ import geo from '../assets/caraga.json';
 import { api } from './api';
 import { Icon } from './Icons';
 import type { Profile } from './contracts';
-import { Badge, Button, Card, Field, Message, Select, Skeleton, colors, dateText, errorText, s, useResource } from './ui';
+import { Button, Card, Field, Message, Select, Skeleton, dateText, errorText, s, useResource } from './ui';
 
 type Role = Profile['role'];
 type Area = {city:string; village:string};

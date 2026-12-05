@@ -3,18 +3,18 @@ import { rateLimit } from 'express-rate-limit';
 import { normalizePhone, phoneHelp } from '../contact.js';
 import { dataOf, HttpError } from '../errors.js';
 import { authUnavailable, clearSession, setSession } from '../middleware/session.js';
-import { accountError, authFlowRoutes, clearAuthFlows, emailPattern, passwordAllowed, startRegistration } from './auth-flow.js';
+import { authFlowRoutes, clearAuthFlows, normalizeAccountEmail, passwordAllowed, requireAccountsConfigured, startRegistration } from './auth-flow.js';
 
 export function registrationInput(body) {
   const name = typeof body?.full_name === 'string' ? body.full_name.trim() : '';
-  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const email = normalizeAccountEmail(body?.email);
   const password = body?.password;
   const confirmation = body?.confirm_password;
   const phone = normalizePhone(body?.phone);
   const fields = {};
   if (name.length < 2 || name.length > 80) fields.full_name = 'Enter a name between 2 and 80 characters.';
   if (!phone) fields.phone = phoneHelp;
-  if (!emailPattern.test(email) || email.length > 254) fields.email = 'Enter a valid email address.';
+  if (!email) fields.email = 'Enter a valid email address.';
   if (!passwordAllowed(password)) fields.password = 'Use at least 10 characters and no more than 72 bytes.';
   if (typeof confirmation !== 'string' || confirmation !== password) {
     fields.confirm_password = 'Enter the same password again.';
@@ -29,9 +29,6 @@ export function authRoutes(config, clients, sessions) {
     windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false,
     message: { error: 'Too many account attempts. Try again in 15 minutes.' },
   });
-  const ensureConfigured = () => {
-    if (!clients) throw new HttpError(503, 'CropWatch accounts are not configured for this environment.');
-  };
 
   router.get('/session', sessions.required, (req, res) => res.json({ profile: req.actor }));
   router.get('/context', async (req, res) => {
@@ -45,10 +42,10 @@ export function authRoutes(config, clients, sessions) {
   });
 
   router.post('/auth/sign-in', limit, async (req, res) => {
-    ensureConfigured();
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    requireAccountsConfigured(clients);
+    const email = normalizeAccountEmail(req.body?.email);
     const password = req.body?.password;
-    if (!emailPattern.test(email) || email.length > 254 || typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
+    if (!email || typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
       throw new HttpError(422, 'Enter a valid email address and password.');
     }
     const { data, error } = await clients.auth().auth.signInWithPassword({ email, password });
@@ -71,7 +68,7 @@ export function authRoutes(config, clients, sessions) {
   });
 
   router.post('/auth/register', limit, async (req, res) => {
-    ensureConfigured();
+    requireAccountsConfigured(clients);
     const { name, email, password, phone } = registrationInput(req.body);
     await startRegistration(res, config, clients, { name, email, password, phone });
   });

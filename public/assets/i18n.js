@@ -75,10 +75,15 @@ export function initializeLanguage(context){
   else language=selected;
   setLanguage(language);
 }
-export async function saveLanguage(language, profile){
+export function applyLanguageLocally(language, profile) {
   setLanguage(language);
+  if (profile) {
+    try { localStorage.setItem('cropwatch:language:' + profile.id, language); } catch {}
+  }
+}
+export async function saveLanguage(language, profile){
+  applyLanguageLocally(language, profile);
   if(profile){
-    try{localStorage.setItem('cropwatch:language:'+profile.id,language);}catch{}
     const response=await fetch('/api/account/language',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({language})});
     if(!response.ok)throw new Error('The language is saved on this device. Account language could not be updated.');
   }
