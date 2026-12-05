@@ -1,19 +1,21 @@
 const key = 'cropwatch.display.v1';
-let prefs = {motion:true,sound:false}, audio;
-try { const data=JSON.parse(localStorage.getItem(key)||'{}');prefs={motion:data.motion!==false,sound:data.sound===true}; } catch {}
+let sound = false, audio;
+try { sound = JSON.parse(localStorage.getItem(key) || '{}')?.sound === true; } catch {}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-export const motionAllowed=()=>prefs.motion && !reduced.matches && navigator.connection?.saveData!==true;
+export const motionAllowed = () => !reduced.matches && navigator.connection?.saveData !== true;
 function reflect() {document.documentElement.dataset.motion=motionAllowed()?'on':'off';window.dispatchEvent(new Event('cropwatch-display'));}
 reduced.addEventListener('change',reflect);reflect();
 export function mountDisplay(host) {
-  host.innerHTML='<fieldset><legend>Display and sound on this device</legend><label><input type="checkbox" data-motion> Field animation</label> <label><input type="checkbox" data-sound> Navigation sounds</label></fieldset>';
-  for(const name of ['motion','sound']) {
-    const input=host.querySelector('[data-'+name+']');input.checked=prefs[name];
-    input.onchange=()=>{prefs[name]=input.checked;try{localStorage.setItem(key,JSON.stringify(prefs));}catch{} reflect();};
-  }
+  host.innerHTML = '<fieldset><legend>Display and sound on this device</legend><label><input type="checkbox" data-sound> Navigation sounds</label></fieldset>';
+  const input = host.querySelector('[data-sound]');
+  input.checked = sound;
+  input.onchange = () => {
+    sound = input.checked;
+    try { localStorage.setItem(key, JSON.stringify({sound})); } catch {}
+  };
 }
 document.addEventListener('click', e=>{
-  if(!e.isTrusted || !prefs.sound) return;
+  if(!e.isTrusted || !sound) return;
   const target=e.target.closest?.('a,button');if(!target || !target.querySelector('svg') || target.disabled) return;
   try {
     audio ||= new AudioContext();
