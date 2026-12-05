@@ -13,12 +13,8 @@ export const siteContext = api('/api/context', { redirectOnAuth: false });
 let notificationRequest;
 
 export function recentNotifications(refresh = false) {
-  if (!notificationRequest || refresh) {
-    notificationRequest = api('/api/notifications?compact=1').catch((error) => {
-      notificationRequest = null;
-      throw error;
-    });
-  }
+  // Share the current result, including failures, until a retry or refresh asks for a new one.
+  if (!notificationRequest || refresh) notificationRequest = api('/api/notifications?compact=1');
   return notificationRequest;
 }
 
