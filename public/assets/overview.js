@@ -26,6 +26,7 @@ const filterFields = ['q', 'crop', 'status', 'barangay', 'from', 'to', 'sort', '
 const areaFields = ['province', 'municipality', 'manual'];
 const months = new Intl.DateTimeFormat('en-PH', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const monthLabel = (label) => months.format(new Date(label + '-15T00:00:00Z'));
+const requestAdminSummary = () => api('/api/admin/summary');
 
 function metricCards(metrics, summary) {
   const symbols = ['reports', 'clock', 'queue', 'check'];
@@ -41,7 +42,7 @@ function chart(title, values, empty, format = (value) => value) {
     : `<p class="muted">${empty}</p>`}</article>`;
 }
 
-async function renderInsights(main, profile, view) {
+async function renderInsights(main, profile, view, loadAdminSummary = requestAdminSummary) {
   const metrics = main.querySelector('#metrics');
   const insight = main.querySelector('#reporting-insights');
   const farmer = profile.role === 'farmer';
@@ -80,13 +81,13 @@ async function renderInsights(main, profile, view) {
       const people = insight.querySelector('#user-stats');
       const activity = insight.querySelector('#recent-audit');
       const labels = { farmer: 'Farmers', technician: 'Technicians', administrator: 'Administrators' };
-      const loadPeople = async () => {
+      const loadPeople = async (loadSummary) => {
         people.innerHTML = loading('Loading accounts…');
         try {
-          const { roles } = await api('/api/admin/summary');
+          const { roles } = await loadSummary();
           people.innerHTML = `<p><strong>${roles.reduce((total, row) => total + Number(row.count), 0)}</strong> accounts</p><ul>${roles.map((row) =>
             '<li>' + escapeHtml(labels[row.role]) + ': ' + escapeHtml(row.count) + '</li>').join('')}</ul>`;
-        } catch (error) { retryView(people, error, loadPeople); }
+        } catch (error) { retryView(people, error, () => loadPeople(requestAdminSummary)); }
       };
       const loadActivity = async () => {
         activity.innerHTML = loading('Loading staff activity…');
@@ -97,7 +98,7 @@ async function renderInsights(main, profile, view) {
             : '<p class="hint">No administrative changes have been recorded.</p>';
         } catch (error) { retryView(activity, error, loadActivity); }
       };
-      void loadPeople();
+      void loadPeople(loadAdminSummary);
       void loadActivity();
     }
   } catch (error) {
@@ -122,7 +123,7 @@ function reportTable(rows, role) {
     }).join('')}</tbody></table>`;
 }
 
-async function workAttention(main, role) {
+async function workAttention(main, role, loadAdminSummary = requestAdminSummary) {
   const area = main.querySelector('#work-attention');
   const root = role === 'administrator' ? '/administrator' : role === 'technician' ? '/technician' : '/farmer';
   area.innerHTML = loading('Checking next actions…', 'tiles');
@@ -136,7 +137,7 @@ async function workAttention(main, role) {
     area.innerHTML = entries.map(([work, title, message]) => `<a class="attention-card ${work === 'needs-info' && totals[work] ? 'attention-urgent' : ''}" href="${root}/reports?work=${work}">
       <span class="attention-count">${escapeHtml(totals[work])}</span><span><strong>${title}</strong><small>${message}</small></span>${icon('arrow')}</a>`).join('');
     if (role === 'administrator') {
-      const { inactive, recent } = await api('/api/admin/summary');
+      const { inactive, recent } = await loadAdminSummary();
       area.insertAdjacentHTML('beforeend', `<a class="attention-card" href="/administrator/users?access=inactive"><span class="attention-count">${escapeHtml(inactive)}</span><span><strong>Inactive accounts</strong><small>Review account access and its recorded reason.</small></span>${icon('arrow')}</a>
         <a class="attention-card" href="/administrator/users?joined=recent"><span class="attention-count">${escapeHtml(recent)}</span><span><strong>New accounts</strong><small>Joined in the last 7 days. Public signups are Farmers.</small></span>${icon('arrow')}</a>`);
     }
@@ -194,8 +195,11 @@ export function renderOverview(main, profile, reportsOnly = false) {
     main.querySelector('.dashboard-insights').before(guide);
     mountGuide(guide, profile);
     main.querySelector('.dashboard-insights').open = matchMedia('(min-width: 1000px)').matches || location.hash === '#reporting-insights';
-    workAttention(main, profile.role);
-    renderInsights(main, profile, view).then(() => {
+    // The initial panels share a snapshot. Their retry handlers request fresh data.
+    let initialAdminSummary;
+    const loadInitialAdminSummary = () => initialAdminSummary ??= requestAdminSummary();
+    workAttention(main, profile.role, loadInitialAdminSummary);
+    renderInsights(main, profile, view, loadInitialAdminSummary).then(() => {
       if (location.hash === '#reporting-insights') main.querySelector('#reporting-insights').scrollIntoView();
     });
   }
