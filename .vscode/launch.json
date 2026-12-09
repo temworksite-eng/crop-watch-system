@@ -4,6 +4,13 @@
     {
       "type": "chrome",
       "request": "launch",
+      "name": "Debug CropWatch Local",
+      "url": "http://localhost:3000",
+      "webRoot": "${workspaceFolder}/public"
+    },
+    {
+      "type": "chrome",
+      "request": "launch",
       "name": "Debug CropWatch on Render",
       "url": "https://cropwatch-caraga.onrender.com",
       "webRoot": "${workspaceFolder}/public"
