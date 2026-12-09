@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "chrome",
+      "request": "launch",
+      "name": "Debug CropWatch on Render",
+      "url": "https://cropwatch-caraga.onrender.com",
+      "webRoot": "${workspaceFolder}/public"
+    }
+  ]
+}
