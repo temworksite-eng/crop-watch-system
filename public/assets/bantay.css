@@ -13,28 +13,24 @@
 
 .bantay-launcher {
   grid-row: 2;
-  display: flex;
-  align-items: center;
-  gap: .55rem;
-  min-height: 56px;
-  padding: .28rem .9rem .28rem .3rem;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 5px;
   border: 1px solid #35614b;
-  border-radius: 999px;
+  border-radius: 50%;
   background: #194b36;
-  color: #fffef7;
   box-shadow: 0 5px 20px #13382d30;
-  font-size: .88rem;
-  font-weight: 800;
 }
 .bantay-launcher:hover { background: #123c2c; }
 .bantay-launcher img, .bantay-header img {
   width: 44px;
   height: 44px;
   flex: none;
-  border-radius: 50%;
-  background: #f0f4db;
   object-fit: contain;
 }
+.bantay-launcher img { width: 48px; height: 48px; }
 
 .bantay-panel {
   grid-row: 1;
