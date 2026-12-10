@@ -24,6 +24,12 @@ const success = {
   work_request: 'The work request was sent to the assigned technician.',
   work_complete: 'The work response was saved and the administrators were notified.',
 };
+const decisions = {
+  reject: ['Reject this report?', 'The farmer will see the reason for rejection.', 'Reject report'],
+  verify: ['Verify this incident?', 'The farmer will see the verification and its reason.', 'Verify incident'],
+  resolve: ['Resolve this case?', 'The farmer will see the recorded outcome.', 'Resolve case'],
+  close: ['Close this case?', 'The case will be marked Closed and the farmer will see the reason.', 'Close case'],
+};
 
 export async function renderCase(main, profile, id) {
   main.innerHTML = loading('Loading the case record…');
@@ -82,12 +88,12 @@ export async function renderCase(main, profile, id) {
         <p class="eyebrow"><span>${incident.verified_at ? 'Verified incident' : 'Suspected incident'}</span> · <span data-user-content>${escapeHtml(incident.reference_number)}</span></p>
         <h1 data-user-content>${escapeHtml(incident.crop)}</h1><p><span data-user-content>${escapeHtml(incident.location.label)}</span></p>
         ${incident.location.match === 'pending' ? '<p class="case-location-note">Location needs verification</p>' : ''}
-      </div>${statusBadge(incident.status)}</div>
+      </div><div class="case-heading-status">${statusBadge(incident.status)}
+        ${farmer ? '' : '<a class="text-link case-actions-link" href="#case-actions">Go to case actions</a>'}</div></div>
       ${farmer ? `<section class="status-guidance ${incident.status === 'Needs More Information' ? 'attention-urgent' : ''}" aria-label="What happens next">
         <h2>${escapeHtml(guidance.title)}</h2><p>${escapeHtml(guidance.message)}</p>
         ${incident.status === 'Needs More Information' ? `<blockquote class="long-text" data-user-content>${escapeHtml(question?.remarks || 'Read the latest request in the timeline below.')}</blockquote><a class="button primary" href="#case-actions">Reply to MAO ${icon('arrow')}</a>` : ''}
       </section>` : ''}
-      <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
       <div class="detail-layout">
         <div class="detail-stack">
           <section class="panel padded">
@@ -117,6 +123,7 @@ export async function renderCase(main, profile, id) {
         </div>
         <div class="detail-stack">
           ${assignment ? assignmentCard(assignment, people) : ''}
+          <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
           ${actions(data, profile, assessments.length > 0)}
           <section class="panel padded"><h2>Case timeline</h2>
             ${timeline.length ? `<ol class="timeline">${timeline.map(entry => timelineItem(entry, mediaCards(entry.attachments || (entry.to_status === 'Submitted' ? reportMedia : []), base))).join('')}</ol>` : '<p class="muted">No activity to display.</p>'}
@@ -152,12 +159,21 @@ export async function renderCase(main, profile, id) {
     bindMediaViewers(main.querySelector('.detail-layout'));
     const retry = main.querySelector('#retry-directory');
     if (retry) retry.addEventListener('click', () => renderCase(main, profile, id));
+    let draftEditor;
+    let recoveryEditor;
     for (const form of main.querySelectorAll('form[data-action]')) {
       const related = form.elements.related_action_id?.value || '';
       const storageKey = `cropwatch:case-action:${profile.id}:${id}:${form.dataset.action}:${related}`;
       let draft;
       try { draft = JSON.parse(sessionStorage.getItem(storageKey)); } catch { /* unavailable storage */ }
       draft ||= { key: newKey(), values: {}, media: [] };
+      const editor = form.closest('.action-details');
+      const attachments = form.querySelector('.case-attachments');
+      if (draft.attempted) recoveryEditor ??= editor;
+      if (draft.media?.length || Object.entries(draft.values || {}).some(([name, value]) => name !== 'related_action_id' && value)) {
+        draftEditor ??= editor;
+      }
+      if (draft.media?.length) attachments.open = true;
       for (const [name, value] of Object.entries(draft.values || {})) {
         if (form.elements[name] && name !== 'media') form.elements[name].value = value;
       }
@@ -189,8 +205,8 @@ export async function renderCase(main, profile, id) {
             } catch (error) { if (error.status !== 404) throw error; }
           }
           if (!saved) {
-            if (['reject', 'close', 'verify'].includes(payload.action)
-                && !await confirmAction('Confirm case decision', 'This decision and its explanation will appear in the case timeline.', 'Record decision')) return;
+            const decision = decisions[payload.action];
+            if (decision && !await confirmAction(...decision)) return;
             draft.attempted = true; persist();
             payload.media_ids = await picker.upload();
             await api(`${base}/actions`, { method: 'POST', body: payload });
@@ -212,6 +228,8 @@ export async function renderCase(main, profile, id) {
         }
       });
     }
+    const resumed = recoveryEditor || draftEditor;
+    if (resumed) resumed.open = true;
   }
 
   draw();
@@ -251,75 +269,118 @@ function openAssignment(status) {
   return ['Assigned', 'Under Investigation', 'Needs More Information', 'Verified'].includes(status);
 }
 
-function actionDetails(title, content) {
-  return `<details class="action-details"><summary>${title}</summary>${content}</details>`;
+function actionDetails(title, content, audience = '', open = false) {
+  return `<details class="action-details" name="case-action-editor" ${open ? 'open' : ''}>
+    <summary><span>${title}</span>${audience ? `<small>${audience}</small>` : ''}</summary>
+    <div class="action-editor">${content}</div></details>`;
 }
 
 function technicianDirectory(data, action) {
   const choices = data.technicians.filter(({ id }) => id !== data.assignment?.technician_id);
   if (data.directoryError) return `<p class="notice error">${escapeHtml(data.directoryError)}</p><button class="button outline" id="retry-directory" type="button">Retry technician list</button>`;
-  if (!choices.length) return '<p class="muted">No other active technicians are available.</p>';
   const transfer = action === 'transfer';
+  if (!choices.length) return `<p class="muted">${transfer ? 'No other active technicians are available.' : 'No active technicians are available.'}</p>`;
   const directory = `<div class="field"><label for="${action}-technician">Agricultural technician</label>
     <select id="${action}-technician" name="technician_id" required><option value="">Select a technician</option>
     ${choices.map(({ id, full_name }) => `<option value="${escapeHtml(id)}">${escapeHtml(full_name)}</option>`).join('')}</select>
     <p class="field-error" data-error="technician_id" id="${action}-technician-error" hidden></p></div>`;
   return actionForm(action, transfer ? 'Reassign technician' : 'Assign technician',
-    directory + textField(action, transfer ? 'Reason for reassignment' : 'Internal assignment remarks (optional)', 1000, transfer));
+    directory + textField(action, transfer ? 'Reason for reassignment' : 'Assignment note (optional)', 1000, transfer));
 }
 
 function actions(data, profile, assessed) {
   const { status } = data.incident;
-  const reject = () => actionDetails('Reject this report', '<p class="hint">The farmer can see the reason.</p>'
-    + actionForm('reject', 'Reject report', textField('reject', 'Reason for rejection', 1000), 'danger'));
+  const shared = 'Shared with farmer';
+  const staffOnly = 'Staff only';
+  const reject = () => actionDetails('Reject this report',
+    actionForm('reject', 'Reject report', textField('reject', 'Reason for rejection', 1000), 'danger'));
   const request = () => actionDetails('Request more information',
     actionForm('request_info', 'Send request', textField('request_info', 'What details should the farmer add?', 2000)));
-  let content = '';
+  let featured = '';
+  let guidance = '';
+  const alternatives = [];
+  const staff = [];
 
-  if (profile.role === 'farmer' && status === 'Needs More Information') {
-    content = '<p>Read the clarification request in the case timeline and reply below.</p>'
-      + actionForm('clarify', 'Send additional information', textField('clarify', 'Your response', 2000));
+  if (profile.role === 'farmer') {
+    if (status !== 'Needs More Information') return '';
+    featured = actionDetails('Reply to MAO',
+      actionForm('clarify', 'Send additional information', textField('clarify', 'Your response', 2000)), 'Shared with case staff', true);
   } else if (profile.role === 'administrator') {
-    if (status === 'Submitted') content = '<p>Mark the report Under Review to begin triage.</p>' + actionForm('review', 'Start review');
-    if (status === 'Under Review') content = '<h3>Assign this case</h3>' + technicianDirectory(data, 'assign') + request() + reject();
-    if (['Under Review', 'Needs More Information'].includes(status)) content += actionDetails('Add internal review note',
-      actionForm('review_note', 'Save note', textField('review_note', 'Staff-only note', 2000)));
-    if (data.assignment && openAssignment(status)) content += actionDetails('Reassign this case', technicianDirectory(data, 'transfer'));
-    if (status === 'Resolved') content = actionDetails('Close resolved case',
-      actionForm('close', 'Close case', textField('close', 'Reason for closure', 2000)));
+    if (status === 'Submitted') {
+      featured = actionForm('review', 'Start review');
+      guidance = 'Move the report to Under Review so you can assign a technician or ask for details.';
+    }
+    if (status === 'Under Review') {
+      featured = actionDetails('Assign this case', technicianDirectory(data, 'assign'), shared);
+      guidance = 'Choose who will investigate this report.';
+      alternatives.push(request(), reject());
+    }
+    if (['Under Review', 'Needs More Information'].includes(status)) staff.push(actionDetails('Add internal review note',
+      actionForm('review_note', 'Save note', textField('review_note', 'Staff-only note', 2000))));
+    if (data.assignment && openAssignment(status)) staff.push(actionDetails('Reassign this case', technicianDirectory(data, 'transfer')));
+    if (status === 'Resolved') {
+      featured = actionDetails('Close resolved case',
+        actionForm('close', 'Close case', textField('close', 'Reason for closure', 2000)), shared);
+      guidance = 'Read the recorded outcome before closing the case.';
+    }
+    if (['Assigned', 'Under Investigation', 'Verified'].includes(status)) guidance = 'The assigned technician is handling this case.';
   } else if (profile.role === 'technician') {
-    if (status === 'Assigned') content = '<p>Start investigating to add an assessment and share updates.</p>' + actionForm('investigate', 'Start investigation');
+    if (status === 'Assigned') {
+      featured = actionForm('investigate', 'Start investigation');
+      guidance = 'Start investigating to add an assessment and share updates.';
+    }
     if (['Under Investigation', 'Verified'].includes(status)) {
-      content = '<h3>Record an internal assessment</h3><p class="hint">Authorized staff can read these notes.</p>'
-        + actionForm('assessment', 'Save assessment', textField('assessment', 'Assessment', 2000)
-          + textField('assessment', 'Recommendations (optional)', 2000, false, 'recommendations'))
-        + actionDetails('Release a farmer update', actionForm('release_update', 'Release update', textField('release_update', 'Update for the farmer', 2000)));
-      if (status === 'Under Investigation') {
-        content += request() + reject() + actionDetails('Verify this incident', assessed
-          ? actionForm('verify', 'Verify incident', textField('verify', 'Evidence and reason for verification', 2000))
-          : '<p class="muted">Record an internal assessment before verifying.</p>');
+      const assessment = actionForm('assessment', 'Save assessment', textField('assessment', 'Assessment', 2000)
+        + textField('assessment', 'Recommendations (optional)', 2000, false, 'recommendations'));
+      if (assessed) {
+        const outcome = actionForm('resolve', 'Resolve case', textField('resolve', 'Documented outcome for the farmer', 2000));
+        if (status === 'Verified') {
+          featured = actionDetails('Resolve this case', outcome, shared);
+          guidance = 'Record the outcome for the farmer when your work is complete.';
+        } else {
+          featured = actionDetails('Verify this incident',
+            actionForm('verify', 'Verify incident', textField('verify', 'Evidence and reason for verification', 2000)), shared);
+          guidance = 'Verify the incident if the evidence supports it.';
+          alternatives.push(actionDetails('Resolve this case', outcome));
+        }
+        staff.push(actionDetails('Record an internal assessment', assessment));
+      } else {
+        featured = actionDetails('Record an internal assessment', assessment, staffOnly);
+        guidance = status === 'Verified' ? 'Save an assessment before resolving this case.' : 'Save an assessment before verifying or resolving this case.';
       }
-      content += actionDetails('Resolve this case', assessed
-        ? actionForm('resolve', 'Resolve case', textField('resolve', 'Documented outcome for the farmer', 2000))
-        : '<p class="muted">Record an internal assessment before resolving.</p>');
+      alternatives.push(actionDetails('Send an update to the farmer',
+        actionForm('release_update', 'Send update', textField('release_update', 'Update for the farmer', 2000))));
+      if (status === 'Under Investigation') {
+        alternatives.push(request(), reject());
+      }
     }
   }
   if (profile.role !== 'farmer') {
+    if (status === 'Needs More Information') guidance = 'Waiting for the farmer’s reply';
     const messages = (data.actions || []).filter(event => ['staff_message','work_request','work_complete'].includes(event.action_type));
-    const related = `<div class="field"><label for="case-message-related">Reply to (optional)</label><select id="case-message-related" name="related_action_id"><option value="">New message</option>${messages.map(event=>`<option value="${event.id}" data-user-content>${escapeHtml(event.actor_name)} · ${dateText(event.created_at,true)}</option>`).join('')}</select></div>`;
-    content += actionDetails('Message about this report', '<p class="hint">Visible to authorized staff on this report. Messages are recorded in the case timeline.</p>' + actionForm('staff_message','Send message',related+textField('staff_message','Message about this report',2000)));
+    const related = messages.length ? `<div class="field"><label for="case-message-related">Reply to (optional)</label><select id="case-message-related" name="related_action_id"><option value="">New message</option>${messages.map(event=>`<option value="${escapeHtml(event.id)}" data-user-content>${escapeHtml(event.actor_name)} · ${dateText(event.created_at,true)}</option>`).join('')}</select></div>` : '';
+    staff.push(actionDetails('Message case staff', actionForm('staff_message', 'Send message', related + textField('staff_message', 'Message about this report', 2000))));
     // Older work requests remain actionable without restoring the removed communication panel.
-    for (const request of messages.filter(event=>event.action_type==='work_request' && event.target_id===profile.id)) {
-      if (messages.some(event=>event.action_type==='work_complete' && event.related_action_id===request.id)) continue;
-      content += actionDetails('Respond to an earlier work request', `<a class="text-link" href="#action-${request.id}">Read the request in the timeline</a>`+actionForm('work_complete','Mark work complete',textField('work_complete-'+request.id,'Work response',2000),'primary',request.id));
+    for (const item of messages.filter(event => event.action_type === 'work_request' && event.target_id === profile.id)) {
+      if (messages.some(event => event.action_type === 'work_complete' && event.related_action_id === item.id)) continue;
+      staff.push(actionDetails('Respond to an earlier work request',
+        `<a class="text-link" href="#action-${escapeHtml(item.id)}">Read the request in the timeline</a>`
+        + actionForm('work_complete', 'Mark work complete', textField('work_complete-' + item.id, 'Work response', 2000), 'primary', item.id)));
     }
   }
-  return content ? `<section class="panel padded case-actions" id="case-actions" tabindex="-1"><h2>Case actions</h2>${content}</section>` : '';
+  return `<section class="panel padded case-actions" id="case-actions" tabindex="-1"><h2>Case actions</h2>
+    ${featured ? `<div class="case-next-action"><h3>Next step</h3>${guidance ? `<p>${guidance}</p>` : ''}${featured}</div>` : guidance ? `<p class="case-action-waiting">${guidance}</p>` : ''}
+    ${alternatives.length ? `<div class="case-action-group"><h3>${shared}</h3>${alternatives.join('')}</div>` : ''}
+    ${staff.length ? `<div class="case-action-group"><h3>${staffOnly}</h3>${staff.join('')}</div>` : ''}
+  </section>`;
 }
 
 function actionForm(action, label, content = '', style = 'primary', related = '') {
   const pickerId = 'media-' + action + (related ? '-' + related : '');
-  return `<form method="post" data-action="${action}">${related ? `<input type="hidden" name="related_action_id" value="${escapeHtml(related)}">` : ''}<fieldset class="action-form-fields">${content}${mediaPickerMarkup(pickerId)}</fieldset><button type="submit" class="button ${style}">${label}</button></form>`;
+  return `<form method="post" data-action="${action}">${related ? `<input type="hidden" name="related_action_id" value="${escapeHtml(related)}">` : ''}
+    <fieldset class="action-form-fields">${content}
+      <details class="case-attachments"><summary>Attachments (optional)</summary>${mediaPickerMarkup(pickerId)}</details>
+    </fieldset><button type="submit" class="button ${style}">${label}</button></form>`;
 }
 
 function textField(action, label, max, required = true, name = 'message') {
