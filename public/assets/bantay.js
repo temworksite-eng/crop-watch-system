@@ -1,0 +1,190 @@
+import { farmerGuidance, nextAction } from './report-guidance.js';
+import { api, dateMarkup, escapeHtml, icon } from './ui.js';
+
+const mascot = '/assets/bantay-mascot.webp';
+const myReports = { href: '/farmer/reports', label: 'My Reports' };
+const assignments = { href: '/technician/reports', label: 'My assignments' };
+const reportForm = { href: '/farmer/report#report-form', label: 'Start a report' };
+const caseUrl = id => '/incidents/' + encodeURIComponent(id);
+const read = path => api(path, { redirectOnAuth: false });
+const openCase = id => read('/api' + caseUrl(id));
+
+function reportLinks(incidents, fragment = '') {
+  return incidents.slice(0, 3).map(incident => ({ href: caseUrl(incident.id) + fragment,
+    label: incident.reference_number, literal: true, detail: incident.status }));
+}
+
+async function farmerReports(caseId) {
+  if (caseId) {
+    const { incident, history } = await openCase(caseId);
+    const { title, message } = farmerGuidance(incident.status);
+    const needsReply = incident.status === 'Needs More Information';
+    const question = needsReply ? history.find(entry => entry.to_status === 'Needs More Information')?.remarks : null;
+    return { title, message: question ? '' : message, question, links: [needsReply
+      ? { href: caseUrl(caseId) + '#case-actions', label: 'Reply to MAO' } : myReports] };
+  }
+  const waiting = await read('/api/incidents?work=needs-info');
+  if (waiting.incidents.length) return { message: 'These reports are waiting for your reply.', links: [
+    ...reportLinks(waiting.incidents, '#case-actions'), { href: '/farmer/reports?work=needs-info', label: 'View reports needing a reply' },
+  ] };
+  const { incidents } = await read('/api/incidents?sort=updated');
+  return incidents.length
+    ? { message: 'Here are your most recently updated reports.', links: [...reportLinks(incidents), myReports] }
+    : { message: 'Your reports and their updates will appear here once you submit a report.', links: [reportForm] };
+}
+
+async function technicianAssignments() {
+  const { totals } = await read('/api/work-summary');
+  return { message: 'Open an assignment or check the cases that need attention.', links: [
+    { href: '/technician/reports?work=action', label: 'Ready for staff action', count: totals.action },
+    { href: '/technician/reports?work=follow-up', label: 'No update in 7 days', count: totals['follow-up'] },
+    assignments,
+  ] };
+}
+
+async function farmerReplies() {
+  const { items } = await read('/api/notifications?scope=farmer-replies&compact=1');
+  return { message: items.length ? 'Here are the latest farmer replies in your inbox.' : 'There are no farmer replies in your inbox yet.',
+    links: [...items.filter(item => item.incident_id).slice(0, 3).map(item => ({
+      href: caseUrl(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : ''),
+      label: 'Open reply', detail: item.message, at: item.created_at,
+    })), { href: '/notifications?scope=farmer-replies', label: 'View all farmer replies' }] };
+}
+
+async function technicianNext(caseId) {
+  if (!caseId) return { message: 'Choose an assigned case to see the actions available at its current stage.', links: [assignments] };
+  const { incident } = await openCase(caseId);
+  return { title: incident.status, message: nextAction(incident.status, 'technician'),
+    links: [{ href: caseUrl(caseId) + '#case-actions', label: 'Go to case actions' }] };
+}
+
+async function newReports() {
+  const { incidents, total } = await read('/api/incidents?status=Submitted&sort=newest');
+  return { message: incidents.length ? 'These newly submitted reports are ready for review.' : 'There are no newly submitted reports awaiting review.',
+    links: [...reportLinks(incidents), { href: '/administrator/reports?status=Submitted&sort=newest', label: 'Open new reports', count: total }] };
+}
+
+async function administratorQueue(work) {
+  const { totals } = await read('/api/work-summary');
+  const location = work === 'unmatched';
+  return { message: location ? 'Review reports that need a match to the barangay directory.' : 'Review reports that still need a technician.',
+    links: [{ href: '/administrator/reports?work=' + work, label: location ? 'Open location review' : 'Open unassigned cases', count: totals[work] }] };
+}
+
+const guides = {
+  farmer: {
+    welcome: 'Hi, I’m Bantay. How can I help with your crop reports?',
+    replies: [
+      ['Report a crop problem', () => ({ message: 'Get your farm location, observation date, and a description ready. Add clear photos if you have them.', links: [reportForm] })],
+      ['Check my report', farmerReports],
+      ['Get help', () => ({ message: 'Find crop reporting guides or send a question through Help and feedback.', links: [
+        { href: '/knowledge', label: 'Browse crop resources' }, { href: '/support', label: 'Help and feedback' },
+      ] })],
+    ],
+  },
+  technician: {
+    welcome: 'Hi, I’m Bantay. What would you like to check in your assignments?',
+    replies: [['Review my assignments', technicianAssignments], ['See farmer replies', farmerReplies], ['What’s my next action?', technicianNext]],
+  },
+  administrator: {
+    welcome: 'Hi, I’m Bantay. What needs your attention today?',
+    replies: [['Review new reports', newReports], ['Unassigned cases', () => administratorQueue('unassigned')],
+      ['Check locations for verification', () => administratorQueue('unmatched')]],
+  },
+};
+
+function answerMarkup({ title, message, question, links = [] }) {
+  return `${title ? `<strong>${escapeHtml(title)}</strong>` : ''}${message ? `<p>${escapeHtml(message)}</p>` : ''}
+    ${question ? `<blockquote data-user-content>${escapeHtml(question)}</blockquote>` : ''}
+    ${links.length ? `<ul class="bantay-links">${links.map(link => `<li><a href="${escapeHtml(link.href)}">
+      <span><strong ${link.literal ? 'data-user-content' : ''}>${escapeHtml(link.label)}</strong>
+      ${link.detail ? `<small>${escapeHtml(link.detail)}</small>` : ''}${link.at ? dateMarkup(link.at, true) : ''}</span>
+      ${Number.isInteger(link.count) ? `<span class="bantay-count">${link.count}</span>` : icon('arrow')}</a></li>`).join('')}</ul>` : ''}`;
+}
+
+export function mountBantay(profile, path, messengerUrl) {
+  const guide = guides[profile.role];
+  if (!guide || document.querySelector('.bantay')) return;
+  const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
+  const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
+  const messenger = messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
+    <span>Message the agriculture office on Messenger</span>
+    <span class="visually-hidden">Opens in a new tab</span>${icon('arrow')}</a>` : '';
+  const root = document.createElement('div');
+  root.className = 'bantay';
+  root.innerHTML = `<button class="bantay-launcher" type="button" aria-label="Open Bantay" aria-haspopup="dialog" aria-expanded="false" aria-controls="bantay-panel">
+    ${avatar}<span translate="no">Bantay</span></button>
+    <section class="bantay-panel" id="bantay-panel" role="dialog" aria-labelledby="bantay-heading" hidden>
+      <header class="bantay-header">${avatar}<div><h2 id="bantay-heading" translate="no">Bantay</h2><p>CropWatch guide</p></div>
+        <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button></header>
+      <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
+        <div class="bantay-message"><p>${escapeHtml(guide.welcome)}</p></div></div>
+      <div class="bantay-controls"><div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
+        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${messenger}</div>
+    </section>`;
+  const launcher = root.querySelector('.bantay-launcher');
+  const panel = root.querySelector('.bantay-panel');
+  const close = root.querySelector('.bantay-close');
+  const log = root.querySelector('.bantay-log');
+  const replies = [...root.querySelectorAll('[data-bantay-reply]')];
+  let pending = false;
+
+  function scrollToReply(element) {
+    log.scrollTop = element.offsetTop;
+  }
+
+  function setOpen(open, restoreFocus = true) {
+    panel.hidden = !open;
+    launcher.setAttribute('aria-expanded', String(open));
+    launcher.setAttribute('aria-label', open ? 'Close Bantay' : 'Open Bantay');
+    if (open) scrollToReply(log.lastElementChild);
+    if (restoreFocus) (open ? close : launcher).focus();
+  }
+
+  async function respond(index, existing) {
+    if (pending) return;
+    const [label, getAnswer] = guide.replies[index];
+    pending = true;
+    replies.forEach(button => button.setAttribute('aria-disabled', 'true'));
+    const bubble = existing || document.createElement('div');
+    bubble.className = 'bantay-message';
+    bubble.textContent = 'Checking CropWatch…';
+    if (!existing) {
+      const selection = document.createElement('p');
+      selection.className = 'bantay-message bantay-message-user';
+      selection.textContent = label;
+      log.append(selection, bubble);
+    } else {
+      replies[index].focus();
+    }
+    scrollToReply(bubble);
+    try {
+      bubble.innerHTML = answerMarkup(await getAnswer(caseId));
+    } catch (error) {
+      bubble.innerHTML = error.status === 401 ? answerMarkup({ message: 'Sign in again to see your case information.',
+        links: [{ href: '/sign-in?reason=session', label: 'Sign in' }] })
+        : `<p>${navigator.onLine ? 'Bantay could not load this information. Try again.' : 'You are offline. Reconnect and try again.'}</p>
+          <button type="button" data-bantay-retry="${index}">Retry</button>`;
+    } finally {
+      pending = false;
+      replies.forEach(button => button.removeAttribute('aria-disabled'));
+      scrollToReply(bubble);
+    }
+  }
+
+  launcher.addEventListener('click', () => setOpen(panel.hidden));
+  close.addEventListener('click', () => setOpen(false));
+  replies.forEach((button, index) => button.addEventListener('click', () => void respond(index)));
+  log.addEventListener('click', event => {
+    const retry = event.target.closest('[data-bantay-retry]');
+    if (retry) void respond(Number(retry.dataset.bantayRetry), retry.closest('.bantay-message'));
+    if (event.target.closest('a')) setOpen(false, false);
+  });
+  root.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || panel.hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(false);
+  });
+  document.body.append(root);
+}
