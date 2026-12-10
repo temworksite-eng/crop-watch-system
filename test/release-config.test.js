@@ -7,7 +7,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { readConfig } from '../src/config.js';
 import { pushPreview } from '../src/push-preview.js';
+
+test('Bantay normalizes a configured Facebook Page to a direct Messenger link', () => {
+  const link = value => readConfig({ CROPWATCH_MESSENGER_PAGE: value }).messengerUrl;
+  for (const input of ['@cropwatch.demo', 'cropwatch.demo', 'https://m.me/cropwatch.demo?ref=discard',
+    'www.facebook.com/cropwatch.demo/', 'https://www.messenger.com/t/cropwatch.demo']) {
+    assert.equal(link(input), 'https://m.me/cropwatch.demo', input);
+  }
+  assert.equal(link('https://www.facebook.com/people/Demo-Office/123456789012345'), 'https://m.me/123456789012345');
+  assert.equal(link('https://m.facebook.com/profile.php?id=123456789012345&ref=discard'), 'https://m.me/123456789012345');
+  for (const input of [undefined, ' ', 'https://www.facebook.com/share/123456/', 'http://m.me/cropwatch.demo',
+    'https://m.me.example.com/cropwatch.demo', 'https://www.facebook.com@invalid.example/cropwatch.demo',
+    'https://www.facebook.com/profile.php?id=invalid', 'https://www.facebook.com/login.php?next=redirect',
+    'https://m.me/cropwatch.demo/inbox', 'https://m.me/..']) {
+    assert.equal(link(input), null, input);
+  }
+});
 
 test('Android prebuild configuration accepts the package client file and rejects private Firebase credentials', async t => {
   const root = await mkdtemp(join(tmpdir(), 'cropwatch-build-config-'));

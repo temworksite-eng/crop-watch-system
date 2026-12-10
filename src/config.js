@@ -1,5 +1,36 @@
 import { browserPushConfig } from './web-push.js';
 
+const facebookPageHosts = new Set(['facebook.com', 'www.facebook.com', 'm.facebook.com', 'web.facebook.com', 'fb.com']);
+const facebookSections = new Set(['events', 'groups', 'help', 'login', 'marketplace', 'messages', 'pages', 'people', 'reel', 'settings', 'share', 'watch']);
+
+function messengerContact(value = '') {
+  const input = value.trim();
+  let page = input.replace(/^@/, '');
+  if (input.includes('/')) {
+    const url = URL.parse(input.includes('://') ? input : 'https://' + input);
+    if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    const handle = url.pathname.match(/^\/([^/]+)\/?$/)?.[1];
+    if (url.hostname === 'm.me') {
+      page = handle;
+    } else if (facebookPageHosts.has(url.hostname)) {
+      const directoryId = url.pathname.match(/^\/(?:pages|people)\/[^/]+\/(\d+)\/?$/)?.[1];
+      if (handle === 'profile.php') {
+        const id = url.searchParams.get('id');
+        page = /^\d+$/.test(id) ? id : null;
+      } else {
+        page = directoryId || (handle?.endsWith('.php') ? null : handle);
+      }
+    } else if (['messenger.com', 'www.messenger.com'].includes(url.hostname)) {
+      page = url.pathname.match(/^\/t\/([^/]+)\/?$/)?.[1];
+    } else {
+      return null;
+    }
+  }
+  if (!page || !/^[a-z\d]+(?:\.[a-z\d]+)*$/i.test(page) || page.length > 80 || page === 'profile.php'
+      || facebookSections.has(page.toLowerCase())) return null;
+  return 'https://m.me/' + page;
+}
+
 export function readConfig(env = process.env) {
   const port = Number(env.PORT || 3000);
   const origin = new URL(env.APP_ORIGIN || `http://localhost:${port}`);
@@ -34,6 +65,7 @@ export function readConfig(env = process.env) {
   return {
     port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
+    messengerUrl: messengerContact(env.CROPWATCH_MESSENGER_PAGE),
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
     browserPush: browserPushConfig(env),

@@ -72,7 +72,7 @@
 }
 .bantay-close:hover { background: #ffffff20; }
 .bantay-close:focus-visible { outline-color: #f1d491; outline-offset: 0; }
-.bantay-close svg, .bantay-links svg { width: 1rem; height: 1rem; flex: none; }
+.bantay-close svg, .bantay-links svg, .bantay-messenger svg { width: 1rem; height: 1rem; flex: none; }
 
 .bantay-log {
   position: relative;
@@ -122,6 +122,7 @@
 .bantay-links small, .bantay-links time { color: var(--muted); font-size: .77rem; }
 .bantay-count { padding: .12rem .48rem; border-radius: 12px; background: #e4efdf; font-weight: 800; }
 
+.bantay-controls { border-top: 1px solid #e0e9dd; background: #f7faef; }
 .bantay-replies {
   display: flex;
   flex-wrap: wrap;
@@ -129,9 +130,24 @@
   max-height: 35dvh;
   overflow: auto;
   padding: .55rem .7rem;
-  border-top: 1px solid #e0e9dd;
-  background: #f7faef;
 }
+.bantay-messenger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem;
+  min-height: 44px;
+  padding: .45rem .72rem;
+  border-top: 1px solid #e0e9dd;
+  color: #214c35;
+  font-size: .81rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .18em;
+}
+.bantay-messenger:hover { background: #e7f0e2; }
+.bantay-messenger:focus-visible { outline-offset: -4px; }
 .bantay-replies button, .bantay-message button {
   min-height: 44px;
   max-width: 100%;

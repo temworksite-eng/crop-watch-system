@@ -102,11 +102,14 @@ function answerMarkup({ title, message, question, links = [] }) {
       ${Number.isInteger(link.count) ? `<span class="bantay-count">${link.count}</span>` : icon('arrow')}</a></li>`).join('')}</ul>` : ''}`;
 }
 
-export function mountBantay(profile, path) {
+export function mountBantay(profile, path, messengerUrl) {
   const guide = guides[profile.role];
   if (!guide || document.querySelector('.bantay')) return;
   const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
   const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
+  const messenger = messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
+    <span>Message the agriculture office on Messenger</span>
+    <span class="visually-hidden">Opens in a new tab</span>${icon('arrow')}</a>` : '';
   const root = document.createElement('div');
   root.className = 'bantay';
   root.innerHTML = `<button class="bantay-launcher" type="button" aria-label="Open Bantay" aria-haspopup="dialog" aria-expanded="false" aria-controls="bantay-panel">
@@ -116,8 +119,8 @@ export function mountBantay(profile, path) {
         <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button></header>
       <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
         <div class="bantay-message"><p>${escapeHtml(guide.welcome)}</p></div></div>
-      <div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
-        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>
+      <div class="bantay-controls"><div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
+        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${messenger}</div>
     </section>`;
   const launcher = root.querySelector('.bantay-launcher');
   const panel = root.querySelector('.bantay-panel');

@@ -16,6 +16,7 @@ FIXTURES['handle'].__globals__['HOST'] = HOST
 CASE = FIXTURES['CASE']
 ACTION = '00000000-0000-4000-8000-000000000099'
 QUESTION = 'When did you first see the damage? <img src=x>'
+MESSENGER = 'https://m.me/cropwatch.qa.fixture'
 ENDPOINTS = ('/api/incidents', '/api/work-summary', '/api/notifications')
 LABELS = {
     'farmer': ['Report a crop problem', 'Check my report', 'Get help'],
@@ -29,11 +30,16 @@ FIRST_REPLY = {
 }
 
 
-def mock_requests(route, actor, requests):
+def mock_requests(route, actor, requests, messenger=MESSENGER):
     url = urlsplit(route.request.url)
+    if route.request.url == MESSENGER:
+        assert 'referer' not in route.request.headers
+        return route.fulfill(body='Messenger navigation fixture')
     if url.netloc != urlsplit(HOST).netloc:
         return route.abort()
     query = parse_qs(url.query)
+    if url.path == '/api/context':
+        return route.fulfill(json={'profile': actor, 'language': 'en', 'contactRequired': False, 'messengerUrl': messenger})
     if url.path in ENDPOINTS:
         requests.append((url.path, query))
     if route.request.resource_type == 'document' and url.path == '/notifications':
@@ -108,16 +114,31 @@ def check_role(browser, role):
     assert panel.locator('img').evaluate('image => image.naturalWidth > 0')
     replies = panel.locator('.bantay-replies button')
     expect(replies).to_have_text(LABELS[role])
+    messenger = panel.get_by_role('link', name='Message the agriculture office on Messenger Opens in a new tab')
+    expect(messenger).to_have_attribute('href', MESSENGER)
+    expect(messenger).to_have_attribute('target', '_blank')
+    expect(messenger).to_have_attribute('rel', 'noopener noreferrer')
     expect(panel.get_by_role('button', name='Close Bantay')).to_be_focused()
     for language, label in FIRST_REPLY[role].items():
         switch(page, language)
         expect(replies.first).to_have_text(label)
         assert all(translated != english for translated, english in zip(replies.all_text_contents(), LABELS[role]))
+        expect(panel.locator('.bantay-messenger span').first).to_have_text({
+            'fil': 'Magmensahe sa tanggapan ng agrikultura sa Messenger',
+            'ceb': 'Pagpadala og mensahe sa opisina sa agrikultura sa Messenger',
+        }[language])
     switch(page, 'en')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     assert panel.bounding_box()['y'] + panel.bounding_box()['height'] < page.locator('.mobile-work-actions').bounding_box()['y']
 
     if role == 'farmer':
+        with context.expect_page() as opened:
+            messenger.click()
+        popup = opened.value
+        expect(popup).to_have_url(MESSENGER)
+        expect(popup.locator('body')).to_have_text('Messenger navigation fixture')
+        popup.close()
+        expect(panel).to_be_visible()
         press(panel, 'Report a crop problem', '/farmer/report#report-form')
         press(panel, 'Check my report', '/farmer/reports?work=needs-info')
         press(panel, 'Get help', '/support')
@@ -168,6 +189,12 @@ if __name__ == '__main__':
                 browser = playwright.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
                 for role in LABELS:
                     check_role(browser, role)
+                no_page = browser.new_context(service_workers='block')
+                no_page.route('**/*', lambda route: mock_requests(route, FIXTURES['ACTORS']['farmer'], [], messenger=None))
+                workspace = no_page.new_page()
+                workspace.goto(HOST + '/farmer/reports')
+                expect(launch(workspace).locator('.bantay-messenger')).to_have_count(0)
+                no_page.close()
                 visitor = browser.new_page()
                 visitor.goto(HOST + '/sign-in')
                 expect(visitor.locator('.bantay')).to_have_count(0)

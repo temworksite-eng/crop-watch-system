@@ -2,6 +2,8 @@
 export const interfaceTranslations = [
   ["Open Bantay", "Buksan si Bantay", "Ablihi si Bantay"],
   ["Close Bantay", "Isara si Bantay", "Isira si Bantay"],
+  ["Message the agriculture office on Messenger", "Magmensahe sa tanggapan ng agrikultura sa Messenger", "Pagpadala og mensahe sa opisina sa agrikultura sa Messenger"],
+  ["Opens in a new tab", "Magbubukas sa bagong tab", "Moabli sa bag-ong tab"],
   ["CropWatch guide", "Gabay sa CropWatch", "Giya sa CropWatch"],
   ["Conversation with Bantay", "Usapan kay Bantay", "Panag-istorya kang Bantay"],
   ["Quick replies", "Mabilis na sagot", "Daling mga tubag"],
