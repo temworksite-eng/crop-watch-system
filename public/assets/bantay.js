@@ -77,8 +77,8 @@ const guides = {
     replies: [
       ['Report a crop problem', () => ({ message: 'Get your farm location, observation date, and a description ready. Add clear photos if you have them.', links: [reportForm] })],
       ['Check my report', farmerReports],
-      ['Get help', () => ({ message: 'Find crop reporting guides or send a question through Help and feedback.', links: [
-        { href: '/knowledge', label: 'Browse crop resources' }, { href: '/support', label: 'Help and feedback' },
+      ['Get help', () => ({ message: 'Browse crop guides or send the agriculture office a message in CropWatch.', links: [
+        { href: '/knowledge', label: 'Browse crop resources' }, { href: '/conversations', label: 'Conversations' },
       ] })],
     ],
   },
