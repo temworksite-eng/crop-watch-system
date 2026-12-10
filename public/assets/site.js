@@ -11,6 +11,8 @@ const header = document.querySelector('[data-site-header]');
 const footer = document.querySelector('[data-site-footer]');
 export const siteContext = api('/api/context', { redirectOnAuth: false });
 let notificationRequest;
+let headerProfile;
+let languageBeforeSession;
 
 export function recentNotifications(refresh = false) {
   // Share the current result, including failures, until a retry or refresh asks for a new one.
@@ -161,14 +163,20 @@ function bindDropdowns() {
   });
 }
 
-function bindLanguage(profile) {
-  for (const control of header.querySelectorAll('[data-interface-language]')) {
-    control.addEventListener('change', async () => {
-      const feedback = header.querySelector('[data-language-feedback]'); notice(feedback);
-      try { await saveLanguage(control.value, profile); }
-      catch(error) { notice(feedback,error.message,'warning'); }
-    });
-  }
+async function updateHeaderLanguage(language) {
+  const feedback = header.querySelector('[data-language-feedback]');
+  notice(feedback);
+  try { await saveLanguage(language, headerProfile); }
+  catch (error) { if (feedback.isConnected) notice(feedback, error.message, 'warning'); }
+}
+
+function bindLanguage() {
+  header.addEventListener('change', (event) => {
+    const control = event.target;
+    if (!control.matches('[data-interface-language]')) return;
+    if (headerProfile === undefined) languageBeforeSession = control.value;
+    void updateHeaderLanguage(control.value);
+  });
 }
 
 function bindAccount() {
@@ -212,6 +220,7 @@ function bindAccount() {
 if (header) {
   header.classList.toggle('public-header', publicHeader);
   header.innerHTML = headerMarkup(null, true);
+  bindLanguage();
   new ResizeObserver(() => document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px')).observe(header);
   const update = () => header.classList.toggle('is-scrolled', scrollY > 24);
   update();
@@ -219,20 +228,21 @@ if (header) {
 }
 siteContext.then(context => {
   const { profile } = context;
-  initializeLanguage(context);
+  headerProfile = profile ?? null;
+  if (!languageBeforeSession) initializeLanguage(context);
   if (header) {
     header.innerHTML = headerMarkup(profile);
     bindDropdowns();
-    bindLanguage(profile);
     bindAccount();
+    if (languageBeforeSession && profile) void updateHeaderLanguage(languageBeforeSession);
   }
   if (profile) void import('./web-push.js').then(({reconcileBrowserPush}) => reconcileBrowserPush(profile.id)).catch(() => undefined);
   renderFooter(profile);
 }).catch(() => {
+  headerProfile = null;
   if (header) {
     header.innerHTML = headerMarkup(null);
     bindDropdowns();
-    bindLanguage(null);
   }
   renderFooter(null);
 });

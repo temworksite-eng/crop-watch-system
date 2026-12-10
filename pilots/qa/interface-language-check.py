@@ -26,13 +26,26 @@ def switch(page, language):
 def check_public(browser):
     context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='reduce',
                                   service_workers='block')
-    context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(HOST + '/') else route.abort())
+    pending = []
+
+    def hold_session(route):
+        if not route.request.url.startswith(HOST + '/'):
+            return route.abort()
+        if route.request.url == HOST + '/api/context' and not pending:
+            pending.append(route)
+            return
+        return route.continue_()
+
+    context.route('**/*', hold_session)
     page = context.new_page()
-    page.goto(HOST)
+    page.goto(HOST, wait_until='domcontentloaded')
+    expect(page.locator('.header-loading')).to_be_visible()
     expect(page.locator('#hero-title')).to_have_text('Protect what you grow.')
     switch(page, 'fil')
     expect(page.locator('#hero-title')).to_have_text('Protektahan ang iyong mga tanim.')
+    pending[0].continue_()
     expect(page.locator('footer')).to_contain_text('Mula sa bukid hanggang sa pagsubaybay.')
+    expect(page.locator('html')).to_have_attribute('lang', 'fil')
     expect(page.locator('html')).not_to_have_attribute('lang', 'en')
 
     page.goto(HOST + '/knowledge?crop=Rice')
@@ -61,9 +74,13 @@ def check_workspace(browser):
         'message': 'CW-1001 · Under Review', 'created_at': FIXTURES['STAMP'], 'read_at': None,
     }
     patch = []
+    pending = []
 
     def handle(route):
         path = urlsplit(route.request.url).path
+        if path == '/api/context' and not pending:
+            pending.append(route)
+            return
         if route.request.resource_type == 'document' and path == '/notifications':
             return route.fulfill(response=route.fetch(url=HOST + '/cropwatch-offline-report'))
         if path == '/api/notifications':
@@ -85,6 +102,18 @@ def check_workspace(browser):
         }}));
     }}""")
     page = context.new_page()
+    page.goto(HOST, wait_until='domcontentloaded')
+    expect(page.locator('.header-loading')).to_be_visible()
+    switch(page, 'ceb')
+    assert patch == []
+    with page.expect_response('**/api/account/language'):
+        pending[0].fulfill(json={'profile': farmer, 'language': 'en', 'contactRequired': False})
+    expect(page.locator('html')).to_have_attribute('lang', 'ceb')
+    assert patch == [{'language': 'ceb'}], patch
+    with page.expect_response('**/api/account/language'):
+        switch(page, 'en')
+    patch.clear()
+
     page.goto(HOST + '/farmer/report')
     expect(page.locator('#report-form')).to_be_visible()
     expect(page.locator('#report-form [name=crop]')).to_have_value('My crop')
