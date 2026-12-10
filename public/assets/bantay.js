@@ -1,7 +1,7 @@
 import { farmerGuidance, nextAction } from './report-guidance.js';
 import { api, dateMarkup, escapeHtml, icon } from './ui.js';
 
-const mascot = '/assets/bantay-mascot.webp';
+const mascot = '/assets/bantay-head.webp';
 const myReports = { href: '/farmer/reports', label: 'My Reports' };
 const assignments = { href: '/technician/reports', label: 'My assignments' };
 const reportForm = { href: '/farmer/report#report-form', label: 'Start a report' };
@@ -113,7 +113,7 @@ export function mountBantay(profile, path, messengerUrl) {
   const root = document.createElement('div');
   root.className = 'bantay';
   root.innerHTML = `<button class="bantay-launcher" type="button" aria-label="Open Bantay" aria-haspopup="dialog" aria-expanded="false" aria-controls="bantay-panel">
-    ${avatar}<span translate="no">Bantay</span></button>
+    ${avatar}</button>
     <section class="bantay-panel" id="bantay-panel" role="dialog" aria-labelledby="bantay-heading" hidden>
       <header class="bantay-header">${avatar}<div><h2 id="bantay-heading" translate="no">Bantay</h2><p>CropWatch guide</p></div>
         <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button></header>

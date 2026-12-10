@@ -109,8 +109,13 @@ def check_role(browser, role):
     page.goto(HOST + '/' + role + '/reports')
     expect(page.locator('#case-list tbody')).to_be_visible()
     assert not [query for path, query in requests if path == '/api/work-summary' or query.get('scope') == ['farmer-replies']]
+    launcher = page.get_by_role('button', name='Open Bantay')
+    expect(launcher).to_have_text('')
+    expect(launcher.locator('img')).to_have_attribute('src', '/assets/bantay-head.webp')
+    expect(launcher.locator('img')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
     panel = launch(page)
     expect(panel.locator('img')).to_have_js_property('complete', True)
+    expect(panel.locator('img')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
     assert panel.locator('img').evaluate('image => image.naturalWidth > 0')
     replies = panel.locator('.bantay-replies button')
     expect(replies).to_have_text(LABELS[role])
