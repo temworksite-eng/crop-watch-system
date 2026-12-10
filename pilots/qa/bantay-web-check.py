@@ -1,4 +1,4 @@
-"""Exercise Bantay in the signed-in workspace with disposable role and report fixtures."""
+"""Exercise Bantay on public pages and in role workspaces with disposable fixtures."""
 import os
 from pathlib import Path
 import runpy
@@ -146,7 +146,7 @@ def check_role(browser, role):
         expect(panel).to_be_visible()
         press(panel, 'Report a crop problem', '/farmer/report#report-form')
         press(panel, 'Check my report', '/farmer/reports?work=needs-info')
-        press(panel, 'Get help', '/support')
+        press(panel, 'Get help', '/conversations')
         expect(panel.locator('a[href="/knowledge"]')).to_be_visible()
     elif role == 'technician':
         panel.get_by_role('button', name='Review my assignments', exact=True).click()
@@ -200,10 +200,29 @@ if __name__ == '__main__':
                 workspace.goto(HOST + '/farmer/reports')
                 expect(launch(workspace).locator('.bantay-messenger')).to_have_count(0)
                 no_page.close()
-                visitor = browser.new_page()
-                visitor.goto(HOST + '/sign-in')
-                expect(visitor.locator('.bantay')).to_have_count(0)
+                for viewport in ({'width': 1440, 'height': 900}, {'width': 390, 'height': 844},
+                                 {'width': 320, 'height': 640}, {'width': 800, 'height': 360}):
+                    visitor = browser.new_page(viewport=viewport)
+                    for path in ('/', '/sign-in', '/knowledge'):
+                        visitor.goto(HOST + path)
+                        launcher = visitor.get_by_role('button', name='Open Bantay')
+                        expect(launcher).to_be_in_viewport()
+                        assert launcher.evaluate("el => getComputedStyle(el, '::after').animationIterationCount") == 'infinite'
+                        panel = launch(visitor)
+                        assert panel.evaluate('''el => {
+                            const box = el.getBoundingClientRect();
+                            return box.top >= 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+                        }''')
+                        expect(panel.get_by_role('link', name='Sign in', exact=True)).to_have_attribute('href', '/sign-in')
+                        expect(panel.get_by_role('link', name='Create an account')).to_have_attribute('href', '/register')
+                        expect(panel.locator('.bantay-messenger, [data-bantay-reply]')).to_have_count(0)
+                    visitor.close()
+                visitor = browser.new_page(reduced_motion='reduce')
+                visitor.goto(HOST + '/')
+                launcher = visitor.get_by_role('button', name='Open Bantay')
+                expect(launcher).to_be_visible()
+                assert launcher.evaluate("el => getComputedStyle(el, '::after').animationName") == 'none'
                 browser.close()
         finally:
             server.terminate()
-    print('Bantay role shortcuts, all three interface languages, production workspace rendering with fixture data, and keyboard closing passed.')
+    print('Bantay guest sign-in gate, pulse, responsive layout, role shortcuts, languages, and keyboard closing passed.')

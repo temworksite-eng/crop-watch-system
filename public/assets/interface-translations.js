@@ -91,6 +91,7 @@ export const interfaceTranslations = [
   ["Report linked to your conversation", "May ulat na iniugnay sa iyong usapan", "Adunay taho nga gi-link sa imong panag-istorya"],
   ["Conversation linked to your assigned report", "May usapang iniugnay sa ulat na nakatalaga sa iyo", "Adunay panag-istorya nga gi-link sa taho nga gi-assign kanimo"],
   ["Report draft ready for review", "Handa nang suriin ang burador ng ulat", "Andam nang susihon ang draft sa taho"],
+  ["Sign in or create a CropWatch account to use Bantay.", "Mag-sign in o gumawa ng account sa CropWatch para magamit si Bantay.", "Pag-sign in o paghimo og account sa CropWatch aron magamit si Bantay."],
   ["Open Bantay", "Buksan si Bantay", "Ablihi si Bantay"],
   ["Close Bantay", "Isara si Bantay", "Isira si Bantay"],
   ["Message the agriculture office on Messenger", "Magmensahe sa tanggapan ng agrikultura sa Messenger", "Pagpadala og mensahe sa opisina sa agrikultura sa Messenger"],

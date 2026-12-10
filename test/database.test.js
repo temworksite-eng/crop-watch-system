@@ -209,6 +209,8 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
     await ask(farmer, randomUUID(), null, 'message', 'Yesterday morning.');
     assert.equal((await detail(farmer)).messages[1].kind, 'question');
     assert.equal((await detail(farmer)).messages.length, 3);
+    const replyNotices = (await db.query("select recipient_id from public.notifications where title='New message from a farmer' and conversation_id=$1", [id])).rows;
+    assert.deepEqual(new Set(replyNotices.map(notice => notice.recipient_id)), new Set([admin.id, otherTechnician.id]));
     await organize(admin, 'link', { reference_number: report.reference_number });
     await assert.rejects(detail(otherTechnician), { code: 'P0002' });
     assert.equal((await getPhoto(otherTechnician)).length, 0);

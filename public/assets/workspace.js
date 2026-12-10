@@ -43,7 +43,7 @@ function navigation(profile, language) {
 }
 
 try {
-  const { profile, language, contactRequired, messengerUrl } = await siteContext;
+  const { profile, language, contactRequired } = await siteContext;
   recordOfflineOwner(profile);
   if (!profile) {
     location.replace('/sign-in?reason=session' + (path === '/farmer/report' ? '&next=report' : ''));
@@ -51,7 +51,6 @@ try {
     if (contactRequired && path !== '/profile' && !path.startsWith('/profiles/')) { location.replace('/profile?required=phone'); }
     else {
     navigation(profile, language);
-    void import('./bantay.js').then(({ mountBantay }) => mountBantay(profile, path, messengerUrl)).catch(() => undefined);
     if (path === '/farmer/report') {
       if (isSecureContext && 'serviceWorker' in navigator) {
         void navigator.serviceWorker.register('/cropwatch-worker.js', { scope:'/' }).catch(() => undefined);

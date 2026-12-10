@@ -157,7 +157,8 @@ begin
   values(p_message,p_id,p_actor,actor_role,p_kind,body,p_photo);
   update cropwatch_private.conversations set updated_at=clock_timestamp() where id=p_id;
   if actor_role='farmer' then
-    for recipient in select id from public.profiles where active and (role='administrator' or (role='technician' and id=c.technician_id))
+    for recipient in select id from public.profiles where active and (
+      (role='administrator' and c.technician_id is null) or (role='technician' and id=c.technician_id))
     loop
       perform cropwatch_private.conversation_notice(p_id,recipient,'conversation:'||p_id::text||':'||p_message::text,'New message from a farmer');
     end loop;

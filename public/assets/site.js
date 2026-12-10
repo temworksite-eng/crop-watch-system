@@ -227,6 +227,24 @@ if (header) {
   update();
   addEventListener('scroll', update, { passive: true });
 }
+function showBantay(profile, messengerUrl) {
+  const href = '/assets/bantay.css';
+  const stylesheet = document.querySelector(`link[rel="stylesheet"][href="${href}"]`);
+  const ready = stylesheet?.sheet ? Promise.resolve() : new Promise((resolve, reject) => {
+    const link = stylesheet || document.createElement('link');
+    link.addEventListener('load', resolve, { once: true });
+    link.addEventListener('error', reject, { once: true });
+    if (!stylesheet) {
+      link.rel = 'stylesheet';
+      link.href = href;
+      document.head.append(link);
+    }
+  });
+  void Promise.all([ready, import('./bantay.js')])
+    .then(([, { mountBantay }]) => mountBantay(profile, path, messengerUrl))
+    .catch(() => undefined);
+}
+
 siteContext.then(context => {
   const { profile } = context;
   headerProfile = profile ?? null;
@@ -239,6 +257,7 @@ siteContext.then(context => {
   }
   if (profile) void import('./web-push.js').then(({reconcileBrowserPush}) => reconcileBrowserPush(profile.id)).catch(() => undefined);
   renderFooter(profile);
+  showBantay(profile, context.messengerUrl);
 }).catch(() => {
   headerProfile = null;
   if (header) {
@@ -246,6 +265,7 @@ siteContext.then(context => {
     bindDropdowns();
   }
   renderFooter(null);
+  showBantay(null);
 });
 
 addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
