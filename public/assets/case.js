@@ -1,6 +1,6 @@
 import { personLink, phoneLinks } from './profiles.js';
 import { newKey } from './ids.js';
-import { api, busy, confirmAction, dateText, escapeHtml, fieldErrors, icon, loading, notice, roleLabels, rolePaths, statusBadge } from './ui.js';
+import { api, busy, confirmAction, dateMarkup, dateText, escapeHtml, fieldErrors, icon, loading, notice, roleLabels, rolePaths, statusBadge } from './ui.js';
 
 import { mediaPickerMarkup, mountMediaPicker, mediaCards, bindMediaViewers } from './media-picker.js';
 import { farmerGuidance } from './report-guidance.js';
@@ -93,9 +93,9 @@ export async function renderCase(main, profile, id) {
           <section class="panel padded">
             <h2>Report details</h2>
             <dl class="detail-facts">
-              <div><dt>Date observed</dt><dd>${dateText(incident.observed_on)}</dd></div>
-              <div><dt>Submitted</dt><dd>${dateText(incident.created_at, true)}</dd></div>
-              ${incident.verified_at ? `<div><dt>Verified</dt><dd>${dateText(incident.verified_at, true)}</dd></div>` : ''}
+              <div><dt>Date observed</dt><dd>${dateMarkup(incident.observed_on)}</dd></div>
+              <div><dt>Submitted</dt><dd>${dateMarkup(incident.created_at, true)}</dd></div>
+              ${incident.verified_at ? `<div><dt>Verified</dt><dd>${dateMarkup(incident.verified_at, true)}</dd></div>` : ''}
               <div><dt>Reported by</dt><dd>${personLink(reportingPerson, reporter || 'Reporting farmer')}</dd></div>
               <div><dt>Farmer phone number</dt><dd>${phoneLinks(reportingPerson?.phone)}</dd></div>
             </dl>
@@ -105,7 +105,7 @@ export async function renderCase(main, profile, id) {
             ${mediaCards(reportMedia, base)}
             ${photos.length || reportMedia.length ? '' : '<p class="hint photo-empty">No attachment was added.</p>'}
             <section id="farmer-replies" class="farmer-replies"><h3>Farmer replies</h3>
-              ${replies.length ? replies.map(reply => `<article class="farmer-reply"><p><strong data-user-content>${escapeHtml(reply.actor_name || 'Reporting farmer')}</strong> · <time>${dateText(reply.created_at, true)}</time></p><p class="long-text" data-user-content>${escapeHtml(reply.text)}</p>${mediaCards(reply.id ? eventMedia(reply.id) : [], base)}</article>`).join('') : '<p class="muted">No additional reply has been sent.</p>'}</section>
+              ${replies.length ? replies.map(reply => `<article class="farmer-reply"><p><strong data-user-content>${escapeHtml(reply.actor_name || 'Reporting farmer')}</strong> · ${dateMarkup(reply.created_at, true)}</p><p class="long-text" data-user-content>${escapeHtml(reply.text)}</p>${mediaCards(reply.id ? eventMedia(reply.id) : [], base)}</article>`).join('') : '<p class="muted">No additional reply has been sent.</p>'}</section>
           </section>
           <div id="case-field-tools"></div>
           ${farmer ? '' : `<section class="panel padded">
@@ -221,7 +221,7 @@ export async function renderCase(main, profile, id) {
 
 function timelineItem(entry, media = '') {
   return `<li ${entry.action_id ? `id="action-${escapeHtml(entry.action_id)}" tabindex="-1"` : ''}><span class="timeline-dot" aria-hidden="true"></span><div>
-    <strong>${escapeHtml(entry.to_status)}</strong><time datetime="${escapeHtml(entry.created_at)}">${dateText(entry.created_at, true)}</time>
+    <strong>${escapeHtml(entry.to_status)}</strong>${dateMarkup(entry.created_at, true)}
     ${entry.actor_name || entry.actor_role ? `<p class="hint"><span data-user-content>${escapeHtml(entry.actor_name || roleLabels[entry.actor_role])}</span></p>` : ''}
     ${entry.rejection_reason || entry.remarks ? `<p class="long-text" data-user-content>${escapeHtml(entry.rejection_reason || entry.remarks)}</p>` : ''}${media}</div></li>`;
 }
@@ -237,12 +237,12 @@ function assignmentCard(assignment, people) {
   const technician = people.find(person=>person.id===assignment.technician_id);
   const administrator = people.find(person=>person.id===assignment.assigned_by);
   return `<section class="panel padded"><h2>Assignment</h2><div class="assignment-person">${personLink(technician, assignment.technician_name)}${phoneLinks(technician?.phone)}</div>
-    <div class="assignment-person"><span class="hint">Assigned by:</span>${personLink(administrator, assignment.administrator_name)}${phoneLinks(administrator?.phone)}</div><p class="hint">${dateText(assignment.assigned_at, true)}</p>
+    <div class="assignment-person"><span class="hint">Assigned by:</span>${personLink(administrator, assignment.administrator_name)}${phoneLinks(administrator?.phone)}</div><p class="hint">${dateMarkup(assignment.assigned_at, true)}</p>
     ${assignment.remarks ? `<p class="long-text">${escapeHtml(assignment.remarks)}</p>` : ''}</section>`;
 }
 
 function findingCard(label, message, timestamp, recommendation) {
-  return `<article class="finding"><div><h3>${escapeHtml(label)}</h3><time datetime="${escapeHtml(timestamp)}">${dateText(timestamp, true)}</time></div>
+  return `<article class="finding"><div><h3>${escapeHtml(label)}</h3>${dateMarkup(timestamp, true)}</div>
     <p class="long-text" data-user-content>${escapeHtml(message)}</p>
     ${recommendation ? `<h4>Recommendations</h4><p class="long-text" data-user-content>${escapeHtml(recommendation)}</p>` : ''}</article>`;
 }

@@ -1,5 +1,5 @@
 import './display.js';
-import { api, busy, dateText, escapeHtml, icon, loading, notice, roleLabels, rolePaths } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths } from './ui.js';
 import { getLanguage, initializeLanguage, saveLanguage } from './i18n.js';
 import { avatar } from './profiles.js';
 import { label } from './locale.js';
@@ -24,7 +24,7 @@ export function notificationItems(items, compact = false) {
       : item.event_type === 'mao_advisory' ? (item.advisory_id ? '/advisories?id=' + encodeURIComponent(item.advisory_id) + '&notice=' + encodeURIComponent(item.id) : '/advisories') : '/profile';
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.title)}</strong><span ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.message)}</span>
-      <time datetime="${escapeHtml(item.created_at)}">${dateText(item.created_at, true)}</time></a>
+      ${dateMarkup(item.created_at, true)}</a>
       ${!compact ? `<button class="button quiet" ${item.read_at ? 'data-mark-unread' : 'data-mark-read'}="${escapeHtml(item.id)}" type="button">${item.read_at ? 'Mark unread' : 'Mark as read'}</button>` : ''}</li>`;
   }).join('') + '</ul>' : '<p class="muted notification-empty">You have no notifications yet.</p>';
 }
@@ -83,7 +83,7 @@ function headerMarkup(profile, pending) {
     : pending ? '<span class="header-loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Checking session</span></span>'
       : navLink('/sign-in', l('signIn'), 'glass-sign-in') + navLink('/register', l('register'), 'button primary glass-register');
   const languageMenu = drop('language', '<span data-language-tag data-user-content>' + (getLanguage() === 'en' ? 'EN' : getLanguage() === 'fil' ? 'FIL' : 'CEB') + '</span><span class="visually-hidden">Language</span>',
-    '<fieldset class="language-choices"><legend>Interface language</legend>' + [['en','English'],['fil','Filipino'],['ceb','Cebuano / Bisaya']].map(([value,name])=>`<label><input type="radio" name="interface-language" data-interface-language value="${value}" ${getLanguage()===value?'checked':''}><span>${name}</span></label>`).join('') + '</fieldset><small class="language-review-note">Filipino and Cebuano wording is awaiting review by Farmers and MAO personnel.</small><p class="notice" data-language-feedback role="status" hidden></p>' , 'glass-language');
+    '<fieldset class="language-choices"><legend>Interface language</legend>' + [['en','English'],['fil','Filipino'],['ceb','Cebuano / Bisaya']].map(([value,name])=>`<label><input type="radio" name="interface-language" data-interface-language value="${value}" ${getLanguage()===value?'checked':''}><span translate="no">${name}</span></label>`).join('') + '</fieldset><small class="language-review-note">Filipino and Cebuano wording is awaiting review by Farmers and MAO personnel.</small><p class="notice" data-language-feedback role="status" hidden></p>' , 'glass-language');
   return `${brand(path === '/' ? '#top' : '/')}<nav class="glass-nav" aria-label="Main navigation">${nav}</nav><div class="glass-account">${languageMenu}${account}</div>`;
 }
 

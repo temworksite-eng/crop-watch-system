@@ -21,3 +21,20 @@ test('every local browser module import resolves after feature removal',async ()
     }
   }
 });
+
+test('web localization covers headings, generated messages and values inserted into them', () => {
+  const examples = [
+    ['Protect what', 'Protektahan ang', 'Panalipdi ang'],
+    ['Case queue', 'Mga kasong naghihintay', 'Mga kasong naghulat'],
+    ['1 resource found', '1 gabay ang natagpuan', '1 ka giya ang nakit-an'],
+    ['CW-1001 · Case assigned', 'CW-1001 · Naitalaga ang kaso', 'CW-1001 · Gi-assign ang kaso'],
+    ['Manage Ada Reyes', 'Pamahalaan si Ada Reyes', 'Dumalaa si Ada Reyes'],
+    ['Welcome, Ada Reyes.', 'Maligayang pagdating, Ada Reyes.', 'Maayong pag-abot, Ada Reyes.'],
+  ];
+  for (const [source, fil, ceb] of examples) {
+    assert.equal(tr(source, 'fil'), fil);
+    assert.equal(tr(source, 'ceb'), ceb);
+    assert.equal(tr(source, 'en'), source);
+  }
+  assert.equal(tr('  Manage    Users  ', 'ceb'), 'Dumalaa ang mga account');
+});

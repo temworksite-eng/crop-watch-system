@@ -50,8 +50,8 @@ async function renderHome(profile, offline = false) {
   const role = profile?.role || 'guest';
   const view = views[role] || views.guest;
   title.innerHTML = '<span>' + view.title[0] + '</span> ' + view.title[1];
-  document.querySelector('.landing-hero-intro').textContent = profile
-    ? 'Welcome, ' + profile.full_name + '. ' + view.text : view.text;
+  document.querySelector('.landing-hero-intro').innerHTML = (profile
+    ? `<span>Welcome, ${escapeHtml(profile.full_name)}.</span> ` : '') + escapeHtml(view.text);
   actions.innerHTML = (profile ? [...view.links,['/advisories','Agricultural advisories']] : view.links).map(([href, text], index) =>
     `<a class="button ${index ? 'quiet' : 'primary'}" href="${href}">${text} ${icon('arrow')}</a>`).join('');
   actions.setAttribute('aria-busy', 'false');
@@ -83,7 +83,7 @@ async function renderHome(profile, offline = false) {
     if (extra.roles) summary.users = extra.roles.reduce((total, entry) => total + entry.count, 0);
     const counts = view.metrics.map(([key, label]) => `<div><strong>${escapeHtml(summary[key])}</strong><span>${label}</span></div>`).join('');
     const detail = recent
-      ? `<p class="preview-update"><a class="text-link" href="/incidents/${encodeURIComponent(recent.id)}">${escapeHtml(recent.reference_number)} · ${escapeHtml(recent.crop)}</a> ${statusBadge(recent.status)}</p>`
+      ? `<p class="preview-update"><a class="text-link" href="/incidents/${encodeURIComponent(recent.id)}"><span data-user-content>${escapeHtml(recent.reference_number)}</span> · ${escapeHtml(recent.crop)}</a> ${statusBadge(recent.status)}</p>`
       : `<p class="preview-update">${role === 'farmer' ? 'Your latest report will appear here after you submit it.' : role === 'technician' ? 'No reports are assigned to you yet.' : 'Open the administrator dashboard for account and case activity.'}</p>`;
     previewContent(view, '<div class="preview-counts">' + counts + '</div>' + detail, view.links[0][0]);
   } catch (error) {

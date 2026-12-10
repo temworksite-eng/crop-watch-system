@@ -1,4 +1,4 @@
-import { api, busy, confirmAction, dateText, escapeHtml, loading, notice } from './ui.js';
+import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice } from './ui.js';
 import { tr } from './i18n.js';
 
 const number = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
@@ -91,9 +91,9 @@ export async function renderCaseFieldTools(root, data, profile) {
   try { finding = await api(base + '/verified-finding'); } catch { /* The case remains readable if optional structured findings fail to load. */ }
   if (!root.isConnected) return;
   root.innerHTML = `<section class="panel padded"><h2>Technician-verified findings</h2>
-    ${data.incident.verified_at ? `<p>Verified ${dateText(data.incident.verified_at,true)}</p>` : '<p>Awaiting Technician verification.</p>'}
+    ${data.incident.verified_at ? `<p>Verified ${dateMarkup(data.incident.verified_at,true)}</p>` : '<p>Awaiting Technician verification.</p>'}
     ${history ? `<p class="long-text">${safe(history)}</p>` : ''}
-    ${finding?.finding ? `<p><strong>${safe(finding.finding.category)}</strong> · ${safe(finding.finding.condition)}${finding.finding.impact?' · '+safe(tr(finding.finding.impact)):''}</p>` : ''}
+    ${finding?.finding ? `<p><strong>${safe(finding.finding.category)}</strong> · <span data-user-content>${safe(finding.finding.condition)}</span>${finding.finding.impact?' · '+safe(tr(finding.finding.impact)):''}</p>` : ''}
     ${finding && !finding.finding && data.incident.verified_at && profile.role === 'technician' ? `<form data-flow="verified" class="field-form">
       <div class="field"><label for="finding-category">Finding category</label><select id="finding-category" name="category">
         ${['Pest','Disease','Abiotic stress','Other','Inconclusive'].map(value => `<option>${value}</option>`).join('')}</select></div>

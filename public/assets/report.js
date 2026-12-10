@@ -167,7 +167,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
             ${inputField('crop', 'maxlength="80" list="crop-examples" required placeholder="e.g. Rice or eggplant"')}
             ${inputField('observed_on', 'type="date" min="1900-01-01" required')}
           </div>
-          <datalist id="crop-examples">${resourceCrops.map((crop) => '<option value="' + escapeHtml(crop) + '"></option>').join('')}</datalist>
+          <datalist id="crop-examples">${resourceCrops.map((crop) => '<option value="' + escapeHtml(crop) + '" label="' + escapeHtml(crop) + '"></option>').join('')}</datalist>
           ${locationFields(legacyArea)}
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Observations and evidence</legend>

@@ -1,5 +1,5 @@
 import { jiggicons } from './jiggicons.js';
-import { getLanguage } from './i18n.js';
+import { formatInterfaceDate } from './i18n.js';
 export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Needs More Information', 'Verified', 'Resolved', 'Rejected', 'Closed'];
 export const roleLabels = { farmer: 'Farmer', administrator: 'MAO administrator', technician: 'Agricultural technician' };
 export const rolePaths = { farmer: '/farmer', administrator: '/administrator', technician: '/technician' };
@@ -130,15 +130,12 @@ export async function api(path, options = {}) {
   return data;
 }
 
-const dateLabel = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' });
-const timeLabel = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
-export function dateText(value, withTime = false) {
+export const dateText = formatInterfaceDate;
+
+export function dateMarkup(value, withTime = false) {
   if (!value) return '—';
-  const date = new Date(value.length === 10 ? `${value}T00:00:00+08:00` : value);
-  if (Number.isNaN(date.valueOf())) return '—';
-  const language = getLanguage();
-  if (language === 'en') return (withTime ? timeLabel : dateLabel).format(date);
-  return new Intl.DateTimeFormat(language === 'fil' ? 'fil-PH' : 'ceb-PH', { dateStyle: 'medium', ...(withTime ? { timeStyle: 'short' } : {}), timeZone: 'Asia/Manila' }).format(date);
+  const style = withTime === 'month' ? 'month' : withTime ? 'time' : 'date';
+  return `<time datetime="${escapeHtml(value)}" data-interface-date="${style}">${escapeHtml(dateText(value, style))}</time>`;
 }
 
 export async function confirmAction(title, message, label = 'Confirm') {

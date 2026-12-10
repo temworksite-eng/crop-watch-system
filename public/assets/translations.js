@@ -1,4 +1,7 @@
+import { interfaceTranslations } from './interface-translations.js';
+
 export const translations = [
+  ...interfaceTranslations,
   [
     "Opening camera…",
     "Binubuksan ang kamera…",
@@ -1076,7 +1079,7 @@ export const translations = [
   ],
   [
     "Agricultural advisories",
-    "Mga abisong pang-agrikultura",
+    "Mga abiso sa agrikultura",
     "Mga pahibalo sa agrikultura"
   ],
   [
@@ -1191,8 +1194,8 @@ export const translations = [
   ],
   [
     "Menu",
-    "Menu",
-    "Menu"
+    "Mga pagpipilian",
+    "Mga kapilian"
   ],
   [
     "More options",
@@ -1382,12 +1385,12 @@ export const translations = [
   [
     "Email address",
     "Email address",
-    "Email address"
+    "Adres sa email"
   ],
   [
     "Password",
-    "Password",
-    "Password"
+    "Password ng account",
+    "Password sa account"
   ],
   [
     "Confirm password",
@@ -1522,7 +1525,7 @@ export const translations = [
   [
     "Awaiting review",
     "Naghihintay ng pagsusuri",
-    "Naghulat og pagsusi"
+    "Naghulat sa pagsusi"
   ],
   [
     "Needs information",
@@ -1796,8 +1799,8 @@ export const translations = [
   ],
   [
     "Date observed",
-    "Petsa ng obserbasyon",
-    "Petsa sa pag-obserbar"
+    "Petsa nang mapansin",
+    "Petsa nga namatikdan"
   ],
   [
     "Location notes",
@@ -2391,8 +2394,8 @@ export const translations = [
   ],
   [
     "More information requested",
-    "Humingi ng karagdagang impormasyon",
-    "Nangayo og dugang nga impormasyon"
+    "Hiningan ng karagdagang impormasyon",
+    "Gipangayoan og dugang impormasyon"
   ],
   [
     "Verification recorded",
@@ -2471,13 +2474,13 @@ export const translations = [
   ],
   [
     "You have no notifications yet.",
-    "Wala ka pang abiso.",
+    "Wala ka pang mga abiso.",
     "Wala pa kay mga pahibalo."
   ],
   [
     "New suspected incident",
-    "Bagong pinaghihinalaang insidente",
-    "Bag-ong gisuspetsahang insidente"
+    "Bagong ulat ng pinaghihinalaang insidente",
+    "Bag-ong report sa gidudahang insidente"
   ],
   [
     "Farmer replied",
@@ -2486,7 +2489,7 @@ export const translations = [
   ],
   [
     "Case status updated",
-    "Na-update ang kalagayan ng kaso",
+    "Na-update ang katayuan ng kaso",
     "Na-update ang kahimtang sa kaso"
   ],
   [
@@ -2496,18 +2499,18 @@ export const translations = [
   ],
   [
     "Case action recorded",
-    "Naitala ang gawain sa kaso",
-    "Narekord ang gibuhat sa kaso"
+    "Naitala ang ginawa sa kaso",
+    "Natala ang gibuhat sa kaso"
   ],
   [
     "Case assigned",
     "Naitalaga ang kaso",
-    "Gitugyan ang kaso"
+    "Gi-assign ang kaso"
   ],
   [
     "Case reassigned",
-    "Napalitan ang itinalaga sa kaso",
-    "Nausab ang gitahasang teknisyan"
+    "Muling naitalaga ang kaso",
+    "Gi-assign pag-usab ang kaso"
   ],
   [
     "Manage your profile, preferences, and sign-in methods.",
@@ -2796,8 +2799,8 @@ export const translations = [
   ],
   [
     "Apply filters",
-    "Ilapat ang mga filter",
-    "Ipadapat ang mga filter"
+    "Ilapat ang mga salaan",
+    "Gamita ang mga salaan"
   ],
   [
     "Clear",
@@ -3561,8 +3564,8 @@ export const translations = [
   ],
   [
     "Profile",
-    "Profile",
-    "Profile"
+    "Profile ng account",
+    "Profile sa account"
   ],
   [
     "Edit profile",
