@@ -1,4 +1,4 @@
-import { api, busy, confirmAction, dateText, escapeHtml, loading, notice, fieldErrors, roleLabels } from './ui.js';
+import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice, fieldErrors, roleLabels } from './ui.js';
 import { avatar, profileHeader, phoneLinks } from './profiles.js';
 import { applyLanguageLocally, getLanguage } from './i18n.js';
 import { notificationItems } from './site.js';
@@ -19,6 +19,7 @@ export async function renderAccount(main, viewer, target = null) {
   if (target && target !== viewer.id) {
     main.innerHTML = loading('Loading profile…');
     const {person} = await api('/api/profiles/' + encodeURIComponent(target));
+    document.querySelector('title')?.setAttribute('translate', 'no');
     document.title = person.full_name + ' | CropWatch';
     main.innerHTML = `<a class="back-link" href="/dashboard">← Dashboard</a>` + profileHeader(person) + `<section class="panel padded profile-about"><h2>About</h2><dl class="detail-facts"><div><dt>Full name</dt><dd data-user-content>${escapeHtml(person.full_name)}</dd></div><div><dt>Role</dt><dd>${escapeHtml(roleLabels[person.role])}</dd></div><div><dt>Phone number</dt><dd>${phoneLinks(person.phone)}</dd></div></dl></section>`;
     return;
@@ -33,13 +34,13 @@ export async function renderAccount(main, viewer, target = null) {
     <section class="panel padded profile-about"><h2>About and preferences</h2>${new URLSearchParams(location.search).get('required') === 'phone' || !preferences.phone ? '<p class="notice warning">Add your contact phone number before submitting reports or case actions.</p>' : ''}
       <dl class="detail-facts"><div><dt>Role</dt><dd>${escapeHtml(roleLabels[profile.role])}</dd></div>
         <div><dt>Account email</dt><dd>${escapeHtml(email || 'No email provided')}</dd></div>
-        <div><dt>Joined</dt><dd>${dateText(created_at)}</dd></div></dl>
+        <div><dt>Joined</dt><dd>${dateMarkup(created_at)}</dd></div></dl>
       <form id="profile-form">
         <div class="field"><label for="profile-name">Display name</label><input id="profile-name" name="full_name" value="${escapeHtml(profile.full_name)}" autocomplete="name" minlength="2" maxlength="80" required></div>
         <div class="field"><label for="profile-phone">Contact phone number</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="40" required placeholder="Enter phone number"><p class="field-error" data-error="phone" id="profile-phone-error" hidden></p></div>
-        <div class="field"><label for="profile-language">Interface language</label><select id="profile-language" name="language">
-          <option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano / Bisaya</option></select>
-          <p class="hint">This changes the core Farmer interface. Agricultural guides and user-written messages keep their original language. Filipino and Cebuano wording needs review by Farmers and MAO personnel.</p></div>
+        <div class="field"><label for="profile-language">Interface language</label><select id="profile-language" name="language" data-interface-language>
+          <option value="en" translate="no">English</option><option value="fil" translate="no">Filipino</option><option value="ceb" translate="no">Cebuano / Bisaya</option></select>
+          <p class="hint">Choose the language used across the website. Report descriptions and user-written messages stay in their original language.</p></div>
         <label><input type="checkbox" name="case_updates" ${preferences.case_updates ? 'checked' : ''}> Case update alerts</label>
         <div class="button-row"><button type="submit" class="button primary">Save profile</button></div>
       </form>
@@ -105,7 +106,6 @@ export async function renderAccount(main, viewer, target = null) {
   if (Object.hasOwn(results, result)) notice(feedback, ...results[result]);
   const form = main.querySelector('#profile-form');
   form.elements.language.value = getLanguage();
-  addEventListener('cropwatch:language', () => { if (form.isConnected) form.elements.language.value = getLanguage(); });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(form));

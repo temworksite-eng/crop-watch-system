@@ -1,5 +1,5 @@
 import { mountGuide } from './support.js';
-import { api, busy, dateText, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
 import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
@@ -24,8 +24,6 @@ const roleView = {
 
 const filterFields = ['q', 'crop', 'status', 'barangay', 'from', 'to', 'sort', 'work'];
 const areaFields = ['province', 'municipality', 'manual'];
-const months = new Intl.DateTimeFormat('en-PH', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-const monthLabel = (label) => months.format(new Date(label + '-15T00:00:00Z'));
 const requestAdminSummary = () => api('/api/admin/summary');
 
 function metricCards(metrics, summary) {
@@ -34,11 +32,11 @@ function metricCards(metrics, summary) {
     <div><strong>${escapeHtml(summary[key])}</strong><p>${label}</p></div></article>`).join('');
 }
 
-function chart(title, values, empty, format = (value) => value) {
+function chart(title, values, empty, monthly = false) {
   const max = Math.max(1, ...values.map((row) => Number(row.count)));
   return `<article class="panel padded"><h2>${title}</h2>${values.some((row) => row.count) ?
-    `<ul class="chart-list">${values.map(({ label, count }) => `<li><span>${escapeHtml(format(label))}</span>
-      <meter min="0" max="${max}" value="${Number(count)}" aria-label="${escapeHtml(format(label) + ': ' + count + ' reports')}"></meter><strong>${escapeHtml(count)}</strong></li>`).join('')}</ul>`
+    `<ul class="chart-list">${values.map(({ label, count }) => `<li><span>${monthly ? dateMarkup(label + '-15', 'month') : escapeHtml(label)}</span>
+      <meter min="0" max="${max}" value="${Number(count)}" aria-label="${escapeHtml(label + ': ' + count + ' reports')}"></meter><strong>${escapeHtml(count)}</strong></li>`).join('')}</ul>`
     : `<p class="muted">${empty}</p>`}</article>`;
 }
 
@@ -68,7 +66,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
 
     insight.innerHTML =
       chart('Reports by status', summary.by_status, 'Statuses appear as reports are received.')
-      + chart('Reports submitted per month', summary.by_month, 'No reports were submitted in the last six months.', monthLabel)
+      + chart('Reports submitted per month', summary.by_month, 'No reports were submitted in the last six months.', true)
       + chart('Reports by crop', summary.by_crop, 'No crop reports in your current scope.')
       + `<article class="panel padded"><p class="eyebrow">Geographic monitoring</p><h2>Reporting areas</h2>
         <p class="muted">Compare barangay totals, filter by crop and status, and open the related report list.</p>
@@ -94,7 +92,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
         try {
           const { items } = await api('/api/admin/audit');
           activity.innerHTML = items.length ? '<ul>' + items.slice(0, 3).map((item) =>
-            '<li>' + escapeHtml(item.action.replaceAll('_', ' ')) + ' · ' + dateText(item.created_at, true) + '</li>').join('') + '</ul>'
+            '<li>' + escapeHtml(item.action.replaceAll('_', ' ').replace(/^./, character => character.toUpperCase())) + ' · ' + dateMarkup(item.created_at, true) + '</li>').join('') + '</ul>'
             : '<p class="hint">No administrative changes have been recorded.</p>';
         } catch (error) { retryView(activity, error, loadActivity); }
       };
@@ -118,7 +116,7 @@ function reportTable(rows, role) {
       <span class="case-place" data-user-content>${escapeHtml(incident.location.label)}</span>
       <span class="case-place">${incident.verified_at ? 'Staff verification recorded' : 'Suspected incident'}</span></td>
       <td>${statusBadge(incident.status)}${guidance ? `<p class="case-status-meaning">${escapeHtml(guidance.title)}</p>` : ''}</td>
-      <td><span class="mobile-cell-label">Submitted </span>${dateText(incident.created_at)}<small class="case-place">Updated ${dateText(incident.updated_at)}</small></td>
+      <td><span class="mobile-cell-label">Submitted </span>${dateMarkup(incident.created_at)}<small class="case-place">Updated ${dateMarkup(incident.updated_at)}</small></td>
       <td><a class="button ${reply ? 'primary' : 'outline'}" href="${href}" aria-label="${escapeHtml(nextAction(incident.status, role) + ' — ' + incident.reference_number)}">${escapeHtml(nextAction(incident.status, role))} ${icon('arrow')}</a></td></tr>`;
     }).join('')}</tbody></table>`;
 }

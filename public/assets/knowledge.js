@@ -1,5 +1,6 @@
 import './site.js';
 import { escapeHtml, icon } from './ui.js';
+import { tr } from './i18n.js';
 import { resourceCrops, resources, resourceTopics } from './resource-catalog.js';
 import { resourceCards } from './resources.js';
 
@@ -41,14 +42,15 @@ function renderLibrary() {
     const tokens = words(state.q);
     const matches = resources.filter((item) => {
       if ((state.crop && item.crop !== state.crop) || (state.topic && item.topic !== state.topic)) return false;
-      const index = words([item.title, item.crop, item.topic, item.description, item.keywords, ...item.sections.flat()].join(' '));
+      const copy = [item.title, item.crop, item.topic, item.description, ...item.sections.flat()];
+      const index = words([...copy, ...copy.map(text => tr(text)), item.keywords].join(' '));
       return tokens.every((term) => index.some((entry) => entry.startsWith(term)));
     });
     count.textContent = matches.length + (matches.length === 1 ? ' resource' : ' resources') + ' found';
     chips.innerHTML = filters.filter((key) => state[key]).map((key) => {
       const label = key === 'q' ? 'Search' : key === 'crop' ? 'Crop' : 'Topic';
       return `<button type="button" data-filter="${key}" aria-label="Remove ${label.toLowerCase()} filter: ${escapeHtml(state[key])}">
-        <span>${label}: ${escapeHtml(state[key])}</span>${icon('close')}</button>`;
+        <span><span>${label}:</span> <span ${key === 'q' ? 'data-user-content' : ''}>${escapeHtml(state[key])}</span></span>${icon('close')}</button>`;
     }).join('');
     grid.innerHTML = resourceCards(matches, query) || `<div class="panel padded knowledge-empty">
       <span class="panel-icon">${icon('search')}</span><h3>No matching resources</h3>
@@ -74,6 +76,7 @@ function renderLibrary() {
     const key = event.target.closest('[data-filter]')?.dataset.filter;
     if (key) { apply({ ...state, [key]: '' }); form.elements[key].focus(); }
   });
+  addEventListener('cropwatch:language', update);
   addEventListener('popstate', () => {
     state = filterState(new URLSearchParams(location.search));
     update();
@@ -99,9 +102,9 @@ function renderArticle(main) {
     ...similar.filter((item) => item.crop !== article.crop && item.topic === article.topic),
     ...similar.filter((item) => item.crop !== article.crop && item.topic !== article.topic)].slice(0, 2);
   document.title = article.title + ' | CropWatch';
-  main.innerHTML = `<article class="panel prose resource-article" data-no-translate>
+  main.innerHTML = `<article class="panel prose resource-article">
     <a class="back-link" href="${back}">← Back to Knowledge Center</a>
-    <p class="eyebrow">${escapeHtml(article.crop)} · ${escapeHtml(article.topic)}</p>
+    <p class="eyebrow"><span>${escapeHtml(article.crop)}</span> · <span>${escapeHtml(article.topic)}</span></p>
     <h1>${escapeHtml(article.title)}</h1><p class="article-lead">${escapeHtml(article.description)}</p>
     ${article.image ? `<img class="resource-article-image" src="/assets/${article.image[0]}" alt="${escapeHtml(article.image[1])}" width="640" height="320">` : ''}
     ${article.sections.map(([title, content]) => `<section><h2>${escapeHtml(title)}</h2><p>${escapeHtml(content)}</p></section>`).join('')}

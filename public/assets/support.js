@@ -1,5 +1,5 @@
 import { mountDisplay } from './display.js';
-import { api, escapeHtml, loading, notice } from './ui.js';
+import { api, dateMarkup, escapeHtml, loading, notice } from './ui.js';
 import { guides } from './workspace-guide.js';
 import { newKey } from './ids.js';
 
@@ -35,8 +35,8 @@ export function renderSupport(main,profile) {
     list.innerHTML=loading('Loading support messages…');
     try {
       const {items}=await api('/api/field-tools/support');
-      list.innerHTML=items.map(x=>`<article><h3>${escapeHtml(x.category)} · ${x.resolved_at?'Resolved':'Open'}</h3>
-        <p>${escapeHtml(x.created_at.slice(0,10))}</p><p data-user-content>${escapeHtml(x.message)}</p>
+      list.innerHTML=items.map(x=>`<article><h3>${x.category === 'problem' ? 'Report a problem' : x.category === 'feedback' ? 'Feedback' : escapeHtml(x.category)} · ${x.resolved_at?'Resolved':'Open'}</h3>
+        <p>${dateMarkup(x.created_at.slice(0,10))}</p><p data-user-content>${escapeHtml(x.message)}</p>
         ${profile.role==='administrator'&&!x.resolved_at ? '<button class="button outline" type="button" data-resolve="'+escapeHtml(x.id)+'">Mark resolved</button>':''}</article>`).join('') || '<p>No support messages yet.</p>';
       for (const button of list.querySelectorAll('button')) button.onclick=async()=>{
         button.disabled=true;

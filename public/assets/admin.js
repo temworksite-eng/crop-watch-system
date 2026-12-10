@@ -1,4 +1,4 @@
-import { api, busy, dateText, escapeHtml, loading, notice, roleLabels } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, loading, notice, roleLabels } from './ui.js';
 import { pageControls, workHeading } from './settings.js';
 
 const roleChoices = [['farmer', 'Farmer'], ['technician', 'Agricultural technician'], ['administrator', 'Administrator']];
@@ -66,8 +66,8 @@ export function renderUsers(main) {
       rows = result.items;
       data.innerHTML = (rows.length ? `<div class="table-wrap"><table class="workspace-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th>
         <th scope="col">Access</th><th scope="col">Joined</th><th scope="col">Actions</th></tr></thead><tbody>
-        ${rows.map((user) => `<tr><td><strong>${escapeHtml(user.full_name)}</strong></td><td data-label="Role">${escapeHtml(roleLabels[user.role])}</td>
-        <td data-label="Access">${user.active ? 'Active' : 'Inactive'}</td><td data-label="Joined">${dateText(user.created_at)}</td>
+        ${rows.map((user) => `<tr><td><strong data-user-content>${escapeHtml(user.full_name)}</strong></td><td data-label="Role">${escapeHtml(roleLabels[user.role])}</td>
+        <td data-label="Access">${user.active ? 'Active' : 'Inactive'}</td><td data-label="Joined">${dateMarkup(user.created_at)}</td>
         <td data-label="Actions">${`<button class="button outline" type="button" data-user="${escapeHtml(user.id)}" aria-label="Manage ${escapeHtml(user.full_name)}">Manage</button>`}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">No accounts match these filters.</p>')
         + pageControls(result.page, result.pages, result.total);
@@ -118,8 +118,8 @@ export function renderAudit(main) {
       const result = await api('/api/admin/audit?page=' + page);
       if (page > result.pages) { page = 1; return load(); }
       data.innerHTML = (result.items.length ? `<ol class="timeline">${result.items.map((item) => `<li><span class="timeline-dot" aria-hidden="true"></span><div>
-        <strong>${escapeHtml(auditLabels[item.action] || item.action)}</strong><time datetime="${escapeHtml(item.created_at)}">${dateText(item.created_at, true)}</time>
-        <p class="hint">${escapeHtml(item.actor?.full_name || 'Account unavailable')}${item.subject ? ' · ' + escapeHtml(item.subject.full_name) : ''}</p>
+        <strong>${escapeHtml(auditLabels[item.action] || item.action)}</strong>${dateMarkup(item.created_at, true)}
+        <p class="hint">${item.actor ? `<span data-user-content>${escapeHtml(item.actor.full_name)}</span>` : 'Account unavailable'}${item.subject ? ` · <span data-user-content>${escapeHtml(item.subject.full_name)}</span>` : ''}</p>
         <p class="long-text">${escapeHtml(auditDetails(item))}</p></div></li>`).join('')}</ol>`
         : '<p class="muted">No administrative changes have been recorded.</p>')
         + pageControls(result.page, result.pages, result.total);
