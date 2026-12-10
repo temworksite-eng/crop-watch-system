@@ -7,7 +7,7 @@ from time import sleep
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 APP = Path(__file__).resolve().parents[2]
 HOST = "http://127.0.0.1:3092"
@@ -21,10 +21,14 @@ ACTORS = {
 REFERENCE = "CW-ROLE-TEST"
 CROP = "Rice <Leaf> & field"
 INTERNAL = "Fixture-only staff assessment"
-STATE = {"status": "Under Review", "assigned": False}
+STATE = {"status": "Under Review", "assigned": False, "assessed": True}
+CLARIFICATION = "How many rice plants show these symptoms?"
 
 
 def case_record(role):
+    history = [{"to_status": "Submitted", "created_at": STAMP}]
+    if STATE["status"] == "Needs More Information":
+        history.append({"to_status": "Needs More Information", "created_at": STAMP, "remarks": CLARIFICATION})
     return {
         "incident": {
             "id": CASE, "farmer_id": ACTORS["farmer"]["id"], "reference_number": REFERENCE, "status": STATE["status"],
@@ -33,8 +37,9 @@ def case_record(role):
         },
         "reporter": ACTORS["farmer"], "assignment": None,
         "photos": [{"id": PHOTO}], "attachments": [],
-        "history": [{"to_status": "Submitted", "created_at": STAMP}],
-        "findings": [] if role == "farmer" else [{"kind": "assessment", "assessment": INTERNAL, "created_at": STAMP}],
+        "history": history,
+        "findings": [{"kind": "assessment", "assessment": INTERNAL, "created_at": STAMP}]
+        if role != "farmer" and STATE["assessed"] else [],
         "notes": [], "actions": [],
     }
 
@@ -51,6 +56,8 @@ def handle(route, actor):
         return route.fulfill(response=route.fetch(url=HOST + "/cropwatch-offline-report"))
     if path == "/api/context":
         return route.fulfill(json={"profile": actor, "language": "en", "contactRequired": False})
+    if path == "/api/account/language":
+        return route.fulfill(status=204)
     if path == "/api/analytics":
         return route.fulfill(json={"days":90,"counts":{"total":1,"waiting":0,"verified_cases":1,
           "has_area":1,"has_symptoms":1,"has_observed_date":1},"timing":{"first_average":2,"first_median":2,
@@ -77,14 +84,32 @@ def handle(route, actor):
     if path == f"/api/incidents/{CASE}/actions":
         action = json.loads(route.request.post_data)
         assert action["action_key"] and action["media_ids"] == []
-        if role == "administrator":
-            assert action["action"] == "assign" and action["technician_id"] == ACTORS["technician"]["id"]
+        if role == "administrator" and action["action"] == "assign":
+            assert action["technician_id"] == ACTORS["technician"]["id"]
             STATE.update(status="Assigned", assigned=True)
+        elif role == "administrator" and action["action"] == "close":
+            assert STATE["status"] == "Resolved"
+            STATE["status"] = "Closed"
         elif role == "technician":
-            assert action["action"] == "investigate" and STATE["assigned"]
-            STATE["status"] = "Under Investigation"
+            assert STATE["assigned"]
+            if action["action"] == "investigate":
+                STATE["status"] = "Under Investigation"
+            elif action["action"] == "assessment":
+                assert action["message"] == INTERNAL
+                STATE["assessed"] = True
+            elif action["action"] == "verify":
+                assert STATE["assessed"] and STATE["status"] == "Under Investigation"
+                STATE["status"] = "Verified"
+            elif action["action"] == "resolve":
+                assert STATE["status"] == "Verified"
+                STATE["status"] = "Resolved"
+            else:
+                raise AssertionError("Unexpected technician case action")
+        elif role == "farmer" and action["action"] == "clarify":
+            assert STATE["status"] == "Needs More Information" and action["message"] == "About twelve plants."
+            STATE["status"] = "Under Review"
         else:
-            raise AssertionError("Farmer tried a staff action")
+            raise AssertionError("Unexpected case action for " + role)
         return route.fulfill(json={"status": STATE["status"]})
     if path == "/api/technicians":
         return route.fulfill(json={"technicians": [ACTORS["technician"]]})
@@ -141,10 +166,41 @@ def exercise():
             assert page.locator("main tag").count() == 0
             page.get_by_role("heading",name="Technician-verified findings",exact=True).wait_for()
             page.get_by_role("img", name="Photo attached to the suspected incident report").wait_for()
+            panel = page.locator("#case-actions")
+            next_step = panel.locator(".case-next-action")
+            featured = next_step.locator("summary").first
             if role == "farmer":
                 assert not page.get_by_role("heading", name="Internal assessments").is_visible()
+                expect(panel).to_have_count(0)
+                STATE["status"] = "Needs More Information"
+                page.reload()
+                expect(page.locator(".status-guidance blockquote")).to_have_text(CLARIFICATION)
+                page.get_by_role("link", name="Reply to MAO").click()
+                expect(featured).to_contain_text("Reply to MAO")
+                expect(panel.locator("form[data-action]")).to_have_count(1)
+                expect(panel.get_by_text("Staff only", exact=True)).to_have_count(0)
+                panel.get_by_label("Your response").fill("About twelve plants.")
+                panel.get_by_role("button", name="Send additional information").click()
+                expect(page.locator("#case-feedback")).to_contain_text("Your response was sent.")
+                expect(panel).to_have_count(0)
             elif role == "administrator":
+                expect(featured).to_contain_text("Assign this case")
+                language_menu = page.locator(".glass-language")
+                for language, next_label in [("fil", "Susunod na hakbang"), ("ceb", "Sunod nga lakang"), ("en", "Next step")]:
+                    if not language_menu.evaluate("element => element.open"):
+                        language_menu.locator("summary").click()
+                    language_menu.locator(f'input[value="{language}"]').check()
+                    expect(next_step.get_by_role("heading")).to_have_text(next_label)
                 form = page.locator('form[data-action="assign"]')
+                expect(form).to_be_hidden()
+                panel.get_by_text("Add internal review note", exact=True).click()
+                note = panel.get_by_label("Staff-only note")
+                note.fill("Keep this draft when switching actions.")
+                featured.click()
+                expect(note).to_be_hidden()
+                panel.get_by_text("Add internal review note", exact=True).click()
+                expect(note).to_have_value("Keep this draft when switching actions.")
+                featured.click()
                 form.locator('select[name="technician_id"]').select_option(ACTORS["technician"]["id"])
                 form.locator('button[type="submit"]').click()
                 page.get_by_text("The case was assigned and added to the technician’s queue.", exact=False).wait_for(timeout=5000)
@@ -154,8 +210,38 @@ def exercise():
                 assert page.get_by_text("I confirm this access change").is_visible()
             else:
                 assert page.get_by_text(INTERNAL).is_visible()
-                page.get_by_role("button", name="Start investigation").click()
-                page.get_by_role("heading", name="Record an internal assessment").wait_for()
+                STATE["assessed"] = False
+                next_step.get_by_role("button", name="Start investigation").click()
+                expect(featured).to_contain_text("Record an internal assessment")
+                expect(panel.get_by_text("Verify this incident", exact=True)).to_have_count(0)
+                assessment = panel.get_by_label("Assessment", exact=True)
+                assessment_form = panel.locator('form[data-action="assessment"]')
+                expect(assessment).to_be_hidden()
+                featured.click()
+                expect(assessment_form.get_by_text("Add photos or videos", exact=True)).to_be_hidden()
+                assessment_form.get_by_text("Attachments (optional)", exact=True).click()
+                expect(assessment_form.get_by_text("Add photos or videos", exact=True)).to_be_visible()
+                assessment.fill(INTERNAL)
+                page.reload()
+                expect(assessment).to_have_value(INTERNAL)
+                expect(assessment).to_be_visible()
+                panel.get_by_role("button", name="Save assessment").click()
+                expect(featured).to_contain_text("Verify this incident")
+                featured.click()
+                panel.get_by_label("Evidence and reason for verification").fill("Evidence reviewed in the QA fixture.")
+                panel.get_by_role("button", name="Verify incident", exact=True).click()
+                decision = page.get_by_role("dialog", name="Verify this incident?")
+                decision.get_by_role("button", name="Cancel").click()
+                expect(featured).to_contain_text("Verify this incident")
+                assert STATE["status"] == "Under Investigation"
+                panel.get_by_role("button", name="Verify incident", exact=True).click()
+                decision.get_by_role("button", name="Verify incident", exact=True).click()
+                expect(featured).to_contain_text("Resolve this case")
+                featured.click()
+                panel.get_by_label("Documented outcome for the farmer").fill("Investigation complete in the QA fixture.")
+                panel.get_by_role("button", name="Resolve case", exact=True).click()
+                page.get_by_role("dialog", name="Resolve this case?").get_by_role("button", name="Resolve case").click()
+                expect(page.locator("#case-feedback")).to_contain_text("The case was resolved.")
                 page.goto(HOST + "/monitoring")
                 page.locator("#map-stage.leaflet-container").wait_for()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
@@ -170,9 +256,19 @@ def exercise():
             assert errors==[],errors
             context.unroute_all(behavior="ignoreErrors")
             context.close()
+        context = browser.new_context(viewport={"width": 390, "height": 850}, reduced_motion="reduce")
+        context.route("**/*", lambda route: handle(route, ACTORS["administrator"]))
+        page = context.new_page()
+        page.goto(HOST + "/incidents/" + CASE)
+        page.locator("#case-actions .case-next-action summary").first.click()
+        page.get_by_label("Reason for closure").fill("QA review is complete.")
+        page.get_by_role("button", name="Close case", exact=True).click()
+        page.get_by_role("dialog", name="Close this case?").get_by_role("button", name="Close case").click()
+        expect(page.locator("#case-feedback")).to_have_text("The resolved case was closed.")
+        context.close()
         browser.close()
-    print("Farmer report and private attachment, stalled view retry, Administrator assignment and account confirmation, "
-          "Technician investigation, staff-only assessment, structured-finding panels and staff analytics passed in Chromium with one shared fixture case.")
+    print("Farmer reply, Administrator assignment and closure, Technician assessment and verification, action draft recovery, "
+          "staff visibility, account confirmation and staff analytics passed in Chromium with one shared fixture case.")
 
 
 if __name__ == "__main__":
