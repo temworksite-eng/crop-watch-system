@@ -119,3 +119,37 @@
 }
 .action-form-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .action-form-fields:disabled { opacity: .78; }
+
+.conversation-layout { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.8fr); gap: 1rem; align-items: start; }
+.conversation-sidebar { display: grid; gap: 1rem; min-width: 0; }
+.conversation-sidebar > div:empty, .conversation-layout:has(.conversation-sidebar > div:empty + div:empty) .conversation-sidebar { display: none; }
+.conversation-layout:has(.conversation-sidebar > div:empty + div:empty) { grid-template-columns: minmax(0, 1fr); }
+.conversation-header, .conversation-row-heading { display: flex; align-items: start; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.conversation-header h1 { margin-top: 0; overflow-wrap: anywhere; }
+.conversation-list, .conversation-thread { list-style: none; margin: 0; padding: 0; }
+.conversation-list li + li { border-top: 1px solid #d6dfd0; }
+.conversation-list a { display: grid; gap: .28rem; padding: .85rem .35rem; color: inherit; text-decoration: none; }
+.conversation-list a:hover { background: #edf3e8; }
+.conversation-row-heading strong, .conversation-message { overflow-wrap: anywhere; }
+.conversation-row-context { display: flex; gap: .35rem 1rem; flex-wrap: wrap; }
+.conversation-list time, .conversation-row-context, .conversation-message-meta time { font-size: .84rem; color: #4d6052; }
+.conversation-pages, .conversation-composer { margin-top: 1rem; }
+.conversation-thread { display: grid; gap: .65rem; margin-top: .7rem; }
+.conversation-message { width: fit-content; max-width: 90%; border-radius: .9rem .9rem .9rem .25rem; padding: .65rem .82rem; background: #eaf0e4; }
+.conversation-message-own { justify-self: end; border-radius: .9rem .9rem .25rem .9rem; background: #dcebd7; }
+.conversation-message-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .85rem; }
+.conversation-message p { margin: .35rem 0 0; white-space: pre-wrap; }
+.conversation-message-type { display: block; margin-top: .35rem; }
+.conversation-photo { display: grid; gap: .25rem; margin-top: .55rem; }
+.conversation-photo img { max-width: min(100%, 19rem); max-height: 17rem; object-fit: contain; border-radius: .45rem; }
+.conversation-composer { border-top: 1px solid #d6dfd0; padding-top: .8rem; }
+.conversation-composer .field, .conversation-context form .field { display: grid; gap: .3rem; }
+.conversation-composer .field + .field { margin-top: .7rem; }
+.conversation-composer input[type=file] { max-width: 100%; }
+.conversation-context h2 { margin-top: 0; }
+.conversation-context details { border-top: 1px solid #d6dfd0; margin-top: .8rem; padding-top: .6rem; }
+.conversation-context summary { cursor: pointer; font-weight: 700; }
+.conversation-context details form { margin-top: .75rem; }
+@media (max-width: 1000px) {
+  .conversation-layout { grid-template-columns: minmax(0, 1fr); }
+}

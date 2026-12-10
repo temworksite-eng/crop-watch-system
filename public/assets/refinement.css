@@ -163,13 +163,14 @@ input[type=password]::-ms-reveal, input[type=password]::-ms-clear { display: non
   .workspace:has(.mobile-work-actions) { padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
   .workspace .mobile-work-actions {
     position: fixed; z-index: 30; inset: auto 0 0; margin-inline: auto;
-    display: grid; width: min(100%, 48rem); grid-template-columns: repeat(4,minmax(0,1fr));
+    display: grid; width: min(100%, 48rem); grid-template-columns: repeat(5,minmax(0,1fr));
     padding: .35rem .45rem max(.35rem, env(safe-area-inset-bottom, 0px));
     border: 1px solid #aebdae; border-radius: 1rem 1rem 0 0;
     background: #fcfdf6; box-shadow: 0 -4px 18px #20372a26;
   }
   .workspace .mobile-work-actions a { font-size: .72rem; min-height: 48px; overflow-wrap: anywhere; }
-  .workspace:has(:is(input:not([type=checkbox],[type=radio]),textarea,[contenteditable=true]):focus) .mobile-work-actions { visibility: hidden; }
+  .workspace:has(:is(input:not([type=checkbox],[type=radio]),textarea,[contenteditable=true]):focus) .mobile-work-actions,
+  .workspace:has(:is(#report-form,.conversation-composer,.conversation-context form):focus-within) .mobile-work-actions { visibility: hidden; }
 }
 
 .dashboard-summary { min-width: 0; }

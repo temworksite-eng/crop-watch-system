@@ -62,19 +62,47 @@ function validation(values, files, today, step, picker) {
 export async function renderReport(main, profile, { offline = false } = {}) {
   document.title = 'Report a suspected incident | CropWatch';
   main.innerHTML = loading('Getting the report form ready…');
+  const requestedDraft = new URLSearchParams(location.search).get('draft');
+  const record = requestedDraft ? 'report:' + requestedDraft : 'report';
   const key = 'cropwatch:draft:' + profile.id;
+  function clearLegacy() {
+    if (requestedDraft) return;
+    removeDraft(localStorage, key);
+    removeDraft(sessionStorage, key);
+  }
+  function leaveDraft() {
+    if (requestedDraft) { location.assign('/farmer/report'); return; }
+    return renderReport(main, profile);
+  }
   let vault, draft;
   try {
     if (globalThis.indexedDB && globalThis.crypto?.subtle) {
       vault = await reportVault(profile.id);
-      draft = await vault.get('report');
+      draft = await vault.get(record);
     }
   } catch {
     main.innerHTML = '<section class="panel"><h1>Saved draft could not be opened</h1><p>CropWatch kept the saved copy. Retry to open it.</p><button class="button primary" type="button">Retry</button></section>';
     main.querySelector('button').addEventListener('click', () => renderReport(main, profile, { offline }), { once: true });
     return;
   }
-  const legacy = !draft && (loadDraft(sessionStorage, key) || loadDraft(localStorage, key));
+  if (requestedDraft && !draft) {
+    try {
+      const { draft: cloud } = await api('/api/drafts/' + encodeURIComponent(requestedDraft));
+      draft = { id: cloud.submission_key, version: cloud.version, values: cloud.snapshot?.fields || {},
+        receipt: cloud.report,
+        media: (cloud.snapshot?.files || []).map(file => ({
+          id: file.stageId, localId: file.id, original_name: file.name, content_type: file.type, size_bytes: file.size,
+        })),
+      };
+    } catch (error) {
+      main.innerHTML = `<section class="panel padded"><h1>Report draft unavailable</h1><p class="notice error">${escapeHtml(error.message)}</p>
+        <div class="button-row"><button class="button primary" type="button">Retry</button>
+        <a class="button outline" href="/conversations">Conversations</a></div></section>`;
+      main.querySelector('button').addEventListener('click', () => renderReport(main, profile, { offline }), { once: true });
+      return;
+    }
+  }
+  const legacy = !requestedDraft && !draft && (loadDraft(sessionStorage, key) || loadDraft(localStorage, key));
   if (legacy) draft = { ...legacy };
   if (draft) delete draft.analysis;
   let savedToDevice = Boolean(draft), saving = Promise.resolve(true);
@@ -84,9 +112,8 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     saving = saving.then(async () => {
       if (!vault) return false;
       try {
-        await vault.put('report', current);
-        removeDraft(localStorage, key);
-        removeDraft(sessionStorage, key);
+        await vault.put(record, current);
+        clearLegacy();
         return true;
       } catch { return false; }
     });
@@ -108,10 +135,9 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     const another = main.querySelector('#another-report');
     another.addEventListener('click', async () => {
       await saving;
-      await vault?.remove('report');
-      removeDraft(localStorage, key);
-      removeDraft(sessionStorage, key);
-      await renderReport(main, profile);
+      await vault?.remove(record);
+      clearLegacy();
+      await leaveDraft();
     });
     dispatchEvent(new Event('cropwatch:notifications-read'));
   }
@@ -125,14 +151,16 @@ export async function renderReport(main, profile, { offline = false } = {}) {
         const replay = await api('/api/incidents', { method: 'POST', body: draft.sentPayload });
         return receipt(replay.report);
       }
-      if (legacy) return receipt(sent.report);
+      if (legacy || requestedDraft) return receipt(sent.report);
     }
     catch (error) {
       draftMessage = error.status !== 404
         ? 'The last attempt could not be checked. Keep the same details and retry, or open My Reports.'
         : 'Your previous submission has no receipt yet. Retry with this saved draft.';
     }
-  } else if (draft) draftMessage = draft.queued ? 'This report will wait until CropWatch reconnects.' : 'Your encrypted draft is ready.';
+  } else if (draft) draftMessage = draft.queued ? 'This report will wait until CropWatch reconnects.'
+    : requestedDraft ? 'Check the details from the agriculture office and add any missing information before submitting.'
+      : 'Your encrypted draft is ready.';
 
   let catalog;
   let legacyArea;
@@ -285,15 +313,15 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       }
     }
     if (!await confirmAction('Discard this draft?', 'This clears the unsent text and selected attachments from the form.', 'Discard draft')) return;
-    removeDraft(localStorage, key);
-    removeDraft(sessionStorage, key);
+    clearLegacy();
     try {
       if (draft.version) await api('/api/drafts/' + draft.id,{method:'PUT', body:{version:draft.version,snapshot:null}});
       await saving;
-      await vault?.remove('report');
+      await vault?.remove(record);
     } catch (error) { notice(feedback,error.message,'error'); return; }
     revokePreviews();
-    renderReport(main, profile);
+    if (requestedDraft) location.assign('/conversations');
+    else renderReport(main, profile);
   });
 
   const fieldNames = [...Object.keys(fields), 'barangay_id', 'province_code', 'municipality_code', 'barangay_code', 'barangay_name', 'suspected_type', 'suspected_issue', 'symptoms', 'location_notes'];

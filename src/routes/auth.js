@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { normalizePhone, phoneHelp } from '../contact.js';
 import { dataOf, HttpError } from '../errors.js';
 import { authUnavailable, clearSession, setSession } from '../middleware/session.js';
+import { workspaceReturn } from './workspace-return.js';
 import { authFlowRoutes, clearAuthFlows, normalizeAccountEmail, passwordAllowed, requireAccountsConfigured, startRegistration } from './auth-flow.js';
 
 export function registrationInput(body) {
@@ -66,7 +67,7 @@ export function authRoutes(config, clients, sessions) {
       throw new HttpError(403, 'This account cannot access CropWatch. Ask your account administrator.');
     }
     setSession(res, config, data.session, req.body?.remember === true);
-    res.json({ next: '/dashboard' });
+    res.json({ next: workspaceReturn(req.body?.workspace || {}) || '/dashboard' });
   });
 
   router.post('/auth/register', limit, async (req, res) => {

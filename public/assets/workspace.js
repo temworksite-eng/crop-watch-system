@@ -20,13 +20,13 @@ function navigation(profile, language) {
       ['/administrator/users', l('users'), 'user'], ['/administrator/audit', l('audit'), 'lock'],
       ['/administrator/settings', l('areas'), 'settings'],
     ] : []),
-    ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/advisories','Agricultural advisories','bell'], ['/support','Help and feedback','book'], ['/profile', l('account'), 'user'],
+    ['/conversations', 'Conversations', 'message'], ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/advisories','Agricultural advisories','bell'], ['/support','Help and feedback','book'], ['/profile', l('account'), 'user'],
   ];
   const primary = profile.role === 'farmer'
     ? [[rolePaths[profile.role], l('dashboard'), 'dashboard'], ['/farmer/report', l('reportShort'), 'plus'], ['/farmer/reports', l('reports'), 'reports']]
     : [[rolePaths[profile.role], l('dashboard'), 'dashboard'], [rolePaths[profile.role] + '/reports', l('queue'), 'queue'],
       profile.role === 'administrator' ? ['/administrator/users', l('users'), 'user'] : ['/monitoring', l('map'), 'map']];
-  primary.push(['/notifications', l('notifications'), 'bell']);
+  primary.push(['/conversations', 'Messages', 'message'], ['/notifications', 'Alerts', 'bell']);
   const reportsPath = profile.role === 'farmer' ? '/farmer/reports' : rolePaths[profile.role] + '/reports';
   const active = path.startsWith('/incidents/') ? reportsPath : path;
   const sidebar = document.querySelector('#work-sidebar');
@@ -43,7 +43,7 @@ function navigation(profile, language) {
 }
 
 try {
-  const { profile, language, contactRequired, messengerUrl } = await siteContext;
+  const { profile, language, contactRequired } = await siteContext;
   recordOfflineOwner(profile);
   if (!profile) {
     location.replace('/sign-in?reason=session' + (path === '/farmer/report' ? '&next=report' : ''));
@@ -51,7 +51,6 @@ try {
     if (contactRequired && path !== '/profile' && !path.startsWith('/profiles/')) { location.replace('/profile?required=phone'); }
     else {
     navigation(profile, language);
-    void import('./bantay.js').then(({ mountBantay }) => mountBantay(profile, path, messengerUrl)).catch(() => undefined);
     if (path === '/farmer/report') {
       if (isSecureContext && 'serviceWorker' in navigator) {
         void navigator.serviceWorker.register('/cropwatch-worker.js', { scope:'/' }).catch(() => undefined);
@@ -61,6 +60,7 @@ try {
     else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
     else if (path === '/profile' || path.startsWith('/profiles/')) await (await import('./settings.js')).renderAccount(main, profile, path.startsWith('/profiles/') ? path.split('/')[2] : null);
     else if (path === '/advisories') (await import('./bulletins.js')).renderBulletins(main, profile);
+    else if (path === '/conversations') await (await import('./conversations.js')).renderConversations(main, profile);
     else if (path === '/support') (await import('./support.js')).renderSupport(main,profile);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
     else if (path === '/analytics') (await import('./field-tools.js')).renderAnalytics(main, profile);

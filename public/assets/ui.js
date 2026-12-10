@@ -29,6 +29,7 @@ const paths = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  message: '<path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 6-11h3a7 7 0 0 1 7 7Z"/><path d="M8 10h8m-8 4h5"/>',
   settings: '<path d="M4 7h16m-16 10h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>',
   dashboard: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/>',

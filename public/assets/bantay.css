@@ -13,6 +13,7 @@
 
 .bantay-launcher {
   grid-row: 2;
+  position: relative;
   display: grid;
   place-items: center;
   width: 60px;
@@ -22,6 +23,19 @@
   border-radius: 50%;
   background: #194b36;
   box-shadow: 0 5px 20px #13382d30;
+}
+[data-motion="on"] .bantay-launcher[aria-expanded="false"]::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid #4a805b;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: bantay-pulse 2.6s ease-out infinite;
+}
+@keyframes bantay-pulse {
+  0% { opacity: .8; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.35); }
 }
 .bantay-launcher:hover { background: #123c2c; }
 .bantay-launcher img, .bantay-header img {
@@ -45,6 +59,9 @@
   box-shadow: 0 12px 36px #18362d35;
   text-align: start;
 }
+.bantay-panel-guest { height: auto; max-height: calc(100dvh - var(--bantay-bottom) - 5rem); }
+.bantay-auth { display: flex; flex-wrap: wrap; gap: .5rem; padding: .65rem .7rem; }
+.bantay-auth a { min-height: 44px; }
 .bantay-header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -161,13 +178,22 @@
 .bantay-replies button[aria-disabled="true"] { opacity: .7; cursor: wait; }
 
 @media (max-width: 1000px) {
-  .bantay { --bantay-bottom: calc(5.1rem + env(safe-area-inset-bottom, 0px)); }
-  .workspace:has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus) .bantay:has(.bantay-panel[hidden]) {
-    visibility: hidden;
+  .workspace .bantay { --bantay-bottom: calc(5.1rem + env(safe-area-inset-bottom, 0px)); }
+  .workspace:has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus) .bantay {
+    --bantay-bottom: max(var(--bantay-inset), env(safe-area-inset-bottom, 0px));
   }
 }
 
 @media (max-height: 470px) {
-  .bantay-panel { height: max(12rem, calc(100dvh - var(--bantay-bottom) - 4.6rem)); }
-  .bantay-replies { max-height: 22dvh; }
+  .bantay-panel { height: calc(100dvh - var(--bantay-bottom) - 5rem); }
+  .bantay-panel-guest { height: auto; }
+  .bantay-replies { max-height: 20dvh; }
+}
+
+@media (max-height: 330px) {
+  .workspace .bantay { --bantay-bottom: max(var(--bantay-inset), env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-motion="on"] .bantay-launcher[aria-expanded="false"]::after { animation: none; content: none; }
 }

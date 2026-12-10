@@ -71,6 +71,12 @@ export function draftRoutes(clients, requireSession) {
     const drafts = dataOf(await clients.service.rpc('cw_mobile_drafts', { p_actor: req.actor.id }));
     res.json({ drafts });
   });
+  router.get('/drafts/:key', requireSession, farmer, async (req, res) => {
+    if (!isUuid(req.params.key)) throw new HttpError(404, 'This report draft is unavailable.');
+    const [draft] = dataOf(await clients.service.rpc('cw_report_draft', { p_actor: req.actor.id, p_key: req.params.key }));
+    if (!draft) throw new HttpError(404, 'This report draft is unavailable.');
+    res.json({ draft });
+  });
   router.put('/drafts/:key', requireSession, farmer, async (req, res) => {
     const { version, snapshot } = req.body || {};
     if (!isUuid(req.params.key) || !Number.isInteger(version) || version < 0 || version >= 2147483647) {

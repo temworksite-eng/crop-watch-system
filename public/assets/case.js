@@ -89,7 +89,8 @@ export async function renderCase(main, profile, id) {
         <h1 data-user-content>${escapeHtml(incident.crop)}</h1><p><span data-user-content>${escapeHtml(incident.location.label)}</span></p>
         ${incident.location.match === 'pending' ? '<p class="case-location-note">Location needs verification</p>' : ''}
       </div><div class="case-heading-status">${statusBadge(incident.status)}
-        ${farmer ? '' : '<a class="text-link case-actions-link" href="#case-actions">Go to case actions</a>'}</div></div>
+        ${farmer ? '' : '<a class="text-link case-actions-link" href="#case-actions">Go to case actions</a>'}
+        <a class="text-link case-actions-link" href="/conversations?case=${encodeURIComponent(id)}">Report conversations</a></div></div>
       ${farmer ? `<section class="status-guidance ${incident.status === 'Needs More Information' ? 'attention-urgent' : ''}" aria-label="What happens next">
         <h2>${escapeHtml(guidance.title)}</h2><p>${escapeHtml(guidance.message)}</p>
         ${incident.status === 'Needs More Information' ? `<blockquote class="long-text" data-user-content>${escapeHtml(question?.remarks || 'Read the latest request in the timeline below.')}</blockquote><a class="button primary" href="#case-actions">Reply to MAO ${icon('arrow')}</a>` : ''}

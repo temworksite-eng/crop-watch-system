@@ -2,6 +2,7 @@ import { farmerGuidance, nextAction } from './report-guidance.js';
 import { api, dateMarkup, escapeHtml, icon } from './ui.js';
 
 const mascot = '/assets/bantay-head.webp';
+const guestWelcome = 'Sign in or create a CropWatch account to use Bantay.';
 const myReports = { href: '/farmer/reports', label: 'My Reports' };
 const assignments = { href: '/technician/reports', label: 'My assignments' };
 const reportForm = { href: '/farmer/report#report-form', label: 'Start a report' };
@@ -77,8 +78,8 @@ const guides = {
     replies: [
       ['Report a crop problem', () => ({ message: 'Get your farm location, observation date, and a description ready. Add clear photos if you have them.', links: [reportForm] })],
       ['Check my report', farmerReports],
-      ['Get help', () => ({ message: 'Find crop reporting guides or send a question through Help and feedback.', links: [
-        { href: '/knowledge', label: 'Browse crop resources' }, { href: '/support', label: 'Help and feedback' },
+      ['Get help', () => ({ message: 'Browse crop guides or send the agriculture office a message in CropWatch.', links: [
+        { href: '/knowledge', label: 'Browse crop resources' }, { href: '/conversations', label: 'Conversations' },
       ] })],
     ],
   },
@@ -103,24 +104,26 @@ function answerMarkup({ title, message, question, links = [] }) {
 }
 
 export function mountBantay(profile, path, messengerUrl) {
-  const guide = guides[profile.role];
-  if (!guide || document.querySelector('.bantay')) return;
+  if (document.querySelector('.bantay')) return;
+  const guide = profile && Object.hasOwn(guides, profile.role) ? guides[profile.role] : null;
   const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
   const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
-  const messenger = messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
+  const messenger = guide && messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
     <span>Message the agriculture office on Messenger</span>
     <span class="visually-hidden">Opens in a new tab</span>${icon('arrow')}</a>` : '';
   const root = document.createElement('div');
   root.className = 'bantay';
   root.innerHTML = `<button class="bantay-launcher" type="button" aria-label="Open Bantay" aria-haspopup="dialog" aria-expanded="false" aria-controls="bantay-panel">
     ${avatar}</button>
-    <section class="bantay-panel" id="bantay-panel" role="dialog" aria-labelledby="bantay-heading" hidden>
+    <section class="bantay-panel${guide ? '' : ' bantay-panel-guest'}" id="bantay-panel" role="dialog" aria-labelledby="bantay-heading" hidden>
       <header class="bantay-header">${avatar}<div><h2 id="bantay-heading" translate="no">Bantay</h2><p>CropWatch guide</p></div>
         <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button></header>
       <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
-        <div class="bantay-message"><p>${escapeHtml(guide.welcome)}</p></div></div>
-      <div class="bantay-controls"><div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
-        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${messenger}</div>
+        <div class="bantay-message"><p>${escapeHtml(guide?.welcome || guestWelcome)}</p></div></div>
+      <div class="bantay-controls">${guide ? `<div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
+        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${messenger}`
+        : `<div class="bantay-auth"><a class="button primary" href="/sign-in">Sign in</a>
+          <a class="button outline" href="/register">Create an account</a></div>`}</div>
     </section>`;
   const launcher = root.querySelector('.bantay-launcher');
   const panel = root.querySelector('.bantay-panel');

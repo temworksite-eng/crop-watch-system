@@ -51,6 +51,17 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   const response = await fetch(base + '/farmer/report', { redirect: 'manual' });
   assert.equal(response.status, 303);
   assert.equal(response.headers.get('location'), '/sign-in?reason=session&next=report');
+  const record = '23ebd824-dcc1-46db-bd32-2203cd67da81';
+  for (const [path, parameter] of [
+    ['/incidents/' + record, 'incident'],
+    ['/farmer/report?draft=' + record, 'draft'],
+    ['/conversations?id=' + record, 'conversation'],
+  ]) {
+    const guarded = await fetch(base + path, { redirect: 'manual' });
+    assert.equal(guarded.status, 303);
+    assert.equal(guarded.headers.get('location'), '/sign-in?reason=session&' + parameter + '=' + record);
+  }
+  assert.equal((await fetch(base + '/api/conversations/' + record)).status, 401);
   const post = (origin) => fetch(base + '/api/auth/sign-in', { method: 'POST', headers: { origin } });
   assert.equal((await post('https://other.example')).status, 403);
   assert.equal((await post(config.origin)).status, 503);

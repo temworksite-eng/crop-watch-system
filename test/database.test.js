@@ -173,6 +173,69 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
     assert.ok(findings.every((finding) => !finding.assessment && !finding.recommendations));
     assert.ok((await db.query("select rejection_reason from public.status_history where to_status='Rejected'")).rows[0].rejection_reason);
   });
+  await t.test('conversation intake, assignment, attachment privacy and farmer draft review', async () => {
+    const id = randomUUID(), first = randomUUID(), reply = randomUUID();
+    const ask = (actor, message, subject, kind, body, photo = null, thread = id) => db.query(
+      'select public.cw_conversation_message($1,$2,$3,$4,$5,$6,$7)', [actor.id, thread, message, subject, kind, body, photo]);
+    const detail = async (actor, thread = id) => (await db.query(
+      'select public.cw_conversation_detail($1,$2,null) as result', [actor.id, thread])).rows[0].result;
+    const organize = (actor, action, value, thread = id) => db.query(
+      'select public.cw_conversation_manage($1,$2,$3,$4)', [actor.id, thread, action, value]);
+    const readDraft = async (actor, draft) => (await db.query(
+      'select * from public.cw_report_draft($1,$2)', [actor.id, draft])).rows;
+    const photo = randomUUID();
+    const path = farmer.id + '/conversation-fixture.webp';
+    await db.exec('reset role');
+    await db.query("insert into storage.objects values ('cropwatch-case-media',$1)", [path]);
+    await db.query(`insert into cropwatch_private.staged_media(id,owner_id,scope_key,object_path,digest,original_name,content_type,size_bytes)
+      values($1,$2,$3,$4,$5,'leaf.webp','image/webp',70)`, [photo, farmer.id, first, path, 'd'.repeat(64)]);
+    await asUser(farmer, () => assert.rejects(detail(farmer), { code: '42501' }));
+    await db.exec('set role service_role');
+    await assert.rejects(ask(farmerTwo, first, 'Leaf marks', 'message', 'Please review.', photo), { code: 'CW409' });
+    await assert.rejects(detail(farmerTwo), { code: 'P0002' });
+    await ask(farmer, first, 'Leaf marks', 'message', 'Please review.', photo);
+    await ask(farmer, first, 'Leaf marks', 'message', 'Please review.', photo);
+    await assert.rejects(ask(farmer, first, 'Leaf marks', 'message', 'Changed text.', photo), { code: 'CW409' });
+    assert.equal((await detail(admin)).messages.length, 1);
+    assert.equal((await detail(farmer)).messages[0].photo_name, 'leaf.webp');
+    assert.equal((await db.query("select count(*)::int n from public.notifications where recipient_id=$1 and conversation_id=$2", [admin.id, id])).rows[0].n, 1);
+    await assert.rejects(detail(technician), { code: 'P0002' });
+    const getPhoto = async actor => (await db.query('select * from public.cw_conversation_photo($1,$2,$3)', [actor.id, id, first])).rows;
+    assert.equal((await getPhoto(farmerTwo)).length, 0);
+    await assert.rejects(organize(technician, 'assign', { technician_id: technician.id }), { code: '42501' });
+    await organize(admin, 'assign', { technician_id: otherTechnician.id });
+    assert.equal((await getPhoto(otherTechnician))[0].object_path, path);
+    await ask(otherTechnician, reply, null, 'question', 'When did the marks appear?');
+    await ask(farmer, randomUUID(), null, 'message', 'Yesterday morning.');
+    assert.equal((await detail(farmer)).messages[1].kind, 'question');
+    assert.equal((await detail(farmer)).messages.length, 3);
+    const replyNotices = (await db.query("select recipient_id from public.notifications where title='New message from a farmer' and conversation_id=$1", [id])).rows;
+    assert.deepEqual(new Set(replyNotices.map(notice => notice.recipient_id)), new Set([admin.id, otherTechnician.id]));
+    await organize(admin, 'link', { reference_number: report.reference_number });
+    await assert.rejects(detail(otherTechnician), { code: 'P0002' });
+    assert.equal((await getPhoto(otherTechnician)).length, 0);
+    assert.equal((await detail(technician)).conversation.incident_id, report.id);
+    assert.equal((await detail(farmer)).messages.some(m => m.body.includes('internal assessment')), false);
+    await assert.rejects(organize(admin, 'assign', { technician_id: otherTechnician.id }), { code: 'CW409' });
+    await assert.rejects(organize(admin, 'draft', { crop: 'Rice', description: 'Any draft goes here.' }), { code: 'CW409' });
+    const draftThread = randomUUID();
+    await ask(farmerTwo, randomUUID(), 'Another intake', 'message', 'Can you help with this crop?', null, draftThread);
+    await assert.rejects(organize(admin, 'link', { reference_number: report.reference_number }, draftThread), { code: 'P0002' });
+    await organize(admin, 'draft', { crop: 'Rice', description: 'Leaf marks for farmer review.' }, draftThread);
+    const draft = (await detail(farmerTwo, draftThread)).conversation.draft_key;
+    await organize(admin, 'draft', { crop: 'Rice', description: 'A repeated draft request.' }, draftThread);
+    assert.equal((await detail(farmerTwo, draftThread)).conversation.draft_key, draft);
+    assert.equal((await readDraft(farmer, draft)).length, 0);
+    assert.equal((await readDraft(farmerTwo, draft))[0].snapshot.fields.crop, 'Rice');
+    const converted = (await create([farmerTwo.id, draft, 'f'.repeat(64), 1, 'Rice', '2026-01-01',
+      'Not sure', 'Farmer reviewed these leaf marks.', null, null])).rows[0];
+    const after = (await detail(farmerTwo, draftThread)).conversation;
+    assert.equal(after.draft_key, null);
+    assert.equal(after.incident_id, converted.id);
+    assert.equal((await readDraft(farmerTwo, draft))[0].report.id, converted.id);
+    await db.exec('reset role');
+  });
+
   const expires = new Date(Date.now() - 60_000).toISOString();
   await db.query('update auth.sessions set not_after=$1 where id=$2', [expires, farmer.session]);
   await asUser(farmer, async () => {

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { HttpError, dataOf } from '../errors.js';
 import { authUnavailable, clearSession, cookieName, cookieOptions, setSession } from '../middleware/session.js';
+import { workspaceReturn } from './workspace-return.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -124,7 +125,8 @@ export function authFlowRoutes(config, clients, sessions, limit) {
       : await auth.signInWithOAuth({ provider: 'facebook', options });
     if (result.error || !result.data?.url) throw accountError(result.error, 'Facebook could not start. Please try again.');
     putTicket(res, config, flow, {
-      verifiers: verifiers(), userId: req.actor?.id, remember: linking ? req.authSession.remember : req.body?.remember === true,
+      verifiers: verifiers(), userId: req.actor?.id, target: linking ? null : workspaceReturn(req.body?.workspace || {}),
+      remember: linking ? req.authSession.remember : req.body?.remember === true,
     }, flowWindow);
     res.json({ url: result.data.url });
   }
@@ -218,7 +220,7 @@ export function authFlowRoutes(config, clients, sessions, limit) {
       return res.redirect(303, fallback);
     }
     setSession(res, config, data.session, saved.remember);
-    res.redirect(303, linking ? '/account?result=facebook-linked' : '/dashboard');
+    res.redirect(303, linking ? '/account?result=facebook-linked' : saved.target || '/dashboard');
   });
   return { router, callbacks };
 }

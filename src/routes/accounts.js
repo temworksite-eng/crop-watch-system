@@ -103,14 +103,16 @@ export function accountRoutes(config, clients, requireSession) {
     if (!['', 'read', 'unread'].includes(state)) throw new HttpError(422, 'Choose a valid notification filter.');
     const scope = req.query.scope ?? '';
     if (!['','reports','updates','announcements','farmer-replies'].includes(scope)) throw new HttpError(422, 'Choose a valid inbox category.');
-    let list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id, advisory_id', { count: 'exact' })
+    let list = req.db.from('notifications').select('id, incident_id, title, message, read_at, created_at, event_type, case_action_id, advisory_id, conversation_id', { count: 'exact' })
       .order('created_at', { ascending: false }).order('id').range(start, start + (compact ? 3 : pageSize - 1));
     if (state) list = state === 'unread' ? list.is('read_at', null) : list.not('read_at', 'is', null);
     if (scope === 'reports') list = list.not('incident_id','is',null);
     if (scope === 'updates') list = list.or('event_type.is.null,event_type.not.in.(report_submitted,mao_advisory)');
     if (scope === 'announcements') list = list.eq('event_type','mao_advisory');
     if (scope === 'farmer-replies') list = list.eq('event_type', 'farmer_reply');
-    const unread = req.db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
+    if (req.mobileBearer) list = list.is('conversation_id', null);
+    let unread = req.db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
+    if (req.mobileBearer) unread = unread.is('conversation_id', null);
     const [items, count] = await Promise.all([list, unread]);
     dataOf(count);
     const response = paginated(items, page);
@@ -128,11 +130,17 @@ export function accountRoutes(config, clients, requireSession) {
     if (id !== undefined && !isUuid(id)) throw new HttpError(422, 'Choose a valid notification.');
     const advisoryId = req.body?.advisoryId;
     if (advisoryId !== undefined && (!id || !isUuid(advisoryId))) throw new HttpError(422, 'Choose a valid advisory notification.');
+    const conversationId = req.body?.conversationId;
+    if (conversationId !== undefined && (!isUuid(conversationId) || id || advisoryId)) {
+      throw new HttpError(422, 'Choose a valid conversation.');
+    }
     const unread = req.body?.read === false;
     if (unread && !id) throw new HttpError(422, 'Choose one notification to mark unread.');
     let update = req.db.from('notifications').update({ read_at: unread ? null : new Date().toISOString() });
     if (id) update = update.eq('id', id); else update = update.is('read_at', null);
     if (advisoryId) update = update.eq('advisory_id', advisoryId);
+    if (conversationId) update = update.eq('conversation_id', conversationId);
+    if (req.mobileBearer) update = update.is('conversation_id', null);
     const updated = dataOf(await update.select('id'));
     if (id && !updated.length) throw new HttpError(404, 'This notification is unavailable.');
     res.sendStatus(204);

@@ -6,6 +6,7 @@ const form = document.querySelector('#account-form');
 const feedback = document.querySelector('#account-message');
 const mode = form.dataset.mode;
 const params = new URLSearchParams(location.search);
+const workspace = Object.fromEntries(['incident', 'draft', 'conversation'].filter(key => params.has(key)).map(key => [key, params.get(key)]));
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 
 const messages = {
@@ -62,7 +63,7 @@ if (facebook) {
     notice(feedback);
     try {
       const { url } = await api('/api/auth/facebook', { method: 'POST', redirectOnAuth: false,
-        body: { remember: Boolean(form.elements.remember?.checked) } });
+        body: { remember: Boolean(form.elements.remember?.checked), workspace } });
       location.assign(url);
     } catch (error) {
       notice(feedback, error.message, 'error');
@@ -79,6 +80,7 @@ form.addEventListener('submit', async (event) => {
   notice(feedback);
   const body = Object.fromEntries(new FormData(form));
   body.remember = Boolean(form.elements.remember?.checked);
+  if (mode === 'sign-in') body.workspace = workspace;
   if ((mode === 'register' || mode === 'reset-password') && body.password !== body.confirm_password) {
     fieldErrors(form, { confirm_password: 'Enter the same password again.' });
     return;

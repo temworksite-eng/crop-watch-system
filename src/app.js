@@ -16,6 +16,8 @@ import { incidentRoutes, readCase } from './routes/incidents.js';
 import { resumableMediaRoutes } from './routes/resumable-media.js';
 import { mediaRoutes } from './routes/media.js';
 import { draftRoutes, mobileRoutes } from './routes/mobile.js';
+import { conversationRoutes } from './routes/conversations.js';
+import { workspaceReturn } from './routes/workspace-return.js';
 import { fieldRoutes } from './routes/field-tools.js';
 import { dictationRoutes } from './routes/dictation.js';
 import { webPushRoutes } from './routes/web-push.js';
@@ -113,6 +115,7 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
+    conversationRoutes(clients, requireSession),
     fieldRoutes(config, requireSession, clients),
   ];
   mobile.use(...sharedApi);
@@ -153,8 +156,15 @@ export function createApp(config = readConfig()) {
     res.set('Cache-Control', 'private, no-store');
     return requireSession(req, res, next).catch((error) => {
       if (error.status === 401) {
-        const suffix = /^\/farmer\/report\/?$/.test(req.path) ? '&next=report' : '';
-        return res.redirect(303, `/sign-in?reason=session${suffix}`);
+        const path = req.path.replace(/\/$/, '');
+        const destination = path.startsWith('/incidents/') ? { incident: path.split('/')[2] }
+          : path === '/farmer/report' ? { draft: req.query.draft }
+            : path === '/conversations' ? { conversation: req.query.id } : {};
+        const params = new URLSearchParams({ reason: 'session' });
+        if (workspaceReturn(destination)) {
+          for (const [key, value] of Object.entries(destination)) params.set(key, value);
+        } else if (path === '/farmer/report') params.set('next', 'report');
+        return res.redirect(303, '/sign-in?' + params);
       }
       next(error);
     });
@@ -173,10 +183,11 @@ export function createApp(config = readConfig()) {
     const { profileCard } = await import('./routes/profiles.js');
     await profileCard(req,req.params.id); file(res,'workspace.html');
   });
-  app.get(['/profile', '/notifications', '/advisories', '/support'], protectedPage, (req, res) => file(res, 'workspace.html'));
+  app.get(['/profile', '/notifications', '/advisories', '/support', '/conversations'], protectedPage, (req, res) => file(res, 'workspace.html'));
   app.get('/notifications/open/:id', protectedPage, async (req, res) => {
     const target = await noticeTarget(req, config, req.params.id);
     res.redirect(303, target.incident_id ? '/incidents/' + encodeURIComponent(target.incident_id)
+      : target.conversation_id ? '/conversations?id=' + encodeURIComponent(target.conversation_id)
       : target.advisory_id ? '/advisories?id=' + encodeURIComponent(target.advisory_id) + '&notice=' + encodeURIComponent(req.params.id)
       : '/advisories');
   });
