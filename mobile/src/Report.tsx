@@ -2,6 +2,7 @@ import { Text } from './Typography';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import geography from '../assets/caraga.json';
+import { barangayNameRequired, barangayVerificationNote, inspectBarangay } from '../../public/assets/location-data.js';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
 import { useCopy } from './copy';
 import { VoiceNote } from './VoiceNote';
@@ -23,9 +24,14 @@ function validateStep(fields: Fields, step: number) {
     const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
     if (!fields.observed_on || Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== fields.observed_on
         || fields.observed_on < '1900-01-01' || fields.observed_on > today) return 'Enter a valid observation date as YYYY-MM-DD.';
-    if (!fields.province_code || !fields.municipality_code || (fields.barangay_name || '').trim().length < 2) {
-      return 'Choose a province or Butuan City, a municipality, and your barangay.';
+    if (!provinces.some(item => item.code === fields.province_code)) return 'Choose a Caraga province or the City of Butuan.';
+    const municipality = geography.municipalities.find(item => item.code === fields.municipality_code);
+    if (!municipality || (municipality.provinceCode ?? municipality.code) !== fields.province_code) {
+      return 'Choose a city or municipality in the selected area.';
     }
+    const local = geography.barangays.filter(item => item.municipalityCode === municipality.code);
+    const address = inspectBarangay(local, fields.barangay_name, fields.barangay_code);
+    if (address.error || address.incomplete) return address.error || barangayNameRequired;
   }
   if (step === 1) {
     if ((fields.description || '').trim().length < 10) return 'Describe what you observed in at least 10 characters.';
@@ -86,8 +92,11 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
     || (draft.status === 'failed' && !editingFailed);
   const municipalities = geography.municipalities.filter(item => (item.provinceCode ?? item.code) === fields.province_code);
   const local = geography.barangays.filter(item => item.municipalityCode === fields.municipality_code);
+  const address = inspectBarangay(local, fields.barangay_name, fields.barangay_code);
+  const verificationNote = local.length && !address.error && !address.incomplete && !address.match
+    ? barangayVerificationNote(geography.barangays, fields.municipality_code || '', address.name) : '';
   const displayArea = [
-    fields.barangay_name, municipalities.find(item => item.code === fields.municipality_code)?.name,
+    address.name, municipalities.find(item => item.code === fields.municipality_code)?.name,
     provinces.find(item => item.code === fields.province_code)?.name,
   ].filter((value, index, all) => value && all.indexOf(value) === index).join(' · ');
   async function update(values: Fields) {
@@ -174,11 +183,12 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
             <Select label="City or municipality" value={fields.municipality_code} search options={municipalities.map(item => ({ value: item.code, label: item.name }))}
               disabled={!fields.province_code} onChange={value => { void update({ municipality_code: value, barangay_code: '', barangay_name: '' }); }} />
             <Select label="Barangay suggestions" search options={local.map(item => ({ value: item.code, label: item.name }))}
-              value={fields.barangay_code} disabled={!local.length} onChange={value => {
+              value={address.match?.code} disabled={!local.length} onChange={value => {
                 const item = local.find(area => area.code === value);
                 if (item) void update({ barangay_code: item.code, barangay_name: item.name });
               }} />
             <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
+            <Message text={verificationNote} />
             <VoiceNote description={fields.description || ''} change={set('description')} />
           </>}
           {step === 1 && <>
@@ -187,6 +197,7 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
             <Text style={s.text}>{displayArea}</Text>
+            <Message text={verificationNote} />
             <Text style={s.text}>{fields.description}</Text>
             <Files owner={owner} files={draft.files} change={changeFiles} disabled />
             <Text style={s.muted}>The agriculture office can review the report and its attachments after receiving them.</Text>

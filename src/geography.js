@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { barangayNamePattern, normalizePlace, resolveBarangay } from '../public/assets/location-data.js';
+import { inspectBarangay } from '../public/assets/location-data.js';
 
 const catalog = JSON.parse(readFileSync(new URL('../public/assets/geography/caraga.json', import.meta.url), 'utf8'));
 export const provinces = new Map(catalog.provinces.map((item) => [item.code, item]));
@@ -13,7 +13,7 @@ export function validateLocation(body, input, fields) {
   const provinceGroup = text('province_code');
   const cityCode = text('municipality_code');
   const code = text('barangay_code');
-  const name = text('barangay_name').replace(/\s+/gu, ' ');
+  const name = text('barangay_name');
   const legacy = text('barangay_id');
   if (legacy && !provinceGroup && !cityCode && !code && !name) {
     if (!/^[1-9][0-9]{0,4}$/.test(legacy) || input.barangay_id > 32767) {
@@ -28,20 +28,14 @@ export function validateLocation(body, input, fields) {
   if (!city || (city.provinceCode ?? city.code) !== provinceGroup) {
     fields.municipality_search = 'Choose a city or municipality in the selected area.';
   }
-  if (!barangayNamePattern.test(name) || !normalizePlace(name)) {
-    fields.barangay_name = 'Enter a barangay name using 2 to 120 characters.';
-  }
+  const address = inspectBarangay(localBarangays.get(cityCode) || [], name, fields.municipality_search ? '' : code);
+  if (address.error) fields.barangay_name = address.error;
   if (Object.keys(fields).length) return;
-  const selected = code ? barangays.get(code) : resolveBarangay(localBarangays.get(cityCode) || [], name);
-  if (code && (!selected || selected.municipalityCode !== cityCode || normalizePlace(selected.name) !== normalizePlace(name))) {
-    fields.barangay_name = 'Choose a barangay suggestion for the selected city, or clear the selection and type its name.';
-    return;
-  }
   Object.assign(input, {
     province_code: city.provinceCode,
     municipality_code: city.code,
-    barangay_code: selected?.code ?? null,
-    barangay_name: selected?.name ?? name,
+    barangay_code: address.match?.code ?? null,
+    barangay_name: address.name,
   });
 }
 

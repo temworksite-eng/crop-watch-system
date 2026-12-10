@@ -10,6 +10,7 @@ import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
 import { filteredReports, reportCsv, reportFilters } from './report-filters.js';
 import { reportLocation } from '../geography.js';
+import { barangayNameRequired, isUnmatchedBarangayName } from '../../public/assets/location-data.js';
 
 const PAGE_SIZE = 15;
 const summaryFields = 'id, reference_number, crop, status, observed_on, suspected_type, suspected_issue, verified_at, created_at, updated_at, province_code, municipality_code, barangay_code, barangay_name, barangay:barangays(name)';
@@ -149,6 +150,10 @@ export function incidentRoutes(clients, requireSession) {
       return res.json({ report: receiptResult(existing), replayed: true });
     }
 
+    // A saved report must still replay with its original payload and reference.
+    if (input.municipality_code && !input.barangay_code && !isUnmatchedBarangayName(input.barangay_name)) {
+      throw new HttpError(422, 'Check the marked fields and try again.', { barangay_name: barangayNameRequired });
+    }
     if (input.barangay_id) {
       const barangay = dataOf(await req.db.from('barangays').select('id')
         .eq('id', input.barangay_id).eq('active', true).maybeSingle());

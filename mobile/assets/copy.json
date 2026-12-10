@@ -3863,5 +3863,25 @@
     "This speech service does not support the selected language. Choose another language or type your observation.",
     "Hindi suportado ng serbisyong ito ang napiling wika. Pumili ng ibang wika o i-type ang napansin mo.",
     "Dili suportado sa serbisyo ang gipiling pinulongan. Pagpili og laing pinulongan o i-type ang imong namatikdan."
+  ],
+  [
+    "Enter the barangay name or choose it from the list.",
+    "Ilagay ang pangalan ng barangay o pumili mula sa listahan.",
+    "Isulod ang ngalan sa barangay o pagpili gikan sa listahan."
+  ],
+  [
+    "This barangay name appears in another municipality. Check the selected city or municipality before sending it for verification.",
+    "May barangay na may ganitong pangalan sa ibang munisipalidad. Suriin ang napiling lungsod o munisipalidad bago ipadala para sa beripikasyon.",
+    "Adunay barangay nga sama niini og ngalan sa laing lungsod. Susiha ang napiling dakbayan o lungsod sa dili pa kini ipadala alang sa pagberipika."
+  ],
+  [
+    "Choose a barangay suggestion for the selected city, or clear the selection and type its name.",
+    "Pumili ng mungkahing barangay para sa napiling lungsod o munisipalidad, o alisin ang napili at i-type ang pangalan.",
+    "Pagpili og gisugyot nga barangay sa napiling dakbayan o lungsod, o tangtanga ang napili ug i-type ang ngalan."
+  ],
+  [
+    "Choose a city or municipality in the selected area.",
+    "Pumili ng lungsod o munisipalidad sa napiling lugar.",
+    "Pagpili og dakbayan o lungsod sulod sa napiling dapit."
   ]
 ]

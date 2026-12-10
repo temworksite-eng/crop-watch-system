@@ -22,6 +22,36 @@ export function resolveBarangay(entries, name) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
+export const barangayNameRequired = 'Enter the barangay name or choose it from the list.';
+
+export function inspectBarangay(entries, value, code = '') {
+  const name = String(value ?? '').trim().replace(/\s+/gu, ' ');
+  const term = normalizePlace(name);
+  if (!barangayNamePattern.test(name) || !term) {
+    return { name, match: null, error: 'Enter a barangay name using 2 to 120 characters.', incomplete: false };
+  }
+  const match = code ? entries.find(entry => entry.code === code && normalizePlace(entry.name) === term)
+    : resolveBarangay(entries, name);
+  if (code && !match) {
+    return { name, match: null, error: 'Choose a barangay suggestion for the selected city, or clear the selection and type its name.', incomplete: false };
+  }
+  return { name: match?.name ?? name, match: match ?? null, error: '', incomplete: !match && !isUnmatchedBarangayName(name) };
+}
+
+export function isUnmatchedBarangayName(name) {
+  const term = normalizePlace(name);
+  // A numbered barangay is meaningful when its label is included. A bare number is not a name.
+  if (/^(?:barangay|brgy|bgy)$/u.test(term)) return false;
+  return /\p{L}/u.test(term) || /^(?:barangay|brgy\.?|bgy\.?)\s+\p{Nd}+$/iu.test(name);
+}
+
+export function barangayVerificationNote(directory, municipalityCode, name) {
+  const term = normalizePlace(name);
+  return directory.some(entry => entry.municipalityCode !== municipalityCode && normalizePlace(entry.name) === term)
+    ? 'This barangay name appears in another municipality. Check the selected city or municipality before sending it for verification.'
+    : 'This name will be sent for location verification.';
+}
+
 export function locationGroups(catalog) {
   return [
     ...catalog.provinces,
