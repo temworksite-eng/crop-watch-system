@@ -38,13 +38,14 @@ module.exports = {
   expo: {
     name: 'CropWatch Caraga',
     slug: 'cropwatch-caraga',
-    version: '2.1.1',
+    owner: 'cropwatch-caraga',
+    version: '2.1.2',
     scheme: 'cropwatch',
     orientation: 'default',
     icon: './assets/icon.png',
     android: {
       package: packageId,
-      versionCode: 16,
+      versionCode: 17,
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       permissions: ['android.permission.RECORD_AUDIO'],

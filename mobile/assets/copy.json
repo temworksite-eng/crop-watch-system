@@ -3883,5 +3883,420 @@
     "Choose a city or municipality in the selected area.",
     "Pumili ng lungsod o munisipalidad sa napiling lugar.",
     "Pagpili og dakbayan o lungsod sulod sa napiling dapit."
+  ],
+  [
+    "Messages",
+    "Mensahe",
+    "Mensahe"
+  ],
+  [
+    "Assigned technician",
+    "Nakatalagang tekniko",
+    "Gi-assign nga teknisyan"
+  ],
+  [
+    "Reply",
+    "Sumagot",
+    "Tubag"
+  ],
+  [
+    "Subject",
+    "Paksa",
+    "Ulohan"
+  ],
+  [
+    "Conversations",
+    "Mga usapan",
+    "Mga panag-istorya"
+  ],
+  [
+    "Report conversations",
+    "Mga usapan tungkol sa ulat",
+    "Mga panag-istorya bahin sa taho"
+  ],
+  [
+    "New conversation",
+    "Bagong usapan",
+    "Bag-ong panag-istorya"
+  ],
+  [
+    "Start conversation",
+    "Simulan ang usapan",
+    "Sugdi ang panag-istorya"
+  ],
+  [
+    "Send a question or photo to the agriculture office.",
+    "Magpadala ng tanong o larawan sa tanggapan ng agrikultura.",
+    "Pagpadala og pangutana o litrato sa opisina sa agrikultura."
+  ],
+  [
+    "Draft awaiting farmer review",
+    "Burador na susuriin ng magsasaka",
+    "Draft nga susihon sa mag-uuma"
+  ],
+  [
+    "No linked report",
+    "Walang nakaugnay na ulat",
+    "Walay naka-link nga taho"
+  ],
+  [
+    "Loading conversations…",
+    "Kinukuha ang mga usapan…",
+    "Gikarga ang mga panag-istorya…"
+  ],
+  [
+    "Opening conversation…",
+    "Binubuksan ang usapan…",
+    "Giablihan ang panag-istorya…"
+  ],
+  [
+    "There are no conversations here yet.",
+    "Wala pang usapan dito.",
+    "Wala pay panag-istorya dinhi."
+  ],
+  [
+    "Reply type",
+    "Uri ng sagot",
+    "Matang sa tubag"
+  ],
+  [
+    "Request for more information",
+    "Kahilingan para sa karagdagang impormasyon",
+    "Hangyo alang sa dugang impormasyon"
+  ],
+  [
+    "Ask for more information",
+    "Humingi ng karagdagang impormasyon",
+    "Pangayo og dugang impormasyon"
+  ],
+  [
+    "Send a farmer update",
+    "Magpadala ng update sa magsasaka",
+    "Ipadala ang update sa mag-uuma"
+  ],
+  [
+    "Question or details",
+    "Tanong o mga detalye",
+    "Pangutana o mga detalye"
+  ],
+  [
+    "Add a photo (optional)",
+    "Magdagdag ng larawan (opsyonal)",
+    "Pagdugang og litrato (opsyonal)"
+  ],
+  [
+    "JPG, PNG, or WebP up to 5 MB.",
+    "JPG, PNG, o WebP hanggang 5 MB.",
+    "JPG, PNG, o WebP hangtod 5 MB."
+  ],
+  [
+    "The farmer can read every message in this conversation.",
+    "Mababasa ng magsasaka ang lahat ng mensahe sa usapang ito.",
+    "Mabasa sa mag-uuma ang tanang mensahe niini nga panag-istorya."
+  ],
+  [
+    "Choose a JPG, PNG, or WebP photo up to 5 MB.",
+    "Pumili ng JPG, PNG, o WebP na larawan hanggang 5 MB.",
+    "Pagpili og JPG, PNG, o WebP nga litrato hangtod 5 MB."
+  ],
+  [
+    "Message sent.",
+    "Naipadala ang mensahe.",
+    "Napadala ang mensahe."
+  ],
+  [
+    "Load earlier messages",
+    "Tingnan ang mga naunang mensahe",
+    "Tan-awa ang naunang mga mensahe"
+  ],
+  [
+    "Review report draft",
+    "Suriin ang burador ng ulat",
+    "Susihon ang draft sa taho"
+  ],
+  [
+    "Organize conversation",
+    "Ayusin ang usapan",
+    "Ayoha ang panag-istorya"
+  ],
+  [
+    "Save assignment",
+    "I-save ang pagtatalaga",
+    "Tipigi ang pag-assign"
+  ],
+  [
+    "Link an existing report",
+    "Iugnay ang isang kasalukuyang ulat",
+    "I-link ang naa nang taho"
+  ],
+  [
+    "Farmer’s report reference",
+    "Numero ng ulat ng magsasaka",
+    "Reference number sa taho sa mag-uuma"
+  ],
+  [
+    "Link report",
+    "Iugnay ang ulat",
+    "I-link ang taho"
+  ],
+  [
+    "Prepare a report draft",
+    "Maghanda ng burador ng ulat",
+    "Pag-andam og draft sa taho"
+  ],
+  [
+    "What did the farmer observe?",
+    "Ano ang napansin ng magsasaka?",
+    "Unsay namatikdan sa mag-uuma?"
+  ],
+  [
+    "The farmer can edit the draft and decide when to submit it.",
+    "Maaaring i-edit ng magsasaka ang burador at magpasya kung kailan ito isusumite.",
+    "Mahimong usbon sa mag-uuma ang draft ug magdesisyon kanus-a kini isumite."
+  ],
+  [
+    "Share draft with farmer",
+    "Ibahagi ang burador sa magsasaka",
+    "Ipaambit ang draft sa mag-uuma"
+  ],
+  [
+    "Link this report?",
+    "Iugnay ang ulat na ito?",
+    "I-link kini nga taho?"
+  ],
+  [
+    "The conversation will follow this report’s technician assignment.",
+    "Susunod ang usapan sa tekniko na nakatalaga sa ulat na ito.",
+    "Ang teknisyan nga naka-assign niini nga taho ang modumala sa panag-istorya."
+  ],
+  [
+    "Assignment saved.",
+    "Nai-save ang pagtatalaga.",
+    "Natipig ang gi-assign."
+  ],
+  [
+    "Report linked.",
+    "Naiugnay ang ulat.",
+    "Na-link ang taho."
+  ],
+  [
+    "Draft shared with farmer.",
+    "Naibahagi ang burador sa magsasaka.",
+    "Gipaambit ang draft sa mag-uuma."
+  ],
+  [
+    "Enter a subject of 3 to 120 characters.",
+    "Maglagay ng paksa na may 3 hanggang 120 karakter.",
+    "Pagsulat og ulohan nga 3 hangtod 120 ka karakter."
+  ],
+  [
+    "Browse crop guides or send the agriculture office a message in CropWatch.",
+    "Tingnan ang mga gabay sa pananim o magmensahe sa tanggapan ng agrikultura sa CropWatch.",
+    "Tan-awa ang mga giya sa tanom o pagpadala og mensahe sa opisina sa agrikultura sa CropWatch."
+  ],
+  [
+    "Sign in or create a CropWatch account to use Bantay.",
+    "Mag-sign in o gumawa ng account sa CropWatch para magamit si Bantay.",
+    "Pag-sign in o paghimo og account sa CropWatch aron magamit si Bantay."
+  ],
+  [
+    "Open Bantay",
+    "Buksan si Bantay",
+    "Ablihi si Bantay"
+  ],
+  [
+    "Close Bantay",
+    "Isara si Bantay",
+    "Isira si Bantay"
+  ],
+  [
+    "Message the agriculture office on Messenger",
+    "Magmensahe sa tanggapan ng agrikultura sa Messenger",
+    "Pagpadala og mensahe sa opisina sa agrikultura sa Messenger"
+  ],
+  [
+    "CropWatch guide",
+    "Gabay sa CropWatch",
+    "Giya sa CropWatch"
+  ],
+  [
+    "Quick replies",
+    "Mabilis na sagot",
+    "Daling mga tubag"
+  ],
+  [
+    "Hi, I’m Bantay. How can I help with your crop reports?",
+    "Ako si Bantay. Paano ako makakatulong sa iyong mga ulat sa pananim?",
+    "Ako si Bantay. Unsaon nako pagtabang sa imong mga taho sa tanom?"
+  ],
+  [
+    "Hi, I’m Bantay. What would you like to check in your assignments?",
+    "Ako si Bantay. Ano ang gusto mong tingnan sa iyong mga nakatalagang kaso?",
+    "Ako si Bantay. Unsay gusto nimong tan-awon sa imong gi-assign nga mga kaso?"
+  ],
+  [
+    "Hi, I’m Bantay. What needs your attention today?",
+    "Ako si Bantay. Ano ang kailangan mong asikasuhin ngayon?",
+    "Ako si Bantay. Unsay kinahanglan nimong asikasohon karon?"
+  ],
+  [
+    "Report a crop problem",
+    "Mag-ulat ng problema sa pananim",
+    "Itaho ang problema sa tanom"
+  ],
+  [
+    "Check my report",
+    "Tingnan ang aking ulat",
+    "Tan-awa ang akong taho"
+  ],
+  [
+    "Get help",
+    "Humingi ng tulong",
+    "Pangayo og tabang"
+  ],
+  [
+    "Get your farm location, observation date, and a description ready. Add clear photos if you have them.",
+    "Ihanda ang lokasyon ng bukid, petsa ng obserbasyon, at paglalarawan. Magdagdag ng malinaw na larawan kung mayroon.",
+    "Andama ang lokasyon sa uma, petsa sa obserbasyon, ug paghulagway. Idugang ang klarong mga litrato kon aduna kay nakuha."
+  ],
+  [
+    "Review my assignments",
+    "Suriin ang aking mga nakatalagang kaso",
+    "Susihon ang akong mga gi-assign nga kaso"
+  ],
+  [
+    "See farmer replies",
+    "Tingnan ang mga sagot ng magsasaka",
+    "Tan-awa ang mga tubag sa mag-uuma"
+  ],
+  [
+    "What’s my next action?",
+    "Ano ang susunod kong gagawin?",
+    "Unsay sunod nakong buhaton?"
+  ],
+  [
+    "Open an assignment or check the cases that need attention.",
+    "Buksan ang isang nakatalagang kaso o tingnan ang mga kasong kailangang asikasuhin.",
+    "Ablihi ang usa ka gi-assign nga kaso o tan-awa ang mga kaso nga angay asikasohon."
+  ],
+  [
+    "Choose an assigned case to see the actions available at its current stage.",
+    "Pumili ng nakatalagang kaso para makita ang mga aksyon sa kasalukuyang yugto nito.",
+    "Pilia ang usa ka gi-assign nga kaso aron makita ang mga aksyon sa kasamtangang yugto niini."
+  ],
+  [
+    "Review new reports",
+    "Suriin ang mga bagong ulat",
+    "Susihon ang bag-ong mga taho"
+  ],
+  [
+    "Unassigned cases",
+    "Mga kasong wala pang nakatalagang tekniko",
+    "Mga kaso nga wala pay gi-assign nga teknisyan"
+  ],
+  [
+    "Check locations for verification",
+    "Tingnan ang mga lokasyong kailangang kumpirmahin",
+    "Tan-awa ang mga lokasyon nga angay kumpirmahon"
+  ],
+  [
+    "Open new reports",
+    "Buksan ang mga bagong ulat",
+    "Ablihi ang bag-ong mga taho"
+  ],
+  [
+    "Review reports that need a match to the barangay directory.",
+    "Suriin ang mga ulat na kailangang itugma sa talaan ng barangay.",
+    "Susihon ang mga taho nga kinahanglang ipares sa lista sa mga barangay."
+  ],
+  [
+    "Review reports that still need a technician.",
+    "Suriin ang mga ulat na wala pang nakatalagang tekniko.",
+    "Susihon ang mga taho nga wala pay gi-assign nga teknisyan."
+  ],
+  [
+    "Open location review",
+    "Buksan ang pagsusuri ng lokasyon",
+    "Ablihi ang pagsusi sa lokasyon"
+  ],
+  [
+    "Open unassigned cases",
+    "Buksan ang mga kasong wala pang tekniko",
+    "Ablihi ang mga kaso nga wala pay teknisyan"
+  ],
+  [
+    "Browse crop resources",
+    "Tingnan ang mga gabay sa pananim",
+    "Tan-awa ang mga giya sa tanom"
+  ],
+  [
+    "CropWatch participant",
+    "Kalahok sa CropWatch",
+    "CropWatch partisipante"
+  ],
+  [
+    "Message",
+    "Mensahe",
+    "Mensahe"
+  ],
+  [
+    "Technician",
+    "Tekniko",
+    "Teknisyan"
+  ],
+  [
+    "Unassigned",
+    "Wala pang nakatalaga",
+    "Wala pay gi-assign"
+  ],
+  [
+    "Connect to open Conversations.",
+    "Kumonekta para mabuksan ang Mga usapan.",
+    "Konekta aron maablihan ang Mga panag-istorya."
+  ],
+  [
+    "Manage assignments in the linked report.",
+    "Pamahalaan ang pagtatalaga sa nakaugnay na ulat.",
+    "Dumalaa ang pag-assign sa naka-link nga taho."
+  ],
+  [
+    "Reconnect to open this report draft.",
+    "Kumonekta muli para mabuksan ang burador ng ulat.",
+    "Konekta pag-usab aron maablihan ang draft sa taho."
+  ],
+  [
+    "Write a message of up to 2,000 characters or attach a photo.",
+    "Sumulat ng mensaheng hanggang 2,000 karakter o maglakip ng larawan.",
+    "Pagsulat og mensahe hangtod 2,000 ka karakter o paglakip og litrato."
+  ],
+  [
+    "Retry sending",
+    "Subukan muling ipadala",
+    "Sulayi pag-usab og padala"
+  ],
+  [
+    "Open My reports to see the current status and requests from the agriculture office.",
+    "Buksan ang Aking mga ulat para makita ang kalagayan at mga kahilingan ng tanggapan ng agrikultura.",
+    "Ablihi ang Akong mga taho aron makita ang kahimtang ug mga hangyo sa opisina sa agrikultura."
+  ],
+  [
+    "Open your inbox or a conversation for replies from farmers.",
+    "Buksan ang iyong inbox o usapan para makita ang mga tugon ng mga magsasaka.",
+    "Ablihi ang inbox o panag-istorya aron makita ang mga tubag gikan sa mga mag-uuma."
+  ],
+  [
+    "Open submitted reports to review and triage them.",
+    "Buksan ang mga isinumiteng ulat upang suriin at bigyan ng prayoridad.",
+    "Ablihi ang gisumiteng mga taho aron masusi ug matino ang prayoridad."
+  ],
+  [
+    "CropWatch could not open Messenger.",
+    "Hindi mabuksan ng CropWatch ang Messenger.",
+    "Dili maablihan sa CropWatch ang Messenger."
+  ],
+  [
+    "Reports needing location verification",
+    "Mga ulat na kailangang tiyakin ang lokasyon",
+    "Mga taho nga kinahanglang kumpirmahon ang lokasyon"
   ]
 ]

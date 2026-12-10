@@ -225,13 +225,14 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
   </Card></>;
 }
 
-export function Inbox({ owner, online, openCase, openAdvisory }: {
+export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
+  initialScope?: 'farmer-replies';
   owner: string; online: boolean; openCase: (id: string) => void; openAdvisory:(id?:string)=>void;
 }) {
   const [page, setPage] = useState(1);
   const t = useCopy();
   const [filter, setFilter] = useState('');
-  const [scope,setScope] = useState('');
+  const [scope,setScope] = useState<string>(initialScope || '');
   const [message, setMessage] = useState('');
   const result = useResource(async signal => {
     if (online) return api<ResultPage<Notice>>(owner, '/notifications?' + new URLSearchParams({ page: String(page), state: filter, scope }).toString(), { signal });

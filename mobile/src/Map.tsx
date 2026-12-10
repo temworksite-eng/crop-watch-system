@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { Text } from './Typography';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, View, useWindowDimensions } from 'react-native';
@@ -40,7 +41,7 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
         <WebView<{}> key={revision} ref={web} source={document} originWhitelist={['https://*','http://localhost:*','http://127.0.0.1:*','http://10.0.2.2:*','about:blank']}
           style={{flex:1,backgroundColor:colors.sage}} javaScriptEnabled domStorageEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
           mixedContentMode="never" allowFileAccess={false} allowUniversalAccessFromFileURLs={false} javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={false}
-          geolocationEnabled={false} webviewDebuggingEnabled={false} nestedScrollEnabled userAgent="CropWatchCaraga/2.1.1 Android ReportingMap"
+          geolocationEnabled={false} webviewDebuggingEnabled={false} nestedScrollEnabled userAgent={'CropWatchCaraga/' + (Constants.expoConfig?.version || 'Android') + ' Android ReportingMap'}
           onShouldStartLoadWithRequest={request=>{if(request.url==='about:blank'||request.url.startsWith(origin+'/'))return true;if(request.url==='https://www.openstreetmap.org/copyright')void Linking.openURL(request.url);return false;}}
           onError={()=>{setReady(false);setTouching(false);setMapError('Street map could not load. Use the reports list or retry.');}}
           onMessage={event=>{try{

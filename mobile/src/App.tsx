@@ -1,7 +1,7 @@
 import { Text, bundledFonts } from './Typography';
 import { useFonts } from 'expo-font';
 import { BulletinBoard } from './Bulletins';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, BackHandler, Keyboard, Linking, Pressable, StatusBar, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import * as Network from 'expo-network';
@@ -15,6 +15,8 @@ import { disablePush, enablePush, flushRevocation, pushEnabled, pushProjectId } 
 import { fromServer, isOnline, newDraft, sameDraftContents, serverDrafts, syncAccountDraft, synchronizeReport } from './sync';
 import type { Draft, NoticeTarget, Profile, ServerDraft } from './contracts';
 import { CaseView, IncidentList } from './Case';
+import { Bantay, type BantayDestination } from './Bantay';
+import { ConversationList, ConversationView, StartConversation } from './Conversations';
 import { DraftList, Report } from './Report';
 import { Accounts, Audit, Inbox, ProfileView } from './Workspace';
 import { Icon } from './Icons';
@@ -23,7 +25,7 @@ import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { ActionGrid, AuthField, Busy, Button, Card, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
+import { ActionGrid, AuthField, Busy, Button, Card, FloatingControlSpace, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 import { FieldHero, TabMotion, navigationSound } from './Display';
@@ -104,8 +106,16 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
     } catch (error) { setFeedback(errorText(error)); }
     finally { setBusy(false); }
   }
-  if (legal) return <ContentPage type={legal} back={() => setLegal(undefined)} />;
-  if (recovery) return <Page>
+  function showAccountForm(create: boolean) {
+    setLegal(undefined); setRecovery(false); setRegister(create); setFeedback(''); setInfo('');
+  }
+  const withBantay = (content: ReactNode) => <FloatingControlSpace.Provider value={true}>
+    <View style={{ flex: 1 }}>{content}
+      <Bantay signIn={() => showAccountForm(false)} register={() => showAccountForm(true)} />
+    </View>
+  </FloatingControlSpace.Provider>;
+  if (legal) return withBantay(<ContentPage type={legal} back={() => setLegal(undefined)} />);
+  if (recovery) return withBantay(<Page>
     <Title title="Forgot password?" subtitle="Request a secure password reset link for your existing CropWatch account." />
     <Card title="Recover your account">
       <Text style={s.text}>Open the recovery form in your browser. Request the link and open it in the same browser. Then return here and sign in with your new password.</Text>
@@ -115,8 +125,8 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
       }} />
       <Button label="Back to sign in" tone="quiet" onPress={() => { setFeedback(''); setRecovery(false); }} />
     </Card>
-  </Page>;
-  return <View style={{ flex: 1, backgroundColor: colors.sage }}>
+  </Page>);
+  return withBantay(<View style={{ flex: 1, backgroundColor: colors.sage }}>
     <FieldHero online={available} />
     <Page centered>
       <View style={{ padding: 17, gap: 7, alignItems: 'center', backgroundColor: 'rgba(255,254,250,0.94)',
@@ -161,11 +171,15 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
       <Button label="Terms of use" tone="quiet" onPress={() => setLegal('terms')} />
     </ActionGrid>
     </Page>
-  </View>;
+  </View>);
 }
 
-type Screen = { name: 'home' | 'cases' | 'drafts' | 'inbox' | 'profile' | 'accounts' | 'audit'
+type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'newConversation'
   | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' }
+  | { name: 'cases'; work?: 'unassigned' | 'unmatched'; status?: 'Submitted' }
+  | { name: 'inbox'; scope?: 'farmer-replies' }
+  | { name: 'conversations'; incident?: string }
+  | { name: 'conversation'; id: string; incident?: string }
   | { name: 'draft' | 'case'; id: string } | { name:'advisories'; id?:string };
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void> };
 function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps) {
@@ -197,19 +211,37 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     ? api<{unread:number}>(owner,'/notifications?compact=1').catch(() => undefined) : Promise.resolve(undefined),[owner,online,accessVersion,screen.name]);
   const navItems = [
     { name: 'home', label: 'Home', icon: 'home' }, { name: 'cases', label: 'Reports', icon: 'reports' },
-    { name: 'map', label: 'Map', icon: 'map' }, { name: 'inbox', label: 'Inbox', icon: 'inbox' },
+    { name: 'map', label: 'Map', icon: 'map' }, { name: 'conversations', label: 'Messages', icon: 'chat' },
+    { name: 'inbox', label: 'Inbox', icon: 'inbox' },
     { name: 'profile', label: 'Profile', icon: 'profile' },
   ] as const;
-  const caseReturn = useRef<'home' | 'cases' | 'inbox' | 'map' | 'drafts'>('cases');
+  const caseReturn = useRef<Screen>({ name: 'cases' });
+  const draftReturn = useRef<Screen>({ name: 'drafts' });
   const show = (next: Screen) => { setMessage(''); setScreen(next); };
   const openCase = (id: string) => {
-    const previous = screen.name;
-    caseReturn.current = previous === 'home' || previous === 'inbox' || previous === 'map' || previous === 'drafts' ? previous : 'cases';
+    caseReturn.current = ['home', 'inbox', 'map', 'drafts', 'conversation'].includes(screen.name) ? screen : { name: 'cases' };
     show({ name: 'case', id });
   };
-  const backScreen = () => show({ name: screen.name === 'draft' ? 'drafts'
-    : screen.name === 'case' ? caseReturn.current
-    : ['privacy','terms'].includes(screen.name) ? 'profile' : 'home' });
+  function backScreen() {
+    if (screen.name === 'draft') show(draftReturn.current);
+    else if (screen.name === 'case') show(caseReturn.current);
+    else if (screen.name === 'conversation') show({ name: 'conversations', incident: screen.incident });
+    else if (screen.name === 'newConversation') show({ name: 'conversations' });
+    else if (screen.name === 'conversations' && screen.incident) show({ name: 'case', id: screen.incident });
+    else show({ name: screen.name === 'privacy' || screen.name === 'terms' ? 'profile' : 'home' });
+  }
+  function goFromBantay(target: BantayDestination) {
+    switch (target) {
+      case 'newReport': createDraft(); break;
+      case 'reports': show({ name: 'cases' }); break;
+      case 'resources': show({ name: 'resources' }); break;
+      case 'conversations': show({ name: 'conversations' }); break;
+      case 'replies': show({ name: 'inbox', scope: 'farmer-replies' }); break;
+      case 'newReports': show({ name: 'cases', status: 'Submitted' }); break;
+      case 'unassigned': show({ name: 'cases', work: 'unassigned' }); break;
+      case 'locations': show({ name: 'cases', work: 'unmatched' }); break;
+    }
+  }
   useEffect(() => {
     const open = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
     const close = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
@@ -255,7 +287,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       return true;
     });
     return () => back.remove();
-  }, [screen.name]);
+  }, [screen]);
 
   useEffect(() => {
     if (!online || !foreground || draftsLoading || draftsError || syncing.current || profile.role !== 'farmer') return;
@@ -418,7 +450,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       }
       await eraseDraft(owner, draft);
       draftsRef.current = draftsRef.current.filter(item => item.id !== draft.id);
-      setDrafts(draftsRef.current); show({ name: 'drafts' });
+      setDrafts(draftsRef.current); show(draftReturn.current);
     } finally { discarding.current.delete(draft.id); }
   }
   async function logout() {
@@ -429,14 +461,35 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   }
   function createDraft() {
     if (draftsLoading || draftsError) { show({ name: 'drafts' }); return; }
+    draftReturn.current = { name: 'drafts' };
     const initial = newDraft();
     initial.fields.observed_on = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
     void persist(initial).then(() => show({ name: 'draft', id: initial.id })).catch(error => setMessage(errorText(error)));
   }
 
+  async function openConversationDraft(key: string) {
+    if (profile.role !== 'farmer' || !online || draftsLoading || draftsError) throw new Error('Reconnect to open this report draft.');
+    const { draft: remote } = await api<{ draft: ServerDraft & { report?: { id: string } | null } }>(
+      owner, '/drafts/' + encodeURIComponent(key));
+    if (!current.current) return;
+    if (remote.report) { openCase(remote.report.id); return; }
+    await writing.current;
+    const own = getStored(key);
+    if (!own || (own.status === 'saved' && !own.pending && remote.version > own.version)) {
+      await useRemote(own, { ...remote, updated_at: remote.updated_at || new Date().toISOString() }, true);
+    } else if (own.status === 'saved' && own.pending && remote.version > own.version) {
+      await persist(() => getStored(key) === own && !draftBusy(key)
+        ? { ...own, status: 'conflict', error: 'The account copy has different edits. Compare the two versions.' } : undefined);
+    }
+    if (current.current) {
+      draftReturn.current = screen;
+      show({ name: 'draft', id: key });
+    }
+  }
+
   const draft = screen.name === 'draft' ? getStored(screen.id) : undefined;
-  const secondary = !navItems.some(item => item.name === screen.name);
-  return <>
+  const secondary = !navItems.some(item => item.name === screen.name) || (screen.name === 'conversations' && !!screen.incident);
+  return <FloatingControlSpace.Provider value={true}>
     <View style={{ backgroundColor: colors.glass, borderBottomWidth: 1, borderColor: colors.line, minHeight: 54,
       paddingHorizontal: 14, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       {secondary ? <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={backScreen}
@@ -452,6 +505,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       <Message text={message || 'Reconnect to open the case from this alert.'} error={!!message} />
       {!!notification && online && <Button label="Retry opening alert" tone="secondary" onPress={() => { setMessage(''); setRetryNotice(value => value + 1); }} />}
     </View>}
+    <View style={{ flex: 1 }}>
     {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
       openCase={openCase} openAdvisories={()=>show({name:'advisories'})} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
@@ -459,20 +513,28 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics owner={owner} online={online} admin={profile.role === 'administrator'} />}
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
       <ContentPage profile={profile} online={online} key={screen.name} type={screen.name} back={backScreen} />}
-    {screen.name === 'cases' && <IncidentList key={accessVersion} profile={profile} online={online} open={openCase} />}
-    {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion} />}
+    {screen.name === 'cases' && <IncidentList key={accessVersion + ':' + (screen.work || screen.status || '')}
+      profile={profile} online={online} open={openCase} work={screen.work} initialStatus={screen.status} />}
+    {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion}
+      openConversations={() => show({ name: 'conversations', incident: screen.id })} />}
+    {screen.name === 'conversations' && <ConversationList key={screen.incident || 'all'} profile={profile} online={online} incident={screen.incident}
+      open={id => show({ name: 'conversation', id, incident: screen.incident })} start={() => show({ name: 'newConversation' })} />}
+    {screen.name === 'newConversation' && profile.role === 'farmer' && <StartConversation profile={profile} online={online}
+      open={id => show({ name: 'conversation', id })} />}
+    {screen.name === 'conversation' && <ConversationView key={screen.id} profile={profile} online={online} id={screen.id}
+      accessVersion={accessVersion} openCase={openCase} openDraft={openConversationDraft} />}
     {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Title title="Saved drafts" /><Skeleton label="Unlocking drafts…" /></Page>
       : draftsError ? <Page><Title title="Saved drafts" /><Message text={draftsError} error />
         <Button label="Retry opening drafts" onPress={async () => {
           setDraftsLoading(true);
           try { const data = await loadDrafts(owner); draftsRef.current = data; setDrafts(data); setDraftsError(''); }
           catch (error) { setDraftsError(errorText(error)); } finally { setDraftsLoading(false); }
-        }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => show({ name: 'draft', id })} syncedCount={syncedCount} />)}
+        }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => { draftReturn.current = { name: 'drafts' }; show({ name: 'draft', id }); }} syncedCount={syncedCount} />)}
     {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress}
-      edit={changes => editDraft(draft.id, changes)} close={() => show({ name: 'drafts' })} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
+      edit={changes => editDraft(draft.id, changes)} close={() => show(draftReturn.current)} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={(current, remote) => useRemote(current, remote, true)} />}
-    {screen.name === 'inbox' && <Inbox key={accessVersion} owner={owner} online={online} openCase={openCase}
+    {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + (screen.scope || '')} owner={owner} online={online} openCase={openCase} initialScope={screen.scope}
       openAdvisory={id=>show({name:'advisories',id})} />}
     {screen.name === 'advisories' && <Page>
       <Title title="Agricultural advisories" />
@@ -489,15 +551,18 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       }} />}
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
+    <Bantay role={profile.role} navigate={goFromBantay} />
+    </View>
     {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
       marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: 740,
       borderRadius: 23, justifyContent: 'center' }}>
       {navItems.map((item,index) => {
         const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
+          || (item.name === 'conversations' && ['conversation','newConversation'].includes(screen.name))
           || (item.name === 'profile' && ['accounts','audit','privacy','terms'].includes(screen.name));
         return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
-          onPress={() => { navigationSound(index / Math.max(navItems.length-1,1)*2-1); show({ name: item.name }); }} style={{ flexBasis: width / fontScale < 280 ? '33%' : '20%', minHeight: 52,
+          onPress={() => { navigationSound(index / Math.max(navItems.length-1,1)*2-1); show({ name: item.name }); }} style={{ flexBasis: width / fontScale < 360 ? '33%' : (100 / navItems.length) + '%', minHeight: 52,
             gap: 4, paddingVertical: 5, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 17,
             backgroundColor: selected ? '#d3e9ae' : 'transparent' }}>
           <TabMotion selected={selected}>
@@ -509,7 +574,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         </Pressable>;
       })}
     </View>}
-  </>;
+  </FloatingControlSpace.Provider>;
 }
 
 function Root() {

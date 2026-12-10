@@ -50,20 +50,22 @@ function choices(data: Case, profile: Profile) {
   }
   return available;
 }
-export function IncidentList({ profile, online, open }: { profile: Profile; online: boolean; open: (id: string) => void }) {
+export function IncidentList({ profile, online, open, work, initialStatus }: {
+  profile: Profile; online: boolean; open: (id: string) => void; work?: 'unassigned' | 'unmatched'; initialStatus?: 'Submitted';
+}) {
   const t=useCopy();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('');
-  const useCache = profile.role==='farmer' && page===1 && !query && !status;
+  const [status, setStatus] = useState<string>(initialStatus || '');
+  const useCache = profile.role==='farmer' && page===1 && !query && !status && !work;
   const cache = useResource(() => !online && useCache ? loadCache<Incident[]>(profile.id,'farmer-reports',24*60*60_000).catch(() => undefined)
     : Promise.resolve(undefined),[profile.id,online,useCache]);
   const result = useResource(async signal => {
     if (!online) return;
     try {
       const value = await api<{ incidents: Incident[]; pages: number }>(profile.id,
-        '/incidents?' + new URLSearchParams({ page:String(page), status, q:query }).toString(), { signal });
+        '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
       return value;
@@ -71,10 +73,11 @@ export function IncidentList({ profile, online, open }: { profile: Profile; onli
       if (useCache && error instanceof ApiError && [401,403,404].includes(error.status)) void clearCache(profile.id,'farmer-reports');
       throw error;
     }
-  }, [profile.id, page, query, status, online]);
+  }, [profile.id, page, query, status, online, work]);
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+    {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
     {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
       : 'Connect to load reports. Saved drafts remain available on this device.'} />}
     {!online && cache.data?.data.map(item => <Card key={item.id} title={item.reference_number}>
@@ -167,7 +170,9 @@ function CaseThumbnail({ owner, uri }: { owner:string; uri:string }) {
     style={{ width:76,height:76,borderRadius:13,backgroundColor:colors.sage }} />;
 }
 
-export function CaseView({ profile, id, online, refreshVersion }: { profile: Profile; id: string; online: boolean; refreshVersion: number }) {
+export function CaseView({ profile, id, online, refreshVersion, openConversations }: {
+  profile: Profile; id: string; online: boolean; refreshVersion: number; openConversations: () => void;
+}) {
   const detail = useResource(async signal => {
     if (online) return api<Case>(profile.id, '/incidents/' + id, { signal });
   }, [profile.id, id, online, refreshVersion]);
@@ -191,6 +196,7 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
       <Title title={incident.reference_number} subtitle={incident.crop + ' · ' + incident.location.label} />
       <StatusPill status={incident.status} />
       <Text style={s.muted}>Reported {dateText(incident.created_at)}</Text>
+      <Button label="Report conversations" tone="secondary" icon="chat" onPress={openConversations} />
       </View></View>
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
