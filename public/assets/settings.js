@@ -157,13 +157,14 @@ export function renderNotifications(main) {
       <button class="button outline" id="read-all" type="button" disabled>Mark all as read</button></div></div>
       <div class="field"><label for="inbox-scope">Inbox category</label><select id="inbox-scope">
       <option value="">All updates</option><option value="reports">My reports</option><option value="updates">Updates</option>
-      <option value="announcements">Announcements</option></select></div>
+      <option value="announcements">Announcements</option><option value="farmer-replies">Farmer replies</option></select></div>
       <p id="notification-feedback"  class="notice" role="status" hidden></p><div id="notifications-feed" aria-live="polite"></div></section>`;
   const feed = main.querySelector('#notifications-feed');
   const feedback = main.querySelector('#notification-feedback');
   const all = main.querySelector('#read-all');
   const scope = main.querySelector('#inbox-scope');
-  scope.value = new URLSearchParams(location.search).get('scope') === 'announcements' ? 'announcements' : '';
+  const requestedScope = new URLSearchParams(location.search).get('scope');
+  if ([...scope.options].some(option => option.value === requestedScope)) scope.value = requestedScope;
   scope.addEventListener('change', () => { page = 1; load(); });
   let page = 1;
   async function load() {
