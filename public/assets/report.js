@@ -1,5 +1,5 @@
 import { api, busy, confirmAction, escapeHtml, fieldErrors, icon, loading, notice } from './ui.js';
-import { loadCaraga, barangayNamePattern, normalizePlace } from './location-data.js';
+import { loadCaraga } from './location-data.js';
 import { bindLocationPicker, locationFields } from './location-picker.js';
 import { mountCamera } from './camera.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
@@ -39,15 +39,14 @@ function textArea(name, options = '') {
 
 function photoError(files) { return mediaProblem(files); }
 
-function validation(values, files, today, step) {
+function validation(values, files, today, step, picker) {
   const errors = {};
   if (step !== 1) {
     if (!values.barangay_id) {
       if (!values.province_code) errors.province_search = 'Choose a Caraga province or the City of Butuan.';
       if (!values.municipality_code) errors.municipality_search = 'Choose a city or municipality.';
-      if (!barangayNamePattern.test(values.barangay_name) || !normalizePlace(values.barangay_name)) {
-        errors.barangay_name = 'Enter a barangay name using 2 to 120 characters.';
-      }
+      const addressError = picker.error();
+      if (addressError) errors.barangay_name = addressError;
     }
     if (values.crop.trim().length < 2) errors.crop = 'Enter a crop name.';
     if (!values.observed_on || values.observed_on < '1900-01-01' || values.observed_on > today) errors.observed_on = 'Choose a date on or before today.';
@@ -244,8 +243,10 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       const facts = [['Location', picker.label()],
         ...Object.entries(fields).map(([key, label]) => [label, draft.values[key]]),
         ['Attachments', mediaPicker.names.join(', ') || 'No attachments']];
+      const note = draft.values.barangay_id ? '' : picker.verificationNote();
       form.querySelector('#report-review').innerHTML = '<dl>' + facts.filter(([,value]) => value)
-        .map(([label,value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd' + (value === 'No attachments' ? '' : ' data-user-content') + '>' + escapeHtml(value) + '</dd></div>').join('') + '</dl>';
+        .map(([label,value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd' + (value === 'No attachments' ? '' : ' data-user-content') + '>' + escapeHtml(value) + '</dd></div>').join('') + '</dl>'
+        + (note ? '<p class="notice warning">' + escapeHtml(note) + '</p>' : '');
     }
     if (focus) sections[step].querySelector('legend').focus();
   }
@@ -372,7 +373,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     if (submitting) return;
     notice(feedback);
     await updateDraft();
-    const errors = validation(draft.values, mediaPicker.files, today, step);
+    const errors = validation(draft.values, mediaPicker.files, today, step, picker);
     if (Object.keys(errors).length) {
       if (step === 2) showStep(firstStep.includes(Object.keys(errors)[0]) ? 0 : 1, false);
       fieldErrors(form, errors); notice(feedback, 'Check the marked fields.', 'error'); return;

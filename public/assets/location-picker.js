@@ -1,5 +1,6 @@
 import { escapeHtml, icon } from './ui.js';
-import { barangayNamePattern, locationGroups, municipalityOptions, normalizePlace, resolveBarangay } from './location-data.js';
+import { barangayNameRequired, barangayVerificationNote, inspectBarangay, locationGroups,
+  municipalityOptions, normalizePlace, resolveBarangay } from './location-data.js';
 
 function field(name, label, placeholder, hint = '') {
   return `<div class="field location-field">
@@ -34,6 +35,9 @@ function attachCombobox(form, name, { entries = [], selectedCode, value, manual 
   const list = document.getElementById(input.getAttribute('aria-controls'));
   const clear = form.querySelector('[data-clear="' + name + '"]');
   let selected = entries.find((entry) => entry.code === selectedCode) || null;
+  if (manual && value && normalizePlace(value) !== normalizePlace(selected?.name)) {
+    selected = resolveBarangay(entries, value);
+  }
   let shown = [];
   let active = -1;
   input.value = selected?.name || value || '';
@@ -50,8 +54,9 @@ function attachCombobox(form, name, { entries = [], selectedCode, value, manual 
     const query = normalizePlace(input.value);
     const terms = query ? query.split(' ') : [];
     shown = entries.filter(({ name }) => terms.every((term) => normalizePlace(name).includes(term))).slice(0, 10);
-    if (manual && !selected && query && barangayNamePattern.test(input.value.trim())) {
-      shown.push({ code: null, name: input.value.trim(), manual: true });
+    if (manual && !selected && query) {
+      const address = inspectBarangay(entries, input.value);
+      if (!address.error && !address.incomplete) shown.push({ code: null, name: address.name, manual: true });
     }
     list.replaceChildren(...shown.map((entry, index) => {
       const option = document.createElement('li');
@@ -147,12 +152,15 @@ export function bindLocationPicker(form, catalog, values, legacy) {
   let cityCode = cities.some((item) => item.code === values.municipality_code) ? values.municipality_code : '';
   const inCity = (code) => catalog.barangays.filter((entry) => entry.municipalityCode === code);
 
+  const address = () => inspectBarangay(inCity(cityCode), barangay.input.value, barangay.selected?.code);
+  function verificationNote(place = address()) {
+    if (!cityCode || place.error || place.incomplete || place.match) return '';
+    return barangayVerificationNote(catalog.barangays, cityCode, place.name);
+  }
   function updateStatus() {
-    const name = barangay.input.value.trim();
-    const message = cityCode && barangayNamePattern.test(name) && normalizePlace(name)
-      ? barangay.selected ? 'PSGC match: ' + barangay.selected.name + '. The map uses the approximate barangay area.'
-        : 'This name will be sent for location verification.'
-      : '';
+    const place = address();
+    const message = !cityCode || !place.name ? '' : place.error || (place.incomplete ? barangayNameRequired
+      : place.match ? 'PSGC match: ' + place.name + '. The map uses the approximate barangay area.' : verificationNote(place));
     if (result.textContent !== message) result.textContent = message;
     result.hidden = !message;
   }
@@ -201,6 +209,11 @@ export function bindLocationPicker(form, catalog, values, legacy) {
   });
 
   return {
+    verificationNote,
+    error() {
+      const place = address();
+      return place.error || (place.incomplete ? barangayNameRequired : '');
+    },
     values() {
       return {
         barangay_id: legacy ? String(legacy.id) : '',
@@ -212,8 +225,7 @@ export function bindLocationPicker(form, catalog, values, legacy) {
     label() {
       if (legacy) return legacy.name + ' (earlier reporting area)';
       const place = barangay.selected?.name || barangay.input.value.trim();
-      return [place, city.selected?.name, city.selected?.provinceCode ? group.selected?.name : null].filter(Boolean).join(' · ')
-        + (barangay.selected ? '' : ' (location for verification)');
+      return [place, city.selected?.name, city.selected?.provinceCode ? group.selected?.name : null].filter(Boolean).join(' · ');
     },
   };
 }

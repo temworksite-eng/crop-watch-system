@@ -1814,4 +1814,19 @@ export const interfaceTranslations = [
   ["· Street tiles and geographic data.", "· Street tile at geographic na data.", "· Mga tile sa kalye ug datos sa geograpiya."],
   ["← All advisories", "← Lahat ng payo", "← Tanang advisory"],
   ["← Back to Knowledge Center", "← Bumalik sa Knowledge Center", "← Balik sa Knowledge Center"],
+  [
+    "Enter the barangay name or choose it from the list.",
+    "Ilagay ang pangalan ng barangay o pumili mula sa listahan.",
+    "Isulod ang ngalan sa barangay o pagpili gikan sa listahan.",
+  ],
+  [
+    "This barangay name appears in another municipality. Check the selected city or municipality before sending it for verification.",
+    "May barangay na may ganitong pangalan sa ibang munisipalidad. Suriin ang napiling lungsod o munisipalidad bago ipadala para sa beripikasyon.",
+    "Adunay barangay nga sama niini og ngalan sa laing lungsod. Susiha ang napiling dakbayan o lungsod sa dili pa kini ipadala alang sa pagberipika.",
+  ],
+  [
+    "Choose a barangay suggestion for the selected city, or clear the selection and type its name.",
+    "Pumili ng mungkahing barangay para sa napiling lungsod o munisipalidad, o alisin ang napili at i-type ang pangalan.",
+    "Pagpili og gisugyot nga barangay sa napiling dakbayan o lungsod, o tangtanga ang napili ug i-type ang ngalan.",
+  ],
 ];
