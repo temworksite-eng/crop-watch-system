@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import multer from 'multer';
 import sharp from 'sharp';
 import { HttpError } from './errors.js';
+import { uploadOrExisting } from './media-helpers.js';
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -46,11 +47,7 @@ export async function encodePhoto(file) {
 }
 
 export async function storePhoto(bucket, path, bytes) {
-  const { error } = await bucket.upload(path, bytes, { contentType: 'image/webp', upsert: false });
-  if (!error) return;
-  // A duplicate click or a lost response can leave the exact same private object.
-  const { data, error: lookupError } = await bucket.info(path);
-  if (lookupError || !data) {
+  if (!await uploadOrExisting(bucket, path, bytes, 'image/webp')) {
     throw invalidPhoto('The photo could not be uploaded. Keep it attached and try submitting again.', 503);
   }
 }

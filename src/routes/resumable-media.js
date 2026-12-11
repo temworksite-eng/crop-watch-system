@@ -2,22 +2,17 @@ import { Router, raw } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { HttpError, mutationData } from '../errors.js';
 import { requireContact } from '../contact.js';
-import { validateMedia } from '../media.js';
+import { validateMedia, MAX_VIDEO_BYTES } from '../media.js';
+import { attachmentName, isMediaType, uploadOrExisting } from '../media-helpers.js';
 import { roleRequired } from '../middleware/session.js';
-import { digest } from '../photos.js';
+import { digest, MAX_PHOTO_BYTES } from '../photos.js';
 import { isUuid } from '../validation.js';
 import { stageValidatedMedia } from './media.js';
 
 export const QUARANTINE = 'cropwatch-upload-quarantine';
 export const PART_BYTES = 1024 ** 2;
-const allowed = new Set(['image/jpeg','image/png','image/webp','video/mp4','video/webm']);
 export const partKey = (owner,id,part) => owner + '/' + id + '/' + part;
 const reportStatus = row => ({ next_part:row.next_part, chunk_bytes:PART_BYTES, ...(row.media_id ? { media_id:row.media_id } : {}) });
-
-function readName(value) {
-  const name = typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g,'').slice(0,120) : '';
-  return name || 'Attachment';
-}
 
 export function resumableMediaRoutes(clients, requireSession) {
   const router = Router();
@@ -34,10 +29,10 @@ export function resumableMediaRoutes(clients, requireSession) {
   }));
   router.post('/media/resume/:id',requireSession,actor,requireContact,limit,validate,async (req,res) => {
     const { scope, size, type, name } = req.body ?? {};
-    if (!isUuid(scope) || !allowed.has(type) || !Number.isInteger(size) || size<1 || size>PART_BYTES*(type.startsWith('image/')?5:20)) {
+    if (!isUuid(scope) || !isMediaType(type) || !Number.isInteger(size) || size<1 || size>(type.startsWith('image/') ? MAX_PHOTO_BYTES : MAX_VIDEO_BYTES)) {
       throw new HttpError(422,'Choose a valid attachment and draft.');
     }
-    res.json(reportStatus(await change(req,'open',{ scope,size,type,name:readName(name) })));
+    res.json(reportStatus(await change(req,'open',{ scope,size,type,name:attachmentName(name) })));
   });
   router.put('/media/resume/:id/parts/:part',requireSession,actor,requireContact,limit,validate,
     raw({ limit:PART_BYTES, type:'application/octet-stream' }),async (req,res) => {
@@ -49,10 +44,8 @@ export function resumableMediaRoutes(clients, requireSession) {
       const pending = await change(req,'reserve',details);
       if (pending.next_part>part) return res.json(reportStatus(pending));
       const bucket = clients.service.storage.from(QUARANTINE);
-      const result = await bucket.upload(key,req.body,{ contentType:'application/octet-stream',upsert:false });
-      if (result.error) {
-        const info = await bucket.info(key);
-        if (info.error || !info.data) throw new HttpError(503,'This part could not be stored. Retry the same attachment.');
+      if (!await uploadOrExisting(bucket, key, req.body, 'application/octet-stream')) {
+        throw new HttpError(503,'This part could not be stored. Retry the same attachment.');
       }
       res.json(reportStatus(await change(req,'commit',details)));
     });
