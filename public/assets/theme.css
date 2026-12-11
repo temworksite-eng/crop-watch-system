@@ -287,8 +287,7 @@ html[data-motion="on"] :is(button,a):active .jiggicon { animation: cropwatch-pre
   .public-header .glass-drop { position: static; }
   .public-header .glass-drop-panel, .public-header .glass-explore .glass-drop-panel { right: 5px; top: calc(100% + 5px); }
   .public-header .glass-explore .glass-drop-panel { width: min(470px, calc(100vw - 58px)); }
-  .public-main { padding-top: 139px; }
-  .account-page .account-layout { padding-top: 139px; }
+  .public-main, .account-page .account-layout { padding-top: 139px; }
 }
 @media (max-width: 470px) {
   .public-header .glass-nav > a { text-align: center; max-width: none; }
@@ -297,7 +296,6 @@ html[data-motion="on"] :is(button,a):active .jiggicon { animation: cropwatch-pre
   .public-header .glass-explore .glass-drop-panel { grid-template-columns: minmax(0, 1fr); }
 }
 
-#knowledge-results { margin-top: 1rem; }
 .case-table { width: 100%; border-collapse: collapse; text-align: start; }
 .case-table :is(td, th) { border-bottom: 1px solid var(--line); padding: .64rem .5rem; text-align: start; overflow-wrap: anywhere; }
 .case-table th { color: var(--muted); font-size: .78rem; }

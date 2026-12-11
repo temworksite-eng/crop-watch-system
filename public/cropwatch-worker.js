@@ -4,7 +4,7 @@ const genericCopy = new Set([
   'Buksan ang inbox para makita ang bagong abiso.',
   'Ablihi ang inbox aron makita ang bag-ong pahibalo.',
 ]);
-const reportCache = 'cropwatch-report-2.1.1-16-conversations-bantay';
+const reportCache = 'cropwatch-report-2.1.1-16-conversations-bantay-frontend';
 const workShell = '/cropwatch-offline-report';
 const safeAssets = new Set([
   '/assets/styles.css?v=2', '/assets/theme.css', '/assets/usability.css', '/assets/communication.css',

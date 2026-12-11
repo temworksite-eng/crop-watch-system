@@ -1,5 +1,4 @@
-import { api, busy, dateMarkup, escapeHtml, loading, notice, roleLabels } from './ui.js';
-import { pageControls, workHeading } from './settings.js';
+import { api, busy, dateMarkup, escapeHtml, loading, notice, roleLabels, pageControls, workHeading } from './ui.js';
 
 const roleChoices = [['farmer', 'Farmer'], ['technician', 'Agricultural technician'], ['administrator', 'Administrator']];
 const options = (entries) => entries.map(([id, name]) => '<option value="' + id + '">' + name + '</option>').join('');

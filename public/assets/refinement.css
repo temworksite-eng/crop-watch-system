@@ -46,8 +46,7 @@
  .account-page:has(form[data-mode=register]) .account-story { min-width: 0; }
 }
 @media(max-width:1000px) {
- .workspace .mobile-work-actions { display: none; }
- .workspace .workspace-menu .primary-work-link { display: none; }
+ .workspace .mobile-work-actions, .workspace .workspace-menu .primary-work-link { display: none; }
  .profile-mobile-shortcuts { display: grid; gap: .2rem; }
  .profile-mobile-shortcuts a { display: flex; gap: .65rem; align-items: center; border-radius: 9px; }
  .profile-desktop-dashboard { display: none; }
@@ -137,8 +136,8 @@ input[type=password]::-ms-reveal, input[type=password]::-ms-clear { display: non
 .dictation-mic {
   display: grid; place-items: center; min-width: 44px; min-height: 44px;
   border: 1px solid #9bad9e; border-radius: 50%; background: #fdfef8; color: #214631;
+  position: absolute; inset: auto .45rem .45rem auto; cursor: pointer;
 }
-.dictation-mic { position: absolute; inset: auto .45rem .45rem auto; cursor: pointer; }
 .dictation-mic[aria-pressed=true] { background: #f6e4de; color: #833a31; }
 .account-page .account-layout { align-items: stretch; }
 .account-card > :is(.eyebrow,h1,h1+p,.account-link) { text-align: center; }
