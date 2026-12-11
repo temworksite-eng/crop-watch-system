@@ -1,5 +1,5 @@
 import './display.js';
-import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths, primaryWorkLinks, workLinksMarkup } from './ui.js';
 import { getLanguage, initializeLanguage, saveLanguage } from './i18n.js';
 import { avatar } from './profiles.js';
 import { label } from './locale.js';
@@ -75,11 +75,7 @@ function headerMarkup(profile, pending) {
     ${drop('profile', `${avatar(profile)}
       <span class="profile-button-name" data-user-content>${escapeHtml(profile.full_name)}</span><span class="visually-hidden">Account menu</span>${icon('chevron')}`,
       `<div class="drop-identity"><strong data-user-content>${escapeHtml(profile.full_name)}</strong><span>${escapeHtml(roleLabels[profile.role])}</span></div>
-       <div class="profile-mobile-shortcuts">${[
-        [rolePaths[profile.role], l('dashboard'), 'dashboard'],
-        ...(profile.role === 'farmer' ? [['/farmer/report', l('reportShort'), 'plus'], ['/farmer/reports', l('reports'), 'reports']]
-          : [[rolePaths[profile.role]+'/reports', l('queue'), 'queue'], profile.role === 'administrator' ? ['/administrator/users', l('users'), 'user'] : ['/monitoring', l('map'), 'map']]),
-       ].map(([href,name,symbol])=>`<a href="${href}" ${path===href?'aria-current="page"':''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('')}</div>
+       <div class="profile-mobile-shortcuts">${workLinksMarkup(primaryWorkLinks(profile.role), path)}</div>
        <div class="profile-desktop-dashboard">${navLink(rolePaths[profile.role], l('dashboard'))}</div>${learn}${navLink('/profile', l('account'))}
        <button id="site-sign-out" type="button">${escapeHtml(l('signOut'))}</button>
        <p id="site-sign-out-message" class="notice" role="status" hidden></p>`, 'glass-profile')}`

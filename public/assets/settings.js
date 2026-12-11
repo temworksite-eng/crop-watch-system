@@ -1,19 +1,10 @@
-import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice, fieldErrors, roleLabels } from './ui.js';
+import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice, fieldErrors, roleLabels, workHeading, pageControls } from './ui.js';
 import { avatar, profileHeader, phoneLinks } from './profiles.js';
 import { applyLanguageLocally, getLanguage } from './i18n.js';
 import { notificationItems } from './site.js';
 import { mountWebPush } from './web-push.js';
 
-export function workHeading(title, description, label = 'Workspace') {
-  document.title = title + ' | CropWatch';
-  return `<div class="work-heading"><div><p class="eyebrow">${label}</p><h1>${title}</h1><p>${description}</p></div></div>`;
-}
-
-export function pageControls(page, pages, total) {
-  return `<div class="pager"><p>${total} records · Page ${page} of ${pages}</p><div class="button-row">
-    <button type="button" class="button outline" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Previous</button>
-    <button type="button" class="button outline" data-page="${page + 1}" ${page >= pages ? 'disabled' : ''}>Next</button></div></div>`;
-}
+export { workHeading, pageControls };
 
 export async function renderAccount(main, viewer, target = null) {
   if (target && target !== viewer.id) {

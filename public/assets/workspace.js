@@ -1,4 +1,4 @@
-import { escapeHtml, icon, roleLabels, rolePaths } from './ui.js';
+import { escapeHtml, icon, roleLabels, rolePaths, primaryWorkLinks, workLinksMarkup } from './ui.js';
 import { siteContext } from './site.js';
 import { label } from './locale.js';
 import { offlineOwner, recordOfflineOwner } from './report-vault.js';
@@ -22,16 +22,13 @@ function navigation(profile, language) {
     ] : []),
     ['/conversations', 'Conversations', 'message'], ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/advisories','Agricultural advisories','bell'], ['/support','Help and feedback','book'], ['/profile', l('account'), 'user'],
   ];
-  const primary = profile.role === 'farmer'
-    ? [[rolePaths[profile.role], l('dashboard'), 'dashboard'], ['/farmer/report', l('reportShort'), 'plus'], ['/farmer/reports', l('reports'), 'reports']]
-    : [[rolePaths[profile.role], l('dashboard'), 'dashboard'], [rolePaths[profile.role] + '/reports', l('queue'), 'queue'],
-      profile.role === 'administrator' ? ['/administrator/users', l('users'), 'user'] : ['/monitoring', l('map'), 'map']];
+  const primary = primaryWorkLinks(profile.role);
   primary.push(['/conversations', 'Messages', 'message'], ['/notifications', 'Alerts', 'bell']);
   const reportsPath = profile.role === 'farmer' ? '/farmer/reports' : rolePaths[profile.role] + '/reports';
   const active = path.startsWith('/incidents/') ? reportsPath : path;
   const sidebar = document.querySelector('#work-sidebar');
   sidebar.innerHTML = `<div class="side-inner"><p class="eyebrow">${escapeHtml(roleLabels[profile.role])}</p>
-    <nav class="mobile-work-actions" aria-label="${escapeHtml(l('primaryNavigation'))}">${primary.map(([href, name, symbol]) => `<a href="${href}" ${active === href ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('')}</nav>
+    <nav class="mobile-work-actions" aria-label="${escapeHtml(l('primaryNavigation'))}">${workLinksMarkup(primary, active)}</nav>
     <details class="workspace-menu"><summary>${escapeHtml(l('moreOptions'))} ${icon('chevron')}</summary>
     <nav aria-label="Workspace navigation">${links.map(([href, name, symbol]) => `<a class="side-link ${primary.some(([url]) => url === href) ? 'primary-work-link' : ''}" href="${href}" ${active === href ? 'aria-current="page"' : ''}>
       <span class="nav-icon">${icon(symbol)}</span> ${escapeHtml(name)}</a>`).join('')}</nav></details></div>`;

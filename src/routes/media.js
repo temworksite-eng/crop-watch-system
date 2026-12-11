@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { acceptMedia, validateMedia, MEDIA_BUCKET, proxyMedia } from '../media.js';
+import { attachmentName, uploadOrExisting } from '../media-helpers.js';
 import { requireContact } from '../contact.js';
 import { HttpError, dataOf, mutationData } from '../errors.js';
 import { isUuid } from '../validation.js';
@@ -33,12 +34,8 @@ export async function stageValidatedMedia(clients, owner, scope, incident, name,
     p_name: name, p_type: media.contentType, p_size: media.bytes.length, p_duration: media.duration,
   }));
   const bucket = clients.service.storage.from(MEDIA_BUCKET);
-  const result = await bucket.upload(row.object_path, media.bytes, { contentType: media.contentType, upsert: false });
-  if (result.error) {
-    const existing = await bucket.info(row.object_path);
-    if (existing.error || !existing.data) {
-      throw new HttpError(503, 'The upload did not finish. Keep this file selected and retry. Your report or case action has not been submitted.');
-    }
+  if (!await uploadOrExisting(bucket, row.object_path, media.bytes, media.contentType)) {
+    throw new HttpError(503, 'The upload did not finish. Keep this file selected and retry. Your report or case action has not been submitted.');
   }
   return { ...publicItem(row), ready: true };
 }
@@ -58,7 +55,7 @@ export function mediaRoutes(clients, requireSession) {
     if (!isUuid(key) || (incident && !isUuid(incident))) throw new HttpError(422, 'Reload this form before attaching files.');
     if (incident) await readCase(req, incident);
     const media = await validateMedia(req.file);
-    const name = (req.file.originalname || 'Attachment').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 120) || 'Attachment';
+    const name = attachmentName(req.file.originalname);
     res.status(201).json({ media: await stageValidatedMedia(clients, req.actor.id, key, incident, name, media) });
   });
   router.get('/media/stage', requireSession, async (req, res) => {

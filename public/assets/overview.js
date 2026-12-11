@@ -1,5 +1,5 @@
 import { mountGuide } from './support.js';
-import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge, pagerMarkup } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
 import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
@@ -277,9 +277,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
       }
       list.innerHTML = reportTable(result.incidents, profile.role);
       pager.hidden = false;
-      pager.innerHTML = `<p>${result.total} reports · Page ${result.page} of ${result.pages}</p>
-        <div class="button-row"><button class="button outline" data-page="${page - 1}" type="button" ${page <= 1 ? 'disabled' : ''}>Previous</button>
-        <button class="button outline" data-page="${page + 1}" type="button" ${page >= result.pages ? 'disabled' : ''}>Next</button></div>`;
+      pager.innerHTML = pagerMarkup(result.page, result.pages, result.total, 'reports', page);
     } catch (error) {
       if (request !== requestNumber) return;
       notice(feedback, error.message, 'error');

@@ -2,15 +2,16 @@ import multer from 'multer';
 import { Readable } from 'node:stream';
 import { encodePhoto, digest } from './photos.js';
 import { dataOf, HttpError } from './errors.js';
+import { isMediaType } from './media-helpers.js';
 
 export const MEDIA_BUCKET = 'cropwatch-case-media';
 export const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
-const types = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
 const invalid = (message, status = 422) => new HttpError(status, message, { media: message });
 export const acceptMedia = multer({ storage: multer.memoryStorage(),
   limits: { fileSize: MAX_VIDEO_BYTES, files: 1, fields: 4, fieldSize: 200, parts: 5 },
   fileFilter(req, file, done) {
-    done(types.includes(file.mimetype) ? null : invalid('Choose JPG, PNG, WebP, MP4, or WebM files.'), types.includes(file.mimetype));
+    const accepted = isMediaType(file.mimetype);
+    done(accepted ? null : invalid('Choose JPG, PNG, WebP, MP4, or WebM files.'), accepted);
   },
 }).single('file');
 
@@ -92,7 +93,7 @@ function webmDuration(bytes) {
   return value * (scale ? uint(bytes, scale) : 1000000) / 1e9;
 }
 export async function validateMedia(file) {
-  if (!file?.buffer?.length || !types.includes(file.mimetype)) throw invalid('Choose a supported image or video.');
+  if (!file?.buffer?.length || !isMediaType(file.mimetype)) throw invalid('Choose a supported image or video.');
   if (file.mimetype.startsWith('image/')) {
     const image = await encodePhoto(file);
     return { ...image, contentType: 'image/webp', extension: 'webp', duration: null };

@@ -1,27 +1,9 @@
 // Invoked by the database webhook and the Supabase retry schedule.
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { pushPreview } from '../../../src/push-preview.js';
+import { deliverPushJobs } from '../../../src/push.js';
 
 const encoder = new TextEncoder();
 const endpoint = 'https://exp.host/--/api/v2/push';
-const pause = (attempt: number) => Math.min(1800, 30 * 2 ** attempt);
-type Job = {
-  notification_id: string; device_id: string; lease: string; push_token: string;
-  ticket: string | null; attempts: number; locale: string; preview_type: string | null;
-};
-type Result = { status: string; id?: string; details?: { error?: string } };
-
-function outcome(item: Result | undefined, job: Job, receipt: boolean): [string, string | null, number] {
-  if (!item) return ['retry', null, 120];
-  if (item.status === 'ok') {
-    if (receipt) return ['finished', null, 30];
-    return typeof item.id === 'string' ? ['ticket', item.id, 900] : ['retry', null, 60];
-  }
-  if (item.details?.error === 'DeviceNotRegistered') return ['unregistered', null, 30];
-  if (item.details?.error === 'MessageTooBig') return ['failed', null, 30];
-  return ['retry', null, pause(job.attempts)];
-}
-
 Deno.serve(async (request) => {
   const key = Deno.env.get('CROPWATCH_DB_SECRET_KEY');
   // Older deployments already keep the database key in Vault. Derive a scoped
@@ -57,34 +39,7 @@ Deno.serve(async (request) => {
     return result.data;
   };
   try {
-    const jobs = await rpc('cw_mobile_push_preview_claim', { p_limit: 50 }) as Job[];
-    const sending = jobs.filter((job) => !job.ticket);
-    const checking = jobs.filter((job) => job.ticket);
-    const finish = (job: Job, [status, ticket, delay]: [string, string | null, number]) =>
-      rpc('cw_mobile_push_finish', { p_notification: job.notification_id, p_device: job.device_id,
-        p_lease: job.lease, p_result: status, p_ticket: ticket, p_delay: delay });
-    if (sending.length) {
-      let results: Result[] = [];
-      try {
-        const response = await expo('/send', sending.map((job) => ({
-          to: job.push_token, title: 'CropWatch',
-          body: pushPreview(job.preview_type, job.locale) ?? 'Open CropWatch to see an update.',
-          data: { notificationId: job.notification_id }, channelId: 'case-updates', priority: 'high', ttl: 3600,
-          collapseId: job.notification_id, tag: job.notification_id,
-        })));
-        if (Array.isArray(response) && response.length === sending.length) results = response;
-      } catch { console.warn('CropWatch push send will retry.'); }
-      await Promise.all(sending.map((job, index) => finish(job, outcome(results[index], job, false))));
-    }
-    if (checking.length) {
-      let results: Record<string, Result> = {};
-      try {
-        const response = await expo('/getReceipts', { ids: checking.map((job) => job.ticket) });
-        if (typeof response === 'object' && !Array.isArray(response)) results = response;
-      } catch { console.warn('CropWatch push receipt check will retry.'); }
-      await Promise.all(checking.map((job) => finish(job, outcome(results[job.ticket!], job, true))));
-    }
-    return Response.json({ processed: jobs.length });
+    return Response.json({ processed: await deliverPushJobs(rpc, expo) });
   } catch {
     console.error('CropWatch push delivery failed.');
     return new Response('Push delivery failed', { status: 500 });

@@ -1,5 +1,6 @@
 import { jiggicons } from './jiggicons.js';
 import { formatInterfaceDate } from './i18n.js';
+import { label } from './locale.js';
 export const statuses = ['Submitted', 'Under Review', 'Assigned', 'Under Investigation', 'Needs More Information', 'Verified', 'Resolved', 'Rejected', 'Closed'];
 export const roleLabels = { farmer: 'Farmer', administrator: 'MAO administrator', technician: 'Agricultural technician' };
 export const rolePaths = { farmer: '/farmer', administrator: '/administrator', technician: '/technician' };
@@ -153,3 +154,32 @@ export async function confirmAction(title, message, label = 'Confirm') {
   dialog.remove();
   return accepted;
 }
+
+export function primaryWorkLinks(role) {
+  return role === 'farmer'
+    ? [[rolePaths[role], label('dashboard'), 'dashboard'], ['/farmer/report', label('reportShort'), 'plus'], ['/farmer/reports', label('reports'), 'reports']]
+    : [[rolePaths[role], label('dashboard'), 'dashboard'], [rolePaths[role] + '/reports', label('queue'), 'queue'],
+      role === 'administrator' ? ['/administrator/users', label('users'), 'user'] : ['/monitoring', label('map'), 'map']];
+}
+
+
+export function workLinksMarkup(links, active) {
+  return links.map(([href,name,symbol])=>`<a href="${href}" ${active===href?'aria-current="page"':''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('');
+}
+
+
+export function workHeading(title, description, label = 'Workspace') {
+  document.title = title + ' | CropWatch';
+  return `<div class="work-heading"><div><p class="eyebrow">${label}</p><h1>${title}</h1><p>${description}</p></div></div>`;
+}
+
+export function pagerMarkup(page, pages, total, noun = 'records', current = page) {
+  return `<p>${total} ${noun} · Page ${page} of ${pages}</p><div class="button-row">
+    <button type="button" class="button outline" data-page="${current - 1}" ${current <= 1 ? 'disabled' : ''}>Previous</button>
+    <button type="button" class="button outline" data-page="${current + 1}" ${current >= pages ? 'disabled' : ''}>Next</button></div>`;
+}
+
+export function pageControls(page, pages, total) {
+  return '<div class="pager">' + pagerMarkup(page, pages, total) + '</div>';
+}
+
