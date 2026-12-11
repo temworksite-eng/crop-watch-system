@@ -223,7 +223,7 @@ if (header) {
   update();
   addEventListener('scroll', update, { passive: true });
 }
-function showBantay(profile, messengerUrl) {
+function showBantay(profile, messengerUrl, messengerDemo) {
   const href = '/assets/bantay.css';
   const stylesheet = document.querySelector(`link[rel="stylesheet"][href="${href}"]`);
   const ready = stylesheet?.sheet ? Promise.resolve() : new Promise((resolve, reject) => {
@@ -237,7 +237,7 @@ function showBantay(profile, messengerUrl) {
     }
   });
   void Promise.all([ready, import('./bantay.js')])
-    .then(([, { mountBantay }]) => mountBantay(profile, path, messengerUrl))
+    .then(([, { mountBantay }]) => mountBantay(profile, path, messengerUrl, messengerDemo))
     .catch(() => undefined);
 }
 
@@ -253,7 +253,7 @@ siteContext.then(context => {
   }
   if (profile) void import('./web-push.js').then(({reconcileBrowserPush}) => reconcileBrowserPush(profile.id)).catch(() => undefined);
   renderFooter(profile);
-  showBantay(profile, context.messengerUrl);
+  showBantay(profile, context.messengerUrl, context.messengerDemo);
 }).catch(() => {
   headerProfile = null;
   if (header) {
