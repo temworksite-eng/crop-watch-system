@@ -31,6 +31,22 @@ function messengerContact(value = '') {
   return 'https://m.me/' + page;
 }
 
+function bantayAiConfig(env) {
+  if (env.CROPWATCH_BANTAY_AI_FREE !== '1') return null;
+  const relay = env.CROPWATCH_BANTAY_RELAY_URL?.trim();
+  const secret = env.CROPWATCH_BANTAY_RELAY_SECRET?.trim();
+  if (relay || secret) {
+    const url = URL.parse(relay ?? '');
+    return url?.protocol === 'https:' && url.hostname.endsWith('.workers.dev')
+      && url.pathname === '/infer' && !url.username && !url.password
+      && !url.port && !url.search && !url.hash && /^[a-f\d]{64}$/.test(secret ?? '')
+      ? { relayUrl: url.href, relaySecret: secret } : null;
+  }
+  const account = env.CROPWATCH_BANTAY_CF_ACCOUNT_ID?.trim();
+  const token = env.CROPWATCH_BANTAY_CF_TOKEN?.trim();
+  return /^[a-f\d]{32}$/i.test(account ?? '') && token ? { account, token } : null;
+}
+
 export function readConfig(env = process.env) {
   const port = Number(env.PORT || 3000);
   const origin = new URL(env.APP_ORIGIN || `http://localhost:${port}`);
@@ -61,8 +77,6 @@ export function readConfig(env = process.env) {
   const proxyValue = env.CROPWATCH_TRUST_PROXY_HOPS ?? (env.RENDER === 'true' ? '1' : '0');
   if (!/^[0-2]$/.test(proxyValue)) throw new Error('CROPWATCH_TRUST_PROXY_HOPS must be 0, 1 or 2.');
   const trustedProxyHops = Number(proxyValue);
-  const bantayAccount = env.CROPWATCH_BANTAY_CF_ACCOUNT_ID?.trim();
-  const bantayToken = env.CROPWATCH_BANTAY_CF_TOKEN?.trim();
   const facebook = ready && env.ENABLE_FACEBOOK_AUTH === '1';
   return {
     port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,
@@ -71,8 +85,7 @@ export function readConfig(env = process.env) {
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
     browserPush: browserPushConfig(env),
-    bantayAi: env.CROPWATCH_BANTAY_AI_FREE === '1' && /^[a-f\d]{32}$/i.test(bantayAccount ?? '') && bantayToken
-      ? { account: bantayAccount, token: bantayToken } : null,
+    bantayAi: bantayAiConfig(env),
     dictationKey: env.CROPWATCH_DICTATION_API_KEY?.trim(),
   };
 }

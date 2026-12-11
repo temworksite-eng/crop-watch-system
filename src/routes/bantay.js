@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { resources } from '../../public/assets/resource-catalog.js';
@@ -76,9 +77,18 @@ async function modelReply(config, question, history, guide) {
     temperature: 0.2,
   });
   if (Buffer.byteLength(body) > 8192) return null;
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${config.account}/ai/run/${model}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
+  const headers = { 'Content-Type': 'application/json' };
+  let endpoint = config.relayUrl;
+  if (endpoint) {
+    const timestamp = String(Date.now());
+    headers['x-bantay-timestamp'] = timestamp;
+    headers['x-bantay-signature'] = createHmac('sha256', config.relaySecret).update(timestamp + '\n' + body).digest('hex');
+  } else {
+    endpoint = `https://api.cloudflare.com/client/v4/accounts/${config.account}/ai/run/${model}`;
+    headers.Authorization = `Bearer ${config.token}`;
+  }
+  const response = await fetch(endpoint, {
+    method: 'POST', headers,
     body, redirect: 'error', signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) return null;
