@@ -25,6 +25,7 @@ import { noticeTarget } from './routes/notice-target.js';
 import { normalizePhone } from './contact.js';
 import { trackResponseTraffic } from './response-traffic.js';
 import { allowedPushPreviews } from './push-preview.js';
+import { messengerAccount, messengerRpc, messengerWebhook } from './messenger/routes.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
@@ -76,6 +77,12 @@ export function createApp(config = readConfig()) {
   }));
   app.use(cookieParser(signingKey));
   app.use(auth.callbacks);
+  const demo = config.messengerDemo;
+  const messenger = demo ? messengerAccount(demo, messengerRpc(clients), requireSession, config.secure) : null;
+  if (demo) {
+    app.use('/webhooks/meta/messenger', messengerWebhook(demo, messengerRpc(clients)));
+    app.get('/messenger/connect', (_req, res) => file(res.set('Cache-Control', 'private, no-store'), 'messenger-connect.html'));
+  }
   app.get('/manifest.webmanifest', (_req,res) => {
     res.type('application/manifest+json');
     file(res,'manifest.webmanifest');
@@ -115,9 +122,10 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
-    conversationRoutes(clients, requireSession),
+    conversationRoutes(clients, requireSession, demo?.id),
     fieldRoutes(config, requireSession, clients),
   ];
+  if (messenger) mobile.use(messenger);
   mobile.use(...sharedApi);
   mobile.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
   app.use('/api/mobile', mobile);
@@ -136,6 +144,7 @@ export function createApp(config = readConfig()) {
   app.use('/api', auth.router);
   app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
+  if (messenger) app.use('/api', messenger);
   app.use('/api', ...sharedApi);
   app.use('/api', (req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
 

@@ -4100,6 +4100,51 @@
     "Pag-sign in o paghimo og account sa CropWatch aron magamit si Bantay."
   ],
   [
+    "Connect to demo Messenger",
+    "Kumonekta sa demo Messenger",
+    "Konektar sa demo Messenger"
+  ],
+  [
+    "Messenger delivery pending",
+    "Nakabinbin ang paghahatid sa Messenger",
+    "Gihulat pa ang pagpadala sa Messenger"
+  ],
+  [
+    "Sent to Messenger",
+    "Naipadala sa Messenger",
+    "Napadala sa Messenger"
+  ],
+  [
+    "Delivered in Messenger",
+    "Nakarating sa Messenger",
+    "Naabot sa Messenger"
+  ],
+  [
+    "Read in Messenger",
+    "Nabasa sa Messenger",
+    "Nabasa sa Messenger"
+  ],
+  [
+    "Available in CropWatch",
+    "Makikita sa CropWatch",
+    "Makita sa CropWatch"
+  ],
+  [
+    "Messenger delivery failed",
+    "Hindi naipadala sa Messenger",
+    "Napakyas ang pagpadala sa Messenger"
+  ],
+  [
+    "Messenger delivery unconfirmed",
+    "Hindi pa kumpirmado ang paghahatid sa Messenger",
+    "Wala pay kumpirmasyon sa pagpadala sa Messenger"
+  ],
+  [
+    "Expand chat",
+    "Palakihin ang chat",
+    "Palapda ang chat"
+  ],
+  [
     "Open Bantay",
     "Buksan si Bantay",
     "Ablihi si Bantay"

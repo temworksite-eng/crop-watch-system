@@ -5,6 +5,11 @@ const base = '/api/conversations';
 const inboxPath = '/conversations';
 const reportPath = id => '/incidents/' + encodeURIComponent(id);
 const threadPath = id => inboxPath + '?id=' + encodeURIComponent(id);
+const messengerDelivery = {
+  pending: 'Messenger delivery pending', done: 'Sent to Messenger', delivered: 'Delivered in Messenger',
+  read: 'Read in Messenger', restricted: 'Available in CropWatch', failed: 'Messenger delivery failed',
+  uncertain: 'Messenger delivery unconfirmed',
+};
 const messageLabels = { question: 'Request for more information', update: 'Farmer update' };
 
 function composer(start, farmer) {
@@ -136,12 +141,14 @@ async function renderInbox(main, profile, params) {
 function messageItem(message, profile, id) {
   const attachment = `${base}/${encodeURIComponent(id)}/photos/${encodeURIComponent(message.id)}`;
   const label = messageLabels[message.kind];
+  const delivery = messengerDelivery[message.messenger_status];
   return `<li class="conversation-message ${message.sender_id === profile.id ? 'conversation-message-own' : ''}">
     <div class="conversation-message-meta">
       <strong ${message.sender_name ? 'data-user-content' : ''}>${escapeHtml(message.sender_name || roleLabels[message.sender_role] || 'CropWatch participant')}</strong>
       ${dateMarkup(message.sent_at, true)}
     </div>
     ${label ? `<strong class="conversation-message-type">${label}</strong>` : ''}
+    ${delivery ? `<small class="muted">${delivery}</small>` : ''}
     ${message.body ? `<p data-user-content>${escapeHtml(message.body)}</p>` : ''}
     ${message.photo_name ? `<a class="conversation-photo" href="${attachment}" target="_blank" rel="noopener">
       <img src="${attachment}" alt="Photo shared in the conversation" loading="lazy"><span data-user-content>${escapeHtml(message.photo_name)}</span></a>` : ''}
@@ -200,7 +207,7 @@ async function renderThread(main, profile, id) {
   const markRead = () => api('/api/notifications/read', { method: 'POST', body: { conversationId: id }, redirectOnAuth: false })
     .then(() => dispatchEvent(new Event('cropwatch:notifications-read'))).catch(() => undefined);
   main.innerHTML = loading('Opening conversation…');
-  const { conversation, messages, more } = await api(endpoint);
+  const { conversation, messages, more, messenger_demo } = await api(endpoint);
   let current = conversation;
   const farmer = profile.role === 'farmer';
   const admin = profile.role === 'administrator';
@@ -224,20 +231,25 @@ async function renderThread(main, profile, id) {
   const organize = main.querySelector('[data-organize]');
   let oldest = messages[0]?.id;
   let loadingMessages = false;
+  let olderLoaded = false;
   const draw = items => items.map(message => messageItem(message, profile, id)).join('');
 
   function drawContext() {
     context.innerHTML = contextMarkup(current, profile);
     organize.innerHTML = admin ? organizationMarkup(current, technicians) : '';
   }
-  list.innerHTML = draw(messages);
+  let lastMarkup = draw(messages);
+  list.innerHTML = lastMarkup;
   drawContext();
   void markRead();
 
-  async function readMessages(older = false) {
+  async function readMessages(older = false, background = false) {
     if (loadingMessages) return;
-    loadingMessages = earlier.disabled = refresh.disabled = true;
-    notice(feedback);
+    loadingMessages = true;
+    if (!background) {
+      earlier.disabled = refresh.disabled = true;
+      notice(feedback);
+    }
     try {
       const data = await api(endpoint + (older ? '?before=' + encodeURIComponent(oldest) : ''));
       const changed = ['incident_id', 'status', 'draft_key', 'technician_id', 'technician_name']
@@ -245,20 +257,35 @@ async function renderThread(main, profile, id) {
       current = data.conversation;
       if (changed) drawContext();
       earlier.hidden = !data.more;
-      if (older) list.insertAdjacentHTML('afterbegin', draw(data.messages));
-      else {
-        list.innerHTML = draw(data.messages);
-        void markRead();
+      const markup = draw(data.messages);
+      if (older) {
+        list.insertAdjacentHTML('afterbegin', markup);
+        olderLoaded = true;
+      } else {
+        if (!background || lastMarkup !== markup) {
+          list.innerHTML = lastMarkup = markup;
+          void markRead();
+        }
+        if (!background) olderLoaded = false;
       }
       oldest = data.messages[0]?.id || oldest;
     } catch (error) {
       if (error.status === 404) { await renderConversations(main, profile); return; }
-      notice(feedback, error.message, 'error');
+      if (!background) notice(feedback, error.message, 'error');
     } finally {
       loadingMessages = earlier.disabled = refresh.disabled = false;
     }
   }
 
+  if (messenger_demo) {
+    const poll = setInterval(() => {
+      if (!refresh.isConnected) return clearInterval(poll);
+      if (!document.hidden && !olderLoaded && !organize.contains(document.activeElement) && !context.contains(document.activeElement)) {
+        void readMessages(false, true);
+      }
+    }, 7000);
+    addEventListener('pagehide', () => clearInterval(poll), { once: true });
+  }
   refresh.addEventListener('click', () => readMessages());
   earlier.addEventListener('click', () => readMessages(true));
   bindComposer(main.querySelector('.conversation-composer'), id, () => readMessages());

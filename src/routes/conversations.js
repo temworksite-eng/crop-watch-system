@@ -21,7 +21,7 @@ function checkedText(value, min, max, message) {
   return clean;
 }
 
-export function conversationRoutes(clients, requireSession) {
+export function conversationRoutes(clients, requireSession, demoPageId) {
   const router = Router();
   const administrator = roleRequired('administrator');
   const limit = rateLimit({ windowMs: 60_000, limit: 25, keyGenerator: req => req.actor.id,
@@ -40,7 +40,18 @@ export function conversationRoutes(clients, requireSession) {
   });
   router.get('/conversations/:id', requireSession, async (req, res) => {
     const before = req.query.before;
-    const data = await rpc(req, 'detail', { p_id: checkedId(req.params.id), p_before: before === undefined ? null : checkedId(before) });
+    const id = checkedId(req.params.id);
+    const data = await rpc(req, 'detail', { p_id: id, p_before: before === undefined ? null : checkedId(before) });
+    if (demoPageId) {
+      const statuses = await clients.service.rpc('cw_messenger_delivery', {
+        p_page: demoPageId, p_actor: req.actor.id, p_thread: id,
+      });
+      const delivery = new Map((statuses.data || []).map(row => [row.message_id, row.status]));
+      for (const message of data.messages) {
+        if (delivery.has(message.id)) message.messenger_status = delivery.get(message.id);
+      }
+      data.messenger_demo = true;
+    }
     const more = data.messages.length > 50;
     res.json({ ...data, messages: more ? data.messages.slice(1) : data.messages, more });
   });

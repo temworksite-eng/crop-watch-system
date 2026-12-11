@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, AppState, Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { randomUUID } from 'expo-crypto';
 import * as Picker from 'expo-document-picker';
@@ -14,6 +14,11 @@ import { uploadFile } from './sync';
 import { Text } from './Typography';
 import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, dateText, errorText, s, useResource } from './ui';
 
+const messengerDelivery = {
+  pending: 'Messenger delivery pending', done: 'Sent to Messenger', delivered: 'Delivered in Messenger',
+  read: 'Read in Messenger', restricted: 'Available in CropWatch', failed: 'Messenger delivery failed',
+  uncertain: 'Messenger delivery unconfirmed',
+};
 type Kind = 'message' | 'question' | 'update';
 type Conversation = {
   id: string; subject: string; farmer_name: string; updated_at: string;
@@ -23,9 +28,9 @@ type Conversation = {
 };
 type Entry = {
   id: string; sender_id: string | null; sender_name: string | null; body: string; kind: Kind;
-  sent_at: string; photo_name: string | null;
+  sent_at: string; photo_name: string | null; messenger_status?: keyof typeof messengerDelivery;
 };
-type Thread = { conversation: Conversation; messages: Entry[]; more: boolean };
+type Thread = { conversation: Conversation; messages: Entry[]; more: boolean; messenger_demo?: boolean };
 type ProfileProps = { profile: Profile; online: boolean };
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const kindLabels = { question: 'Request for more information', update: 'Farmer update' };
@@ -91,8 +96,31 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const [feedback, setFeedback] = useState('');
   const [draftBusy, setDraftBusy] = useState(false);
   const t = useCopy();
-  const current = online ? data.data : undefined;
+  const [recent, setRecent] = useState<Thread>();
+  const current = online && data.data ? recent ?? data.data : undefined;
+  useEffect(() => { setRecent(undefined); }, [accessVersion, online]);
+  const demo = data.data?.messenger_demo;
+  useEffect(() => {
+    if (!demo || !online || history || data.loading) return;
+    const signal = new AbortController();
+    let pending = false;
+    const timer = setInterval(async () => {
+      if (pending || AppState.currentState !== 'active') return;
+      pending = true;
+      try {
+        const result = await api<Thread>(profile.id, path, { signal: signal.signal });
+        if (!signal.signal.aborted) setRecent(result);
+      } catch (error) {
+        if (!signal.signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          setRecent(undefined);
+          data.refresh();
+        }
+      } finally { pending = false; }
+    }, 7000);
+    return () => { clearInterval(timer); signal.abort(); };
+  }, [demo, online, history, path, profile.id, data.loading]);
   function refresh() {
+    setRecent(undefined);
     setHistory(undefined);
     data.refresh();
   }
@@ -155,6 +183,7 @@ function ConversationMessage({ owner, path, entry }: { owner: string; path: stri
     <Text style={s.label}>{entry.sender_name || t('CropWatch participant')}</Text>
     <Text style={s.muted}>{dateText(entry.sent_at)}</Text>
     {entry.kind !== 'message' && <Text style={s.label}>{t(kindLabels[entry.kind])}</Text>}
+    {entry.messenger_status && <Text style={s.muted}>{t(messengerDelivery[entry.messenger_status])}</Text>}
     {!!entry.body && <Text style={s.text}>{entry.body}</Text>}
     {!!entry.photo_name && <ConversationPhoto owner={owner} path={path + '/photos/' + encodeURIComponent(entry.id)} name={entry.photo_name} />}
   </View>;

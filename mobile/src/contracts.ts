@@ -1,7 +1,7 @@
 import type { Language } from './copy';
 
 export type Role = 'farmer' | 'technician' | 'administrator';
-export type Profile = { id: string; full_name: string; role: Role; language?: Language; contactRequired?: boolean; avatar_updated_at?: string | null };
+export type Profile = { id: string; full_name: string; role: Role; language?: Language; contactRequired?: boolean; messengerDemo?: boolean; avatar_updated_at?: string | null };
 export type Account = {
   profile: Profile; email: string | null;
   preferences: { phone: string | null; language: 'en' | 'fil' | 'ceb'; case_updates: boolean };

@@ -58,7 +58,7 @@ function flowClient(clients, saved = []) {
 const confirmationPath = '/auth/confirmation/callback';
 const confirmationMessage = 'Check your inbox and spam folder. Open the latest confirmation link in this browser to finish signing up.';
 
-export async function startRegistration(res, config, clients, { name, email, password, phone }) {
+export async function startRegistration(res, config, clients, { name, email, password, phone }, target) {
   const { auth, verifiers } = flowClient(clients);
   const { data, error } = await auth.signUp({
     email, password, options: { data: { full_name: name, contact_phone: phone }, emailRedirectTo: config.origin + confirmationPath },
@@ -85,9 +85,9 @@ export async function startRegistration(res, config, clients, { name, email, pas
       .eq('id', data.user.id).maybeSingle());
     if (!profile) throw new HttpError(503, 'The account was created, but its CropWatch profile is unavailable. Contact the site administrator.');
     setSession(res, config, data.session);
-    return res.status(201).json({ next: '/dashboard' });
+    return res.status(201).json({ next: target || '/dashboard' });
   }
-  putTicket(res, config, 'confirmation', { verifiers: verifiers(), email }, flowWindow);
+  putTicket(res, config, 'confirmation', { verifiers: verifiers(), email, target }, flowWindow);
   res.status(201).json({ message: confirmationMessage });
 }
 
@@ -143,7 +143,8 @@ export function authFlowRoutes(config, clients, sessions, limit) {
     if (authUnavailable(error) || error?.status === 429) {
       throw accountError(error, 'CropWatch could not send another link yet. Wait a few minutes and try again.');
     }
-    if (!error) putTicket(res, config, 'confirmation', { verifiers: verifiers(), email }, flowWindow);
+    if (!error) putTicket(res, config, 'confirmation', { verifiers: verifiers(), email,
+      target: config.messengerDemo && req.body?.workspace?.messenger === 'connect' ? workspaceReturn(req.body.workspace) : undefined }, flowWindow);
     res.json({ message: 'If this address is awaiting confirmation, another link will arrive. Open it in this browser.' });
   });
 

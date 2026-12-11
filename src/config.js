@@ -1,3 +1,4 @@
+import { demoConfig } from './messenger/meta.js';
 import { browserPushConfig } from './web-push.js';
 
 const facebookPageHosts = new Set(['facebook.com', 'www.facebook.com', 'm.facebook.com', 'web.facebook.com', 'fb.com']);
@@ -65,6 +66,7 @@ export function readConfig(env = process.env) {
   return {
     port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
+    messengerDemo: demoConfig(env, origin.origin, ready),
     messengerUrl: messengerContact(env.CROPWATCH_MESSENGER_PAGE),
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),

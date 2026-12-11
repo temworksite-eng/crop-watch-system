@@ -11,7 +11,7 @@ test('new farmers confirm their password on both client and server', () => {
   assert.match(html, /name="confirm_password"[^>]+required/);
   assert.match(js, /mode === 'register' \|\| mode === 'reset-password'/);
   assert.match(route, /fields\.confirm_password/);
-  assert.match(route, /startRegistration\(res, config, clients, \{ name, email, password, phone \}\)/);
+  assert.match(route, /startRegistration\(res, config, clients, \{ name, email, password, phone \}, target\)/);
 });
 
 test('public signup ignores attempted staff roles', () => {

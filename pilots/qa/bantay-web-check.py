@@ -79,6 +79,14 @@ def launch(page):
     return panel
 
 
+def check_quick_reply_row(replies):
+    boxes = [button.bounding_box() for button in replies.all()]
+    assert len(boxes) == 3 and max(box['y'] for box in boxes) - min(box['y'] for box in boxes) < 1
+    assert min(box['height'] for box in boxes) >= 44
+    assert all(boxes[index]['x'] + boxes[index]['width'] <= boxes[index + 1]['x'] for index in range(2))
+    assert replies.first.locator('..').evaluate('row => row.scrollWidth <= row.clientWidth + 1')
+
+
 def press(panel, label, href):
     panel.get_by_role('button', name=label, exact=True).click()
     expect(panel.locator(f'a[href="{href}"]').last).to_be_visible()
@@ -119,6 +127,7 @@ def check_role(browser, role):
     assert panel.locator('img').evaluate('image => image.naturalWidth > 0')
     replies = panel.locator('.bantay-replies button')
     expect(replies).to_have_text(LABELS[role])
+    check_quick_reply_row(replies)
     messenger = panel.get_by_role('link', name='Message the agriculture office on Messenger Opens in a new tab')
     expect(messenger).to_have_attribute('href', MESSENGER)
     expect(messenger).to_have_attribute('target', '_blank')
@@ -127,6 +136,7 @@ def check_role(browser, role):
     for language, label in FIRST_REPLY[role].items():
         switch(page, language)
         expect(replies.first).to_have_text(label)
+        check_quick_reply_row(replies)
         assert all(translated != english for translated, english in zip(replies.all_text_contents(), LABELS[role]))
         expect(panel.locator('.bantay-messenger span').first).to_have_text({
             'fil': 'Magmensahe sa tanggapan ng agrikultura sa Messenger',
@@ -175,6 +185,25 @@ def check_role(browser, role):
     panel.get_by_role('button', name='Close Bantay').press('Escape')
     expect(panel).to_be_hidden()
     expect(page.get_by_role('button', name='Open Bantay')).to_be_focused()
+    page.set_viewport_size({'width': 1280, 'height': 820})
+    panel = launch(page)
+    resize = panel.get_by_role('button', name='Expand chat')
+    before = panel.bounding_box()
+    resize.click()
+    expect(resize).to_have_attribute('aria-pressed', 'true')
+    assert panel.bounding_box()['width'] > before['width']
+    resize.click()
+    expect(resize).to_have_attribute('aria-pressed', 'false')
+    assert panel.bounding_box()['width'] == before['width']
+    for size in ({'width': 320, 'height': 640}, {'width': 800, 'height': 360}, {'width': 768, 'height': 1024}):
+        page.set_viewport_size(size)
+        check_quick_reply_row(panel.locator('.bantay-replies button'))
+        expect(panel).to_be_in_viewport()
+        if size['width'] == 320:
+            height = panel.bounding_box()['height']
+            resize.click()
+            assert panel.bounding_box()['height'] > height
+            resize.click()
     page.set_viewport_size({'width': 1280, 'height': 820})
     if role != 'administrator':
         case_choices(page, role)
