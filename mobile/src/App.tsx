@@ -551,7 +551,9 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       }} />}
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
-    <Bantay role={profile.role} navigate={goFromBantay} />
+    <Bantay role={profile.role} navigate={goFromBantay} demoUrl={profile.messengerDemo
+      ? origin + '/messenger/connect' + (screen.name === 'conversation' ? '?thread=' + encodeURIComponent(screen.id) : '')
+      : undefined} />
     </View>
     {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,

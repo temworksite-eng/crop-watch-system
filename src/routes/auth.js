@@ -41,6 +41,7 @@ export function authRoutes(config, clients, sessions) {
     const facebook = clients ? await clients.facebookAvailable() : false;
     res.json({ profile, contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)),
       language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking),
+      ...(profile && config.messengerDemo ? { messengerDemo: true } : {}),
       ...(profile && config.messengerUrl ? { messengerUrl: config.messengerUrl } : {}) });
   });
 
@@ -73,7 +74,8 @@ export function authRoutes(config, clients, sessions) {
   router.post('/auth/register', limit, async (req, res) => {
     requireAccountsConfigured(clients);
     const { name, email, password, phone } = registrationInput(req.body);
-    await startRegistration(res, config, clients, { name, email, password, phone });
+    const target = config.messengerDemo && req.body?.workspace?.messenger === 'connect' ? workspaceReturn(req.body.workspace) : undefined;
+    await startRegistration(res, config, clients, { name, email, password, phone }, target);
   });
 
   router.post('/auth/sign-out', async (req, res) => {
