@@ -59,9 +59,14 @@ async function seal(account: string, label: string, bytes: Uint8Array) {
   return result.combined();
 }
 async function open(account: string, label: string, bytes: Uint8Array) {
-  return await aesDecryptAsync(AESSealedData.fromCombined(bytes), await deviceKey(account), {
+  const sealed = AESSealedData.fromCombined(bytes);
+  const plaintext = await aesDecryptAsync(sealed, await deviceKey(account), {
     additionalData: encode(label), output: 'bytes',
-  }) as Uint8Array;
+  });
+  const plaintextSize = sealed.combinedSize - sealed.ivSize - sealed.tagSize;
+  // Some Android crypto providers return the full output buffer, including unused bytes.
+  if (plaintext.byteLength < plaintextSize) throw new Error('The encrypted data is incomplete.');
+  return plaintext.subarray(0, plaintextSize);
 }
 async function protectFile(account: string, label: string, bytes: Uint8Array, destination: File) {
   const directory = destination.parentDirectory;
