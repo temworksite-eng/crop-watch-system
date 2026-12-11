@@ -10,6 +10,7 @@ import { HttpError } from './errors.js';
 import { createClients } from './supabase.js';
 import { dashboardPaths, requireSameOrigin, roleRequired, sessionReader } from './middleware/session.js';
 import { authRoutes } from './routes/auth.js';
+import { bantayRoutes } from './routes/bantay.js';
 import { profileRoutes } from './routes/profiles.js';
 import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
@@ -134,6 +135,7 @@ export function createApp(config = readConfig()) {
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
+  app.use('/api', bantayRoutes(config.bantayAi, clients?.service, requireSession));
   app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
   app.use('/api', ...sharedApi);

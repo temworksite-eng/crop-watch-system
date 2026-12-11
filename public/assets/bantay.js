@@ -106,6 +106,7 @@ function answerMarkup({ title, message, question, links = [] }) {
 export function mountBantay(profile, path, messengerUrl) {
   if (document.querySelector('.bantay')) return;
   const guide = profile && Object.hasOwn(guides, profile.role) ? guides[profile.role] : null;
+  const farmerChat = profile?.role === 'farmer';
   const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
   const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
   const messenger = guide && messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
@@ -121,7 +122,12 @@ export function mountBantay(profile, path, messengerUrl) {
       <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
         <div class="bantay-message"><p>${escapeHtml(guide?.welcome || guestWelcome)}</p></div></div>
       <div class="bantay-controls">${guide ? `<div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
-        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${messenger}`
+        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${farmerChat ? `
+        <form class="bantay-compose">
+          <label class="visually-hidden" for="bantay-question">Ask Bantay</label>
+          <input id="bantay-question" maxlength="500" placeholder="Ask about crops or reports…" autocomplete="off" required>
+          <button type="submit">Send</button>
+        </form>` : ''}${messenger}`
         : `<div class="bantay-auth"><a class="button primary" href="/sign-in">Sign in</a>
           <a class="button outline" href="/register">Create an account</a></div>`}</div>
     </section>`;
@@ -130,7 +136,17 @@ export function mountBantay(profile, path, messengerUrl) {
   const close = root.querySelector('.bantay-close');
   const log = root.querySelector('.bantay-log');
   const replies = [...root.querySelectorAll('[data-bantay-reply]')];
+  const composer = root.querySelector('.bantay-compose');
+  const input = composer?.querySelector('input');
+  const send = composer?.querySelector('button');
+  const history = [];
   let pending = false;
+
+  function setPending(waiting) {
+    pending = waiting;
+    replies.forEach(button => button.setAttribute('aria-disabled', String(waiting)));
+    if (send) send.disabled = waiting;
+  }
 
   function scrollToReply(element) {
     log.scrollTop = element.offsetTop;
@@ -147,8 +163,7 @@ export function mountBantay(profile, path, messengerUrl) {
   async function respond(index, existing) {
     if (pending) return;
     const [label, getAnswer] = guide.replies[index];
-    pending = true;
-    replies.forEach(button => button.setAttribute('aria-disabled', 'true'));
+    setPending(true);
     const bubble = existing || document.createElement('div');
     bubble.className = 'bantay-message';
     bubble.textContent = 'Checking CropWatch…';
@@ -169,11 +184,44 @@ export function mountBantay(profile, path, messengerUrl) {
         : `<p>${navigator.onLine ? 'Bantay could not load this information. Try again.' : 'You are offline. Reconnect and try again.'}</p>
           <button type="button" data-bantay-retry="${index}">Retry</button>`;
     } finally {
-      pending = false;
-      replies.forEach(button => button.removeAttribute('aria-disabled'));
+      setPending(false);
       scrollToReply(bubble);
     }
   }
+
+  composer?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (pending || !question) return;
+    setPending(true);
+    input.value = '';
+    input.focus();
+    const selection = document.createElement('p');
+    selection.className = 'bantay-message bantay-message-user';
+    selection.setAttribute('data-user-content', '');
+    selection.textContent = question;
+    const bubble = document.createElement('div');
+    bubble.className = 'bantay-message bantay-chat-answer';
+    bubble.textContent = 'Checking CropWatch…';
+    log.append(selection, bubble);
+    scrollToReply(bubble);
+    try {
+      const answer = await api('/api/bantay/chat', {
+        method: 'POST', redirectOnAuth: false, body: { question, history },
+      });
+      bubble.innerHTML = answerMarkup(answer);
+      history.push({ question, answer: answer.message });
+      if (history.length > 2) history.shift();
+    } catch (error) {
+      if (!input.value) input.value = question;
+      bubble.innerHTML = answerMarkup(error.status === 401
+        ? { message: 'Sign in again to keep chatting with Bantay.', links: [{ href: '/sign-in?reason=session', label: 'Sign in' }] }
+        : { message: error.message });
+    } finally {
+      setPending(false);
+      scrollToReply(bubble);
+    }
+  });
 
   launcher.addEventListener('click', () => setOpen(panel.hidden));
   close.addEventListener('click', () => setOpen(false));
