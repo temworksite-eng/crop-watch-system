@@ -85,3 +85,11 @@ sequenceDiagram
 | Web layout and Bantay behavior | `python pilots/qa/bantay-web-check.py` with Playwright and Chromium. Exercises narrow and desktop views, the three role shortcuts, layout expansion and restoration, farmer text, languages and the Messenger consent UI. Uses disposable HTTP fixtures. |
 | Android Build 17 | Run `npm ci`, `npm run check` and `npm run bundle:android` in `mobile/` on the separate Android branch. Run device and accessibility acceptance checks before distributing an APK. |
 | External acceptance | Pending access to the demonstration Page, Meta app and scoped credentials. No live Messenger calls, public pilot deployment or production data changes were part of this work. |
+
+## 7. Hosted demo Page cutover
+
+The hosted demo uses the existing signed Page callback and an empty D1 relay queue dedicated to production. The webhook verifies Meta's signature and Page ID before queueing. It calls the public CropWatch health endpoint to wake the Free Render service. The Node delivery loop authenticates to the relay and acknowledges events after the existing Supabase workflow processes them. If Render sleeps, queued deliveries may be delayed.
+
+Set `CROPWATCH_MESSENGER_RELAY_URL` and `CROPWATCH_MESSENGER_RELAY_TOKEN` alongside `CROPWATCH_MESSENGER_DEMO` and `CROPWATCH_META_PAGE_ID` in Render. The App Secret, Page access token and verification token remain in Cloudflare. Use separate queue bindings and relay tokens for staging and production. Production starts with empty Messenger tables and an empty relay. Keep the Meta app's test access restrictions in place until the public review and privacy requirements are met.
+
+To disconnect the hosted demo, disable `CROPWATCH_MESSENGER_DEMO` on Render and restore the Worker to its staging deployment if staging should resume. The existing staging and production Supabase data stay in their respective projects.
