@@ -7,6 +7,7 @@ const retentionMs = 15 * 60_000;
 const pagePattern = /^\d{1,32}$/;
 const relayPrefix = '/internal/messenger/';
 const graph = 'https://graph.facebook.com/v27.0';
+const metaAppId = '1201146818929881';
 
 async function digest(value) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)));
@@ -129,10 +130,34 @@ async function relay(request, url, env) {
     });
     const result = await response.json().catch(() => null);
     const graphError = result?.error;
+    if (response.ok && result?.id === status.pageId) {
+      return json({ ...status, pageTokenMatches: true, graphStatus: response.status });
+    }
+    const debugUrl = new URL(graph + '/debug_token');
+    debugUrl.searchParams.set('input_token', env.CROPWATCH_META_PAGE_TOKEN);
+    const diagnostic = await fetch(debugUrl, {
+      signal: AbortSignal.timeout(6500), redirect: 'manual',
+      headers: { Authorization: 'Bearer ' + metaAppId + '|' + env.CROPWATCH_META_APP_SECRET },
+    });
+    const detail = await diagnostic.json().catch(() => null);
+    const tokenInfo = detail?.data;
+    const debugError = detail?.error ?? tokenInfo?.error;
+    const tokenType = ['PAGE', 'USER', 'APP', 'CLIENT'].includes(tokenInfo?.type) ? tokenInfo.type : null;
+    const details = {
+      valid: tokenInfo?.is_valid === true,
+      pageMatches: tokenInfo?.profile_id === status.pageId,
+      appMatches: tokenInfo?.app_id === metaAppId,
+      canMessage: Array.isArray(tokenInfo?.scopes) && tokenInfo.scopes.includes('pages_messaging'),
+    };
     return json({
-      ...status, pageTokenMatches: response.ok && result?.id === status.pageId, graphStatus: response.status,
+      ...status, pageTokenMatches: diagnostic.ok && tokenType === 'PAGE' && Object.values(details).every(Boolean),
+      graphStatus: response.status,
       graphCode: Number.isInteger(graphError?.code) ? graphError.code : null,
       graphSubcode: Number.isInteger(graphError?.error_subcode) ? graphError.error_subcode : null,
+      debugStatus: diagnostic.status,
+      debugCode: Number.isInteger(debugError?.code) ? debugError.code : null,
+      debugSubcode: Number.isInteger(debugError?.error_subcode) ? debugError.error_subcode : null,
+      tokenType, ...details,
     });
   }
   if (url.pathname === relayPrefix + 'events' && request.method === 'GET') {
