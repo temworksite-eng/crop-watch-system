@@ -61,6 +61,8 @@ export function readConfig(env = process.env) {
   const proxyValue = env.CROPWATCH_TRUST_PROXY_HOPS ?? (env.RENDER === 'true' ? '1' : '0');
   if (!/^[0-2]$/.test(proxyValue)) throw new Error('CROPWATCH_TRUST_PROXY_HOPS must be 0, 1 or 2.');
   const trustedProxyHops = Number(proxyValue);
+  const bantayAccount = env.CROPWATCH_BANTAY_CF_ACCOUNT_ID?.trim();
+  const bantayToken = env.CROPWATCH_BANTAY_CF_TOKEN?.trim();
   const facebook = ready && env.ENABLE_FACEBOOK_AUTH === '1';
   return {
     port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,
@@ -69,6 +71,8 @@ export function readConfig(env = process.env) {
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
     browserPush: browserPushConfig(env),
+    bantayAi: env.CROPWATCH_BANTAY_AI_FREE === '1' && /^[a-f\d]{32}$/i.test(bantayAccount ?? '') && bantayToken
+      ? { account: bantayAccount, token: bantayToken } : null,
     dictationKey: env.CROPWATCH_DICTATION_API_KEY?.trim(),
   };
 }

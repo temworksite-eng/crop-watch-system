@@ -40,6 +40,13 @@ def mock_requests(route, actor, requests, messenger=MESSENGER):
     query = parse_qs(url.query)
     if url.path == '/api/context':
         return route.fulfill(json={'profile': actor, 'language': 'en', 'contactRequired': False, 'messengerUrl': messenger})
+    if url.path == '/api/bantay/chat':
+        assert route.request.method == 'POST' and actor['role'] == 'farmer'
+        data = route.request.post_data_json
+        requests.append((url.path, data))
+        message = 'How long have the rice leaves looked brown? <img src=x>'
+        return route.fulfill(json={'title': 'CropWatch guide', 'message': message,
+            'links': [{'href': '/knowledge/rice-leaf-symptoms', 'label': 'Document rice leaf symptoms'}]})
     if url.path in ENDPOINTS:
         requests.append((url.path, query))
     if route.request.resource_type == 'document' and url.path == '/notifications':
@@ -136,7 +143,24 @@ def check_role(browser, role):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     assert panel.bounding_box()['y'] + panel.bounding_box()['height'] < page.locator('.mobile-work-actions').bounding_box()['y']
 
+    chat = panel.get_by_role('textbox', name='Ask Bantay')
     if role == 'farmer':
+        question = 'The edges of my rice leaves are turning brown.'
+        expect(chat).to_be_visible()
+        chat.fill(question)
+        chat.press('Enter')
+        expect(panel.get_by_text(question)).to_be_visible()
+        expect(panel.get_by_text('How long have the rice leaves looked brown? <img src=x>')).to_be_in_viewport()
+        expect(panel.locator('.bantay-chat-answer img')).to_have_count(0)
+        expect(panel.get_by_role('link', name='Document rice leaf symptoms')).to_have_attribute('href', '/knowledge/rice-leaf-symptoms')
+        chat.fill('I noticed it yesterday.')
+        panel.get_by_role('button', name='Send', exact=True).click()
+        expect(panel.locator('.bantay-chat-answer')).to_have_count(2)
+        expect(panel.locator('.bantay-chat-answer').last).to_contain_text('How long')
+        typed = [data for path, data in requests if path == '/api/bantay/chat']
+        assert typed[0] == {'question': question, 'history': []}
+        assert typed[1]['history'][0]['question'] == question
+        expect(replies).to_have_text(LABELS[role])
         with context.expect_page() as opened:
             messenger.click()
         popup = opened.value
@@ -149,6 +173,7 @@ def check_role(browser, role):
         press(panel, 'Get help', '/conversations')
         expect(panel.locator('a[href="/knowledge"]')).to_be_visible()
     elif role == 'technician':
+        expect(chat).to_have_count(0)
         panel.get_by_role('button', name='Review my assignments', exact=True).click()
         expect(panel.get_by_text('Bantay could not load this information. Try again.')).to_be_visible()
         panel.get_by_role('button', name='Retry', exact=True).click()
@@ -162,6 +187,7 @@ def check_role(browser, role):
         expect(page.locator('#notifications-feed')).to_contain_text('Farmer replied')
         panel = launch(page)
     else:
+        expect(chat).to_have_count(0)
         press(panel, 'Review new reports', '/administrator/reports?status=Submitted&sort=newest')
         press(panel, 'Unassigned cases', '/administrator/reports?work=unassigned')
         press(panel, 'Check locations for verification', '/administrator/reports?work=unmatched')
@@ -215,7 +241,7 @@ if __name__ == '__main__':
                         }''')
                         expect(panel.get_by_role('link', name='Sign in', exact=True)).to_have_attribute('href', '/sign-in')
                         expect(panel.get_by_role('link', name='Create an account')).to_have_attribute('href', '/register')
-                        expect(panel.locator('.bantay-messenger, [data-bantay-reply]')).to_have_count(0)
+                        expect(panel.locator('.bantay-messenger, .bantay-compose, [data-bantay-reply]')).to_have_count(0)
                     visitor.close()
                 visitor = browser.new_page(reduced_motion='reduce')
                 visitor.goto(HOST + '/')
@@ -225,4 +251,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('Bantay guest sign-in gate, pulse, responsive layout, role shortcuts, languages, and keyboard closing passed.')
+    print('Bantay guest sign-in gate, pulse, responsive layout, typed farmer chat, role shortcuts, languages, and keyboard closing passed.')

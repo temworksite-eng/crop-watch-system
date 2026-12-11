@@ -65,6 +65,12 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   const post = (origin) => fetch(base + '/api/auth/sign-in', { method: 'POST', headers: { origin } });
   assert.equal((await post('https://other.example')).status, 403);
   assert.equal((await post(config.origin)).status, 503);
+  const chat = origin => fetch(base + '/api/bantay/chat', {
+    method: 'POST', headers: { origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'Can I send a photo?' }),
+  });
+  assert.equal((await chat(config.origin)).status, 401);
+  assert.equal((await chat('https://other.example')).status, 403);
 });
 
 test('public bandwidth savings preserve response bytes, cache updates and video ranges', async (t) => {

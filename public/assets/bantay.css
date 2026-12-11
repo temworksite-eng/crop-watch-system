@@ -144,6 +144,35 @@
   overflow: auto;
   padding: .55rem .7rem;
 }
+.bantay-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: .4rem;
+  padding: .5rem .7rem;
+  border-top: 1px solid #e0e9dd;
+}
+.bantay-compose input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .45rem .6rem;
+  border: 1px solid #aac2a8;
+  border-radius: 8px;
+  background: #fffef7;
+  color: #214c35;
+}
+.bantay-compose button {
+  min-width: 52px;
+  padding: .35rem .6rem;
+  border: 1px solid #194b36;
+  border-radius: 8px;
+  background: #194b36;
+  color: #fffef7;
+  font-weight: 800;
+}
+.bantay-compose button:disabled { opacity: .65; cursor: wait; }
+.bantay-chat-answer > p { white-space: pre-line; }
 .bantay-messenger {
   display: flex;
   align-items: center;
@@ -179,7 +208,7 @@
 
 @media (max-width: 1000px) {
   .workspace .bantay { --bantay-bottom: calc(5.1rem + env(safe-area-inset-bottom, 0px)); }
-  .workspace:has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus) .bantay {
+  .workspace:has(:is(input:not([type=checkbox],[type=radio],#bantay-question), textarea, [contenteditable=true]):focus) .bantay {
     --bantay-bottom: max(var(--bantay-inset), env(safe-area-inset-bottom, 0px));
   }
 }
