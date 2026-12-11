@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { bantayRoutes } from '../src/routes/bantay.js';
 import { readConfig } from '../src/config.js';
+import bantayWorker from '../workers/bantay-ai.js';
 
 test('Bantay answers typed farmer questions with or without a reserved AI call', async (t) => {
   let reservation = false;
@@ -13,7 +15,23 @@ test('Bantay answers typed farmer questions with or without a reserved AI call',
   let reservations = 0;
   let providerCalls = 0;
   const fetchHttp = globalThis.fetch;
+  const config = { account: 'a'.repeat(32), token: 'fixture' };
+  const relayUrl = 'https://bantay.example.workers.dev/infer';
+  const relaySecret = 'b'.repeat(64);
   t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === relayUrl) {
+      assert.equal(options.headers.Authorization, undefined);
+      return bantayWorker.fetch(new Request(url, options), {
+        BANTAY_RELAY_SECRET: relaySecret,
+        AI: { async run(model, request) {
+          assert.equal(model, '@cf/meta/llama-3.1-8b-instruct-fp8-fast');
+          assert.equal(request.max_tokens, 256);
+          assert.equal(request.messages.at(-1).content, 'The edges of my rice leaves are turning brown.');
+          return { response: 'Are the brown edges spread across the field?' };
+        } },
+      });
+    }
+
     assert.match(url, /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\//);
     providerCalls++;
     const request = JSON.parse(options.body);
@@ -30,7 +48,7 @@ test('Bantay answers typed farmer questions with or without a reserved AI call',
   } };
   const app = express();
   app.use(express.json());
-  app.use('/api', bantayRoutes({ account: 'a'.repeat(32), token: 'fixture' }, service, (req, res, next) => {
+  app.use('/api', bantayRoutes(config, service, (req, res, next) => {
     if (!req.get('x-test-role')) return res.sendStatus(401);
     req.actor = { id: 'test', role: req.get('x-test-role') };
     next();
@@ -69,6 +87,15 @@ test('Bantay answers typed farmer questions with or without a reserved AI call',
   assert.equal((await (await post(input)).json()).title, 'CropWatch guide');
   assert.equal(reservations, 3);
   assert.equal(providerCalls, 2);
+
+  delete config.account;
+  delete config.token;
+  Object.assign(config, { relayUrl, relaySecret });
+  const relayed = await (await post(input)).json();
+  assert.equal(relayed.title, 'AI guidance');
+  assert.match(relayed.message, /spread across the field/);
+  assert.equal(reservations, 4);
+  assert.equal(providerCalls, 2);
 });
 
 test('Bantay AI requires explicit free-tier configuration', () => {
@@ -77,6 +104,29 @@ test('Bantay AI requires explicit free-tier configuration', () => {
   assert.deepEqual(readConfig({ ...env, CROPWATCH_BANTAY_AI_FREE: '1' }).bantayAi, {
     account: env.CROPWATCH_BANTAY_CF_ACCOUNT_ID, token: 'fixture',
   });
+});
+
+test('Bantay relay accepts only fresh signed requests with bounded input', async () => {
+  const relayUrl = 'https://bantay.example.workers.dev/infer';
+  const relaySecret = 'c'.repeat(64);
+  const env = { BANTAY_RELAY_SECRET: relaySecret, AI: { run: () => assert.fail('Unexpected inference') } };
+  const config = {
+    CROPWATCH_BANTAY_AI_FREE: '1', CROPWATCH_BANTAY_RELAY_URL: relayUrl,
+    CROPWATCH_BANTAY_RELAY_SECRET: relaySecret,
+  };
+  assert.deepEqual(readConfig(config).bantayAi, { relayUrl, relaySecret });
+  assert.equal(readConfig({ ...config, CROPWATCH_BANTAY_RELAY_URL: 'http://bantay.example.workers.dev/infer' }).bantayAi, null);
+  const body = JSON.stringify({ messages: [{ role: 'user', content: 'rice' }] });
+  const signed = (text, timestamp = String(Date.now()), signedText = text) => new Request(relayUrl, {
+    method: 'POST', body: text,
+    headers: { 'x-bantay-timestamp': timestamp, 'x-bantay-signature': createHmac('sha256', relaySecret)
+      .update(timestamp + '\n' + signedText).digest('hex') },
+  });
+  assert.equal((await bantayWorker.fetch(new Request(relayUrl, { method: 'POST', body }), env)).status, 401);
+  assert.equal((await bantayWorker.fetch(signed(body, String(Date.now() - 61_000)), env)).status, 401);
+  assert.equal((await bantayWorker.fetch(signed(body, String(Date.now()), '{}'), env)).status, 401);
+  assert.equal((await bantayWorker.fetch(signed('x'.repeat(8193)), env)).status, 413);
+  assert.equal((await bantayWorker.fetch(signed(body), env)).status, 400);
 });
 
 test('Bantay quota stops at 40 UTC-day reservations and resets on the next day', async t => {
