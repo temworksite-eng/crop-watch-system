@@ -32,19 +32,24 @@ function outcome(item, job, receipt) {
 
 export async function runPushDelivery(service, accessToken, fetcher = fetch) {
   if (!accessToken?.trim()) throw new Error('Expo push authorization is required.');
-  const jobs = dataOf(await service.rpc('cw_mobile_push_preview_claim', { p_limit: 50 }));
+  return deliverPushJobs(
+    async (name, args) => dataOf(await service.rpc(name, args)),
+    (path, body) => expoRequest(fetcher, accessToken, path, body),
+  );
+}
+
+export async function deliverPushJobs(rpc, expo) {
+  const jobs = await rpc('cw_mobile_push_preview_claim', { p_limit: 50 });
   const sending = jobs.filter((job) => !job.ticket);
   const checking = jobs.filter((job) => job.ticket);
-  const finish = async (job, [status, ticket, delay]) => {
-    dataOf(await service.rpc('cw_mobile_push_finish', {
-      p_notification: job.notification_id, p_device: job.device_id, p_lease: job.lease,
-      p_result: status, p_ticket: ticket, p_delay: delay,
-    }));
-  };
+  const finish = (job, [status, ticket, delay]) => rpc('cw_mobile_push_finish', {
+    p_notification: job.notification_id, p_device: job.device_id, p_lease: job.lease,
+    p_result: status, p_ticket: ticket, p_delay: delay,
+  });
   if (sending.length) {
     let results = [];
     try {
-      results = await expoRequest(fetcher, accessToken, '/send', sending.map((job) => ({
+      results = await expo('/send', sending.map((job) => ({
         to: job.push_token, title: 'CropWatch',
         body: pushPreview(job.preview_type, job.locale) ?? 'Open CropWatch to see an update.',
         data: { notificationId: job.notification_id }, channelId: 'case-updates', priority: 'high', ttl: 3600,
@@ -59,7 +64,7 @@ export async function runPushDelivery(service, accessToken, fetcher = fetch) {
   if (checking.length) {
     let results = {};
     try {
-      results = await expoRequest(fetcher, accessToken, '/getReceipts', { ids: checking.map((job) => job.ticket) });
+      results = await expo('/getReceipts', { ids: checking.map((job) => job.ticket) });
       if (typeof results !== 'object' || Array.isArray(results)) results = {};
     } catch {
       console.warn('CropWatch push receipt check will retry.');

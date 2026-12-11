@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { readConfig } from '../src/config.js';
-import { pushPreview } from '../src/push-preview.js';
+import { deliverPushJobs } from '../src/push.js';
 
 test('Bantay normalizes a configured Facebook Page to a direct Messenger link', () => {
   const link = value => readConfig({ CROPWATCH_MESSENGER_PAGE: value }).messengerUrl;
@@ -63,7 +63,7 @@ test('push webhook uses its dedicated credential and confines database credentia
   let handle;
   let calls = 0;
   vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\r?\n/gm, '')), {
-    createHmac, timingSafeEqual, TextEncoder, Response, AbortSignal, pushPreview,
+    createHmac, timingSafeEqual, TextEncoder, Response, AbortSignal, deliverPushJobs,
     Deno: { env: { get: key => secrets[key] }, serve: callback => { handle = callback; } },
     fetch: async (url, options) => {
       calls++;
