@@ -87,7 +87,7 @@ test('Bantay quota stops at 40 UTC-day reservations and resets on the next day',
     create role service_role bypassrls;
     create schema cropwatch_private;
     grant usage on schema cropwatch_private to service_role;`);
-  const sql = await readFile(new URL('../supabase/migrations/20261211033158_cropwatch_bantay_quota.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261211034131_cropwatch_bantay_quota.sql', import.meta.url), 'utf8');
   await db.exec(sql);
   for (const role of ['anon', 'authenticated']) {
     await db.exec('set role ' + role);
