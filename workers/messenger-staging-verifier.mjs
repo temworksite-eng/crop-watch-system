@@ -100,10 +100,11 @@ async function sendReply(request, env) {
     return json({ error: 'Invalid staging reply' }, 400);
   }
   const response = await fetch(graph + '/' + env.CROPWATCH_META_PAGE_ID + '/messages', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(6500),
+    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(6500),
     headers: { Authorization: 'Bearer ' + env.CROPWATCH_META_PAGE_TOKEN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message }),
   });
+  if (response.status >= 300 && response.status < 400) return json({ error: 'Unexpected Meta redirect' }, 502);
   if (response.ok) console.info('Meta accepted a CropWatch staging reply');
   const outgoing = new Headers({ 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
   const retry = response.headers.get('retry-after');
@@ -123,11 +124,16 @@ async function relay(request, url, env) {
     const status = { pageId: env.CROPWATCH_META_PAGE_ID, tokenConfigured };
     if (!tokenConfigured || url.searchParams.get('check') !== 'page') return json(status);
     const response = await fetch(graph + '/me?fields=id', {
-      signal: AbortSignal.timeout(6500), redirect: 'error',
+      signal: AbortSignal.timeout(6500), redirect: 'manual',
       headers: { Authorization: 'Bearer ' + env.CROPWATCH_META_PAGE_TOKEN },
     });
     const result = await response.json().catch(() => null);
-    return json({ ...status, pageTokenMatches: response.ok && result?.id === status.pageId, graphStatus: response.status });
+    const graphError = result?.error;
+    return json({
+      ...status, pageTokenMatches: response.ok && result?.id === status.pageId, graphStatus: response.status,
+      graphCode: Number.isInteger(graphError?.code) ? graphError.code : null,
+      graphSubcode: Number.isInteger(graphError?.error_subcode) ? graphError.error_subcode : null,
+    });
   }
   if (url.pathname === relayPrefix + 'events' && request.method === 'GET') {
     const cutoff = Date.now() - retentionMs;
