@@ -41,7 +41,8 @@ export function authRoutes(config, clients, sessions) {
     const facebook = clients ? await clients.facebookAvailable() : false;
     res.json({ profile, contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)),
       language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking),
-      ...(profile && config.messengerUrl ? { messengerUrl: config.messengerUrl } : {}) });
+      ...(profile && config.messengerUrl ? { messengerUrl: config.messengerUrl } : {}),
+      ...(config.messengerDemo ? { messengerDemo: true } : {}) });
   });
 
   router.post('/auth/sign-in', limit, async (req, res) => {

@@ -103,13 +103,15 @@ function answerMarkup({ title, message, question, links = [] }) {
       ${Number.isInteger(link.count) ? `<span class="bantay-count">${link.count}</span>` : icon('arrow')}</a></li>`).join('')}</ul>` : ''}`;
 }
 
-export function mountBantay(profile, path, messengerUrl) {
+export function mountBantay(profile, path, messengerUrl, messengerDemo) {
   if (document.querySelector('.bantay')) return;
   const guide = profile && Object.hasOwn(guides, profile.role) ? guides[profile.role] : null;
   const farmerChat = profile?.role === 'farmer';
   const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
   const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
-  const messenger = guide && messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
+  const messenger = guide && messengerDemo
+    ? '<a class="bantay-messenger" href="/messenger/link">Connect demo Messenger</a>'
+    : guide && messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
     <span>Message the agriculture office on Messenger</span>
     <span class="visually-hidden">Opens in a new tab</span>${icon('arrow')}</a>` : '';
   const root = document.createElement('div');
@@ -118,7 +120,11 @@ export function mountBantay(profile, path, messengerUrl) {
     ${avatar}</button>
     <section class="bantay-panel${guide ? '' : ' bantay-panel-guest'}" id="bantay-panel" role="dialog" aria-labelledby="bantay-heading" hidden>
       <header class="bantay-header">${avatar}<div><h2 id="bantay-heading" translate="no">Bantay</h2><p>CropWatch guide</p></div>
-        <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button></header>
+        <div class="bantay-window-actions">
+          ${guide ? `<button class="bantay-size" type="button" aria-label="Expand Bantay" aria-pressed="false">
+            <span class="bantay-size-icon" aria-hidden="true"></span></button>` : ''}
+          <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button>
+        </div></header>
       <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
         <div class="bantay-message"><p>${escapeHtml(guide?.welcome || guestWelcome)}</p></div></div>
       <div class="bantay-controls">${guide ? `<div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
@@ -134,6 +140,7 @@ export function mountBantay(profile, path, messengerUrl) {
   const launcher = root.querySelector('.bantay-launcher');
   const panel = root.querySelector('.bantay-panel');
   const close = root.querySelector('.bantay-close');
+  const size = root.querySelector('.bantay-size');
   const log = root.querySelector('.bantay-log');
   const replies = [...root.querySelectorAll('[data-bantay-reply]')];
   const composer = root.querySelector('.bantay-compose');
@@ -223,6 +230,11 @@ export function mountBantay(profile, path, messengerUrl) {
     }
   });
 
+  size?.addEventListener('click', () => {
+    const expanded = panel.classList.toggle('bantay-panel-expanded');
+    size.setAttribute('aria-pressed', String(expanded));
+    size.setAttribute('aria-label', expanded ? 'Restore Bantay size' : 'Expand Bantay');
+  });
   launcher.addEventListener('click', () => setOpen(panel.hidden));
   close.addEventListener('click', () => setOpen(false));
   replies.forEach((button, index) => button.addEventListener('click', () => void respond(index)));

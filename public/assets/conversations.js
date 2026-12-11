@@ -195,7 +195,7 @@ function organizationMarkup(item, technicians) {
   </section>`;
 }
 
-async function renderThread(main, profile, id) {
+async function renderThread(main, profile, id, messengerDemo) {
   const endpoint = `${base}/${encodeURIComponent(id)}`;
   const markRead = () => api('/api/notifications/read', { method: 'POST', body: { conversationId: id }, redirectOnAuth: false })
     .then(() => dispatchEvent(new Event('cropwatch:notifications-read'))).catch(() => undefined);
@@ -209,7 +209,10 @@ async function renderThread(main, profile, id) {
     <div class="conversation-layout"><aside class="conversation-sidebar"><div data-context></div><div data-organize></div></aside><section class="panel padded conversation-panel">
       <div class="conversation-header"><div><h1 data-user-content>${escapeHtml(conversation.subject)}</h1>
       ${farmer ? '' : `<p data-user-content>${escapeHtml(conversation.farmer_name)}</p>`}</div>
-      <button class="button quiet" type="button" data-refresh>Refresh</button></div>
+      <div class="button-row">
+        ${messengerDemo ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect demo Messenger</a>` : ''}
+        <button class="button quiet" type="button" data-refresh>Refresh</button>
+      </div></div>
       <p class="notice" data-thread-feedback role="status" hidden></p>
       <button class="button quiet" data-older type="button" ${more ? '' : 'hidden'}>Load earlier messages</button>
       <ol class="conversation-thread" aria-label="Conversation messages" data-messages></ol>
@@ -223,6 +226,7 @@ async function renderThread(main, profile, id) {
   const context = main.querySelector('[data-context]');
   const organize = main.querySelector('[data-organize]');
   let oldest = messages[0]?.id;
+  let newest = Number(messages.at(-1)?.ordinal ?? 0);
   let loadingMessages = false;
   const draw = items => items.map(message => messageItem(message, profile, id)).join('');
 
@@ -234,31 +238,48 @@ async function renderThread(main, profile, id) {
   drawContext();
   void markRead();
 
-  async function readMessages(older = false) {
+  async function readMessages(older = false, quiet = false) {
     if (loadingMessages) return;
     loadingMessages = earlier.disabled = refresh.disabled = true;
-    notice(feedback);
+    if (!quiet) notice(feedback);
     try {
       const data = await api(endpoint + (older ? '?before=' + encodeURIComponent(oldest) : ''));
       const changed = ['incident_id', 'status', 'draft_key', 'technician_id', 'technician_name']
         .some(key => current[key] !== data.conversation[key]);
       current = data.conversation;
       if (changed) drawContext();
-      earlier.hidden = !data.more;
-      if (older) list.insertAdjacentHTML('afterbegin', draw(data.messages));
-      else {
-        list.innerHTML = draw(data.messages);
-        void markRead();
+      if (quiet) {
+        const fresh = data.messages.filter(message => Number(message.ordinal) > newest);
+        if (fresh.length) {
+          list.insertAdjacentHTML('beforeend', draw(fresh));
+          newest = Number(fresh.at(-1).ordinal);
+          void markRead();
+        }
+      } else {
+        earlier.hidden = !data.more;
+        if (older) list.insertAdjacentHTML('afterbegin', draw(data.messages));
+        else {
+          list.innerHTML = draw(data.messages);
+          newest = Number(data.messages.at(-1)?.ordinal ?? 0);
+          void markRead();
+        }
+        oldest = data.messages[0]?.id || oldest;
       }
-      oldest = data.messages[0]?.id || oldest;
     } catch (error) {
-      if (error.status === 404) { await renderConversations(main, profile); return; }
-      notice(feedback, error.message, 'error');
+      if (error.status === 404) { await renderConversations(main, profile, messengerDemo); return; }
+      if (!quiet) notice(feedback, error.message, 'error');
     } finally {
       loadingMessages = earlier.disabled = refresh.disabled = false;
     }
   }
 
+  if (messengerDemo) {
+    const timer = setInterval(() => {
+      if (!list.isConnected) clearInterval(timer);
+      else if (document.visibilityState === 'visible' && navigator.onLine) void readMessages(false, true);
+    }, 12_000);
+    addEventListener('pagehide', () => clearInterval(timer), { once: true });
+  }
   refresh.addEventListener('click', () => readMessages());
   earlier.addEventListener('click', () => readMessages(true));
   bindComposer(main.querySelector('.conversation-composer'), id, () => readMessages());
@@ -306,15 +327,15 @@ async function renderThread(main, profile, id) {
   });
 }
 
-export async function renderConversations(main, profile) {
+export async function renderConversations(main, profile, messengerDemo = false) {
   document.title = 'Conversations | CropWatch';
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   if (!id) return renderInbox(main, profile, params);
   try {
-    await renderThread(main, profile, id);
+    await renderThread(main, profile, id, messengerDemo);
   } catch (error) {
     main.innerHTML = '<section class="panel padded"><h1>Conversation unavailable</h1><div data-error></div><p><a class="text-link" href="/conversations">Back to conversations</a></p></section>';
-    retryView(main.querySelector('[data-error]'), error, () => renderConversations(main, profile));
+    retryView(main.querySelector('[data-error]'), error, () => renderConversations(main, profile, messengerDemo));
   }
 }

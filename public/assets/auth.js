@@ -6,6 +6,10 @@ const form = document.querySelector('#account-form');
 const feedback = document.querySelector('#account-message');
 const mode = form.dataset.mode;
 const params = new URLSearchParams(location.search);
+if (params.get('next') === 'messenger') {
+  const alternate = document.querySelector('.account-link a');
+  if (alternate) alternate.search = '?next=messenger';
+}
 const workspace = Object.fromEntries(['incident', 'draft', 'conversation'].filter(key => params.has(key)).map(key => [key, params.get(key)]));
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 
@@ -101,7 +105,7 @@ form.addEventListener('submit', async (event) => {
     if (data.next) {
       const redirect = mode === 'sign-in' && params.get('next') === 'report' ? '/dashboard?next=report'
         : data.sessionsRevoked === false ? '/sign-in?reason=password-saved' : data.next;
-      location.assign(redirect);
+      location.assign(params.get('next') === 'messenger' && ['sign-in', 'register'].includes(mode) ? '/messenger/link' : redirect);
     } else {
       form.reset();
       notice(feedback, data.message);

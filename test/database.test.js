@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import express from 'express';
+import { once } from 'node:events';
+import { drainMessenger, messengerAccountRoutes, messengerWebhook, readMessengerDemo } from '../src/messenger.js';
 
 // The actual migrations run in PostgreSQL WASM. This fixture supplies only the
 // Supabase-owned auth/storage tables and claims helpers that the migrations use.
@@ -236,6 +239,14 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
     await db.exec('reset role');
   });
 
+  await t.test('signed Messenger round trip, consent, role isolation and rollback', async suite => {
+    try {
+      await testMessenger(suite, db, { farmer, farmerTwo, admin, technician, otherTechnician }, asUser);
+    } finally {
+      await db.exec('reset role');
+    }
+  });
+
   const expires = new Date(Date.now() - 60_000).toISOString();
   await db.query('update auth.sessions set not_after=$1 where id=$2', [expires, farmer.session]);
   await asUser(farmer, async () => {
@@ -373,3 +384,231 @@ test('Expanded workflow preserves privacy for verification, notifications, accou
     await inRole('authenticated', identity, async () => assert.deepEqual((await butuanAreas()).rows, []));
   }
 });
+
+async function testMessenger(t, db, { farmer, farmerTwo, admin, technician, otherTechnician }, asUser) {
+  const metaEnv = {
+    CROPWATCH_MESSENGER_DEMO: '1', CROPWATCH_META_PAGE_ID: '1000',
+    CROPWATCH_META_APP_SECRET: 'a'.repeat(32), CROPWATCH_META_PAGE_TOKEN: 'fixture-token'.repeat(4),
+    CROPWATCH_META_VERIFY_TOKEN: 'v'.repeat(40), CROPWATCH_META_GRAPH_VERSION: 'v27.0',
+  };
+  const meta = readMessengerDemo(metaEnv, true);
+  assert.equal(readMessengerDemo({}, true), null);
+  assert.throws(() => readMessengerDemo(metaEnv, false));
+  assert.throws(() => readMessengerDemo({ ...metaEnv, CROPWATCH_META_PAGE_TOKEN: '' }, true));
+  await asUser(farmer, () => assert.rejects(db.query('select public.cw_messenger_claim($1)', [meta.pageId]), { code: '42501' }));
+  await db.query("update public.account_preferences set phone='+639171234567' where profile_id=any($1)", [
+    [farmer.id, admin.id, technician.id, otherTechnician.id],
+  ]);
+  await db.exec('set role service_role');
+
+  // Use the real database migration and web routes. Only Supabase's HTTP transport,
+  // authenticated user fixture and Meta's Send API are replaced.
+  const service = { async rpc(procedure, args) {
+    const fields = Object.keys(args).map((arg, index) => arg + ' => $' + (index + 1)).join(',');
+    const statement = procedure === 'cw_messenger_claim'
+      ? 'select * from public.' + procedure + '(' + fields + ')'
+      : 'select public.' + procedure + '(' + fields + ') as value';
+    try {
+      const { rows } = await db.query(statement, Object.values(args));
+      return { data: procedure === 'cw_messenger_claim' ? rows : rows[0].value };
+    } catch (error) {
+      return { error };
+    }
+  } };
+  const actors = [farmer, farmerTwo, admin, technician, otherTechnician];
+  const app = express();
+  app.use('/webhooks/messenger', messengerWebhook(meta, service));
+  app.use('/api', express.json(), messengerAccountRoutes(meta, service, (req, res, next) => {
+    req.actor = actors.find(actor => actor.id === req.get('x-test-actor'));
+    if (!req.actor) return res.sendStatus(401);
+    next();
+  }));
+  app.use((error, _req, res, _next) => res.status(error.status || 500).send(error.message));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const host = 'http://127.0.0.1:' + server.address().port;
+  const webhook = host + '/webhooks/messenger';
+  const origin = 'https://cropwatch.example';
+  const send = async (psid, payload, page = meta.pageId, signature = true, timestamp = Date.now()) => {
+    const body = JSON.stringify({ object: 'page', entry: [{ id: page, messaging: [
+      { sender: { id: psid }, recipient: { id: page }, timestamp, ...payload },
+    ] }] });
+    const digest = createHmac('sha256', meta.appSecret).update(body).digest('hex');
+    return fetch(webhook, { method: 'POST', body, headers: {
+      'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + (signature ? digest : '0'.repeat(64)),
+    } });
+  };
+  const sendMessage = (psid, text, mid = randomUUID()) => send(psid, { message: { mid, text } });
+  const choose = (psid, action) => send(psid, { message: { mid: randomUUID(), quick_reply: { payload: action } } });
+  const link = (actor, method = 'GET', body) => fetch(host + '/api/messenger/link', {
+    method, headers: { 'x-test-actor': actor.id, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const sent = [];
+  const pump = () => drainMessenger(meta, origin, service, async (url, request) => {
+    assert.equal(url, 'https://graph.facebook.com/v27.0/1000/messages');
+    assert.equal(request.headers.Authorization, 'Bearer ' + meta.pageToken);
+    const payload = JSON.parse(request.body);
+    assert.equal(payload.messaging_type, 'RESPONSE');
+    const id = 'graph-' + (sent.length + 1);
+    sent.push({ ...payload, id });
+    return Response.json({ message_id: id });
+  });
+  const messagesFor = psid => sent.filter(item => item.recipient.id === psid);
+  const last = psid => messagesFor(psid).at(-1).message;
+  const queue = async (psid) => (await db.query(
+    'select state,event_key,attempts,content from cropwatch_private.messenger_outbound where page_id=$1 and psid=$2 order by id', ['1000', psid],
+  )).rows;
+  const threadFor = async psid => (await db.query('select thread_id from cropwatch_private.messenger_contacts where psid=$1', [psid])).rows[0].thread_id;
+  const detail = async (actor, id) => (await db.query(
+    'select public.cw_conversation_detail($1,$2,null) as value', [actor.id, id])).rows[0].value;
+  const webReply = (actor, id, body) => db.query(
+    "select public.cw_conversation_message($1,$2,$3,null,'update',$4,null)", [actor.id, id, randomUUID(), body]);
+  const selectThread = (psid, id) => choose(psid, 'thread:' + id);
+  const setTechnician = actor => db.query(
+    "select public.cw_conversation_manage($1,$2,'assign',$3)", [admin.id, thread, { technician_id: actor.id }]);
+
+  const beginLink = async (actor, psid, importText = false) => {
+    await pump();
+    const token = new URL(last(psid).text.split('\n').at(-1)).hash.slice(6);
+    assert.match(token, /^[a-f0-9]{64}$/);
+    const response = await link(actor, 'POST', { token, importText });
+    assert.equal(response.status, 200, await response.text());
+    assert.equal((await link(actor, 'POST', { token, importText })).status, 409);
+    assert.equal((await (await link(actor)).json()).linked, false);
+    await pump();
+    return last(psid).quick_replies[0].payload;
+  };
+  const pair = async (actor, psid) => {
+    assert.equal((await choose(psid, 'menu')).status, 200);
+    const confirm = await beginLink(actor, psid);
+    assert.equal((await choose(psid, confirm)).status, 200);
+    assert.equal((await (await link(actor)).json()).linked, true);
+    await pump();
+  };
+
+  const challenge = new URLSearchParams({ 'hub.mode': 'subscribe', 'hub.verify_token': meta.verifyToken, 'hub.challenge': '514' });
+  assert.equal(await (await fetch(webhook + '?' + challenge)).text(), '514');
+  challenge.set('hub.verify_token', 'wrong');
+  assert.equal((await fetch(webhook + '?' + challenge)).status, 403);
+  assert.equal((await fetch(host + '/api/messenger/link')).status, 401);
+  assert.equal((await send('2000', { message: { text: 'Bad signature' } }, '1000', false)).status, 401);
+  await send('2000', { message: { text: 'Wrong Page' } }, '9999');
+  await send('2000', { message: { text: 'Echo', is_echo: true } });
+  await send('2000', { message: { text: 'Stale' } }, '1000', true, Date.now() - 25 * 60 * 60_000);
+  assert.equal((await db.query('select count(*)::int as n from cropwatch_private.messenger_inbound')).rows[0].n, 0);
+
+  const mid = 'farmer-first';
+  assert.equal((await sendMessage('2000', 'Brown edges on the fictional rice leaves.', mid)).status, 200);
+  await sendMessage('2000', 'This replay must be ignored.', mid);
+  const confirm = await beginLink(farmer, '2000', true);
+  await choose('2001', confirm);
+  assert.equal((await (await link(farmer)).json()).linked, false);
+  await choose('2000', confirm);
+  const thread = await threadFor('2000');
+  assert.ok(thread);
+  assert.equal((await (await link(farmer)).json()).linked, true);
+  assert.deepEqual((await detail(farmer, thread)).messages.map(m => m.body), ['Brown edges on the fictional rice leaves.']);
+  await assert.rejects(detail(farmerTwo, thread), { code: 'P0002' });
+  await pump();
+  await sendMessage('2000', 'I first noticed it on Monday.', 'farmer-reply');
+  await sendMessage('2000', 'I first noticed it on Monday.', 'farmer-reply');
+  assert.equal((await detail(admin, thread)).messages.length, 2);
+  assert.equal((await db.query('select count(*)::int as n from public.notifications where conversation_id=$1 and recipient_id=$2', [thread, admin.id])).rows[0].n, 2);
+  await pump();
+
+  await setTechnician(technician);
+  await pair(technician, '2100');
+  await pair(otherTechnician, '2200');
+  await pair(admin, '2300');
+  await selectThread('2200', thread);
+  await pump();
+  assert.match(last('2200').text, /unavailable/);
+  await selectThread('2100', thread);
+  await choose('2100', 'question');
+  await sendMessage('2100', 'Are the newest leaves also affected?');
+  assert.equal((await detail(farmer, thread)).messages.at(-1).kind, 'question');
+  await pump();
+  assert.match(last('2000').text, /Office request: Are the newest leaves also affected/);
+  await selectThread('2300', thread);
+  await choose('2300', 'update');
+  await sendMessage('2300', 'We will check the example plot.');
+  await pump();
+  assert.match(last('2000').text, /Office update: We will check/);
+  await webReply(technician, thread, 'Reply sent through the CropWatch web workflow.');
+  await pump();
+  assert.match(last('2000').text, /Reply sent through the CropWatch web workflow/);
+  const outbound = messagesFor('2000').at(-1).id;
+  await send('2000', { delivery: { mids: [outbound] } });
+  assert.equal((await queue('2000')).at(-1).state, 'delivered');
+  await send('2000', { read: { watermark: Date.now() } });
+  assert.equal((await queue('2000')).at(-1).state, 'read');
+  await setTechnician(otherTechnician);
+  await sendMessage('2100', 'A stale selection must never add this.');
+  await pump();
+  await pump();
+  await pump();
+  assert.match(last('2100').text, /conversation is unavailable/i);
+  assert.equal((await detail(farmer, thread)).messages.length, 5);
+
+  await choose('2000', 'report');
+  await sendMessage('2000', 'Rice');
+  await sendMessage('2000', 'Brown tips in several plants.');
+  await choose('2000', 'save-draft');
+  for (let index = 0; index < 4; index++) await pump();
+  const draft = new URL(last('2000').text.split('\n').at(-1)).searchParams.get('draft');
+  const result = (await db.query('select * from public.cw_report_draft($1,$2)', [farmer.id, draft])).rows[0];
+  assert.equal(result.snapshot.fields.crop, 'Rice');
+  assert.equal((await db.query('select * from public.cw_report_draft($1,$2)', [farmerTwo.id, draft])).rows.length, 0);
+
+  await send('2000', { message: { mid: 'attachment-fixture', attachments: [{ type: 'image', payload: { url: 'https://media.example/private' } }] } });
+  await pump();
+  assert.match(last('2000').text, /Open CropWatch to attach photos/);
+  const report = (await db.query('select * from public.cw_create_incident($1,$2,$3,1::smallint,$4,$5,$6,$7,null,null)', [
+    farmer.id, draft, 'a'.repeat(64), 'Rice', '2026-11-30', 'Not sure', 'Brown tips in several plants.',
+  ])).rows[0];
+  await pump();
+  assert.match(last('2300').text, /New incident to review/);
+  assert.doesNotMatch(last('2300').text, /Brown tips|CW-/);
+  await choose('2000', 'reports');
+  await choose('2100', 'reports');
+  await pump();
+  assert.match(last('2000').text, new RegExp(report.reference_number));
+  assert.doesNotMatch(last('2100').text, new RegExp(report.reference_number));
+  await db.query("select public.cw_staff_action($1,$2,'review',null,null,null)", [admin.id, report.id]);
+  await pump();
+  assert.match(last('2000').text, /One of your reports has an update/);
+
+  // Eligible rate limiting is retried, ambiguous HTTP failure is recorded without a duplicate send.
+  await choose('2000', 'menu');
+  await drainMessenger(meta, origin, service, async () => new Response(null, { status: 429, headers: { 'retry-after': '30' } }));
+  assert.equal((await queue('2000')).at(-1).state, 'pending');
+  assert.equal((await queue('2000')).at(-1).attempts, 1);
+  await db.query("update cropwatch_private.messenger_outbound set available_at=now() where psid='2000' and state='pending'");
+  await drainMessenger(meta, origin, service, async () => new Response(null, { status: 503 }));
+  assert.equal((await queue('2000')).at(-1).state, 'uncertain');
+  await db.query("update cropwatch_private.messenger_contacts set last_message_at=now()-interval '25 hours' where psid='2000'");
+  await webReply(otherTechnician, thread, 'Outside the Meta window.');
+  await pump();
+  assert.equal((await queue('2000')).at(-1).state, 'restricted');
+  assert.match((await detail(farmer, thread)).messages.at(-1).body, /Outside the Meta window/);
+
+  await choose('2400', 'menu');
+  const expired = await beginLink(farmerTwo, '2400');
+  await db.query("update cropwatch_private.messenger_link_codes set expires_at=now()-interval '1 minute' where psid='2400'");
+  await choose('2400', expired);
+  assert.equal((await (await link(farmerTwo)).json()).linked, false);
+  await choose('2000', 'menu');
+  await webReply(otherTechnician, thread, 'Queued before unlink.');
+  assert.equal((await link(farmer, 'DELETE')).status, 204);
+  await pump();
+  assert.equal((await queue('2000')).at(-1).state, 'restricted');
+  assert.equal((await (await link(farmer)).json()).linked, false);
+
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL('../docs/messenger-pilot-down.sql', import.meta.url), 'utf8'));
+  await db.exec('set role service_role');
+  assert.equal((await db.query("select to_regclass('cropwatch_private.messenger_contacts') as table_name")).rows[0].table_name, null);
+  assert.match((await detail(farmer, thread)).messages.at(-1).body, /Queued before unlink/);
+  await db.exec('reset role');
+}

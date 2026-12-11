@@ -11,6 +11,7 @@ import { createClients } from './supabase.js';
 import { dashboardPaths, requireSameOrigin, roleRequired, sessionReader } from './middleware/session.js';
 import { authRoutes } from './routes/auth.js';
 import { bantayRoutes } from './routes/bantay.js';
+import { messengerAccountRoutes, messengerWebhook, runMessengerDelivery } from './messenger.js';
 import { profileRoutes } from './routes/profiles.js';
 import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
@@ -77,6 +78,8 @@ export function createApp(config = readConfig()) {
   }));
   app.use(cookieParser(signingKey));
   app.use(auth.callbacks);
+  app.use('/webhooks/messenger', messengerWebhook(config.messengerDemo, clients?.service));
+  app.locals.startMessengerDelivery = () => runMessengerDelivery(config.messengerDemo, config.origin, clients?.service);
   app.get('/manifest.webmanifest', (_req,res) => {
     res.type('application/manifest+json');
     file(res,'manifest.webmanifest');
@@ -135,6 +138,7 @@ export function createApp(config = readConfig()) {
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
+  app.use('/api', messengerAccountRoutes(config.messengerDemo, clients?.service, requireSession));
   app.use('/api', bantayRoutes(config.bantayAi, clients?.service, requireSession));
   app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
@@ -143,6 +147,10 @@ export function createApp(config = readConfig()) {
 
   app.get('/', (req, res) => file(res, 'index.html'));
   app.get('/sign-in', (req, res) => file(res, 'sign-in.html'));
+  if (config.messengerDemo) app.get('/messenger/link', (_req,res) => {
+    res.set('Cache-Control', 'no-store');
+    file(res, 'messenger-link.html');
+  });
   app.get('/register', (req, res) => file(res, 'register.html'));
 
   for (const [route, name] of [

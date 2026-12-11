@@ -126,11 +126,24 @@ def check_role(browser, role):
     assert panel.locator('img').evaluate('image => image.naturalWidth > 0')
     replies = panel.locator('.bantay-replies button')
     expect(replies).to_have_text(LABELS[role])
+    expect(panel.get_by_role('button', name='Close Bantay')).to_be_focused()
+    compact = panel.bounding_box()
+    buttons = [button.bounding_box() for button in replies.all()]
+    assert len(buttons) == 3 and len({button['y'] for button in buttons}) == 1
+    assert all(a['x'] + a['width'] < b['x'] for a, b in zip(buttons, buttons[1:]))
+    expand = panel.get_by_role('button', name='Expand Bantay')
+    expand.click()
+    restore = panel.get_by_role('button', name='Restore Bantay size')
+    expect(restore).to_have_attribute('aria-pressed', 'true')
+    expanded = panel.bounding_box()
+    assert expanded['height'] > compact['height']
+    assert expanded['x'] >= 0 and expanded['y'] >= 0
+    restore.click()
+    expect(expand).to_have_attribute('aria-pressed', 'false')
     messenger = panel.get_by_role('link', name='Message the agriculture office on Messenger Opens in a new tab')
     expect(messenger).to_have_attribute('href', MESSENGER)
     expect(messenger).to_have_attribute('target', '_blank')
     expect(messenger).to_have_attribute('rel', 'noopener noreferrer')
-    expect(panel.get_by_role('button', name='Close Bantay')).to_be_focused()
     for language, label in FIRST_REPLY[role].items():
         switch(page, language)
         expect(replies.first).to_have_text(label)
@@ -207,6 +220,50 @@ def check_role(browser, role):
     context.close()
 
 
+def check_messenger_consent(browser):
+    token = 'c' * 64
+    path = '/messenger/link'
+    thread = '00000000-0000-4000-8000-000000000077'
+    changes = []
+    signed_in = False
+
+    def respond(route):
+        request = route.request
+        url = urlsplit(request.url)
+        if url.path == path:
+            return route.fulfill(path=str(APP / 'public/messenger-link.html'), content_type='text/html')
+        if url.path == '/api/messenger/link':
+            if not signed_in:
+                return route.fulfill(status=401, json={'error': 'Sign in to continue.'})
+            if request.method == 'POST':
+                changes.append(request.post_data_json)
+            return route.fulfill(json={'linked': False, 'pageUrl': MESSENGER})
+        if url.path == '/api/conversations':
+            return route.fulfill(json={'items': [{'id': thread, 'subject': 'Practice conversation'}]})
+        return route.continue_()
+
+    context = browser.new_context(service_workers='block')
+    context.route(HOST + '/**', respond)
+    page = context.new_page()
+    page.goto(HOST + path + '?conversation=' + thread + '#link=' + token)
+    expect(page).to_have_url(HOST + path)
+    expect(page.get_by_role('link', name='Sign in')).to_have_attribute('href', '/sign-in?next=messenger')
+    expect(page.get_by_role('link', name='Create an account')).to_have_attribute('href', '/register?next=messenger')
+
+    signed_in = True
+    page.reload()
+    expect(page.get_by_label('Continue an existing CropWatch conversation')).to_have_value(thread)
+    expect(page.get_by_role('checkbox')).not_to_be_checked()
+    page.get_by_role('checkbox').check()
+    page.get_by_role('button', name='I agree to link Messenger').click()
+    expect(page.get_by_role('status')).to_contain_text('Confirm link in the chat')
+    assert changes == [{'token': token, 'importText': True, 'conversation': thread}]
+    expect(page.get_by_role('link', name='Open Messenger')).to_have_attribute('href', MESSENGER)
+    page.reload()
+    expect(page.get_by_role('button', name='I agree to link Messenger')).to_be_hidden()
+    context.close()
+
+
 if __name__ == '__main__':
     with subprocess.Popen(['node', 'src/server.js'], cwd=APP, env={**os.environ, 'PORT': '3097'}, stdout=subprocess.DEVNULL) as server:
         try:
@@ -220,6 +277,7 @@ if __name__ == '__main__':
                 browser = playwright.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
                 for role in LABELS:
                     check_role(browser, role)
+                check_messenger_consent(browser)
                 no_page = browser.new_context(service_workers='block')
                 no_page.route('**/*', lambda route: mock_requests(route, FIXTURES['ACTORS']['farmer'], [], messenger=None))
                 workspace = no_page.new_page()
@@ -251,4 +309,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('Bantay guest sign-in gate, pulse, responsive layout, typed farmer chat, role shortcuts, languages, and keyboard closing passed.')
+    print('Bantay guest sign-in gate, pulse, responsive layout, typed farmer chat, role shortcuts, languages, keyboard closing, and Messenger consent passed.')
