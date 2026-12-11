@@ -6,7 +6,9 @@ import { readConfig } from '../src/config.js';
 import { drainMessenger } from '../src/messenger.js';
 import { createClients } from '../src/supabase.js';
 
-const localOrigin = 'http://127.0.0.1:3171';
+const port = Number(process.env.CROPWATCH_STAGING_APP_PORT || 3171);
+if (![3000, 3171].includes(port)) throw new Error('Select a staging app port of 3000 or 3171.');
+const localOrigin = 'http://127.0.0.1:' + port;
 const worker = 'https://cropwatch-messenger-staging.cropwatch-caraga-tem.workers.dev';
 const relayToken = process.env.CROPWATCH_STAGING_RELAY_TOKEN;
 const localDatabase = process.env.SUPABASE_URL;
@@ -15,7 +17,8 @@ if (!/^[a-f0-9]{64}$/.test(relayToken ?? '')) throw new Error('Missing staging r
 if (!/^http:\/\/(127\.0\.0\.1|localhost):55421$/.test(localDatabase ?? '')) {
   throw new Error('The Messenger staging app requires the dedicated local Supabase database.');
 }
-if (preview && !/^https:\/\/[a-f0-9]+--3171--preview\.chatgpt\.site$/.test(preview)) {
+const previewPattern = new RegExp('^https://[a-f0-9]+--' + port + '--preview\\.chatgpt\\.site$');
+if (preview && !previewPattern.test(preview)) {
   throw new Error('Set the verified owner-only staging preview origin.');
 }
 
@@ -35,7 +38,7 @@ async function successful(path, options) {
 const status = await successful('status');
 const localSecret = randomBytes(32).toString('hex');
 const config = readConfig({
-  APP_ORIGIN: localOrigin, PORT: '3171', SUPABASE_URL: localDatabase,
+  APP_ORIGIN: localOrigin, PORT: String(port), SUPABASE_URL: localDatabase,
   SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
   SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
   CROPWATCH_MESSENGER_DEMO: '1', CROPWATCH_META_PAGE_ID: status.pageId,
@@ -48,7 +51,7 @@ const { service } = createClients(config);
 const app = createApp(config);
 const server = app.listen(config.port, '0.0.0.0');
 await once(server, 'listening');
-console.info('CropWatch staging app is listening on port 3171.');
+console.info('CropWatch staging app is listening on port ' + config.port + '.');
 
 async function graphThroughStaging(_url, request) {
   const payload = JSON.parse(request.body);
