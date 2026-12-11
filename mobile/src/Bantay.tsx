@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import type { Role } from './contracts';
@@ -54,6 +54,8 @@ const guides: Record<Role, Guide> = {
 export function Bantay(props: Props) {
   const t = useCopy();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const { height } = useWindowDimensions();
   const [reduced, setReduced] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [answer, setAnswer] = useState<Guide['replies'][number]>();
@@ -78,6 +80,10 @@ export function Bantay(props: Props) {
   }, [open, reduced, foreground, pulse]);
 
   function close() { setOpen(false); setError(''); }
+  function resize() {
+    if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpanded(value => !value);
+  }
   const guide = props.role ? guides[props.role] : undefined;
 
   return <>
@@ -94,18 +100,22 @@ export function Bantay(props: Props) {
     <Modal visible={open} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={close}>
       <SafeAreaView style={styles.overlay}>
         <Pressable importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill} onPress={close} />
-        <View accessibilityViewIsModal style={styles.panel}>
+        <View accessibilityViewIsModal style={[styles.panel, expanded && styles.expanded, props.role ? { height: height * (expanded ? .9 : .68) } : null]}>
           <View style={styles.header}>
             <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
             <View style={{ flex: 1 }}>
               <Text accessibilityRole="header" style={styles.title}>Bantay</Text>
               <Text style={{ color: colors.sage }}>{t('CropWatch guide')}</Text>
             </View>
+            {guide && <Pressable accessibilityRole="button" accessibilityLabel={t(expanded ? 'Restore Bantay size' : 'Expand Bantay')}
+              accessibilityState={{ expanded }} onPress={resize} style={styles.close}>
+              <View style={[styles.sizeGlyph, expanded && { width: 13, height: 10 }]} />
+            </Pressable>}
             <Pressable accessibilityRole="button" accessibilityLabel={t('Close Bantay')} onPress={close} style={styles.close}>
               <Text style={{ fontSize: 24, color: colors.white }}>×</Text>
             </Pressable>
           </View>
-          <ScrollView bounces={false} contentContainerStyle={styles.content}>
+          <ScrollView bounces={false} style={props.role ? styles.log : null} contentContainerStyle={styles.content}>
             <View style={styles.answer}><Text style={s.text}>{t(guide?.welcome || 'Sign in or create a CropWatch account to use Bantay.')}</Text></View>
             {props.role ? <>
               {answer && <>
@@ -115,19 +125,24 @@ export function Bantay(props: Props) {
                   {answer.links.map(link => <Button key={link.target} label={link.label} tone="secondary" onPress={() => { close(); props.navigate(link.target); }} />)}
                 </View>
               </>}
-              <View accessibilityLabel={t('Quick replies')} style={s.row}>
-                {guide?.replies.map(reply => <Button key={reply.label} label={reply.label} tone="secondary"
-                  selected={answer?.label === reply.label} onPress={() => setAnswer(reply)} />)}
-              </View>
-              <Message text={error} error />
-              <Button label="Message the agriculture office on Messenger" tone="quiet" onPress={() => {
-                void Linking.openURL(messenger).then(close).catch(() => setError('CropWatch could not open Messenger.'));
-              }} />
             </> : <ActionGrid>
               <Button label="Sign in" onPress={() => { close(); props.signIn(); }} />
               <Button label="Create an account" tone="secondary" onPress={() => { close(); props.register(); }} />
             </ActionGrid>}
           </ScrollView>
+          {props.role && <View style={styles.controls}>
+            <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
+              {guide?.replies.map(reply => <Pressable key={reply.label} accessibilityRole="button"
+                accessibilityState={{ selected: answer?.label === reply.label }} onPress={() => setAnswer(reply)}
+                style={({ pressed }) => [styles.quickReply, (pressed || answer?.label === reply.label) && styles.quickActive]}>
+                <Text style={styles.quickLabel}>{t(reply.label)}</Text>
+              </Pressable>)}
+            </View>
+            <Message text={error} error />
+            <Button label="Message the agriculture office on Messenger" tone="quiet" onPress={() => {
+              void Linking.openURL(messenger).then(close).catch(() => setError('CropWatch could not open Messenger.'));
+            }} />
+          </View>}
         </View>
       </SafeAreaView>
     </Modal>
@@ -141,12 +156,21 @@ const styles = StyleSheet.create({
   ring: { ...StyleSheet.absoluteFill, borderColor: colors.leaf, borderWidth: 2, borderRadius: 29 },
   avatar: { width: 44, height: 44 },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', padding: 14, backgroundColor: 'rgba(15,34,23,0.35)' },
-  panel: { width: '100%', maxWidth: 440, maxHeight: '92%', borderRadius: 22, overflow: 'hidden', borderColor: colors.line,
+  panel: { width: '100%', maxWidth: 500, maxHeight: '92%', borderRadius: 22, overflow: 'hidden', borderColor: colors.line,
     borderWidth: 1, backgroundColor: colors.white },
   header: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 10, backgroundColor: colors.forest },
   title: { fontSize: 18, fontWeight: '800', color: colors.white },
   close: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: '#75a486', alignItems: 'center', justifyContent: 'center' },
+  expanded: { maxWidth: 700 },
+  sizeGlyph: { width: 17, height: 13, borderWidth: 1.5, borderColor: colors.white, borderRadius: 2 },
+  log: { flex: 1 },
   content: { padding: 12, gap: 10 },
+  controls: { paddingHorizontal: 9, paddingTop: 6, borderTopWidth: 1, borderColor: colors.line },
+  quickRow: { flexDirection: 'row', gap: 4 },
+  quickReply: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 3, paddingVertical: 5, borderWidth: 1, borderColor: colors.line, borderRadius: 10 },
+  quickActive: { backgroundColor: colors.sage },
+  quickLabel: { color: colors.forest, textAlign: 'center', fontSize: 12, fontWeight: '700' },
   answer: { alignSelf: 'flex-start', backgroundColor: colors.sage, borderRadius: 13, padding: 11, gap: 7 },
   selection: { alignSelf: 'flex-end', backgroundColor: colors.pine, borderRadius: 13, padding: 9 },
 });
