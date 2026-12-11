@@ -126,11 +126,24 @@ def check_role(browser, role):
     assert panel.locator('img').evaluate('image => image.naturalWidth > 0')
     replies = panel.locator('.bantay-replies button')
     expect(replies).to_have_text(LABELS[role])
+    expect(panel.get_by_role('button', name='Close Bantay')).to_be_focused()
+    compact = panel.bounding_box()
+    buttons = [button.bounding_box() for button in replies.all()]
+    assert len(buttons) == 3 and len({button['y'] for button in buttons}) == 1
+    assert all(a['x'] + a['width'] < b['x'] for a, b in zip(buttons, buttons[1:]))
+    expand = panel.get_by_role('button', name='Expand Bantay')
+    expand.click()
+    restore = panel.get_by_role('button', name='Restore Bantay size')
+    expect(restore).to_have_attribute('aria-pressed', 'true')
+    expanded = panel.bounding_box()
+    assert expanded['height'] > compact['height']
+    assert expanded['x'] >= 0 and expanded['y'] >= 0
+    restore.click()
+    expect(expand).to_have_attribute('aria-pressed', 'false')
     messenger = panel.get_by_role('link', name='Message the agriculture office on Messenger Opens in a new tab')
     expect(messenger).to_have_attribute('href', MESSENGER)
     expect(messenger).to_have_attribute('target', '_blank')
     expect(messenger).to_have_attribute('rel', 'noopener noreferrer')
-    expect(panel.get_by_role('button', name='Close Bantay')).to_be_focused()
     for language, label in FIRST_REPLY[role].items():
         switch(page, language)
         expect(replies.first).to_have_text(label)

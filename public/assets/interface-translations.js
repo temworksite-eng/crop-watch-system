@@ -98,6 +98,8 @@ export const interfaceTranslations = [
   ["Opens in a new tab", "Magbubukas sa bagong tab", "Moabli sa bag-ong tab"],
   ["CropWatch guide", "Gabay sa CropWatch", "Giya sa CropWatch"],
   ["Conversation with Bantay", "Usapan kay Bantay", "Panag-istorya kang Bantay"],
+  ["Expand Bantay", "Palakihin ang Bantay", "Padak-a ang Bantay"],
+  ["Restore Bantay size", "Ibalik ang laki ng Bantay", "Ibalik ang gidak-on sa Bantay"],
   ["Quick replies", "Mabilis na sagot", "Daling mga tubag"],
   ["Ask Bantay", "Magtanong kay Bantay", "Pangutana kang Bantay"],
   ["Ask about crops or reports…", "Magtanong tungkol sa pananim o ulat…", "Pangutana bahin sa tanom o taho…"],
