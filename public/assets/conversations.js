@@ -210,7 +210,7 @@ async function renderThread(main, profile, id, messengerDemo) {
       <div class="conversation-header"><div><h1 data-user-content>${escapeHtml(conversation.subject)}</h1>
       ${farmer ? '' : `<p data-user-content>${escapeHtml(conversation.farmer_name)}</p>`}</div>
       <div class="button-row">
-        ${messengerDemo ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect demo Messenger</a>` : ''}
+        ${messengerDemo ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect Messenger</a>` : ''}
         <button class="button quiet" type="button" data-refresh>Refresh</button>
       </div></div>
       <p class="notice" data-thread-feedback role="status" hidden></p>

@@ -94,6 +94,7 @@ export const interfaceTranslations = [
   ["Sign in or create a CropWatch account to use Bantay.", "Mag-sign in o gumawa ng account sa CropWatch para magamit si Bantay.", "Pag-sign in o paghimo og account sa CropWatch aron magamit si Bantay."],
   ["Open Bantay", "Buksan si Bantay", "Ablihi si Bantay"],
   ["Close Bantay", "Isara si Bantay", "Isira si Bantay"],
+  ["Connect Messenger", "Ikonekta ang Messenger", "Ikonektar ang Messenger"],
   ["Message the agriculture office on Messenger", "Magmensahe sa tanggapan ng agrikultura sa Messenger", "Pagpadala og mensahe sa opisina sa agrikultura sa Messenger"],
   ["Opens in a new tab", "Magbubukas sa bagong tab", "Moabli sa bag-ong tab"],
   ["CropWatch guide", "Gabay sa CropWatch", "Giya sa CropWatch"],
