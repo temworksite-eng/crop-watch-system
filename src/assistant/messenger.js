@@ -14,7 +14,6 @@ const connect = choice('Connect account','link');
 const report = choice('Report a problem','report');
 const help = choice('Talk to staff','human');
 const status = choice('My reports','reports');
-const summary = choice('Confirm submission','submit');
 const guide = choice('Crop guides','knowledge');
 const threads = choice('Conversations','threads');
 const phoneConsent = 'To submit or contact staff as a guest, CropWatch needs a contact number. This demonstration stores it privately with your Messenger identity for case follow-up. Use practice data. Choose Agree to continue or cancel.';
@@ -86,7 +85,9 @@ async function evidence(service,c,files) {
 }
 
 function draftTurn({draft,message}) {
-  return { state:{draft}, message, choices:draft.ready ? [summary,stop] : [stop] };
+  // Bind the button to the exact review. A correction or new upload invalidates old buttons.
+  const review=draft.ready ? randomUUID() : null;
+  return {state:{draft,review},message,choices:review ? [choice('Confirm submission','submit:'+review),stop] : [stop]};
 }
 
 function begin(intent, text) {
@@ -115,8 +116,9 @@ async function respond(service,config,c,action,text,attachments) {
   if (action==='unlink' && c.actor && !c.guest) return legacy('unlink');
   if (action==='menu') return {state, message:state.human ? 'Office conversation active. Choose Back to Bantay to ask a private question.' : guestInfo,
     choices:state.human ? [assistant,threads] : buttons};
-  if (action==='settings') return {state, message:'Account and case updates. This preference also applies to CropWatch.',
+  if (action==='settings' && c.role==='farmer') return {state, message:'Account and case updates. This preference also applies to CropWatch.',
     choices:[c.guest?connect:choice('Disconnect','unlink'),choice('Updates on','updates-on'),choice('Updates off','updates-off'),assistant]};
+  if (action==='settings' && c.role) return {state,message:'Use your CropWatch profile for notification preferences.',choices:[choice('Disconnect','unlink'),assistant]};
   if (['updates-on','updates-off'].includes(action) && c.role==='farmer') {
     return { action:'updates',enabled:action==='updates-on',state,message:action==='updates-on'?'Case updates enabled during allowed messaging windows.':'Case updates switched off.',choices:buttons };
   }
@@ -127,6 +129,9 @@ async function respond(service,config,c,action,text,attachments) {
   }
   if (c.actor && (['threads','question','update'].includes(action) || action.startsWith('thread:'))) return legacy(action);
   if (action==='attachment') return evidence(service,c,attachments);
+  if (typed && !state.draft && !state.awaiting && !state.human && !c.actor && /\b(?:report|submit)\b/i.test(typed) && typed.length>500) {
+    return {state,message:'Use “report” to start, then add a description of up to 2,000 characters.'};
+  }
   if (state.human) {
     if (action==='text' && c.thread) return legacy('text');
     return {state,message:'This conversation is with the office. Return to Bantay to use automated tools.',choices:[assistant,threads]};
@@ -148,9 +153,14 @@ async function respond(service,config,c,action,text,attachments) {
     return {...begin('report',state.observation),action:'guest',phone};
   }
   if (state.draft) {
-    if ((action==='submit' || /^confirm(?: submission)?$/i.test(typed)) && state.draft.ready) {
+    if (action.startsWith('submit:') && action!=='submit:'+state.review) {
+      const turn=draftTurn(advanceDraft(state.draft));
+      turn.message='This review changed. Please check the current details.\n'+turn.message;
+      return turn;
+    }
+    if ((action==='submit:'+state.review || /^confirm(?: submission)?$/i.test(typed)) && state.draft.ready) {
       const input=checkDraft(state.draft);
-      return {action:'submit',report:input,media:state.draft.media,hash:reportHash(input,state.draft.media),state:{},choices:buttons};
+      return {action:'submit',review:state.review,report:input,media:state.draft.media,hash:reportHash(input,state.draft.media),state:{},choices:buttons};
     }
     return draftTurn(advanceDraft(state.draft,typed));
   }

@@ -7,7 +7,7 @@ import { isUuid } from './validation.js';
 
 const pageIdPattern = /^\d{1,32}$/;
 const challengePattern = /^[a-f\d]{64}$/;
-const actionPattern = /^(assistant|submit|human|link|agree|settings|updates-on|updates-off|menu|threads|reports|knowledge|report|cancel|save-draft|question|update|unlink|(thread|confirm):[a-f\d-]{36})$/;
+const actionPattern = /^(assistant|human|link|agree|settings|updates-on|updates-off|menu|threads|reports|knowledge|report|cancel|save-draft|question|update|unlink|(thread|confirm|submit):[a-f\d-]{36})$/;
 const day = 24 * 60 * 60_000;
 
 export function readMessengerDemo(env, ready) {

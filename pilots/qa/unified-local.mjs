@@ -21,7 +21,7 @@ const config = readConfig({
   CROPWATCH_META_VERIFY_TOKEN: randomBytes(24).toString('hex'),
 });
 const meta = config.messengerDemo;
-const { service } = createClients(config);
+const { service, auth } = createClients(config);
 
 const account = async role => {
   const email = 'staging+' + randomUUID() + '@example.com';
@@ -99,6 +99,35 @@ try {
     assert.equal(response.status,200);
     return response.json();
   };
+  // Exercise the same bearer-only routes that the Android shell uses.
+  const mobile = async actor=>{
+    const login=await auth().auth.signInWithPassword({email:actor.email,password:actor.password});
+    assert.ifError(login.error);
+    const token=login.data.session.access_token;
+    return async (path,body)=>{
+      const response=await fetch(origin+'/api/mobile'+path,{method:body?'POST':'GET',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:body?JSON.stringify(body):undefined});
+      assert.equal(response.status,200,path);
+      return response.json();
+    };
+  };
+  const android=await mobile(tech);
+  const androidFarmer=await mobile(farmer);
+  const androidAdmin=await mobile(admin);
+  assert.equal((await android('/messenger-page')).pageUrl,meta.pageUrl);
+  assert.match((await android('/bantay/chat',{question:'Asa mo report?'})).message,/pagrepaso/);
+  assert.ok((await androidFarmer('/bantay/chat',{question:'Start a report'})).draft);
+  assert.match((await androidAdmin('/bantay/chat',{question:'Which cases have not been assigned?'})).message,/assignment|No matching/);
+  assert.match((await send('hello','84'+sender)).text,/no official DA affiliation/);
+  const other='82'+sender;
+  assert.match((await send('remember',other)).text,/remember/);
+  await send('My rice leaves have brown spots.',other);
+  assert.match((await send('report',other)).text,/Agree/);
+  await send('agree',other);
+  assert.match((await send('09171234567',other)).text,/first see/);
+  await send('cancel',other);
+  assert.match((await send('forget',other)).text,/cleared/);
   assert.match((await send('Asa mo report?')).text,/mag-uuma/);
   assert.match((await send('report')).text,/Agree/);
   await click('agree');
@@ -106,10 +135,14 @@ try {
   await send('Rice');
   await send('Brown patches across the lower leaves');
   await send('yesterday');
-  assert.match((await send('Ampayon, Butuan')).text,/Review before sending/);
+  const initial=await send('Ampayon, Butuan');
+  assert.match(initial.text,/Review before sending/);
   const photo={attachments:[{type:'image',payload:{url:'https://example.fbcdn.net/field.webp'}}]};
   assert.match((await send(photo)).text,/1 attachment/);
-  const confirmation={mid:randomUUID(),quick_reply:{payload:'submit'}};
+  const revised=await click(initial.quick_replies[0].payload);
+  assert.match(revised.text,/review changed/i);
+  assert.match(revised.text,/1 attachment/);
+  const confirmation={mid:randomUUID(),quick_reply:{payload:revised.quick_replies[0].payload}};
   const saved=await send(confirmation);
   assert.match(saved.text,/CW-\d+ · Submitted/);
   const ref=saved.text.match(/CW-\d+/)[0];
@@ -140,8 +173,9 @@ try {
   assert.match((await send(ref)).text,/Needs More Information/);
   assert.match((await send('reply '+ref)).text,/What changed/);
   assert.match((await send('The north side near the stream.')).text,/Review before sending/);
-  assert.match((await send(photo)).text,/1 attachment/);
-  assert.match((await click('submit')).text,/Saved CW-/);
+  const followup=await send(photo);
+  assert.match(followup.text,/1 attachment/);
+  assert.match((await click(followup.quick_replies[0].payload)).text,/Saved CW-/);
   assert.equal((await read('/api/incidents/'+incident.id,staffCookie)).attachments.length,2);
   assert.match((await send('I want to speak to a technician')).text,/office inbox/);
   await send('This is a second message to the office.');
@@ -155,8 +189,10 @@ try {
   const response=await request('/api/conversations/'+thread+'/messages',{cookie:techCookie,body:{
     id:randomUUID(),kind:'question',text:'When did the symptoms start?'}});
   assert.equal(response.status,201);
+  assert.equal((await android('/conversations/'+thread)).messages.at(-1).kind,'question');
   await pump();
-  assert.match(seen.at(-1).message.text,/When did the symptoms start/);
+  assert.equal((await android('/conversations/'+thread)).messages.at(-1).messenger_state,'sent');
+  assert.match(seen.at(-1).message.text,/Technician.*When did the symptoms start/);
   await send('Yesterday morning.');
   assert.equal((await read('/api/conversations/'+thread,staffCookie)).messages.at(-1).body,'Yesterday morning.');
   await click('assistant');
@@ -172,6 +208,9 @@ try {
   assert.equal((await read('/api/messenger/link',cookie)).linked,true);
   assert.equal((await read('/api/incidents/'+incident.id,cookie)).attachments.length,2);
   assert.equal((await read('/api/conversations/'+thread,cookie)).messages.length,4);
+  assert.equal((await androidFarmer('/conversations/'+thread)).messages.at(-1).body,'Yesterday morning.');
+  assert.match((await android('/bantay/chat',{thread,question:'Summarize this conversation'})).message,/Yesterday morning/);
+  assert.match((await android('/bantay/chat',{caseId:incident.id,question:'Help me prepare an assessment based on this report'})).message,/Draft for review/);
   assert.match((await chat(cookie,ref)).message,new RegExp(ref));
   const draft=(await chat(cookie,'Start a report')).draft;
   let next=draft;
@@ -185,7 +224,7 @@ try {
   assert.match((await chat(staffCookie,'Asa mo report?')).message,/pagrepaso/);
   assert.equal((await request('/api/messenger/link',{method:'DELETE',cookie})).status,204);
   assert.doesNotMatch((await send(ref)).text,/Submitted/);
-  console.log('Local Auth, REST, Storage, guest submission, replay, access, notifications, case clarification, technician assignment and replies, transfer and web confirmation passed. Meta and CDN simulated.');
+  console.log('Local Auth, mobile bearer sessions, REST, Storage, guest submission, replay, access, notifications, case clarification, technician assignment and replies, transfer and web confirmation passed. Meta and CDN simulated.');
 } finally {
   server.close();
   global.fetch=originalFetch;

@@ -53,8 +53,11 @@ export function startDraft(text = '', incident) {
   if (crop) draft.crop = crop;
   if (text.length >= 10 && symptoms.test(text)) draft.description = text;
   draft.observed_on = observed(text);
-  const location = text.match(/(?:\bin |barangay |brgy\.? | sa )([\p{L} -]+?)(?:[,.?!]|$)/iu);
-  if (location) Object.assign(draft, place(location[1]));
+  const locations = text.matchAll(/(?:\bin |\bbarangay |\bbrgy\.? |\bsa )(?=([\p{L} -]+?)(?:[,.?!]|$))/giu);
+  for (const [,candidate] of locations) {
+    const matched = place(candidate.replace(/\s+(?:yesterday|today|kahapon|gahapon|ngayon|karon)$/i,''));
+    if (matched) { Object.assign(draft,matched); break; }
+  }
   return draft;
 }
 

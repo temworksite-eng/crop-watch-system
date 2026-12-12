@@ -171,6 +171,7 @@ begin
     path:='/messenger/link#link='||offer;
   elsif action='submit' then
     if actor_role is distinct from 'farmer' or c.dialogue#>>'{draft,ready}' is distinct from 'true'
+      or c.dialogue->>'review' is null or c.dialogue->>'review' is distinct from p_turn->>'review'
       or c.dialogue#>>'{draft,submission_key}' is distinct from draft->>'submission_key'
       or c.last_message_at<=now()-interval '24 hours' then raise insufficient_privilege; end if;
     perform cropwatch_private.require_contact(c.profile_id);
@@ -218,8 +219,16 @@ $$;
 
 -- Guest notices should lead back into the Page chat, without a sign-in-only URL.
 create function cropwatch_private.messenger_guest_notice() returns trigger language plpgsql set search_path='' as $$
-declare ref text; state text;
+declare ref text; state text; staff text;
 begin
+  if new.event_key like 'conversation:%' and new.thread_id is not null then
+    select case m.sender_role when 'technician' then 'Technician' when 'administrator' then 'Administrator' end
+      into staff from cropwatch_private.conversation_messages m
+      where m.conversation_id=new.thread_id and m.id::text=split_part(new.event_key,':',3);
+    if staff is not null then
+      new.content:=jsonb_set(new.content,'{text}',to_jsonb(staff||' · '||(new.content->>'text')));
+    end if;
+  end if;
   if new.required_role='farmer' and exists(select 1 from cropwatch_private.messenger_contacts
       where page_id=new.page_id and psid=new.psid and guest_key=new.profile_id) then
     if new.content->>'path' like '/conversations%' or new.notice_id is not null then new.content:=new.content-'path'; end if;
