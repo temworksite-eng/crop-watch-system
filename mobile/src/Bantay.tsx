@@ -1,20 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Alert, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import type { Role } from './contracts';
+import { api, origin } from './api';
+import { Files } from './Files';
+import { eraseFile } from './device';
+import { uploadFile } from './sync';
+import type { LocalFile, Role } from './contracts';
 import { useCopy } from './copy';
-import { Text } from './Typography';
-import { ActionGrid, Button, Message, colors, s } from './ui';
+import { Text, TextInput } from './Typography';
+import { ActionGrid, Button, Message, colors, errorText, s } from './ui';
 
 export type BantayDestination = 'newReport' | 'reports' | 'resources' | 'conversations' | 'replies' | 'newReports' | 'unassigned' | 'locations';
 type Guide = { welcome: string; replies: { label: string; text: string; links: { label: string; target: BantayDestination }[] }[] };
-type Props = { role: Role; navigate: (target: BantayDestination) => void } | {
+type Draft = { ready: boolean; submission_key: string; media: string[] };
+type Reply = { title?: string; message: string; links: { href: string; label: string }[]; draft?: Draft };
+type Props = { role: Role; owner: string; thread?: string; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
   role?: undefined; signIn: () => void; register: () => void;
 };
 
 const mascot = require('../assets/bantay-head.webp');
-const messenger = 'https://m.me/DACaragaRegion';
+
 const guides: Record<Role, Guide> = {
   farmer: {
     welcome: 'Hi, I’m Bantay. How can I help with your crop reports?',
@@ -58,8 +64,90 @@ export function Bantay(props: Props) {
   const { height } = useWindowDimensions();
   const [reduced, setReduced] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
-  const [answer, setAnswer] = useState<Guide['replies'][number]>();
+  const [question, setQuestion] = useState('');
+  const [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]);
+  const [draft, setDraft] = useState<Draft>();
+  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [media, setMedia] = useState<LocalFile[]>([]);
+  const [attach, setAttach] = useState(false);
+  const [messenger, setMessenger] = useState<string>();
+  const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const [error, setError] = useState('');
+  const files = useRef<LocalFile[]>([]);
+  const uploads = useRef(new Map<string, string>());
+  const active = useRef<AbortController | null>(null);
+  const owner = props.role && props.owner;
+  const thread = props.role && props.thread;
+  useEffect(() => () => {
+    active.current?.abort();
+    if (owner) for (const file of files.current) eraseFile(owner, file);
+  }, [owner]);
+  useEffect(() => {
+    if (!open || !owner) return;
+    const controller = new AbortController();
+    api<{ pageUrl: string | null }>(owner, '/messenger-page', { signal:controller.signal })
+      .then(({ pageUrl }) => {
+        if (!controller.signal.aborted) setMessenger(pageUrl && /^https:\/\/m\.me\/\d+$/.test(pageUrl) ? pageUrl : undefined);
+      }).catch(() => setMessenger(undefined));
+    return () => controller.abort();
+  }, [open, owner]);
+
+  function clearFiles() {
+    if (owner) for (const file of files.current) eraseFile(owner, file);
+    files.current = [];
+    uploads.current.clear();
+    setMedia([]);
+    setAttach(false);
+  }
+  async function send(value: string, confirm = false) {
+    const text = value.trim();
+    if (!owner || !text || active.current || picking || (confirm && !draft?.ready)) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const signal = controller.signal;
+    setBusy(true);
+    setError('');
+    try {
+      const history = turns.filter(item => ['AI guidance', 'CropWatch guide'].includes(item.reply.title || ''))
+        .slice(-2).map(item => ({question:item.question, answer:item.reply.message, title:item.reply.title}));
+      if (confirm && draft) {
+        for (const file of media) {
+          if (!uploads.current.has(file.id)) uploads.current.set(file.id,
+            await uploadFile(owner, draft.submission_key, file, undefined, undefined, signal));
+        }
+      }
+      const body = confirm && draft
+        ? { confirm:true, draft:{...draft, media:media.map(file => uploads.current.get(file.id))} }
+        : { question:text, history, draft, thread };
+      const reply = await api<Reply>(owner, confirm ? '/bantay/confirm' : '/bantay/chat', {method:'POST', body, signal});
+      if (signal.aborted) return;
+      if (!reply.draft) clearFiles();
+      setDraft(reply.draft);
+      setTurns(old => [...old.slice(-29), { question:text, reply }]);
+      setQuestion('');
+    } catch (e) {
+      if (!signal.aborted) setError(errorText(e));
+    } finally {
+      active.current = null;
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  function follow(href: string) {
+    if (!props.role) return;
+    const target = guide?.replies.flatMap(reply => reply.links).find(link => href === 'action:' + link.target)?.target;
+    if (target) { close(); props.navigate(target); return; }
+    const incident = href.match(/^\/incidents\/([0-9a-f-]{36})$/i);
+    if (incident) { close(); props.openCase(incident[1]); return; }
+    const destination = href.startsWith('/conversations') ? 'conversations'
+      : href.startsWith('/farmer/report#') ? 'newReport' : href.endsWith('/reports') ? 'reports' : undefined;
+    if (destination) { close(); props.navigate(destination); return; }
+    const url = new URL(href,origin);
+    if (url.protocol === 'https:' && !url.username && !url.password) {
+      void Linking.openURL(url.href).catch(() => setError('Could not open this link.'));
+    }
+  }
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -87,7 +175,7 @@ export function Bantay(props: Props) {
   const guide = props.role ? guides[props.role] : undefined;
 
   return <>
-    <View pointerEvents="box-none" style={styles.position}>
+    <View pointerEvents="box-none" style={[styles.position, thread ? { top: 4, bottom: undefined, right: 8, transform:[{scale:0.8}] } : null]}>
       {!open && !reduced && foreground && <Animated.View importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.ring, {
         opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [.8, 0] }),
         transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.34] }) }],
@@ -100,12 +188,12 @@ export function Bantay(props: Props) {
     <Modal visible={open} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={close}>
       <SafeAreaView style={styles.overlay}>
         <Pressable importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill} onPress={close} />
-        <View accessibilityViewIsModal style={[styles.panel, expanded && styles.expanded, props.role ? { height: height * (expanded ? .9 : .68) } : null]}>
+        <View accessibilityViewIsModal style={[styles.panel, expanded && styles.expanded, props.role ? { height: height * (expanded ? .9 : .78) } : null]}>
           <View style={styles.header}>
             <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
             <View style={{ flex: 1 }}>
               <Text accessibilityRole="header" style={styles.title}>Bantay</Text>
-              <Text style={{ color: colors.sage }}>{t('CropWatch guide')}</Text>
+              <Text style={{ color: colors.sage }}>{t('AI assistant · CropWatch')}</Text>
             </View>
             {guide && <Pressable accessibilityRole="button" accessibilityLabel={t(expanded ? 'Restore Bantay size' : 'Expand Bantay')}
               accessibilityState={{ expanded }} onPress={resize} style={styles.close}>
@@ -115,33 +203,52 @@ export function Bantay(props: Props) {
               <Text style={{ fontSize: 24, color: colors.white }}>×</Text>
             </Pressable>
           </View>
-          <ScrollView bounces={false} style={props.role ? styles.log : null} contentContainerStyle={styles.content}>
+          <ScrollView ref={log} keyboardShouldPersistTaps="handled" onContentSizeChange={() => {
+            if (!attach) log.current?.scrollToEnd({animated:!reduced});
+          }} bounces={false} style={props.role ? styles.log : null} contentContainerStyle={styles.content}>
             <View style={styles.answer}><Text style={s.text}>{t(guide?.welcome || 'Sign in or create a CropWatch account to use Bantay.')}</Text></View>
             {props.role ? <>
-              {answer && <>
-                <View style={styles.selection}><Text style={{ color: colors.white, fontWeight: '700' }}>{t(answer.label)}</Text></View>
+              {turns.map(({question,reply}, i) => <View key={i} style={{gap: 8}}>
+                <View style={styles.selection}><Text style={{ color: colors.white, fontWeight: '700' }}>{question}</Text></View>
                 <View accessibilityLiveRegion="polite" style={styles.answer}>
-                  <Text style={s.text}>{t(answer.text)}</Text>
-                  {answer.links.map(link => <Button key={link.target} label={link.label} tone="secondary" onPress={() => { close(); props.navigate(link.target); }} />)}
+                  <Text style={s.label}>{reply.title || 'Bantay'}</Text>
+                  <Text selectable style={s.text}>{reply.message}</Text>
+                  {reply.links.map(link => <Button key={link.href} label={link.label} tone="secondary" onPress={() => follow(link.href)} />)}
                 </View>
-              </>}
+              </View>)}
+              {draft && attach && <Files owner={props.owner} files={media} disabled={busy} onBusyChange={setPicking}
+                change={async items => { files.current=items; setMedia(items); }} />}
+              {busy && <Text accessibilityLiveRegion="polite" style={s.muted}>Working…</Text>}
             </> : <ActionGrid>
               <Button label="Sign in" onPress={() => { close(); props.signIn(); }} />
               <Button label="Create an account" tone="secondary" onPress={() => { close(); props.register(); }} />
             </ActionGrid>}
           </ScrollView>
           {props.role && <View style={styles.controls}>
-            <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
-              {guide?.replies.map(reply => <Pressable key={reply.label} accessibilityRole="button"
-                accessibilityState={{ selected: answer?.label === reply.label }} onPress={() => setAnswer(reply)}
-                style={({ pressed }) => [styles.quickReply, (pressed || answer?.label === reply.label) && styles.quickActive]}>
+            {draft ? <View style={styles.quickRow}>
+              <Button label={attach ? 'Hide files' : 'Files (' + media.length + ')'} tone="secondary" disabled={busy || picking}
+                onPress={() => { setAttach(!attach); requestAnimationFrame(() => log.current?.scrollToEnd()); }} />
+              <Button label="Cancel" tone="quiet" disabled={busy || picking} onPress={() => void send('cancel')} />
+              {draft.ready && <Button label="Submit" disabled={busy || picking || !!question.trim()} onPress={() =>
+                Alert.alert('Submit the reviewed report?', 'Send this report with ' + media.length + ' attachment(s) to the agriculture office?', [
+                  { text:'Back', style:'cancel' }, { text:'Submit', onPress:() => void send('Confirm submission',true) },
+                ])} />}
+            </View> : <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
+              {guide?.replies.map(reply => <Pressable key={reply.label} accessibilityRole="button" disabled={busy}
+                onPress={() => setTurns(old => [...old.slice(-29),{ question:t(reply.label),
+                  reply:{title:'CropWatch guide',message:t(reply.text),links:reply.links.map(link => ({href:'action:'+link.target,label:link.label}))} }])}
+                style={({ pressed }) => [styles.quickReply, pressed && styles.quickActive]}>
                 <Text style={styles.quickLabel}>{t(reply.label)}</Text>
               </Pressable>)}
-            </View>
+            </View>}
             <Message text={error} error />
-            <Button label="Message the agriculture office on Messenger" tone="quiet" onPress={() => {
-              void Linking.openURL(messenger).then(close).catch(() => setError('CropWatch could not open Messenger.'));
-            }} />
+            <View style={[s.row,{paddingVertical:5}]}>
+              <TextInput accessibilityLabel="Ask Bantay" placeholder="Ask Bantay…" style={[s.text,{flex:1,backgroundColor:colors.canvas,
+                borderRadius:19, minHeight:46,maxHeight:90,padding:10}]} multiline maxLength={500} editable={!busy}
+                value={question} onChangeText={setQuestion} />
+              <Button label="Send" disabled={busy || picking || !question.trim()} onPress={() => void send(question)} />
+            </View>
+            {messenger && !draft && <Button label="Open demo Messenger" tone="quiet" onPress={() => follow(messenger)} />}
           </View>}
         </View>
       </SafeAreaView>

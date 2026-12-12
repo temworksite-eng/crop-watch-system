@@ -551,15 +551,16 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
       }} />}
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
-    <Bantay role={profile.role} navigate={goFromBantay} />
+    <Bantay key={owner + ':' + profile.role} role={profile.role} owner={owner} navigate={goFromBantay}
+      thread={screen.name === 'conversation' ? screen.id : undefined} openCase={openCase} />
     </View>
-    {!keyboard && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
+    {!keyboard && screen.name !== 'conversation' && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
       marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: 740,
       borderRadius: 23, justifyContent: 'center' }}>
       {navItems.map((item,index) => {
         const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
-          || (item.name === 'conversations' && ['conversation','newConversation'].includes(screen.name))
+          || (item.name === 'conversations' && screen.name === 'newConversation')
           || (item.name === 'profile' && ['accounts','audit','privacy','terms'].includes(screen.name));
         return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
           onPress={() => { navigationSound(index / Math.max(navItems.length-1,1)*2-1); show({ name: item.name }); }} style={{ flexBasis: width / fontScale < 360 ? '33%' : (100 / navItems.length) + '%', minHeight: 52,

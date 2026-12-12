@@ -39,7 +39,7 @@ function openDevice(root, upload) {
   const secretFile = name => join(root, 'secure-store', name);
   return {
     close: () => db.close(),
-    ...vm.runInNewContext(deviceCode + '\n({ holdFile, storeDraft, loadDrafts, withPlainFile, eraseFile, recoverAttachment })', {
+    ...vm.runInNewContext(deviceCode + '\n({ authStorage, holdFile, storeDraft, loadDrafts, withPlainFile, eraseFile, recoverAttachment })', {
       TextEncoder, TextDecoder, URL, randomUUID, File, Directory,
       Paths: { document: join(root, 'documents'), cache: join(root, 'cache'), availableDiskSpace: 10 ** 8 },
       Constants: { expoConfig: { extra: { apiOrigin: 'https://cropwatch.example' } } },
@@ -50,10 +50,13 @@ function openDevice(root, upload) {
       openDatabaseAsync: async () => ({
         execAsync: async sql => db.exec(sql),
         runAsync: async (sql, args) => db.prepare(sql).run(...args),
+        getFirstAsync: async (sql, args) => db.prepare(sql).get(...args),
         getAllAsync: async (sql, args) => db.prepare(sql).all(...args),
       }),
       AESEncryptionKey: { import: value => key(Buffer.from(value, 'hex')), generate: async () => key(randomBytes(32)) },
-      AESSealedData: { fromCombined: bytes => Buffer.from(bytes) },
+      AESSealedData: {
+        fromCombined: bytes => ({ bytes: Buffer.from(bytes), combinedSize: bytes.length, ivSize: 12, tagSize: 16 }),
+      },
       aesEncryptAsync: async (bytes, secret, { additionalData }) => {
         const iv = randomBytes(12);
         const cipher = createCipheriv('aes-256-gcm', secret.bytes, iv);
@@ -61,15 +64,33 @@ function openDevice(root, upload) {
         const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
         return { combined: () => Buffer.concat([iv, cipher.getAuthTag(), ciphertext]) };
       },
-      aesDecryptAsync: async (bytes, secret, { additionalData }) => {
+      aesDecryptAsync: async ({ bytes }, secret, { additionalData }) => {
         const cipher = createDecipheriv('aes-256-gcm', secret.bytes, bytes.subarray(0, 12));
         cipher.setAAD(additionalData);
         cipher.setAuthTag(bytes.subarray(12, 28));
-        return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]);
+        return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final(), Buffer.alloc(16)]);
       },
     }),
   };
 }
+
+test('encrypted Android session can be read after restart when decryption returns unused bytes', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'cropwatch-auth-'));
+  let device;
+  t.after(() => {
+    device?.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  mkdirSync(join(root, 'secure-store'));
+  const session = { access_token: 'qa-access', refresh_token: 'qa-refresh', user: { name: 'Peña' } };
+  device = openDevice(root);
+  await device.authStorage.setItem('session', JSON.stringify(session));
+  device.close();
+  device = undefined;
+
+  device = openDevice(root);
+  assert.deepEqual(JSON.parse(await device.authStorage.getItem('session')), session);
+});
 
 test('disk-backed encrypted draft keeps its offline photo through reopening and a lost receipt', async t => {
   const root = mkdtempSync(join(tmpdir(), 'cropwatch-draft-'));

@@ -104,6 +104,9 @@ export function mobileRoutes(config, clients, requireSession) {
   const configured = () => {
     if (!clients) throw new HttpError(503, 'CropWatch accounts are unavailable in this environment.');
   };
+  router.get('/messenger-page', requireSession, (_req, res) => {
+    res.json({ pageUrl: config.messengerDemo?.pageUrl || null });
+  });
   router.get('/session', requireSession, async (req, res) => {
     const preferences = dataOf(await req.db.from('account_preferences').select('language,phone').eq('profile_id', req.actor.id).maybeSingle());
     res.json({ profile: { ...req.actor, language: preferences?.language || 'en', contactRequired: !normalizePhone(preferences?.phone) } });
