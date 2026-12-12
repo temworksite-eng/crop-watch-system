@@ -26,6 +26,10 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   assert.match(csp, /frame-ancestors 'none'/);
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
   assert.match(responseHeaders.get('permissions-policy'), /camera=\(self\).*microphone=\(\)/);
+  for (const path of ['/conversations', '/conversations/', '/farmer/report']) {
+    const page = await fetch(base + path, { redirect: 'manual' });
+    assert.match(page.headers.get('permissions-policy'), /microphone=\(self\)/);
+  }
   assert.equal(responseHeaders.get('x-powered-by'), null);
   assert.equal(responseHeaders.get('x-content-type-options'), 'nosniff');
   for (const name of ['/.env', '/.git/config', '/assets/.env', '/supabase/config.toml',

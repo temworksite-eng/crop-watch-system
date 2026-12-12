@@ -6,8 +6,7 @@ import { fieldDevice } from './FieldDevice';
 import { Icon } from './Icons';
 import { Message, colors, s } from './ui';
 
-export function VoiceNote({ description, change }: { description: string; change: (value: string) => void }) {
-  const t = useCopy();
+export function useDictation(description: string, change: (value: string) => void) {
   const language = useContext(CopyLanguage);
   const latest = useRef(description);
   latest.current = description;
@@ -34,7 +33,7 @@ export function VoiceNote({ description, change }: { description: string; change
       const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
       if (!mounted.current) return;
       if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
-        setMessage('Allow microphone access in device settings or type your observation.');
+        setMessage('Allow microphone access in device settings or type instead.');
         return;
       }
       setRequesting(false);
@@ -44,18 +43,24 @@ export function VoiceNote({ description, change }: { description: string; change
       if (!words?.trim()) { setMessage('No speech recognized. You can type or try again.'); return; }
       const next = [latest.current.trimEnd(), words.trim()].filter(Boolean).join(' ');
       if (next.length > 2000) {
-        setMessage('The dictated words would exceed 2,000 characters. Shorten the observation and try again.');
+        setMessage('The dictated words would exceed 2,000 characters. Shorten the text and try again.');
         return;
       }
       change(next);
       setMessage('Review or edit the dictated words before submitting.');
     } catch (error) {
-      if (mounted.current) setMessage('Speech recognition was unavailable. Try your keyboard microphone or type your observation.');
+      if (mounted.current) setMessage('Speech recognition was unavailable. Try your keyboard microphone.');
     } finally {
       if (mounted.current) { setListening(false); setRequesting(false); }
     }
   }
 
+  return { showMic, requesting, listening, toggle, message: listening ? 'Listening…' : message, clear: () => setMessage('') };
+}
+
+export function VoiceNote({ description, change }: { description: string; change: (value: string) => void }) {
+  const t = useCopy();
+  const { showMic, requesting, listening, toggle, message } = useDictation(description, change);
   return <View style={s.field}>
     <Text style={s.label}>{t('What did you observe?')}</Text>
     <View>
@@ -71,6 +76,6 @@ export function VoiceNote({ description, change }: { description: string; change
         <Icon name={listening ? 'stop' : 'mic'} color={listening ? colors.danger : colors.pine} />
       </Pressable>}
     </View>
-    <Message text={listening ? 'Listening…' : message} />
+    <Message text={message} />
   </View>;
 }

@@ -62,7 +62,8 @@ export function createApp(config = readConfig()) {
     },
   }));
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', `camera=(self), microphone=${['/farmer/report','/farmer/report/','/cropwatch-offline-report'].includes(req.path) ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
+    const dictation = ['/farmer/report', '/cropwatch-offline-report', '/conversations'].includes(req.path.replace(/\/$/, ''));
+    res.set('Permissions-Policy', `camera=(self), microphone=${dictation ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
     next();
   });
   app.use(helmet({

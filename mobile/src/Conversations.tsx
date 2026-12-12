@@ -11,6 +11,8 @@ import { eraseFile, holdFile } from './device';
 import { Icon } from './Icons';
 import { cleanTemp } from './PhotoTools';
 import { uploadFile } from './sync';
+import { useDictation } from './VoiceNote';
+import { groupMessages } from '../../public/assets/message-groups.js';
 import { Text, TextInput } from './Typography';
 import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, roleName, errorText, s, useResource } from './ui';
 
@@ -198,6 +200,8 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     {online && !data.loading && <Button label="Retry" onPress={refresh} />}
   </Page>;
   const item = current.conversation;
+  const messages = [...(history?.messages || []), ...current.messages];
+  const groups = groupMessages(messages, dateText);
   return <View style={{flex:1,backgroundColor:colors.white}}>
     <View style={[s.row,{paddingLeft:12,paddingRight:68,paddingVertical:8,minHeight:64,borderBottomWidth:1,borderColor:colors.line}]}>
       <Avatar item={item} profile={profile} />
@@ -228,7 +232,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     </Card>
     {profile.role === 'administrator' && !item.incident_id && <Organize owner={profile.id} item={item} saved={refresh} disabled={data.loading} />}
     <Button label="Refresh" tone="secondary" onPress={refresh} disabled={data.loading || loadingEarlier} />
-    {[...(history?.messages || []), ...current.messages].filter(entry => entry.photo_name).map(entry =>
+    {messages.filter(entry => entry.photo_name).map(entry =>
       <ConversationPhoto key={entry.id} owner={profile.id} path={path + '/photos/' + entry.id} name={entry.photo_name!} />)}
     </Page> : <ScrollView ref={list} style={{flex:1}} contentContainerStyle={{padding:12,gap:8}} keyboardShouldPersistTaps="handled"
       maintainVisibleContentPosition={{minIndexForVisible:0}} automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
@@ -238,11 +242,10 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         if (nearEnd.current) markRead();
       }}>
       {(history?.more ?? current.more) && <Button label="Load earlier messages" tone="secondary" onPress={more} disabled={data.loading || loadingEarlier} />}
-      {[...(history?.messages || []), ...current.messages].map((message,index,all) =>
-        <View key={message.id} style={{gap:8}}>
-          {(!index || dateText(all[index-1].sent_at) !== dateText(message.sent_at)) &&
-            <Text style={[s.muted,{textAlign:'center'}]}>{dateText(message.sent_at)}</Text>}
-          <ConversationMessage owner={profile.id} path={path} entry={message} />
+      {groups.map(({ day, entries }, index) =>
+        <View key={entries[0].id} style={{gap:8}}>
+          {day !== groups[index - 1]?.day && <Text style={[s.muted,{textAlign:'center'}]}>{day}</Text>}
+          <ConversationMessage owner={profile.id} path={path} entries={entries} />
         </View>)}
     </ScrollView>}
     <Message text={feedback} error />
@@ -252,20 +255,24 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   </View>;
 }
 
-function ConversationMessage({ owner, path, entry }: { owner: string; path: string; entry: Entry }) {
+function ConversationMessage({ owner, path, entries }: { owner: string; path: string; entries: Entry[] }) {
   const dateText = useDates();
   const t = useCopy();
-  const mine = entry.sender_id === owner;
+  const sender = entries[0];
+  const mine = sender.sender_id === owner;
   const color = mine ? colors.white : colors.ink;
   return <View style={{ alignSelf:mine ? 'flex-end' : 'flex-start', maxWidth:'84%', minWidth:'35%', padding:11,
     gap:3, borderRadius:18, borderBottomLeftRadius:mine?18:4, borderBottomRightRadius:mine?4:18,
     backgroundColor: mine ? colors.forest : colors.canvas }}>
-    <Text style={{color,fontSize:12,fontWeight:'700'}}>{entry.sender_name || t('CropWatch participant')} · {t(roleName[entry.sender_role] || 'CropWatch')}</Text>
-    {entry.kind !== 'message' && <Text style={[s.label,{color}]}>{t(kindLabels[entry.kind])}</Text>}
-    {!!entry.body && <Text selectable style={[s.text,{color}]}>{entry.body}</Text>}
-    <Text style={{color,fontSize:12}}>{dateText(entry.sent_at, 'time')}
-      {entry.messenger_state && receipts[entry.messenger_state] ? ' · ' + t(receipts[entry.messenger_state]) : ''}</Text>
-    {!!entry.photo_name && <ConversationPhoto owner={owner} path={path + '/photos/' + encodeURIComponent(entry.id)} name={entry.photo_name} />}
+    <Text style={{color,fontSize:12,fontWeight:'700'}}>{sender.sender_name || t('CropWatch participant')} · {t(roleName[sender.sender_role] || 'CropWatch')}</Text>
+    {entries.map(entry => <View key={entry.id} style={{gap:3}}>
+      {entry.kind !== 'message' && <Text style={[s.label,{color}]}>{t(kindLabels[entry.kind])}</Text>}
+      {!!entry.body && <Text selectable style={[s.text,{color}]}>{entry.body}</Text>}
+      {!!entry.photo_name && <ConversationPhoto owner={owner} path={path + '/photos/' + encodeURIComponent(entry.id)} name={entry.photo_name} />}
+      {!!entry.messenger_state && !!receipts[entry.messenger_state] &&
+        <Text style={{color,fontSize:12}}>{t(receipts[entry.messenger_state])}</Text>}
+    </View>)}
+    <Text style={{color,fontSize:12}}>{dateText(entries.at(-1)?.sent_at, 'time')}</Text>
   </View>;
 }
 
@@ -285,7 +292,8 @@ function Composer({ profile, online, id, starting = false, onSent }: ProfileProp
   const t = useCopy();
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
-  const [kind, setKind] = useState<Kind>('message');
+  const dictation = useDictation(text, setText);
+  const dictating = dictation.listening || dictation.requesting;
   const [photo, setPhoto] = useState<LocalFile>();
   const [working, setWorking] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -332,7 +340,7 @@ function Composer({ profile, online, id, starting = false, onSent }: ProfileProp
     finally { setWorking(false); }
   }
   async function send() {
-    if (!online || working || inFlight.current) return;
+    if (!online || working || dictating || inFlight.current) return;
     if (starting && (messageLength(subject) < 3 || messageLength(subject) > 120)) {
       setMessage('Enter a subject of 3 to 120 characters.'); return;
     }
@@ -345,13 +353,16 @@ function Composer({ profile, online, id, starting = false, onSent }: ProfileProp
     let attempted = false;
     setWorking(true); setMessage(''); setSent(false);
     try {
-      if (photo && !request.photoId) request.photoId = await uploadFile(owner, request.id, photo, undefined, undefined, controller.signal);
+      if (photo && !request.photoId) {
+        const conversation = profile.role === 'farmer' ? undefined : id;
+        request.photoId = await uploadFile(owner, request.id, photo, undefined, undefined, controller.signal, conversation);
+      }
       attempted = true;
       await api(owner, pathFor(id) + '/messages', { method: 'POST', signal: controller.signal, body: {
-        id: request.id, subject: starting ? subject.trim() : undefined, text: text.trim(), kind, photo: request.photoId,
+        id: request.id, subject: starting ? subject.trim() : undefined, text: text.trim(), photo: request.photoId,
       } });
       if (!mounted.current) return;
-      setAttachment(); setSubject(''); setText(''); setKind('message'); setRetrying(false); setSent(true); onSent();
+      setAttachment(); setSubject(''); setText(''); dictation.clear(); setRetrying(false); setSent(true); onSent();
     } catch (error) {
       if (!controller.signal.aborted) {
         const uncertain = attempted && (!(error instanceof ApiError) || !error.status || error.status >= 500);
@@ -361,40 +372,40 @@ function Composer({ profile, online, id, starting = false, onSent }: ProfileProp
     } finally { inFlight.current = null; if (mounted.current) setWorking(false); }
   }
   const editing = !working && !retrying;
-  if (!starting) return <View style={{padding:8,gap:4,borderTopWidth:1,borderColor:colors.line}}>
+  const micDisabled = !editing || dictation.requesting;
+  const controls = <>
     <Message text={message} error />
-    {photo && <View style={s.row}><Text numberOfLines={1} style={[s.muted,{flex:1}]}>{photo.name}</Text>
-      <Button label="Remove" tone="quiet" onPress={() => setAttachment()} disabled={!editing} /></View>}
-    <View style={s.row}>
-      {profile.role === 'farmer'
-        ? <Pressable accessibilityRole="button" accessibilityLabel={t('Add a photo (optional)')} disabled={!editing || !online}
-          onPress={choosePhoto} style={{padding:12}}><Icon name="photo" /></Pressable>
-        : <Button label={kind==='question'?'Ask':kind==='update'?'Update':'Reply'} tone="quiet" disabled={!editing}
-          onPress={() => Alert.alert(t('Reply type'),t('The farmer can read every message in this conversation.'),[
-            {text:t('Reply'),onPress:()=>setKind('message')},{text:t('Ask for more information'),onPress:()=>setKind('question')},
-            {text:t('Send a farmer update'),onPress:()=>setKind('update')},
-          ],{cancelable:true})} />}
+    <Message text={dictation.message} />
+    {photo && <View style={s.row}>
+      <Text numberOfLines={1} style={[s.muted,{flex:1}]}>{photo.name}</Text>
+      <Button label="Remove" tone="quiet" onPress={() => setAttachment()} disabled={!editing} />
+    </View>}
+    <View style={[s.row, {gap:4, flexWrap:'nowrap'}]}>
+      {dictation.showMic && <Pressable accessibilityRole="button" disabled={micDisabled}
+        accessibilityLabel={t(dictation.listening ? 'Stop dictation' : 'Dictate message')}
+        accessibilityState={{disabled:micDisabled, selected:dictation.listening}}
+        onPress={dictation.toggle} style={{padding:12}}>
+        <Icon name={dictation.listening ? 'stop' : 'mic'} color={dictation.listening ? colors.danger : colors.pine} />
+      </Pressable>}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Add a photo (optional)')}
+        disabled={!editing || !online || dictating} onPress={choosePhoto} style={{padding:12}}>
+        <Icon name="addPhoto" />
+      </Pressable>
       <TextInput accessibilityLabel={t('Message')} placeholder={t('Message')} editable={editing} value={text} multiline
         maxLength={2000} onChangeText={setText} style={[s.text,{flex:1,minHeight:46,maxHeight:104,backgroundColor:colors.canvas,
           borderRadius:22,paddingHorizontal:14,paddingVertical:9}]} />
-      <Button label={working?'…':retrying?'Retry':'Send'} disabled={working || !online || (!text.trim() && !photo)} onPress={send} />
+      {!starting && <Button label={working?'…':retrying?'Retry':'Send'}
+        disabled={working || dictating || !online || (!text.trim() && !photo)} onPress={send} />}
     </View>
-  </View>;
-  return <Card title={starting ? undefined : 'Reply'}>
-    {starting && <Field label="Subject" maxLength={120} value={subject} onChangeText={setSubject} editable={editing} />}
-    {profile.role !== 'farmer' && <Select label="Reply type" options={[
-      { value: 'message', label: 'Reply' }, { value: 'question', label: 'Ask for more information' }, { value: 'update', label: 'Send a farmer update' },
-    ]} value={kind} onChange={value => setKind(value as Kind)} disabled={!editing} />}
-    <Field label={starting ? 'Question or details' : 'Message'} multiline maxLength={2000} value={text} onChangeText={setText} editable={editing} />
-    {profile.role === 'farmer' ? <>
-      <Button label="Add a photo (optional)" icon="photo" tone="secondary" onPress={choosePhoto} disabled={!editing || !online} />
-      <Text style={s.muted}>{t('JPG, PNG, or WebP up to 5 MB.')}</Text>
-      {photo && <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>{photo.name}</Text>
-        <Button label="Remove" tone="quiet" disabled={!editing} onPress={() => setAttachment()} /></View>}
-    </> : <Text style={s.muted}>{t('The farmer can read every message in this conversation.')}</Text>}
-    <Message text={message} error />
+  </>;
+  if (!starting) return <View style={{padding:8,gap:4,borderTopWidth:1,borderColor:colors.line}}>{controls}</View>;
+  return <Card>
+    <Field label="Subject" maxLength={120} value={subject} onChangeText={setSubject} editable={editing} />
+    {controls}
+    <Text style={s.muted}>{t('JPG, PNG, or WebP up to 5 MB.')}</Text>
     {sent && <Message text="Message sent." />}
-    <Button label={working ? 'Please wait…' : retrying ? 'Retry sending' : starting ? 'Start conversation' : 'Send message'} onPress={send} disabled={working || !online} />
+    <Button label={working ? 'Please wait…' : retrying ? 'Retry sending' : 'Start conversation'}
+      onPress={send} disabled={working || dictating || !online} />
   </Card>;
 }
 

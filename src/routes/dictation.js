@@ -9,26 +9,26 @@ const formats = new Map([
   ['audio/ogg', { extension: 'ogg', header: Buffer.from('OggS'), offset: 0 }],
   ['audio/mp4', { extension: 'm4a', header: Buffer.from('ftyp'), offset: 4 }],
 ]);
-const unavailable = 'Automatic dictation is unavailable. Try again or type your observation.';
+const unavailable = 'Automatic dictation is unavailable. You can type or try again.';
 
 export function dictationRoutes(key, requireSession) {
   const router = Router();
-  const farmer = roleRequired('farmer');
+  const participant = roleRequired('farmer', 'technician', 'administrator');
   const upload = multer({ limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 0, parts: 2 } }).single('audio');
   const limit = rateLimit({
     windowMs: 10 * 60_000, limit: 12, keyGenerator: req => req.actor.id,
     standardHeaders: 'draft-8', legacyHeaders: false,
-    message: { error: 'Too many recordings. Try again in a few minutes or type your observation.' },
+    message: { error: 'Too many recordings. Try again in a few minutes.' },
   });
 
-  router.get('/dictation/config', requireSession, farmer, (_req, res) => res.json({ automatic: Boolean(key) }));
-  router.post('/dictation', requireSession, farmer, (req, res, next) => {
+  router.get('/dictation/config', requireSession, participant, (_req, res) => res.json({ automatic: Boolean(key) }));
+  router.post('/dictation', requireSession, participant, (req, res, next) => {
     if (!key) return next(new HttpError(503, unavailable));
     next();
   }, limit, upload, async (req, res) => {
     const format = formats.get(req.file?.mimetype);
     if (!format || !req.file.buffer.subarray(format.offset, format.offset + format.header.length).equals(format.header)) {
-      throw new HttpError(400, 'Record a short observation and try again.');
+      throw new HttpError(400, 'Record a short clip and try again.');
     }
     const body = new FormData();
     body.set('file', new Blob([req.file.buffer], { type: req.file.mimetype }), 'observation.' + format.extension);

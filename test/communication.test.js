@@ -10,7 +10,18 @@ import { validateMedia } from '../src/media.js';
 import { mediaIds } from '../src/routes/media.js';
 import { tr } from '../public/assets/i18n.js';
 import { newKey } from '../public/assets/ids.js';
+import { groupMessages } from '../public/assets/message-groups.js';
 import { translations } from '../public/assets/translations.js';
+
+test('message bubbles group consecutive authors across minutes and preserve photo and receipt data', () => {
+  const first = { sender_id: 'one', sender_role: 'technician', sent_at: '2026-12-12T23:58', body: 'Hello' };
+  const photo = { ...first, sent_at: '2026-12-12T23:59', photo_name: 'rice.webp', messenger_state: 'sent' };
+  const messages = [first, photo, { ...first, sender_id: 'two' }, first, { ...first, sent_at: '2026-12-13T00:00' },
+    { ...first, sender_id: null }, { ...first, sender_id: null }];
+  const groups = groupMessages(messages, time => time.slice(0, 10));
+  assert.deepEqual(groups.map(group => group.entries.length), [2, 1, 1, 1, 1, 1]);
+  assert.deepEqual(groups.flatMap(group => group.entries), messages);
+});
 
 async function database(t) {
   const db=new PGlite();t.after(()=>db.close());

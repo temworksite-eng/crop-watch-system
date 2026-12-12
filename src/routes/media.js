@@ -28,10 +28,11 @@ export function storageObjectReady(result) {
       (Number(error?.statusCode ?? error?.status) === 400 && /^(object|resource) not found\.?$/i.test(error.message))) return false;
   throw new HttpError(503, 'Uploaded attachments could not be checked. Keep this draft and retry.');
 }
-export async function stageValidatedMedia(clients, owner, scope, incident, name, media) {
+export async function stageValidatedMedia(clients, owner, scope, incident, name, media, conversation) {
   const [row] = mutationData(await clients.service.rpc('cw_stage_media', {
     p_actor: owner, p_scope: scope, p_incident: incident, p_digest: media.hash,
     p_name: name, p_type: media.contentType, p_size: media.bytes.length, p_duration: media.duration,
+    ...(conversation && { p_conversation: conversation }),
   }));
   const bucket = clients.service.storage.from(MEDIA_BUCKET);
   if (!await uploadOrExisting(bucket, row.object_path, media.bytes, media.contentType)) {
@@ -52,11 +53,14 @@ export function mediaRoutes(clients, requireSession) {
   }
   router.post('/media/stage', requireSession, requireContact, limit, slot, acceptMedia, async (req, res) => {
     const key = req.body.scope_key; const incident = req.body.incident_id || null;
-    if (!isUuid(key) || (incident && !isUuid(incident))) throw new HttpError(422, 'Reload this form before attaching files.');
+    const conversation = req.body.conversation_id;
+    if (!isUuid(key) || (incident && !isUuid(incident)) || (conversation && (incident || !isUuid(conversation)))) {
+      throw new HttpError(422, 'Reload this form before attaching files.');
+    }
     if (incident) await readCase(req, incident);
     const media = await validateMedia(req.file);
     const name = attachmentName(req.file.originalname);
-    res.status(201).json({ media: await stageValidatedMedia(clients, req.actor.id, key, incident, name, media) });
+    res.status(201).json({ media: await stageValidatedMedia(clients, req.actor.id, key, incident, name, media, conversation) });
   });
   router.get('/media/stage', requireSession, async (req, res) => {
     if (!isUuid(req.query.scope)) throw new HttpError(422, 'Choose a valid draft.');

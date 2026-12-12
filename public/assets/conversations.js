@@ -1,4 +1,6 @@
+import { mountDictation } from './dictation.js';
 import { newKey } from './ids.js';
+import { groupMessages } from './message-groups.js';
 import { api, busy, confirmAction, escapeHtml, icon, loading, notice, retryView, roleLabels, statusBadge } from './ui.js';
 
 const base = '/api/conversations';
@@ -7,42 +9,37 @@ const reportPath = id => '/incidents/' + encodeURIComponent(id);
 const threadPath = id => inboxPath + '?id=' + encodeURIComponent(id);
 const messageLabels = { question: 'Request for more information', update: 'Farmer update' };
 
-function composer(start, farmer) {
-  if (!start) return `<form class="conversation-composer chat-compose">
+function composer(start = false) {
+  return `<form class="conversation-composer chat-compose">
+    ${start ? '<label class="field"><span>Subject</span><input name="subject" minlength="3" maxlength="120" required></label>' : ''}
     <p class="notice" data-send-feedback role="status" hidden></p>
     <div class="chat-file" data-file hidden></div>
     <div class="chat-entry">
-      ${farmer ? `<label class="chat-tool chat-upload" title="Attach a photo">${icon('photo')}<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-label="Attach a photo"></label>` :
-      '<select name="kind" aria-label="Reply type"><option value="message">Reply</option><option value="question">Request information</option><option value="update">Farmer update</option></select>'}
-      <textarea name="text" rows="1" aria-label="Message" maxlength="2000" placeholder="Write a message…" ${farmer?'':'required'}></textarea>
-      <button type="submit" class="chat-tool chat-send" aria-label="Send message">${icon('arrow')}</button>
+      <span data-dictation-button></span>
+      <label class="chat-tool chat-upload" title="Attach a photo">${icon('addPhoto')}
+        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-label="Attach a photo">
+      </label>
+      <textarea name="text" rows="1" aria-label="Message" maxlength="2000" placeholder="Write a message…"></textarea>
+      <button type="submit" class="chat-tool chat-send" aria-label="${start ? 'Start conversation' : 'Send message'}">${icon('arrow')}</button>
     </div>
-  </form>`;
-  return `<form class="conversation-composer">
-    ${start ? '<label class="field"><span>Subject</span><input name="subject" minlength="3" maxlength="120" required></label>' : ''}
-    ${farmer ? '' : `<label class="field"><span>Reply type</span><select name="kind">
-      <option value="message">Reply</option><option value="question">Ask for more information</option>
-      <option value="update">Send a farmer update</option></select></label>`}
-    <label class="field"><span>Question or details</span>
-    <textarea name="text" maxlength="2000" rows="3" ${farmer ? '' : 'required'}></textarea></label>
-    ${farmer ? '<label class="field"><span>Add a photo (optional)</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG, or WebP up to 5 MB.</small></label>' : ''}
-    ${farmer ? '' : '<p class="hint">The farmer can read every message in this conversation.</p>'}
-    <p class="notice" data-send-feedback role="status" hidden></p>
-    <button class="button primary" type="submit">${start ? 'Start conversation' : 'Send message'}</button>
+    <div class="chat-dictation" data-dictation role="status"></div>
   </form>`;
 }
 
-function bindComposer(form, id, sent) {
+function bindComposer(form, id, farmer, sent) {
   let messageId = newKey();
   let stagedId;
   const button = form.querySelector('[type=submit]');
   const feedback = form.querySelector('[data-send-feedback]');
-  const preview=form.querySelector('[data-file]');
+  const preview = form.querySelector('[data-file]');
+  mountDictation(form.querySelector('[data-dictation-button]'), form.querySelector('[data-dictation]'), form.elements.text, {
+    message: true,
+    onActiveChange(listening) { button.disabled = listening; },
+  });
   let photoUrl;
   function previewFile() {
-    if (!preview) return;
     if (photoUrl) URL.revokeObjectURL(photoUrl);
-    const photo=form.elements.photo?.files[0];
+    const photo=form.elements.photo.files[0];
     preview.hidden=!photo;
     preview.replaceChildren();
     if (!photo) return;
@@ -56,8 +53,8 @@ function bindComposer(form, id, sent) {
     remove.onclick=()=>{ form.elements.photo.value=''; form.elements.photo.dispatchEvent(new Event('change')); };
     preview.append(image,document.createTextNode(photo.name),remove);
   }
-  form.elements.photo?.addEventListener('change', () => { stagedId = undefined; messageId = newKey(); previewFile(); });
-  if (preview) form.elements.text.addEventListener('keydown',event=>{
+  form.elements.photo.addEventListener('change', () => { stagedId = undefined; messageId = newKey(); previewFile(); });
+  form.elements.text.addEventListener('keydown',event=>{
     if (event.key==='Enter' && !event.shiftKey && !event.isComposing && matchMedia('(pointer:fine)').matches) {
       event.preventDefault();
       form.requestSubmit();
@@ -67,7 +64,7 @@ function bindComposer(form, id, sent) {
     event.preventDefault();
     if (button.disabled) return;
     const text = form.elements.text.value.trim();
-    const photo = form.elements.photo?.files[0];
+    const photo = form.elements.photo.files[0];
     if (!text && !photo) {
       notice(feedback, 'Write a message or attach a photo.', 'error');
       form.elements.text.focus();
@@ -78,22 +75,21 @@ function bindComposer(form, id, sent) {
       return;
     }
     const subject = form.elements.subject?.value.trim();
-    const kind = form.elements.kind?.value || 'message';
     const controls = [...form.elements].filter(control => control !== button);
     controls.forEach(control => { control.disabled = true; });
-    busy(button, true, preview ? '…' : photo && !stagedId ? 'Uploading photo…' : 'Sending…');
+    busy(button, true, '…');
     notice(feedback);
     try {
       if (photo && !stagedId) {
         const upload = new FormData();
         upload.set('scope_key', messageId);
+        if (!farmer) upload.set('conversation_id', id);
         upload.set('file', photo);
         const { media } = await api('/api/media/stage', { method: 'POST', body: upload });
         stagedId = media.id;
-        button.textContent = preview ? '…' : 'Sending…';
       }
       await api(`${base}/${encodeURIComponent(id)}/messages`, { method: 'POST',
-        body: { id: messageId, kind, text, subject, photo: stagedId ?? null } });
+        body: { id: messageId, text, subject, photo: stagedId ?? null } });
       form.reset();
       previewFile();
       stagedId = undefined;
@@ -227,30 +223,51 @@ async function renderInbox(main, profile, params, messengerDemo) {
   },12000);
   addEventListener('pagehide',()=>clearInterval(timer),{once:true});
   if (starting) {
-    stage.innerHTML=`<div class="chat-start"><a href="/conversations">← Back to conversations</a><h2>New conversation</h2>${composer(true,farmer)}</div>`;
+    stage.innerHTML=`<div class="chat-start"><a href="/conversations">← Back to conversations</a><h2>New conversation</h2>${composer(true)}</div>`;
     const id=newKey();
-    bindComposer(stage.querySelector('form'),id,()=>location.assign(threadPath(id)));
+    bindComposer(stage.querySelector('form'),id,farmer,()=>location.assign(threadPath(id)));
   } else if (selected) void open(selected);
   await load();
 }
 
-function messageItem(message, profile, id) {
-  const attachment = `${base}/${encodeURIComponent(id)}/photos/${encodeURIComponent(message.id)}`;
+const receipts = {
+  sent: 'Accepted by Meta', delivered: 'Delivered on Messenger', read: 'Read on Messenger',
+  restricted: 'Messenger restricted', failed: 'Messenger send failed', uncertain: 'Delivery unknown',
+  pending: 'Queued', sending: 'Sending',
+};
+const dayFormat = new Intl.DateTimeFormat('en-PH', {
+  weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
+});
+const timeFormat = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+
+function messageContent(message, endpoint) {
+  const attachment = `${endpoint}/photos/${encodeURIComponent(message.id)}`;
   const label = messageLabels[message.kind];
-  const receipts = {sent:'Accepted by Meta',delivered:'Delivered on Messenger',read:'Read on Messenger',restricted:'Messenger restricted',failed:'Messenger send failed',uncertain:'Delivery unknown',pending:'Queued',sending:'Sending'};
   const receipt = receipts[message.messenger_state];
-  return `<li data-message="${escapeHtml(message.id)}" class="conversation-message ${message.sender_id === profile.id ? 'conversation-message-own' : ''}">
-    <div class="conversation-message-meta">
-      <strong ${message.sender_name ? 'data-user-content' : ''}>${escapeHtml(message.sender_name || roleLabels[message.sender_role] || 'CropWatch participant')}</strong>
-      <span>${escapeHtml(roleLabels[message.sender_role] || '')}</span>
-      <time datetime="${escapeHtml(message.sent_at)}">${new Date(message.sent_at).toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit'})}</time>
-    </div>
+  return `<div data-message="${escapeHtml(message.id)}" title="${timeFormat.format(new Date(message.sent_at))}">
     ${label ? `<strong class="conversation-message-type">${label}</strong>` : ''}
     ${message.body ? `<p data-user-content>${escapeHtml(message.body)}</p>` : ''}
     ${message.photo_name ? `<a class="conversation-photo" href="${attachment}" target="_blank" rel="noopener">
       <img src="${attachment}" alt="Photo shared in the conversation" loading="lazy"><span data-user-content>${escapeHtml(message.photo_name)}</span></a>` : ''}
     ${receipt ? `<small class="chat-receipt">${receipt}</small>` : ''}
-  </li>`;
+  </div>`;
+}
+
+function threadMarkup(items, profile, endpoint) {
+  const groups = groupMessages(items, timestamp => dayFormat.format(new Date(timestamp)));
+  return groups.map(({ day, entries }, index) => {
+    const sender = entries[0];
+    const sent = entries.at(-1).sent_at;
+    return `${day === groups[index - 1]?.day ? '' : `<li class="chat-day">${day}</li>`}
+      <li class="conversation-message ${sender.sender_id === profile.id ? 'conversation-message-own' : ''}">
+        <div class="conversation-message-meta">
+          <strong ${sender.sender_name ? 'data-user-content' : ''}>${escapeHtml(sender.sender_name || roleLabels[sender.sender_role] || 'CropWatch participant')}</strong>
+          <span>${escapeHtml(roleLabels[sender.sender_role] || '')}</span>
+          <time datetime="${escapeHtml(sent)}">${timeFormat.format(new Date(sent))}</time>
+        </div>
+        ${entries.map(message => messageContent(message, endpoint)).join('')}
+      </li>`;
+  }).join('');
 }
 
 function contextMarkup(item, profile) {
@@ -316,16 +333,16 @@ async function renderThread(main, profile, id, messengerDemo) {
       ${avatar(conversation,farmer)}
       <div data-user-content><h2>${escapeHtml(participant(conversation,farmer))}</h2><small>${escapeHtml(conversation.subject)}</small></div>
       <button class="chat-tool" type="button" aria-label="Ask Bantay" data-bantay><img src="/assets/bantay-head.webp" alt="" width="32" height="32"></button>
-      <button class="chat-tool" type="button" aria-label="Conversation details" title="Conversation details" aria-controls="case-info" aria-expanded="false" data-info>${icon('reports')}</button>
+      <button class="chat-tool" type="button" aria-label="Conversation details" title="Conversation details" aria-controls="case-info" aria-haspopup="dialog" data-info>${icon('reports')}</button>
     </div>
     <p class="notice" data-thread-feedback role="status" hidden></p>
     <div class="chat-scroll">
       <button class="button quiet" data-older type="button" ${more ? '' : 'hidden'}>Load earlier messages</button>
       <ol class="conversation-thread" aria-label="Conversation messages" aria-live="polite" data-messages></ol>
     </div>
-    ${composer(false,farmer)}
+    ${composer()}
   </div>
-  <aside class="chat-info" id="case-info" aria-label="Conversation details" hidden>
+  <dialog class="app-dialog chat-info" id="case-info" aria-label="Conversation details">
     <div class="chat-toolbar"><strong>Details</strong><button type="button" class="chat-tool" aria-label="Close details" data-hide>${icon('close')}</button></div>
     <div class="chat-person">${avatar(conversation,farmer)}<strong data-user-content>${escapeHtml(participant(conversation,farmer))}</strong>
       <small>${farmer ? 'Agriculture office' : 'Farmer'}</small></div>
@@ -333,21 +350,25 @@ async function renderThread(main, profile, id, messengerDemo) {
     <div data-photos></div>
     ${messengerDemo ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect demo Messenger</a>` : ''}
     <button class="button quiet" type="button" data-refresh>Refresh</button>
-  </aside>`;
+  </dialog>`;
   const info = main.querySelector('[data-info]');
-  const sidebar = main.querySelector('.chat-info');
+  const dialog = main.querySelector('#case-info');
   const scroller = main.querySelector('.chat-scroll');
-  function showDetails(open) {
-    sidebar.hidden=!open;
-    info.setAttribute('aria-expanded',String(open));
-  }
-  main.querySelector('[data-bantay]').onclick=()=>document.querySelector('.bantay-launcher')?.click();
-  info.onclick=()=>showDetails(sidebar.hidden);
-  main.querySelector('[data-hide]').onclick=()=>{ showDetails(false); info.focus(); };
-  main.addEventListener('keydown',event=>{ if (event.key==='Escape' && !sidebar.hidden) { showDetails(false); info.focus(); } });
-  showDetails(matchMedia('(min-width: 1250px)').matches);
+  main.querySelector('[data-bantay]').onclick = () => document.querySelector('.bantay-launcher')?.click();
+  info.onclick = () => dialog.showModal();
+  main.querySelector('[data-hide]').onclick = () => dialog.close();
 
   const list = main.querySelector('[data-messages]');
+  // Images and dictation feedback can resize the thread after its initial scroll.
+  let atEnd = true;
+  scroller.addEventListener('scroll', () => {
+    atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+  });
+  const resize = new ResizeObserver(() => {
+    if (atEnd) scroller.scrollTop = scroller.scrollHeight;
+  });
+  resize.observe(scroller);
+  resize.observe(list);
   const earlier = main.querySelector('[data-older]');
   const refresh = main.querySelector('[data-refresh]');
   const feedback = main.querySelector('[data-thread-feedback]');
@@ -358,20 +379,13 @@ async function renderThread(main, profile, id, messengerDemo) {
   let loadingMessages = false;
   let loaded = messages;
   function draw(items) {
-    let date='';
-    const markup = items.map(message => {
-      const day = new Date(message.sent_at).toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
-      const marker=day===date ? '' : `<li class="chat-day">${day}</li>`;
-      date=day;
-      return marker + messageItem(message,profile,id);
-    }).join('');
     const photos=items.filter(item=>item.photo_name);
     main.querySelector('[data-photos]').innerHTML=photos.length ?
       '<h3>Shared photos</h3><div class="chat-gallery">'+photos.map(item=>{
         const src=endpoint+'/photos/'+encodeURIComponent(item.id);
         return `<a href="${src}" target="_blank" rel="noopener"><img loading="lazy" src="${src}" alt="${escapeHtml(item.photo_name)}"></a>`;
       }).join('')+'</div>' : '';
-    return markup;
+    return threadMarkup(items, profile, endpoint);
   }
 
   function drawContext() {
@@ -403,7 +417,10 @@ async function renderThread(main, profile, id, messengerDemo) {
       if (JSON.stringify(loaded)!==JSON.stringify(merged)) {
         loaded=merged;
         list.innerHTML=draw(loaded);
-        if (older) scroller.scrollTop+=scroller.scrollHeight-previousHeight;
+        if (older) {
+          atEnd = false;
+          scroller.scrollTop += scroller.scrollHeight - previousHeight;
+        }
         else if (wasNearEnd || !quiet) scroller.scrollTop=scroller.scrollHeight;
       }
       if (older || gap || !data.more) earlier.hidden=!data.more;
@@ -427,7 +444,7 @@ async function renderThread(main, profile, id, messengerDemo) {
   }
   refresh.addEventListener('click', () => readMessages());
   earlier.addEventListener('click', () => readMessages(true));
-  bindComposer(main.querySelector('.conversation-composer'), id, () => readMessages());
+  bindComposer(main.querySelector('.conversation-composer'), id, farmer, () => readMessages());
   context.addEventListener('click', async event => {
     if (!event.target.closest('[data-copy-report]')) return;
     const url = new URL(reportPath(current.incident_id), location.origin).href;
@@ -462,6 +479,7 @@ async function renderThread(main, profile, id, messengerDemo) {
     notice(status);
     try {
       await api(endpoint + '/organize', { method: 'POST', body });
+      dialog.close();
       await readMessages();
       notice(feedback, { assign: 'Assignment saved.', link: 'Report linked.', draft: 'Draft shared with farmer.' }[action]);
     } catch (error) {

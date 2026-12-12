@@ -192,6 +192,8 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
     const photo = randomUUID();
     const path = farmer.id + '/conversation-fixture.webp';
     await db.exec('reset role');
+    await db.query("update public.account_preferences set phone='+639171234567' where profile_id=any($1)",
+      [[admin.id, technician.id, otherTechnician.id]]);
     await db.query("insert into storage.objects values ('cropwatch-case-media',$1)", [path]);
     await db.query(`insert into cropwatch_private.staged_media(id,owner_id,scope_key,object_path,digest,original_name,content_type,size_bytes)
       values($1,$2,$3,$4,$5,'leaf.webp','image/webp',70)`, [photo, farmer.id, first, path, 'd'.repeat(64)]);
@@ -217,7 +219,27 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
     assert.equal((await detail(farmer)).messages.length, 3);
     const replyNotices = (await db.query("select recipient_id from public.notifications where title='New message from a farmer' and conversation_id=$1", [id])).rows;
     assert.deepEqual(new Set(replyNotices.map(notice => notice.recipient_id)), new Set([admin.id, otherTechnician.id]));
+    const stagePhoto = async (actor, key) => (await db.query(
+      "select * from cw_stage_media($1,$2,null,$3,'reply.webp','image/webp',70,null,$4)",
+      [actor.id, key, 'a'.repeat(64), id])).rows[0];
+    await assert.rejects(stagePhoto(technician, randomUUID()), { code: '42501' });
+    const pending = await stagePhoto(otherTechnician, randomUUID());
+    for (const actor of [admin, otherTechnician]) {
+      const key = randomUUID();
+      const upload = await stagePhoto(actor, key);
+      assert.equal((await stagePhoto(actor, key)).id, upload.id);
+      await db.exec('reset role');
+      await db.query("insert into storage.objects values ('cropwatch-case-media',$1)", [upload.object_path]);
+      await db.exec('set role service_role');
+      await assert.rejects(ask(actor, randomUUID(), null, 'message', '', upload.id), { code: 'CW409' });
+      await ask(actor, key, null, 'message', '', upload.id);
+      await ask(actor, key, null, 'message', '', upload.id);
+      const result = await detail(farmer);
+      assert.equal(result.messages.filter(m => m.id === key).length, 1);
+      assert.equal(result.messages.at(-1).photo_name, 'reply.webp');
+    }
     await organize(admin, 'link', { reference_number: report.reference_number });
+    await assert.rejects(ask(otherTechnician, pending.scope_key, null, 'message', '', pending.id), { code: 'P0002' });
     await assert.rejects(detail(otherTechnician), { code: 'P0002' });
     assert.equal((await getPhoto(otherTechnician)).length, 0);
     assert.equal((await detail(technician)).conversation.incident_id, report.id);

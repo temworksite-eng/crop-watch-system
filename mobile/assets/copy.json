@@ -3840,6 +3840,11 @@
     "Ihulagway ang imong namatikdan sa imong mga tanom o uma."
   ],
   [
+    "Dictate message",
+    "Idikta ang mensahe",
+    "Idikta ang mensahe"
+  ],
+  [
     "Dictate observation",
     "Idikta ang napansin",
     "Idikta ang namatikdan"
@@ -3993,6 +3998,11 @@
     "The farmer can read every message in this conversation.",
     "Mababasa ng magsasaka ang lahat ng mensahe sa usapang ito.",
     "Mabasa sa mag-uuma ang tanang mensahe niini nga panag-istorya."
+  ],
+  [
+    "You cannot attach a photo to this conversation.",
+    "Hindi ka maaaring maglakip ng larawan sa usapang ito.",
+    "Dili ka makalakip og litrato niini nga panag-istorya."
   ],
   [
     "Choose a JPG, PNG, or WebP photo up to 5 MB.",
@@ -5420,9 +5430,9 @@
     "Walay sinultihan nga giila. Mahimo nimong i-type o sulayan pag-usab."
   ],
   [
-    "The dictated words would exceed 2,000 characters. Shorten the observation and try again.",
-    "Ang mga idinidiktang salita ay lalampas sa 2,000 character. Paikliin ang pagmamasid at subukang muli.",
-    "Ang gidiktar nga mga pulong molapas sa 2,000 ka karakter. Pub-i ang obserbasyon ug sulayi pag-usab."
+    "The dictated words would exceed 2,000 characters. Shorten the text and try again.",
+    "Lalampas sa 2,000 karakter ang idinikta. Paikliin ang teksto at subukang muli.",
+    "Molapas sa 2,000 ka karakter ang gidiktar. Pamub-i ang teksto ug sulayi pag-usab."
   ],
   [
     "All updates",
@@ -5470,14 +5480,14 @@
     "Paandara ang pag-ila sa tingog o gamita ang mikropono sa keyboard."
   ],
   [
-    "Allow microphone access in device settings or type your observation.",
-    "Payagan ang mikropono sa settings ng device o i-type ang obserbasyon.",
-    "Tugoti ang mikropono sa settings sa device o i-type ang obserbasyon."
+    "Allow microphone access in device settings or type instead.",
+    "Payagan ang mikropono sa mga setting ng device o mag-type.",
+    "Tugoti ang mikropono sa settings sa device o pag-type."
   ],
   [
-    "Speech recognition was unavailable. Try your keyboard microphone or type your observation.",
-    "Hindi gumana ang pagkilala sa boses. Subukan ang mikropono ng keyboard o mag-type.",
-    "Wala mogana ang pag-ila sa tingog. Sulayi ang mikropono sa keyboard o pag-type."
+    "Speech recognition was unavailable. Try your keyboard microphone.",
+    "Hindi gumana ang pagkilala sa boses. Subukan ang mikropono ng keyboard.",
+    "Dili magamit ang pag-ila sa tingog. Sulayi ang mikropono sa keyboard."
   ],
   [
     "Connect to view or edit your current profile.",

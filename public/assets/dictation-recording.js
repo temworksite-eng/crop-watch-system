@@ -39,7 +39,7 @@ export function recordDictation(type, { onRecording, onProcessing, onText, onErr
         if (!data.size || controller.signal.aborted) return;
         bytes += data.size;
         if (bytes > 2 * 1024 * 1024) {
-          reportError(new Error('The recording is too large. Try a shorter observation.'));
+          reportError(new Error('The recording is too large. Try a shorter clip.'));
           return;
         }
         chunks.push(data);
@@ -64,8 +64,8 @@ export function recordDictation(type, { onRecording, onProcessing, onText, onErr
       onRecording();
     } catch (error) {
       reportError(error.name === 'NotAllowedError'
-        ? new Error('Allow microphone access in browser settings or type your observation.')
-        : new Error('Speech recognition could not start. You can type your observation.'));
+        ? new Error('Allow microphone access in browser settings or type instead.')
+        : new Error('Speech recognition could not start. You can type or try again.'));
     }
   })();
 
