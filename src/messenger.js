@@ -2,11 +2,12 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { Router, raw } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { HttpError, mutationData } from './errors.js';
+import { assistedEvent } from './assistant/messenger.js';
 import { isUuid } from './validation.js';
 
 const pageIdPattern = /^\d{1,32}$/;
 const challengePattern = /^[a-f\d]{64}$/;
-const actionPattern = /^(menu|threads|reports|knowledge|report|cancel|save-draft|question|update|unlink|(thread|confirm):[a-f\d-]{36})$/;
+const actionPattern = /^(assistant|human|link|agree|settings|updates-on|updates-off|menu|threads|reports|knowledge|report|cancel|save-draft|question|update|unlink|(thread|confirm|submit):[a-f\d-]{36})$/;
 const day = 24 * 60 * 60_000;
 
 export function readMessengerDemo(env, ready) {
@@ -70,6 +71,10 @@ async function receive(service, meta, entry, event, now) {
   const mid = event.message?.mid ?? event.postback?.mid;
   const eventId = validId(mid) ? mid : createHash('sha256')
     .update(JSON.stringify([psid, time, action, message])).digest('hex');
+  if (meta.assisted) {
+    return assistedEvent(service,meta.ai,{page:meta.pageId,psid,id:eventId,time:timestamp(time),
+      action,text:message,attachments:event.message?.attachments ?? []});
+  }
   await rpc(service, 'receive', { ...page, p_event: eventId, p_at: timestamp(time),
     p_action: action, p_text: message, p_offer: randomBytes(32).toString('hex') });
 }
@@ -130,7 +135,7 @@ export function messengerAccountRoutes(meta, service, requireSession) {
     const { token, importText, conversation } = req.body ?? {};
     if (!challengePattern.test(typeof token === 'string' ? token : '') || typeof importText !== 'boolean'
         || (conversation != null && !isUuid(conversation))) throw new HttpError(422, 'Open a valid connection link from Messenger.');
-    const allowed = await rpc(service, 'consent', { p_page: meta.pageId, p_actor: req.actor.id,
+    const allowed = await rpc(service, meta.assisted ? 'assisted_consent' : 'consent', { p_page: meta.pageId, p_actor: req.actor.id,
       p_token: token, p_import: importText, p_thread: conversation ?? null });
     if (!allowed) throw new HttpError(409, 'This connection link expired or was used. Ask for a new link in Messenger.');
     res.json({ pageUrl: meta.pageUrl });

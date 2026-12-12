@@ -3,16 +3,18 @@ import { Pressable, View, useWindowDimensions } from 'react-native';
 import { WorkspaceGuide } from './Help';
 import { FieldHero } from './Display';
 import { api } from './api';
-import { useCopy } from './copy';
+import { useDates, useCopy } from './copy';
 import type { Draft, Incident, Profile } from './contracts';
 import { Icon } from './Icons';
-import { ActionGrid, Badge, Button, Card, Message, Page, Skeleton, StatusPill, colors, dateText, roleName, s, useResource } from './ui';
+import { ActionGrid, Badge, Button, Card, Message, Page, Skeleton, StatusPill, colors, roleName, s, useResource } from './ui';
 
 
 type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
 type Destination = 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics';
 
 export function ReportRow({ item, open }: { item: Incident; open: (id: string) => void }) {
+  const dateText = useDates();
+  const t = useCopy();
   return <Pressable accessibilityRole="button" onPress={() => open(item.id)} style={({ pressed }) => [{
     backgroundColor: pressed ? colors.sage : colors.white, borderColor: colors.line, borderWidth: 1,
     borderRadius: 14, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 64,
@@ -20,7 +22,7 @@ export function ReportRow({ item, open }: { item: Incident; open: (id: string) =
     <View style={{ backgroundColor: colors.sage, borderRadius: 12, width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="leaf" size={20} /></View>
     <View style={{ flex: 1, minWidth:0, gap: 4 }}>
       <Text style={s.label}>{item.reference_number}</Text>
-      <Text style={s.text}>{item.crop}</Text>
+      <Text style={s.text}>{t(item.crop)}</Text>
       <Text style={s.muted}>{item.location.label} · {dateText(item.created_at)}</Text>
       <StatusPill status={item.status} />
     </View>
@@ -69,10 +71,10 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
       <FieldHero online={online} />
       <View style={{ marginTop: 'auto', padding: 12 }}>
         <View style={{ flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:14,backgroundColor:'rgba(255,254,250,0.94)',borderWidth:1,borderColor:colors.white }}>
-          <View style={{flex:1,minWidth:0,gap:4}}><Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:30 }]}>{t('Welcome')}, {profile.full_name}</Text>
+          <View style={{flex:1,minWidth:0,gap:4}}><Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:30 }]}>{t('Welcome, {name}', { name: profile.full_name })}</Text>
           <Text style={[s.muted, { color: colors.muted }]}>{t(roleName[profile.role])} · Caraga</Text></View>
         <Pressable onPress={() => go('inbox')} accessibilityRole="button"
-          accessibilityLabel={t('Activity inbox') + (data?.unread ? ', ' + data.unread + ' unread' : '')}
+          accessibilityLabel={t('Activity inbox') + (data?.unread ? ', ' + t('{count} unread', { count: data.unread }) : '')}
           style={{ flexShrink:0,width: 48, height: 48, borderRadius: 24, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="bell" />
           {!!data?.unread && <View style={{ position: 'absolute', top: 7, right: 8, backgroundColor: colors.leaf, minWidth:18,minHeight:18,paddingHorizontal:3,borderRadius:9,alignItems:'center',justifyContent:'center' }}><Text style={{color:colors.white,fontWeight:'800',fontSize:10}}>{data.unread>99?'99+':data.unread}</Text></View>}
@@ -100,8 +102,8 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
       </View>}
       {result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
       {farmer ? <Button icon="add" label="Report an incident" onPress={start} /> : <Button icon="reports" label="View case records" onPress={() => go('cases')} />}
-      {technician && overview && <Badge warm={overview.more_info > 0}>{overview.more_info} awaiting Farmer information</Badge>}
-      {farmer && overview && overview.more_info > 0 && <Message text={overview.more_info + ' report(s) are waiting for your reply.'} />}
+      {technician && overview && <Badge warm={overview.more_info > 0}>{overview.more_info} {t("awaiting Farmer information")}</Badge>}
+      {farmer && overview && overview.more_info > 0 && <Message text={t('{count} reports are waiting for your reply.', { count: overview.more_info })} />}
     </Card>
     <WorkspaceGuide profile={profile} />
     {farmer && <Card title="Drafts and uploads">
@@ -111,12 +113,12 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
     {online && result.loading && <Card title="Recent reports"><Skeleton label="Loading reports…" /></Card>}
     {data && online && <Card title="Recent reports">
       {data.recent.length ? data.recent.map(item => <ReportRow key={item.id} item={item} open={openCase} />)
-        : <Text style={s.muted}>No reports are available yet.</Text>}
+        : <Text style={s.muted}>{t("No reports are available yet.")}</Text>}
       <Button label="View all" tone="quiet" onPress={() => go('cases')} />
     </Card>}
     <Card title="Agricultural advisories">
       {recentAdvisories?.map(item=><Text key={item.id} style={s.text} numberOfLines={2}>
-        {item.priority==='urgent' ? 'Urgent · ' : item.priority==='warning' ? 'Warning · ' : ''}{item.title}
+        {item.priority==='urgent' ? t('Urgent') + ' · ' : item.priority==='warning' ? t('Warning') + ' · ' : ''}{item.title}
       </Text>)}
       <Button icon="book" tone="secondary" label="View all advisories" onPress={openAdvisories} />
     </Card>

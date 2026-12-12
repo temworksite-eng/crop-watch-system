@@ -1,8 +1,9 @@
+import Constants from 'expo-constants';
 import { Text } from './Typography';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { useCopy } from './copy';
+import { CopyLanguage, useCopy } from './copy';
 import { api, origin } from './api';
 import { mapDocument } from './map-document';
 import type { Incident, Profile } from './contracts';
@@ -15,18 +16,19 @@ const canPin=(item:Incident)=>item.location.match==='catalog' && Number.isFinite
 
 export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:Profile;online:boolean;openCase:(id:string)=>void;refreshVersion:number}) {
   const t=useCopy(),web=useRef<WebView<{}>>(null);
+  const language = useContext(CopyLanguage);
   const [status,setStatus]=useState(''),[page,setPage]=useState(1),[selected,setSelected]=useState('');
   const [listOnly,setListOnly]=useState(false),[ready,setReady]=useState(false),[mapError,setMapError]=useState(''),[revision,setRevision]=useState(0),[touching,setTouching]=useState(false);
   const {height}=useWindowDimensions();
   const mapTimer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const document=useMemo(()=>({html:mapDocument(origin),baseUrl:origin+'/'}),[]);
+  const document=useMemo(()=>({html:mapDocument(origin, language, t),baseUrl:origin+'/'}),[language,t]);
   const result=useResource(signal=>online?api<{items:Incident[];pages:number}>(profile.id,'/map-reports?'+new URLSearchParams({status,page:String(page)}),{signal}):Promise.resolve(undefined),[profile.id,online,page,status,refreshVersion]);
   const items=result.data?.items??[],report=items.find(item=>item.id===selected);
-  useEffect(()=>{setReady(false);setMapError('');if(!online||listOnly)return;mapTimer.current=setTimeout(()=>setMapError('Street map could not load. Use the reports list or retry.'),18000);return()=>clearTimeout(mapTimer.current);},[online,listOnly,revision]);
+  useEffect(()=>{setReady(false);setMapError('');if(!online||listOnly)return;mapTimer.current=setTimeout(()=>setMapError('Street map could not load. Use the reports list or retry.'),18000);return()=>clearTimeout(mapTimer.current);},[online,listOnly,revision,language]);
   useEffect(()=>{
     if(!ready||!online)return;
-    web.current?.postMessage(JSON.stringify({type:'markers',openLabel:t('View report'),items:items.filter(canPin).map(item=>({id:item.id,reference:item.reference_number,crop:item.crop,status:item.status,latitude:item.location.latitude,longitude:item.location.longitude}))}));
-  },[ready,online,result.data,t('View report')]);
+    web.current?.postMessage(JSON.stringify({type:'markers',openLabel:t('View report'),items:items.filter(canPin).map(item=>({id:item.id,reference:item.reference_number,crop:item.crop,status:item.status,statusLabel:t(item.status),latitude:item.location.latitude,longitude:item.location.longitude}))}));
+  },[ready,online,result.data,t]);
   return <Page scrollEnabled={!touching}>
     <Title title="Monitoring map" subtitle="Pins mark approximate barangay locations for reports you can access."/>
     <ActionGrid>
@@ -37,10 +39,10 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
     {!listOnly&&online&&<>
       <View style={{height:Math.max(340,Math.min(height*.55,500)),borderRadius:20,borderCurve:'continuous',overflow:'hidden',backgroundColor:colors.sage,borderWidth:1,borderColor:colors.line}}
         onTouchStart={()=>setTouching(true)} onTouchEnd={()=>setTouching(false)} onTouchCancel={()=>setTouching(false)}>
-        <WebView<{}> key={revision} ref={web} source={document} originWhitelist={['https://*','http://localhost:*','http://127.0.0.1:*','http://10.0.2.2:*','about:blank']}
+        <WebView<{}> key={language + ':' + revision} ref={web} source={document} originWhitelist={['https://*','http://localhost:*','http://127.0.0.1:*','http://10.0.2.2:*','about:blank']}
           style={{flex:1,backgroundColor:colors.sage}} javaScriptEnabled domStorageEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
           mixedContentMode="never" allowFileAccess={false} allowUniversalAccessFromFileURLs={false} javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={false}
-          geolocationEnabled={false} webviewDebuggingEnabled={false} nestedScrollEnabled userAgent="CropWatchCaraga/2.1.1 Android ReportingMap"
+          geolocationEnabled={false} webviewDebuggingEnabled={false} nestedScrollEnabled userAgent={'CropWatchCaraga/' + (Constants.expoConfig?.version || 'Android') + ' Android ReportingMap'}
           onShouldStartLoadWithRequest={request=>{if(request.url==='about:blank'||request.url.startsWith(origin+'/'))return true;if(request.url==='https://www.openstreetmap.org/copyright')void Linking.openURL(request.url);return false;}}
           onError={()=>{setReady(false);setTouching(false);setMapError('Street map could not load. Use the reports list or retry.');}}
           onMessage={event=>{try{
@@ -64,8 +66,8 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
     {online&&result.loading&&<Skeleton label="Loading locations…" variant="detail"/>}
     {online&&result.error&&<><Message text={result.error} error/><Button label="Retry" tone="secondary" onPress={result.refresh}/></>}
     {online&&result.data&&<Card title="Approximate reporting areas">
-      {!items.length&&<Text style={s.muted}>No authorized reports match this selection.</Text>}
-      {items.map(item=><View key={item.id} style={{gap:4}}><ReportRow item={item} open={openCase}/>{!canPin(item)&&<Text style={s.muted}>Map pin pending catalog match</Text>}</View>)}
+      {!items.length&&<Text style={s.muted}>{t("No authorized reports match this selection.")}</Text>}
+      {items.map(item=><View key={item.id} style={{gap:4}}><ReportRow item={item} open={openCase}/>{!canPin(item)&&<Text style={s.muted}>{t("Map pin pending catalog match")}</Text>}</View>)}
       {result.data.pages>1&&<ActionGrid>
         <Button label="Previous page" tone="secondary" disabled={page===1} onPress={()=>{setSelected('');setPage(page-1);}}/>
         <Button label="Next page" tone="secondary" disabled={page>=result.data.pages} onPress={()=>{setSelected('');setPage(page+1);}}/>

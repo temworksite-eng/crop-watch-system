@@ -120,6 +120,7 @@ export function recordOfflineOwner(profile) {
 
 export function clearOfflineOwner() {
   try {
+    sessionStorage.removeItem('cropwatch.bantay.session');
     sessionStorage.removeItem(ownerKey);
     localStorage.setItem(logoutKey, crypto.randomUUID());
   } catch { /* Continue sign-out when browser storage is disabled. */ }

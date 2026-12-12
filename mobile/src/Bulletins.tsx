@@ -1,3 +1,4 @@
+import { useDates, useCopy } from './copy';
 import { Text } from './Typography';
 import { useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
@@ -7,7 +8,7 @@ import geo from '../assets/caraga.json';
 import { api } from './api';
 import { Icon } from './Icons';
 import type { Profile } from './contracts';
-import { Button, Card, Field, Message, Select, Skeleton, dateText, errorText, s, useResource } from './ui';
+import { Button, Card, Field, Message, Select, Skeleton, errorText, s, useResource } from './ui';
 
 type Role = Profile['role'];
 type Area = {city:string; village:string};
@@ -44,17 +45,19 @@ function AreaPicker({ value, change }: {value:Area;change:(area:Area)=>void}) {
 }
 
 function Metadata({ item }: {item:Bulletin}) {
+  const t = useCopy();
+  const dateText = useDates();
   const priority = priorities.find(p=>p.value===item.priority) || priorities[0];
   const status = item.is_archived ? 'Archived' : ({
     draft:'Draft',review:'Awaiting agricultural review',scheduled:'Scheduled',published:'Published',
   } as Record<string,string>)[item.state] || 'Published';
   return <>
     <View style={[s.pill,s.row,{backgroundColor:priority.background,gap:5}]}>
-      <Icon name={priority.icon} size={16} color={priority.color} /><Text style={[s.pillText,{color:priority.color}]}>{priority.label}</Text>
+      <Icon name={priority.icon} size={16} color={priority.color} /><Text style={[s.pillText,{color:priority.color}]}>{t(priority.label)}</Text>
     </View>
-    <Text style={s.muted}>{[item.crop,item.category,names.get(item.area_code || '') || 'Caraga',status].filter(Boolean).join(' · ')}</Text>
+    <Text style={s.muted}>{[item.crop && t(item.crop),item.category && t(item.category),names.get(item.area_code || '') || 'Caraga',t(status)].filter(Boolean).join(' · ')}</Text>
     <Text style={s.muted}>{[item.authority,item.published_at && dateText(item.published_at),
-      item.expires_on && 'Expires '+item.expires_on].filter(Boolean).join(' · ')}</Text>
+      item.expires_on && t('Expires {date}', { date:dateText(item.expires_on) })].filter(Boolean).join(' · ')}</Text>
   </>;
 }
 
@@ -94,9 +97,10 @@ function DraftEditor({ owner, categories, item, saved, close }: {
 }
 
 function Oversight({ owner, permissions, staff, refresh }: {owner:string;permissions:Permission[];staff:Technician[];refresh:()=>void}) {
+  const t = useCopy();
   const technicians = new Map(staff.map(person=>[person.value,person.label]));
   for (const grant of permissions) {
-    if (!technicians.has(grant.profile_id)) technicians.set(grant.profile_id,'Inactive technician · '+grant.profile_id.slice(0,8));
+    if (!technicians.has(grant.profile_id)) technicians.set(grant.profile_id,t('Inactive technician · {id}', { id: grant.profile_id.slice(0,8) }));
   }
   const [open,setOpen] = useState(false), [profile,setProfile] = useState(''), [scope,setScope] = useState('region');
   const [access,setAccess] = useState('author'), [category,setCategory] = useState(''), [enabled,setEnabled] = useState('true');
@@ -113,7 +117,7 @@ function Oversight({ owner, permissions, staff, refresh }: {owner:string;permiss
       <Select search label="Authorized area" value={scope} options={[{value:'region',label:'Caraga'},...areas]} onChange={setScope} />
       <Select label="Permission" value={access} options={[{value:'author',label:'Draft and submit'},{value:'review',label:'Draft and review'},{value:'revoke',label:'Revoke'}]} onChange={setAccess} />
       <Button label="Save permission" disabled={busy || profile.length!==36} onPress={()=>void save('permissions',{profile,scope,enabled:access!=='revoke',review:access==='review'})} />
-      {permissions.map(p=><Text key={p.profile_id+p.scope} style={s.muted}>{technicians.get(p.profile_id)} · {names.get(p.scope) || 'Caraga'} · {p.can_review?'Reviewer':'Author'}</Text>)}
+      {permissions.map(p=><Text key={p.profile_id+p.scope} style={s.muted}>{technicians.get(p.profile_id)} · {names.get(p.scope) || 'Caraga'} · {t(p.can_review?'Reviewer':'Author')}</Text>)}
       <Field label="Category name" value={category} onChangeText={setCategory} maxLength={60} />
       <Select label="Category availability" value={enabled} options={[{label:'Enabled',value:'true'},{label:'Disabled',value:'false'}]} onChange={setEnabled} />
       <Button label="Save category" disabled={busy || category.trim().length<2} onPress={()=>void save('categories',{category,enabled:enabled==='true'})} />
@@ -123,6 +127,7 @@ function Oversight({ owner, permissions, staff, refresh }: {owner:string;permiss
 }
 
 export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;id?:string;changeId:(id?:string)=>void}) {
+  const t = useCopy();
   const board = useResource(signal=>api<Board>(owner,endpoint,{signal}),[owner],true);
   const details = useResource(signal=>id?api<{item:Bulletin}>(owner,endpoint+'/'+id,{signal}):Promise.resolve(undefined),[owner,id]);
   const [area,setArea] = useState<Area>();
@@ -143,8 +148,8 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
   }
   const mutate = (row:Bulletin, action:string, body:object={}) =>
     perform(()=>api(owner,endpoint+'/'+row.id+'/'+action,{method:'POST',body:{revision:row.revision,confirmed:true,...body}}));
-  const confirm = (row:Bulletin,action:string,label:string) => Alert.alert(label+'?', 'This action will be recorded in advisory history.',[
-    {text:'Cancel',style:'cancel'},{text:label,onPress:()=>void mutate(row,action)},
+  const confirm = (row:Bulletin,action:string,label:string) => Alert.alert(t(label)+'?', t('This action will be recorded in advisory history.'),[
+    {text:t('Cancel'),style:'cancel'},{text:t(label),onPress:()=>void mutate(row,action)},
   ]);
   if (id) return <View style={{gap:12}}>
     <Button label="All advisories" tone="quiet" onPress={()=>open()} />
@@ -153,7 +158,7 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
     {details.error && <Button label="Retry" tone="secondary" onPress={details.refresh} />}
     {item && (editing ? <DraftEditor owner={owner} categories={data?.categories || []} item={item}
       saved={()=>{setEditing(false);details.refresh();board.refresh();}} close={()=>setEditing(false)} /> :
-      <Card title={item.title}>
+      <Card title={item.title} literal>
         <Metadata item={item} />
         <Text style={s.text}>{item.message}</Text>
         {item.reference_url && <Button label="Open official reference" tone="secondary"
@@ -218,7 +223,7 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
         <Select label="Show" value={filters.view} options={[{value:'active',label:'Active'}, {value:'archive',label:'Archive'},
           role==='farmer'?{value:'saved',label:'Bookmarked'}:{value:'drafts',label:'Drafts and review'}]} onChange={update('view')} />
       </Card>
-      {rows?.map(x=><Card key={x.id} title={x.title}>
+      {rows?.map(x=><Card key={x.id} title={x.title} literal>
         <Metadata item={x} />
         <Text style={s.text} numberOfLines={3}>{x.message}</Text>
         <View style={s.row}>

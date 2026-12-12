@@ -39,7 +39,9 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   const migrations = new URL('../supabase/migrations/', import.meta.url);
   const files = (await readdir(migrations)).sort();
   const caragaMigration = files.find((file) => file.endsWith('_cropwatch_caraga_locations.sql'));
-  for (const file of files.filter((file) => file !== caragaMigration)) {
+  // The legacy replay test deliberately defers the location upgrade. Defer reads that depend on its columns too.
+  const later = files.filter(file => file.endsWith('_communication_reads.sql') || file.endsWith('_assisted_messenger.sql'));
+  for (const file of files.filter((file) => file !== caragaMigration && !later.includes(file))) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }
 
@@ -106,6 +108,7 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   assert.equal(duplicate.replayed, true);
   await db.exec('reset role');
   await db.exec(await readFile(new URL(caragaMigration, migrations), 'utf8'));
+  for (const file of later) await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   await db.exec('set role service_role');
   assert.equal((await create()).rows[0].id, report.id);
   assert.equal((await db.query('select barangay_id from public.incidents where id=$1', [report.id])).rows[0].barangay_id, 1);
