@@ -186,7 +186,7 @@ def check_role(browser, role):
         press(panel, 'Get help', '/conversations')
         expect(panel.locator('a[href="/knowledge"]')).to_be_visible()
     elif role == 'technician':
-        expect(chat).to_have_count(0)
+        expect(chat).to_be_visible()
         panel.get_by_role('button', name='Review my assignments', exact=True).click()
         expect(panel.get_by_text('Bantay could not load this information. Try again.')).to_be_visible()
         panel.get_by_role('button', name='Retry', exact=True).click()
@@ -200,7 +200,7 @@ def check_role(browser, role):
         expect(page.locator('#notifications-feed')).to_contain_text('Farmer replied')
         panel = launch(page)
     else:
-        expect(chat).to_have_count(0)
+        expect(chat).to_be_visible()
         press(panel, 'Review new reports', '/administrator/reports?status=Submitted&sort=newest')
         press(panel, 'Unassigned cases', '/administrator/reports?work=unassigned')
         press(panel, 'Check locations for verification', '/administrator/reports?work=unmatched')

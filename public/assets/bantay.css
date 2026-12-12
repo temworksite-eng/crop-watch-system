@@ -52,8 +52,8 @@
   grid-row: 1;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(27rem, calc(100vw - 2 * var(--bantay-inset)));
-  height: min(35rem, 72dvh, calc(100dvh - var(--bantay-bottom) - 5rem));
+  width: min(31rem, calc(100vw - 2 * var(--bantay-inset)));
+  height: min(41rem, 77dvh, calc(100dvh - var(--bantay-bottom) - 5rem));
   overflow: hidden;
   border: 1px solid #bcceba;
   border-radius: 20px;
@@ -62,7 +62,7 @@
   text-align: start;
 }
 .bantay-panel-expanded {
-  width: min(43rem, calc(100vw - 2 * var(--bantay-inset)));
+  width: min(48rem, calc(100vw - 2 * var(--bantay-inset)));
   height: min(45rem, calc(100dvh - var(--bantay-bottom) - 5rem));
 }
 .bantay-panel-guest { height: auto; max-height: calc(100dvh - var(--bantay-bottom) - 5rem); }
@@ -237,4 +237,21 @@
 }
 @media (prefers-reduced-motion: reduce) {
   [data-motion="on"] .bantay-launcher[aria-expanded="false"]::after { animation: none; content: none; }
+}
+
+.bantay-compose [data-draft]:not([hidden]) { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+.bantay-compose [data-draft] label { position:relative; overflow:hidden; display:flex; align-items:center }
+.bantay-compose [data-draft] label,.bantay-compose [data-draft] button { min-height:42px; padding:6px 10px; font-size:.84rem; font-weight:700; border-radius:15px }
+.bantay-compose [data-draft] :is(label,[data-cancel-draft]) { background:#eef3eb; color:#194b36; border:1px solid #aac2a8 }
+.bantay-compose [data-draft] input { position:absolute; inset:0; opacity:0; cursor:pointer }
+.bantay-compose [data-draft] label:focus-within { outline:2px solid #194b36 }
+.bantay-chat-answer p { white-space:pre-wrap; line-height:1.5 }
+.bantay-message { overflow-wrap:anywhere }
+.chat-page .bantay-launcher { display:none }
+.chat-page .bantay { --bantay-bottom: max(1rem,env(safe-area-inset-bottom,0px)) }
+
+@media (max-width:1000px) {
+  .workspace .bantay-panel:not(.bantay-panel-expanded):not(.bantay-panel-guest) {
+    height:min(35rem,72dvh,calc(100dvh - var(--bantay-bottom) - 5rem));
+  }
 }
