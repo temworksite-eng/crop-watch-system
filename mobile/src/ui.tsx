@@ -1,5 +1,5 @@
 import { Text, TextInput } from './Typography';
-import { Children, useEffect, useState, type ReactNode } from 'react';
+import { Children, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, type TextInputProps, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCopy } from './copy';
@@ -38,8 +38,11 @@ export const s = StyleSheet.create({
   hero: { backgroundColor: colors.dark, borderRadius: 23, padding: 20, gap: 9 },
 });
 
+export const FloatingControlSpace = createContext(false);
+
 export function Page({ children, scrollEnabled=true, centered=false }: { children: ReactNode; scrollEnabled?:boolean; centered?:boolean }) {
-  return <ScrollView scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, centered && {flexGrow:1,justifyContent:'center',maxWidth:480}]}>{children}</ScrollView>;
+  const floating = useContext(FloatingControlSpace);
+  return <ScrollView scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, floating && { paddingBottom: 82 }, centered && {flexGrow:1,justifyContent:'center',maxWidth:480}]}>{children}</ScrollView>;
 }
 export function Title({ title, subtitle }: { title: string; subtitle?: string }) {
   const t = useCopy();
