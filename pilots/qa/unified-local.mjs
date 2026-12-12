@@ -104,17 +104,22 @@ try {
     const login=await auth().auth.signInWithPassword({email:actor.email,password:actor.password});
     assert.ifError(login.error);
     const token=login.data.session.access_token;
-    return async (path,body)=>{
-      const response=await fetch(origin+'/api/mobile'+path,{method:body?'POST':'GET',
+    return async (path,body,method=body?'POST':'GET')=>{
+      const response=await fetch(origin+'/api/mobile'+path,{method,
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
         body:body?JSON.stringify(body):undefined});
-      assert.equal(response.status,200,path);
+      assert.equal(response.status, method==='PATCH' ? 204 : 200, path);
+      if (response.status===204) return;
       return response.json();
     };
   };
   const android=await mobile(tech);
   const androidFarmer=await mobile(farmer);
   const androidAdmin=await mobile(admin);
+  for (const [client,language] of [[androidFarmer,'fil'],[android,'ceb'],[androidAdmin,'en']]) {
+    await client('/account/language',{language},'PATCH');
+    assert.equal((await client('/session')).profile.language,language);
+  }
   assert.equal((await android('/messenger-page')).pageUrl,meta.pageUrl);
   assert.match((await android('/bantay/chat',{question:'Asa mo report?'})).message,/pagrepaso/);
   assert.ok((await androidFarmer('/bantay/chat',{question:'Start a report'})).draft);

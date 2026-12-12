@@ -20,12 +20,12 @@ import { ConversationList, ConversationView, StartConversation } from './Convers
 import { DraftList, Report } from './Report';
 import { Accounts, Audit, Inbox, ProfileView } from './Workspace';
 import { Icon } from './Icons';
-import { CopyLanguage, useCopy } from './copy';
+import { CopyLanguage, isLanguage, languageOptions, useCopy, type Language } from './copy';
 import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { ActionGrid, AuthField, Busy, Button, Card, FloatingControlSpace, Message, Page, Skeleton, Title, colors, errorText, s, useResource } from './ui';
+import { ActionGrid, AuthField, Busy, Button, Card, FloatingControlSpace, Message, Page, Select, Skeleton, Title, colors, errorText, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 import { FieldHero, TabMotion, navigationSound } from './Display';
@@ -46,7 +46,11 @@ function useConnection() {
   return online;
 }
 
-function Auth({ available, begin, message }: { available: boolean; begin: (session: Session) => void; message?: string }) {
+function Auth({ available, begin, message, language, changeLanguage }: {
+  available: boolean; begin: (session: Session) => void; message?: string;
+  language: Language; changeLanguage: (language: Language) => void;
+}) {
+  const t = useCopy();
   const [register, setRegister] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -118,7 +122,7 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
   if (recovery) return withBantay(<Page>
     <Title title="Forgot password?" subtitle="Request a secure password reset link for your existing CropWatch account." />
     <Card title="Recover your account">
-      <Text style={s.text}>Open the recovery form in your browser. Request the link and open it in the same browser. Then return here and sign in with your new password.</Text>
+      <Text style={s.text}>{t("Open the recovery form in your browser. Request the link and open it in the same browser. Then return here and sign in with your new password.")}</Text>
       <Message text={feedback} error />
       <Button label="Open secure recovery" disabled={!available} onPress={() => {
         void Linking.openURL(origin + '/forgot-password').catch(() => setFeedback('CropWatch could not open the recovery page.'));
@@ -133,9 +137,11 @@ function Auth({ available, begin, message }: { available: boolean; begin: (sessi
         borderColor: colors.line, borderWidth: 1, borderRadius: 23 }}>
         <Image source={brand} accessible={false} style={{ width: 45, height: 45, borderRadius: 13 }} contentFit="contain" />
         <Text accessibilityRole="header" style={[s.heading, { color: colors.ink }]}>CropWatch Caraga</Text>
-        <Text style={[s.muted, { color: colors.muted, textAlign:'center' }]}>Report crop concerns and follow updates from your agriculture office.</Text>
+        <Text style={[s.muted, { color: colors.muted, textAlign:'center' }]}>{t("Report crop concerns and follow updates from your agriculture office.")}</Text>
       </View>
     <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
+      <Select label="Language on this device" value={language} options={languageOptions}
+        translateOptions={false} onChange={value => { if (isLanguage(value)) changeLanguage(value); }} />
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
       <Message text={info} />
       {register && <>
@@ -181,8 +187,8 @@ type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'ne
   | { name: 'conversations'; incident?: string }
   | { name: 'conversation'; id: string; incident?: string }
   | { name: 'draft' | 'case'; id: string } | { name:'advisories'; id?:string };
-type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void> };
-function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps) {
+type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void>; changeLanguage: (language: Language) => Promise<void> };
+function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }: WorkspaceProps) {
   const owner = profile.id;
   const [screen, setScreen] = useState<Screen>({ name: profile.contactRequired && online ? 'profile' : 'home' });
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -542,7 +548,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
         changeId={id=>show({name:'advisories',id})} /> : <Message text="Connect to view agricultural advisories." />}
     </Page>}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
-      openContent={name => show({ name })} changePush={async enabled => {
+      openContent={name => show({ name })} language={profile.language || 'en'} changeLanguage={changeLanguage} changePush={async enabled => {
         if (enabled) {
           try { await enablePush(owner, true); }
           finally { if (current.current) setPushOn(await pushEnabled(owner)); }
@@ -578,7 +584,9 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
   </FloatingControlSpace.Provider>;
 }
 
+const interfaceLanguageKey = 'cropwatch.interface-language.' + vaultNamespace;
 function Root() {
+  const [deviceLanguage, setDeviceLanguage] = useState<Language>('en');
   const connected = useConnection();
   const [session, setSession] = useState<Session | null>(null);
   const [localOwner, setLocalOwner] = useState<string>();
@@ -651,6 +659,8 @@ function Root() {
     const start = async () => {
       try {
         try { clearUploadScratch(); } catch { /* Requests also clear their temporary files on completion. */ }
+        const localLanguage = await readSecret(interfaceLanguageKey).catch(() => null);
+        if (active && isLanguage(localLanguage)) setDeviceLanguage(localLanguage);
         const remembered = await readSecret(deviceIdentityKey);
         if (!active) return;
         if (remembered && idPattern.test(remembered)) {
@@ -724,25 +734,43 @@ function Root() {
     } catch (error) { setError(errorText(error)); } finally { setEndingSession(false); }
   }
 
-  if (endingSession) return <Page><Busy label="Securing this device…" /></Page>;
-  if (!ready) return <Page>{startupError ? <>
+  async function changeAccountLanguage(language: Language) {
+    if (!owner || !profile || profile.id !== owner) return;
+    await api(owner, '/account/language', { method: 'PATCH', body: { language } });
+    if (liveOwner.current !== owner || signedOut.current) return;
+    setProfile(current => current?.id === owner ? { ...current, language } : current);
+    setDeviceLanguage(language);
+    await writeIdentity(async () => {
+      if (liveOwner.current !== owner || signedOut.current) return;
+      await writeSecret(interfaceLanguageKey, language);
+      await writeSecret(profileKey(owner), JSON.stringify({ ...profile, language }));
+    }).catch(() => undefined);
+  }
+
+  const language = profile?.id === owner && isLanguage(profile?.language) ? profile.language : deviceLanguage;
+  const wrap = (content: ReactNode) => <CopyLanguage.Provider value={language}>{content}</CopyLanguage.Provider>;
+  if (endingSession) return wrap(<Page><Busy label="Securing this device…" /></Page>);
+  if (!ready) return wrap(<Page>{startupError ? <>
     <Message text={startupError} error />
     <Button label="Retry" onPress={() => { setStartupError(''); setStartupAttempt(value => value + 1); }} />
-  </> : <Skeleton label="Opening CropWatch…" variant="detail" />}</Page>;
-  if (owner && (!profile || profile.id !== owner)) return <Page><Title title="Opening your workspace" />
+  </> : <Skeleton label="Opening CropWatch…" variant="detail" />}</Page>);
+  if (owner && (!profile || profile.id !== owner)) return wrap(<Page><Title title="Opening your workspace" />
     {!connected || error ? <>
       <Message text={connected ? error : 'Reconnect to unlock your workspace. Saved drafts stay on this device.'} error={connected} />
       {connected && <Button label="Retry" onPress={() => { setError(''); void refreshIdentity(); }} />}
       <Button label="Sign out" tone="quiet" onPress={() => { void signOut(); }} />
     </> : <Skeleton label="Opening your workspace" variant="detail" />}
-  </Page>;
-  if (!profile || !owner) return <Auth available={connected} message={error} begin={value => {
+  </Page>);
+  if (!profile || !owner) return wrap(<Auth available={connected} message={error}
+    language={deviceLanguage} changeLanguage={next => {
+      setDeviceLanguage(next);
+      void writeIdentity(() => writeSecret(interfaceLanguageKey, next)).catch(() => undefined);
+    }} begin={value => {
     signedOut.current = false; setError(''); setSession(value); setAuthorized(false);
     void authClient().then(client => client.auth.startAutoRefresh()).catch(() => undefined);
-  }} />;
-  return <CopyLanguage.Provider value={profile.language || 'en'}>
-    <Workspace key={owner + ':' + profile.role} profile={profile} online={connected && authorized} signOut={signOut} refreshIdentity={refreshIdentity} />
-  </CopyLanguage.Provider>;
+  }} />);
+  return wrap(<Workspace key={owner + ':' + profile.role} profile={profile} online={connected && authorized}
+    signOut={signOut} refreshIdentity={refreshIdentity} changeLanguage={changeAccountLanguage} />);
 }
 
 export default function App() {

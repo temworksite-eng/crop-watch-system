@@ -212,15 +212,15 @@ export function Bantay(props: Props) {
               {turns.map(({question,reply}, i) => <View key={i} style={{gap: 8}}>
                 <View style={styles.selection}><Text style={{ color: colors.white, fontWeight: '700' }}>{question}</Text></View>
                 <View accessibilityLiveRegion="polite" style={styles.answer}>
-                  <Text style={s.label}>{reply.title || 'Bantay'}</Text>
+                  <Text style={s.label}>{reply.title?.startsWith('Recent conversation · ') ? t('Recent conversation · {subject}', { subject:reply.title.slice('Recent conversation · '.length) }) : t(reply.title || 'Bantay')}</Text>
                   <Text selectable style={s.text}>{reply.draft?.ready && i===turns.length-1 && draft
-                    ? reply.message.replace(/\n\d+ attachment\(s\)\./,'\n'+media.length+' attachment(s).') : reply.message}</Text>
+                    ? reply.message.replace(/\n\d+ attachment\(s\)\./,'\n'+t('{count} attachments', { count:media.length })) : t(reply.message)}</Text>
                   {reply.links.map(link => <Button key={link.href} label={link.label} tone="secondary" onPress={() => follow(link.href)} />)}
                 </View>
               </View>)}
               {draft && attach && <Files owner={props.owner} files={media} disabled={busy} onBusyChange={setPicking}
                 change={async items => { files.current=items; setMedia(items); }} />}
-              {busy && <Text accessibilityLiveRegion="polite" style={s.muted}>Working…</Text>}
+              {busy && <Text accessibilityLiveRegion="polite" style={s.muted}>{t("Working…")}</Text>}
             </> : <ActionGrid>
               <Button label="Sign in" onPress={() => { close(); props.signIn(); }} />
               <Button label="Create an account" tone="secondary" onPress={() => { close(); props.register(); }} />
@@ -228,24 +228,24 @@ export function Bantay(props: Props) {
           </ScrollView>
           {props.role && <View style={styles.controls}>
             {draft ? <View style={styles.quickRow}>
-              <Button label={attach ? 'Hide files' : 'Files (' + media.length + ')'} tone="secondary" disabled={busy || picking}
+              <Button label={attach ? 'Hide files' : t('Files ({count})', { count: media.length })} tone="secondary" disabled={busy || picking}
                 onPress={() => { setAttach(!attach); requestAnimationFrame(() => log.current?.scrollToEnd()); }} />
               <Button label="Cancel" tone="quiet" disabled={busy || picking} onPress={() => void send('cancel')} />
               {draft.ready && <Button label="Submit" disabled={busy || picking || !!question.trim()} onPress={() =>
-                Alert.alert('Submit the reviewed report?', 'Send this report with ' + media.length + ' attachment(s) to the agriculture office?', [
-                  { text:'Back', style:'cancel' }, { text:'Submit', onPress:() => void send('Confirm submission',true) },
+                Alert.alert(t('Submit the reviewed report?'), t('Send this report with {count} attachments to the agriculture office?', { count:media.length }), [
+                  { text:t('Back'), style:'cancel' }, { text:t('Submit'), onPress:() => void send('Confirm submission',true) },
                 ])} />}
             </View> : <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
               {guide?.replies.map(reply => <Pressable key={reply.label} accessibilityRole="button" disabled={busy}
                 onPress={() => setTurns(old => [...old.slice(-29),{ question:t(reply.label),
-                  reply:{title:'CropWatch guide',message:t(reply.text),links:reply.links.map(link => ({href:'action:'+link.target,label:link.label}))} }])}
+                  reply:{title:'CropWatch guide',message:reply.text,links:reply.links.map(link => ({href:'action:'+link.target,label:link.label}))} }])}
                 style={({ pressed }) => [styles.quickReply, pressed && styles.quickActive]}>
                 <Text style={styles.quickLabel}>{t(reply.label)}</Text>
               </Pressable>)}
             </View>}
             <Message text={error} error />
             <View style={[s.row,{paddingVertical:5}]}>
-              <TextInput accessibilityLabel="Ask Bantay" placeholder="Ask Bantay…" style={[s.text,{flex:1,backgroundColor:colors.canvas,
+              <TextInput accessibilityLabel={t("Ask Bantay")} placeholder={t("Ask Bantay…")} style={[s.text,{flex:1,backgroundColor:colors.canvas,
                 borderRadius:19, minHeight:46,maxHeight:90,padding:10}]} multiline maxLength={500} editable={!busy}
                 value={question} onChangeText={setQuestion} />
               <Button label="Send" disabled={busy || picking || !question.trim()} onPress={() => void send(question)} />

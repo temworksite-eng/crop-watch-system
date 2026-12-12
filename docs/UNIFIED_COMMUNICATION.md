@@ -112,7 +112,7 @@ No gift of staff permissions follows from controlling a Page, a matching name, a
 
 | Evidence | Outcome and boundary |
 | --- | --- |
-| `node --test` | 109 passed, zero failures and zero skipped. Includes PostgreSQL WASM migration replay, RLS, session and role changes, stale queued-access rejection, report idempotency, scoped notifications, private files, mobile persistence, push, malformed media, signature and replay cases, retry, ambiguous sends and receipt processing. |
+| `node --test` | 112 passed, zero failures and zero skipped. Includes PostgreSQL WASM migration replay, RLS, session and role changes, stale queued-access rejection, report idempotency, scoped notifications, private files, mobile persistence, push, malformed media, signature and replay cases, retry, ambiguous sends and receipt processing. |
 | `node pilots/qa/unified-local.mjs` | Passed against local Supabase Auth, PostgreSQL, REST and Storage. Use a dedicated stack on `http://127.0.0.1:55421` with migrations applied, local `API_URL`, `PUBLISHABLE_KEY` and `SECRET_KEY` from its environment, and port 3171 free. The test creates fictional users, cases and files. Discard only the disposable test stack afterward. Meta send and CDN download were simulated. |
 | End-to-end exercise | Guest contact consent, contextual intake, photo evidence, stale review button, duplicate confirmation, unauthorized reference, notification, review, assignment, investigation, clarification with new evidence, technician reply and return message passed. Browser transfer refused absent consent and staff ownership. A repeat challenge was refused. A linked farmer retained the case and thread. Android bearer requests exercised all three roles. Unlink removed chat access. |
 | `python pilots/qa/bantay-web-check.py` | Passed with browser fixtures. Includes the sign-in gate, three quick actions, layout, localization, text escaping, keyboard and link consent. |
@@ -121,6 +121,12 @@ No gift of staff permissions follows from controlling a Page, a matching name, a
 | Workers AI | Live provider samples used generated request payloads after local quota reservations. Direct Cloudflare inference succeeded. An initial English question produced the wrong language. After explicit English instructions it returned a relevant English follow-up. Cebuano, Filipino and mixed samples were uneven. Only English generation ships enabled in this branch. Selected local-language reporting, correction prompts and safety guidance use guided text. Staff workflow text is primarily English. Native speaker review and broader language evaluation remain open. No new hosted application-to-Worker exchange was verified. |
 | Existing hosted service | Health and public context returned HTTP 200. The demo flag was absent and the link page returned HTTP 404. The Page relay’s token inspection matched the expected Page, app and messaging scope using the debug check after Graph’s basic identity lookup returned 400. This is a credential check only. |
 | Remaining external acceptance | Confirm real Page subscriptions and current access, send a permitted tester message, verify receipt and response, real Meta CDN photo/video intake, clarification, account creation and link, technician response, read/delivery events if available and a closed-window case. Check stored records and audit entries against the same case and repeat on device. Real Meta delivery and public approval remain unverified. |
+
+## Android interface language
+
+Choose English, Filipino or Cebuano on the sign-in screen for the device, or under Profile → Device settings → Interface language for the signed-in account. Account changes use the same saved preference as the web app and apply across the open Android workspace. The app uses that preference for interface labels, descriptions, alerts, status names, map controls, timestamps and bundled guidance. Update the matching rows in `mobile/assets/copy.json` when adding Android text.
+
+People’s names, typed messages, report descriptions and advisory posts stay in their original language. Android system dialogs and external sites use their own language settings. The interface preference does not change the supported model languages for Bantay. The APK still needs installation and language switching checks on a physical device.
 
 ## Maintenance
 

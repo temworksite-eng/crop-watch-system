@@ -44,14 +44,14 @@ export function Page({ children, scrollEnabled=true, centered=false }: { childre
   const floating = useContext(FloatingControlSpace);
   return <ScrollView scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, floating && { paddingBottom: 82 }, centered && {flexGrow:1,justifyContent:'center',maxWidth:480}]}>{children}</ScrollView>;
 }
-export function Title({ title, subtitle }: { title: string; subtitle?: string }) {
+export function Title({ title, subtitle, literal = false }: { title: string; subtitle?: string; literal?: boolean }) {
   const t = useCopy();
-  return <View style={{ gap: 5 }}><Text accessibilityRole="header" style={s.heading}>{t(title)}</Text>
-    {subtitle ? <Text style={s.muted}>{t(subtitle)}</Text> : null}</View>;
+  return <View style={{ gap: 5 }}><Text accessibilityRole="header" style={s.heading}>{literal ? title : t(title)}</Text>
+    {subtitle ? <Text style={s.muted}>{literal ? subtitle : t(subtitle)}</Text> : null}</View>;
 }
-export function Card({ title, children }: { title?: string; children: ReactNode }) {
+export function Card({ title, children, literal = false }: { title?: string; children: ReactNode; literal?: boolean }) {
   const t = useCopy();
-  return <View style={s.card}>{title ? <Text accessibilityRole="header" style={s.subhead}>{t(title)}</Text> : null}{children}</View>;
+  return <View style={s.card}>{title ? <Text accessibilityRole="header" style={s.subhead}>{literal ? title : t(title)}</Text> : null}{children}</View>;
 }
 export function Button({ label, onPress, disabled, icon, selected, tone = 'primary' }: {
   label: string; onPress: () => void; disabled?: boolean; selected?: boolean; tone?: Tone; icon?: IconName;
@@ -102,7 +102,8 @@ export function Skeleton({ label = 'Loading…', variant = 'list' }: {
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const t = useCopy();
   return <View style={s.field}><Text style={s.label}>{t(label)}</Text>
-    <TextInput accessibilityLabel={t(label)} placeholderTextColor={colors.muted} {...props}
+    <TextInput {...props} accessibilityLabel={props.accessibilityLabel ? t(props.accessibilityLabel) : t(label)}
+      placeholder={props.placeholder && t(props.placeholder)} placeholderTextColor={colors.muted}
       style={[s.input, props.multiline && { minHeight: 104, textAlignVertical: 'top' }]} />
   </View>;
 }
@@ -123,7 +124,7 @@ export function AuthField({ label, icon, reveal, onReveal, ...props }: TextInput
     <Text style={s.label}>{t(label)}</Text>
     <View style={[s.input,{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:0}]}>
       <Icon name={icon} size={19} color={colors.muted}/>
-      <TextInput {...props} accessibilityLabel={t(label)} placeholderTextColor={colors.muted}
+      <TextInput {...props} accessibilityLabel={t(label)} placeholder={props.placeholder && t(props.placeholder)} placeholderTextColor={colors.muted}
         style={{flex:1,minWidth:0,paddingVertical:13,fontSize:16,color:colors.ink}}/>
       {onReveal && <Pressable onPress={onReveal} accessibilityRole="button" accessibilityLabel={t(reveal?'Hide password':'Show password')}
         style={{minHeight:46,minWidth:48,justifyContent:'center',alignItems:'center'}}><Text style={s.label}>{t(reveal?'Hide':'Show')}</Text></Pressable>}
@@ -163,20 +164,16 @@ export function Select({ label, value, options, onChange, search = false, disabl
               borderColor: value === item.value ? '#90aa8a' : colors.line, borderWidth: 1 }}>
             <Text style={s.text}>{labelFor(item.label)}</Text>
           </Pressable>)}
-          {!shown.length && <Text style={s.muted}>No matching options.</Text>}
+          {!shown.length && <Text style={s.muted}>{t("No matching options.")}</Text>}
         </ScrollView>
       </SafeAreaView>
     </Modal>
   </View>;
 }
-export const dateText = (value: string) => {
-  const date = new Date(value);
-  return date.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
-};
 export function errorText(error: unknown) {
   if (!(error instanceof Error)) return 'Something went wrong. Please try again.';
   const fields = (error as Error & { fields?: Record<string, string> }).fields;
-  return [error.message, ...Object.values(fields ?? {})].join(' ');
+  return [...new Set([error.message, ...Object.values(fields ?? {})])].join('\n');
 }
 
 export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[], keepWhileLoading = false) {

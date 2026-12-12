@@ -6,13 +6,13 @@ import * as Picker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import { api, apiUrl, ApiError, getAccess } from './api';
 import type { LocalFile, Profile } from './contracts';
-import { useCopy } from './copy';
+import { useDates, useCopy } from './copy';
 import { eraseFile, holdFile } from './device';
 import { Icon } from './Icons';
 import { cleanTemp } from './PhotoTools';
 import { uploadFile } from './sync';
 import { Text, TextInput } from './Typography';
-import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, roleName, dateText, errorText, s, useResource } from './ui';
+import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, roleName, errorText, s, useResource } from './ui';
 
 type Kind = 'message' | 'question' | 'update';
 type Conversation = {
@@ -66,6 +66,7 @@ function Avatar({item,profile}: {item:Conversation;profile:Profile}) {
 export function ConversationList({ profile, online, incident, open, start }: ProfileProps & {
   incident?: string; open: (id: string) => void; start: () => void;
 }) {
+  const t = useCopy();
   const [page, setPage] = useState(1);
   const [text,setText] = useState('');
   const [query,setQuery] = useState('');
@@ -88,7 +89,7 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
       {profile.role === 'farmer' && !incident && <Button label="New conversation" icon="add" onPress={start} />}
       <Button label="Refresh" tone="secondary" onPress={data.refresh} disabled={data.loading} />
     </ActionGrid>
-    <TextInput placeholder="Search conversations" accessibilityLabel="Search conversations" value={text} onChangeText={setText}
+    <TextInput placeholder={t("Search conversations")} accessibilityLabel={t("Search conversations")} value={text} onChangeText={setText}
       maxLength={80} style={[s.text,{paddingHorizontal:16,backgroundColor:colors.white,borderRadius:24,minHeight:48}]} />
     <View style={s.row}>
       {['All','Unread','Reports'].map(label => <Button key={label} label={label} selected={filter===label.toLowerCase()}
@@ -106,16 +107,17 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
 }
 
 function ConversationRow({ profile, item, open }: Pick<ProfileProps, 'profile'> & { item: Conversation; open: (id: string) => void }) {
+  const dateText = useDates();
   const t = useCopy();
   return <Pressable accessibilityRole="button" onPress={() => open(item.id)} style={[s.card, { flexDirection: 'row', alignItems: 'center', minHeight: 64 }]}>
     <Avatar item={item} profile={profile} />
     <View style={{ flex: 1, gap: 2 }}>
-      <Text numberOfLines={1} style={s.label}>{participant(item,profile)}</Text>
+      <Text numberOfLines={1} style={s.label}>{profile.role === 'farmer' && !item.technician_name ? t('Agriculture office') : participant(item,profile)}</Text>
       <Text numberOfLines={1} style={s.text}>{item.subject}</Text>
       <Text numberOfLines={1} style={item.unread ? s.label : s.muted}>{item.preview}</Text>
       <Text style={s.muted}>{item.reference_number || (item.draft_key ? t('Draft awaiting farmer review') + ' · ' : '')} {dateText(item.updated_at)}</Text>
     </View>
-    {item.unread > 0 ? <Text accessibilityLabel={item.unread + ' unread'} style={{backgroundColor:colors.forest,
+    {item.unread > 0 ? <Text accessibilityLabel={t('{count} unread', { count: item.unread })} style={{backgroundColor:colors.forest,
       borderRadius:15,color:colors.white,paddingHorizontal:9,paddingVertical:4}}>{item.unread}</Text> : <Icon name="next" size={18} />}
   </Pressable>;
 }
@@ -131,6 +133,7 @@ export function StartConversation({ profile, online, open }: ProfileProps & { op
 export function ConversationView({ profile, online, id, accessVersion, openCase, openDraft }: ProfileProps & {
   id: string; accessVersion: number; openCase: (id: string) => void; openDraft: (key: string) => Promise<void>;
 }) {
+  const dateText = useDates();
   const path = pathFor(id);
   const [details, setDetails] = useState(false);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -199,8 +202,8 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     <View style={[s.row,{paddingLeft:12,paddingRight:68,paddingVertical:8,minHeight:64,borderBottomWidth:1,borderColor:colors.line}]}>
       <Avatar item={item} profile={profile} />
       <Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={{flex:1}}
-        accessibilityLabel="Conversation details" onPress={() => setDetails(!details)}>
-        <Text style={s.label} numberOfLines={1}>{participant(item,profile)}</Text>
+        accessibilityLabel={t("Conversation details")} onPress={() => setDetails(!details)}>
+        <Text style={s.label} numberOfLines={1}>{profile.role === 'farmer' && !item.technician_name ? t('Agriculture office') : participant(item,profile)}</Text>
         <Text style={s.muted} numberOfLines={1}>{item.subject}</Text>
       </Pressable>
       <Button label={details?'Chat':'Details'} tone="quiet" onPress={() => setDetails(!details)} />
@@ -208,7 +211,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     {details ? <Page>
     <Card title="Report details">
       {item.incident_id ? <>
-        <Text style={s.label}>{item.reference_number} · {item.crop}</Text>
+        <Text style={s.label}>{item.reference_number} · {item.crop && t(item.crop)}</Text>
         {item.status && <StatusPill status={item.status} />}
         <Button label="View report" tone="secondary" onPress={() => openCase(item.incident_id!)} />
         {profile.role === 'administrator' && <Text style={s.muted}>{t('Manage assignments in the linked report.')}</Text>}
@@ -237,8 +240,8 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
       {(history?.more ?? current.more) && <Button label="Load earlier messages" tone="secondary" onPress={more} disabled={data.loading || loadingEarlier} />}
       {[...(history?.messages || []), ...current.messages].map((message,index,all) =>
         <View key={message.id} style={{gap:8}}>
-          {(!index || new Date(all[index-1].sent_at).toDateString() !== new Date(message.sent_at).toDateString()) &&
-            <Text style={[s.muted,{textAlign:'center'}]}>{new Date(message.sent_at).toLocaleDateString()}</Text>}
+          {(!index || dateText(all[index-1].sent_at) !== dateText(message.sent_at)) &&
+            <Text style={[s.muted,{textAlign:'center'}]}>{dateText(message.sent_at)}</Text>}
           <ConversationMessage owner={profile.id} path={path} entry={message} />
         </View>)}
     </ScrollView>}
@@ -250,16 +253,17 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
 }
 
 function ConversationMessage({ owner, path, entry }: { owner: string; path: string; entry: Entry }) {
+  const dateText = useDates();
   const t = useCopy();
   const mine = entry.sender_id === owner;
   const color = mine ? colors.white : colors.ink;
   return <View style={{ alignSelf:mine ? 'flex-end' : 'flex-start', maxWidth:'84%', minWidth:'35%', padding:11,
     gap:3, borderRadius:18, borderBottomLeftRadius:mine?18:4, borderBottomRightRadius:mine?4:18,
     backgroundColor: mine ? colors.forest : colors.canvas }}>
-    <Text style={{color,fontSize:12,fontWeight:'700'}}>{entry.sender_name || t('CropWatch participant')} · {roleName[entry.sender_role] || 'CropWatch'}</Text>
+    <Text style={{color,fontSize:12,fontWeight:'700'}}>{entry.sender_name || t('CropWatch participant')} · {t(roleName[entry.sender_role] || 'CropWatch')}</Text>
     {entry.kind !== 'message' && <Text style={[s.label,{color}]}>{t(kindLabels[entry.kind])}</Text>}
     {!!entry.body && <Text selectable style={[s.text,{color}]}>{entry.body}</Text>}
-    <Text style={{color,fontSize:12}}>{new Date(entry.sent_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+    <Text style={{color,fontSize:12}}>{dateText(entry.sent_at, 'time')}
       {entry.messenger_state && receipts[entry.messenger_state] ? ' · ' + t(receipts[entry.messenger_state]) : ''}</Text>
     {!!entry.photo_name && <ConversationPhoto owner={owner} path={path + '/photos/' + encodeURIComponent(entry.id)} name={entry.photo_name} />}
   </View>;

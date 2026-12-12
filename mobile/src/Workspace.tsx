@@ -1,7 +1,7 @@
 import { Text } from './Typography';
 import { DisplayOptions } from './Display';
-import { useCopy } from "./copy";
-import { useState } from 'react';
+import { useDates, useCopy, CopyLanguage, isLanguage, languageOptions, type Language } from "./copy";
+import { useContext, useState } from 'react';
 import { Alert, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
@@ -12,13 +12,27 @@ import { uploadAvatar } from './sync';
 import { caseUpdatesChannel, deviceAlertSettings, pushProjectId } from './push';
 import { Icon } from './Icons';
 import type { Account, AuditEvent, DirectoryUser, Notice, Page as ResultPage, Profile, Role } from './contracts';
-import { ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, dateText, errorText, roleName, s, useResource } from './ui';
+import { ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, errorText, roleName, s, useResource } from './ui';
 
-export function ProfileView({ owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent }: {
+export function ProfileView({ owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent, language, changeLanguage }: {
   owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
   signOut: () => Promise<void>; refreshIdentity: () => Promise<void>;
   openContent: (name: 'resources' | 'privacy' | 'terms') => void;
+  language: Language; changeLanguage: (language: Language) => Promise<void>;
 }) {
+  const t = useCopy();
+  const [languageBusy, setLanguageBusy] = useState(false);
+  const [languageStatus, setLanguageStatus] = useState<{ text: string; error?: boolean }>();
+  async function saveLanguage(value: string) {
+    if (!isLanguage(value) || value === language || languageBusy) return;
+    setLanguageBusy(true);
+    setLanguageStatus(undefined);
+    try {
+      await changeLanguage(value);
+      setLanguageStatus({ text: 'Language saved.' });
+    } catch (error) { setLanguageStatus({ text: errorText(error), error: true }); }
+    finally { setLanguageBusy(false); }
+  }
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
@@ -30,8 +44,11 @@ export function ProfileView({ owner, online, foreground, pushOn, changePush, sig
     {online && result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data && <ProfileForm account={result.data} onSave={async () => { await refreshIdentity(); result.refresh(); }} />}
     <Card title="Device settings">
+      <Select label="Interface language" value={language} options={languageOptions} translateOptions={false}
+        disabled={!online || languageBusy} onChange={value => { void saveLanguage(value); }} />
+      <Message text={languageStatus?.text} error={languageStatus?.error} />
       <DisplayOptions />
-      <Text style={s.muted}>Allow Android to show a generic alert for case activity. Activity Inbox keeps the full record.</Text>
+      <Text style={s.muted}>{t("Allow Android to show a generic alert for case activity. Activity Inbox keeps the full record.")}</Text>
       <PushToggle pushOn={pushOn} change={changePush} online={online} foreground={foreground} owner={owner} />
     </Card>
     <PasswordChange owner={owner} online={online} />
@@ -69,6 +86,7 @@ export function ProfileView({ owner, online, foreground, pushOn, changePush, sig
 }
 
 function PasswordChange({ owner, online }: { owner: string; online: boolean }) {
+  const t = useCopy();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
@@ -86,7 +104,7 @@ function PasswordChange({ owner, online }: { owner: string; online: boolean }) {
       <Field label="Current password" secureTextEntry value={current} onChangeText={setCurrent} autoComplete="current-password" />
       <Field label="New password" secureTextEntry value={password} onChangeText={setPassword} autoComplete="new-password" />
       <Field label="Confirm new password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />
-      <Text style={s.muted}>Use at least 10 characters.</Text>
+      <Text style={s.muted}>{t("Use at least 10 characters.")}</Text>
       <Button label="Save new password" disabled={!online || saving || !current || password.length < 10 || password !== confirmation}
         onPress={async () => {
           setSaving(true); setFeedback('');
@@ -144,10 +162,11 @@ function PushToggle({ pushOn, change, online, foreground, owner }: {
 }
 
 function ProfileForm({ account, onSave }: { account: Account; onSave: () => Promise<void> }) {
+  const t = useCopy();
   const { profile, preferences } = account;
   const [name, setName] = useState(profile.full_name);
   const [phone, setPhone] = useState(preferences.phone ?? '');
-  const [language, setLanguage] = useState(preferences.language);
+  const language = useContext(CopyLanguage);
   const [caseUpdates, setCaseUpdates] = useState(preferences.case_updates);
   const [editing, setEditing] = useState(!phone);
   const [message, setMessage] = useState('');
@@ -187,17 +206,17 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
   }
   return <><Card>
     <View style={[s.row, { paddingVertical: 8 }]}>
-      {picture.data ? <Image source={picture.data} cachePolicy="none" accessibilityLabel="Profile picture" style={{ width: 68, height: 68, borderRadius: 34 }} />
+      {picture.data ? <Image source={picture.data} cachePolicy="none" accessibilityLabel={t("Profile picture")} style={{ width: 68, height: 68, borderRadius: 34 }} />
         : <View style={{ borderRadius: 34, height: 68, width: 68, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={s.subhead}>{profile.full_name.slice(0, 1).toUpperCase()}</Text>
         </View>}
-      <View style={{ flex: 1, minWidth: 140, gap: 4 }}><Text style={s.subhead}>{profile.full_name}</Text><Badge>{roleName[profile.role]}</Badge></View>
+      <View style={{ flex: 1, minWidth: 140, gap: 4 }}><Text style={s.subhead}>{profile.full_name}</Text><Badge>{t(roleName[profile.role])}</Badge></View>
     </View>
     <View style={s.row}><Button label="Change picture" tone="secondary" disabled={busy} onPress={() => { void changePicture(); }} />
       {!!picture.data && <Button label="Remove picture" tone="quiet" disabled={busy} onPress={() => Alert.alert(
-        'Remove profile picture?', 'CropWatch will display your initials.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Remove', style: 'destructive', onPress: async () => {
+        t('Remove profile picture?'), t('CropWatch will display your initials.'), [
+          { text: t('Cancel'), style: 'cancel' },
+          { text: t('Remove'), style: 'destructive', onPress: async () => {
             setBusy(true); setError(''); setMessage('');
             try { await api(profile.id, '/account/avatar', { method: 'DELETE' }); picture.refresh(); setMessage('Profile picture removed.'); }
             catch (problem) { setError(errorText(problem)); } finally { setBusy(false); }
@@ -207,18 +226,15 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
     </View>
   </Card>
   <Card title="About">
-    <Text style={s.label}>Email</Text><Text style={s.text}>{account.email || 'Email unavailable'}</Text>
+    <Text style={s.label}>{t("Email")}</Text><Text style={s.text}>{account.email || t('Email unavailable')}</Text>
     {editing ? <>
       <Field label="Full name" value={name} onChangeText={setName} maxLength={80} editable={!busy} />
       <Field label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={40} editable={!busy} />
-      <Select label="Interface language" value={language} options={[
-        { label: 'English', value: 'en' }, { label: 'Filipino', value: 'fil' }, { label: 'Cebuano', value: 'ceb' },
-      ]} onChange={value => setLanguage(value as Account['preferences']['language'])} disabled={busy} />
-      <View style={s.row}><Text style={s.label}>Case update preference</Text>
-        <Switch accessibilityLabel="Case update preference" value={caseUpdates} onValueChange={setCaseUpdates} disabled={busy} /></View>
+      <View style={s.row}><Text style={s.label}>{t("Case update preference")}</Text>
+        <Switch accessibilityLabel={t("Case update preference")} value={caseUpdates} onValueChange={setCaseUpdates} disabled={busy} /></View>
       <Button label="Save profile" disabled={busy} onPress={() => { void save(); }} />
     </> : <>
-      <Text style={s.label}>Phone number</Text><Text style={s.text}>{preferences.phone || 'Add a contact number to work on reports.'}</Text>
+      <Text style={s.label}>{t("Phone number")}</Text><Text style={s.text}>{preferences.phone || t('Add a contact number to work on reports.')}</Text>
       <Button label="Edit profile" tone="secondary" disabled={busy} onPress={() => setEditing(true)} />
     </>}
     <Message text={error || message} error={Boolean(error)} />
@@ -229,6 +245,7 @@ export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
   initialScope?: 'farmer-replies';
   owner: string; online: boolean; openCase: (id: string) => void; openAdvisory:(id?:string)=>void;
 }) {
+  const dateText = useDates();
   const [page, setPage] = useState(1);
   const t = useCopy();
   const [filter, setFilter] = useState('');
@@ -268,7 +285,7 @@ export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
     <Message text={online ? result.error || message : undefined} error />
     {cards?.map(item => <View key={item.id} style={{ borderRadius: 16, padding: 4, borderWidth: 1,
       borderColor: item.read_at ? colors.line : colors.leaf, backgroundColor: item.read_at ? colors.white : colors.sage }}>
-      <Pressable accessibilityRole="button" accessibilityHint={item.incident_id ? 'Checks your access and opens the report' : item.event_type === 'mao_advisory' ? 'Opens the advisory' : 'Marks this update as read'}
+      <Pressable accessibilityRole="button" accessibilityHint={t(item.incident_id ? 'Checks your access and opens the report' : item.event_type === 'mao_advisory' ? 'Opens the advisory' : 'Marks this update as read')}
         onPress={() => { void open(item); }} style={{ padding: 10, minHeight: 60, flexDirection: 'row', alignItems: 'flex-start', gap: 11 }}>
         <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white }}>
           <Icon name={item.event_type === 'mao_advisory' ? 'book' : item.read_at ? 'inbox' : 'bell'} size={20} />
@@ -277,9 +294,9 @@ export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
           <Text style={s.label}>{item.event_type === 'mao_advisory' ? item.title : t(item.title)}</Text>
           <Text style={s.text}>{item.event_type === 'mao_advisory' ? item.message : t(item.message)}</Text>
           <View style={s.row}><Text style={s.muted}>
-            {new Date(item.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })}
+            {dateText(item.created_at, 'both')}
           </Text>{item.reference_number && !item.message.includes(item.reference_number) && <Badge>{item.reference_number}</Badge>}
-          {!item.read_at && <Badge>Unread</Badge>}</View>
+          {!item.read_at && <Badge>{t("Unread")}</Badge>}</View>
         </View>
         {item.incident_id && <Icon name="next" size={17} />}
       </Pressable>
@@ -298,6 +315,7 @@ function Pager({ current, pages, change }: { current: number; pages: number; cha
   </View> : null;
 }
 export function Accounts({ owner, online }: { owner: string; online: boolean }) {
+  const t = useCopy();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -314,16 +332,17 @@ export function Accounts({ owner, online }: { owner: string; online: boolean }) 
       <Message text={result.error || resultMessage} error={!!result.error} />
       {result.loading && <Skeleton label="Loading accounts…" />}
       {result.error && <Button label="Retry" tone="secondary" onPress={result.refresh} />}
-      {result.data?.items.length === 0 && <Text style={s.muted}>No accounts match this search.</Text>}
-      {result.data?.items.map(user => <Card key={user.id} title={user.full_name}>
-        <Text style={s.text}>{roleName[user.role]} · {user.active ? 'Active' : 'Inactive'}</Text>
-        <Button label={'Manage ' + user.full_name} onPress={() => setSelected(user)} tone="secondary" />
+      {result.data?.items.length === 0 && <Text style={s.muted}>{t("No accounts match this search.")}</Text>}
+      {result.data?.items.map(user => <Card key={user.id} title={user.full_name} literal>
+        <Text style={s.text}>{t(roleName[user.role])} · {t(user.active ? 'Active' : 'Inactive')}</Text>
+        <Button label={t('Manage {name}', { name:user.full_name })} onPress={() => setSelected(user)} tone="secondary" />
       </Card>)}
       <Pager current={page} pages={result.data?.pages || 1} change={setPage} />
     </>}
   </Page>;
 }
 function AccountEditor({ owner, user, cancel, saved }: { owner: string; user: DirectoryUser; cancel: () => void; saved: () => void }) {
+  const t = useCopy();
   const [role, setRole] = useState(user.role);
   const [active, setActive] = useState(user.active);
   const [reason, setReason] = useState('');
@@ -337,20 +356,32 @@ function AccountEditor({ owner, user, cancel, saved }: { owner: string; user: Di
     } catch (error) { setMessage(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <Card title={user.full_name}>
+  return <Card title={user.full_name} literal>
     <Select label="Role" value={role} options={Object.entries(roleName).map(([value, label]) => ({ value, label }))}
       onChange={value => setRole(value as Role)} disabled={busy} />
-    <View style={s.row}><Text style={s.label}>Active account</Text>
-      <Switch accessibilityLabel="Active account" value={active} onValueChange={setActive} disabled={busy} /></View>
+    <View style={s.row}><Text style={s.label}>{t("Active account")}</Text>
+      <Switch accessibilityLabel={t("Active account")} value={active} onValueChange={setActive} disabled={busy} /></View>
     <Field label="Reason for access change" value={reason} onChangeText={setReason} maxLength={500} editable={!busy} />
     <Message text={message} error />
     <Button label="Review change" disabled={busy || reason.trim().length < 3 || (role === user.role && active === user.active)}
-      onPress={() => Alert.alert('Change account access?', user.full_name + ' will be ' + (active ? 'active' : 'inactive') + ' as ' + roleName[role] + '.',
-        [{ text: 'Cancel', style: 'cancel' }, { text: 'Confirm change', onPress: () => { void save(); } }])} />
+      onPress={() => Alert.alert(t('Change account access?'), t(active ? '{name} will be active as {role}.' : '{name} will be inactive as {role}.', { name: user.full_name, role: t(roleName[role]) }),
+        [{ text: t('Cancel'), style: 'cancel' }, { text: t('Confirm change'), onPress: () => { void save(); } }])} />
     <Button label="Back to accounts" tone="quiet" disabled={busy} onPress={cancel} />
   </Card>;
 }
+const auditLabels: Record<string, string> = {
+  account_changed: 'Account access changed',
+  contact_updated: 'Profile updated',
+  messenger_link: 'Messenger linked',
+  messenger_unlink: 'Messenger disconnected',
+  messenger_guest_transfer: 'Guest transfer completed',
+  messenger_guest_consent: 'Guest consent recorded',
+  messenger_report_confirmed: 'Messenger report confirmed',
+};
+
 export function Audit({ owner, online }: { owner: string; online: boolean }) {
+  const dateText = useDates();
+  const t = useCopy();
   const [page, setPage] = useState(1);
   const result = useResource(signal => online ? api<ResultPage<AuditEvent>>(owner, '/admin/audit?page=' + page, { signal })
     : Promise.resolve(undefined), [owner, page, online]);
@@ -359,12 +390,13 @@ export function Audit({ owner, online }: { owner: string; online: boolean }) {
     {result.loading && <Skeleton label="Loading staff activity…" />}
     <Message text={result.error} error />
     {result.error && <Button label="Retry activity" tone="secondary" onPress={result.refresh} />}
-    {result.data?.items.map(item => <Card key={item.id} title={item.action.replaceAll('_', ' ')}>
+    {result.data?.items.map(item => <Card key={item.id} title={auditLabels[item.action] || 'Staff activity recorded'}>
+      {!auditLabels[item.action] && <Text style={s.muted}>{item.action}</Text>}
       <Text style={s.text}>{item.actor?.full_name || 'CropWatch'}{item.subject?.full_name ? ' · ' + item.subject.full_name : ''}</Text>
       <Text style={s.muted}>{dateText(item.created_at)}</Text>
       {!!item.details?.reason && <Text style={s.muted}>{String(item.details.reason)}</Text>}
     </Card>)}
-    {result.data?.items.length === 0 && <Text style={s.muted}>No staff activity recorded.</Text>}
+    {result.data?.items.length === 0 && <Text style={s.muted}>{t("No staff activity recorded.")}</Text>}
     <Pager current={page} pages={result.data?.pages || 1} change={setPage} />
   </Page>;
 }

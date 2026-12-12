@@ -4,10 +4,10 @@ import { Alert, View } from 'react-native';
 import geography from '../assets/caraga.json';
 import { barangayNameRequired, barangayVerificationNote, inspectBarangay } from '../../public/assets/location-data.js';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
-import { useCopy } from './copy';
+import { useDates, useCopy } from './copy';
 import { VoiceNote } from './VoiceNote';
 import { Files } from './Files';
-import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, dateText, errorText, s } from './ui';
+import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, errorText, s } from './ui';
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
 const steps = ['Incident details', 'Add photo', 'Review and submit'];
@@ -41,6 +41,7 @@ function validateStep(fields: Fields, step: number) {
 export function DraftList({ drafts, online, refresh, create, open, syncedCount }: {
   drafts: Draft[]; online: boolean; refresh: () => Promise<void>; create: () => void; open: (id: string) => void; syncedCount: number;
 }) {
+  const dateText = useDates();
   const t = useCopy();
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,11 +54,11 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount }
         onPress={async () => { setBusy(true); setFeedback(''); try { await refresh(); setFeedback('Synced drafts checked.'); }
           catch (error) { setFeedback(errorText(error)); } finally { setBusy(false); } }} />
       <Message text={feedback} />
-      {!drafts.length && <Text style={s.muted}>No drafts saved on this device.</Text>}
-      {syncedCount >= 50 && <Text style={s.muted}>Showing your most recent 50 synced drafts.</Text>}
+      {!drafts.length && <Text style={s.muted}>{t("No drafts saved on this device.")}</Text>}
+      {syncedCount >= 50 && <Text style={s.muted}>{t("Showing your most recent 50 synced drafts.")}</Text>}
     </Card>
     {drafts.map(draft => <Card key={draft.id} title={draft.fields.crop?.trim() || 'Untitled incident'}>
-      <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{statusLabel[draft.status]}</Badge>
+      <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{t(statusLabel[draft.status])}</Badge>
       <Text style={s.muted}>{draft.receipt?.reference_number || dateText(draft.savedAt)}{draft.version > 0 && !draft.pending && draft.files.every(file => file.stageId) ? ' · ' + t('Synced') : ''}</Text>
       <Button label={draft.status === 'submitted' ? 'View receipt' : 'Open draft'} tone="secondary" onPress={() => open(draft.id)} />
     </Card>)}
@@ -71,6 +72,7 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
   discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
   useServer: (draft: Draft, server: ServerDraft) => Promise<void>; openCase: (id: string) => void;
 }) {
+  const dateText = useDates();
   const t = useCopy();
   const [step, setStep] = useState(0);
   const [otherCrop, setOtherCrop] = useState(!!draft.fields.crop && !crops.includes(draft.fields.crop));
@@ -124,33 +126,33 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
     <Title title={draft.status === 'submitted' ? 'Report received' : 'Report an incident'}
       subtitle={draft.status !== 'saved' ? undefined : draft.version > 0 && !draft.pending && draft.files.every(file => file.stageId)
         ? 'Draft synced to your account.' : 'Edits are saved automatically on this phone.'} />
-    <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{statusLabel[draft.status]}</Badge>
+    <Badge warm={['failed', 'conflict', 'waiting'].includes(draft.status)}>{t(statusLabel[draft.status])}</Badge>
     <Message text={message || draft.error} error={Boolean(draft.error || (message && !['Saved on this device.', 'Draft synced to your account.'].includes(message)))} />
     {draft.receipt && <Card title={draft.receipt.reference_number}>
-      <Text style={s.text}>{draft.status === 'submitted' ? 'The agriculture office received your report.' : 'A report with this reference already exists.'}</Text>
+      <Text style={s.text}>{t(draft.status === 'submitted' ? 'The agriculture office received your report.' : 'A report with this reference already exists.')}</Text>
       <Button label="Open submitted report" onPress={() => openCase(draft.receipt!.id)} />
     </Card>}
     {draft.status === 'submitted' ? null : <>
       {draft.status === 'conflict' && <Card title="Review the versions">
-        <Text style={s.muted}>Your saved copy is below. Check the synced version before replacing yours.</Text>
+        <Text style={s.muted}>{t("Your saved copy is below. Check the synced version before replacing yours.")}</Text>
         <Button label="Check synced version" tone="secondary" disabled={!online || busy || !!draft.receipt}
           onPress={() => { void run(async () => { const value = await findServer(draft); setRemote(value);
             if (!value) setMessage('A synced draft is no longer available. Look in My Reports before starting a new report.'); }); }} />
         {remote && <View style={{ gap: 7 }}>
-          <Text style={s.label}>Synced copy · {dateText(remote.updated_at)}</Text>
-          <Text style={s.text}>{remote.snapshot.fields.crop || 'Untitled'} · {remote.snapshot.fields.barangay_name || 'Area incomplete'}</Text>
-          <Text style={s.muted}>{remote.snapshot.fields.observed_on || 'Date incomplete'}</Text>
+          <Text style={s.label}>{t("Synced copy")} · {dateText(remote.updated_at)}</Text>
+          <Text style={s.text}>{remote.snapshot.fields.crop || t('Untitled')} · {remote.snapshot.fields.barangay_name || t('Area incomplete')}</Text>
+          <Text style={s.muted}>{remote.snapshot.fields.observed_on ? dateText(remote.snapshot.fields.observed_on) : t('Date incomplete')}</Text>
           <Text style={s.text}>{remote.snapshot.fields.description}</Text>
           {remote.snapshot.files.map(file => <Text style={s.muted} key={file.id}>{file.name}</Text>)}
-          <Button label="Use the synced copy" disabled={busy} onPress={() => Alert.alert('Replace this device’s draft?', 'The synced version will replace your current fields and file list.',
-            [{ text: 'Keep my copy', style: 'cancel' }, { text: 'Use synced copy', onPress: () => { void run(async () => {
+          <Button label="Use the synced copy" disabled={busy} onPress={() => Alert.alert(t('Replace this device’s draft?'), t('The synced version will replace your current fields and file list.'),
+            [{ text: t('Keep my copy'), style: 'cancel' }, { text: t('Use synced copy'), onPress: () => { void run(async () => {
               await useServer(draft, remote); fieldsRef.current = remote.snapshot.fields; setFields(remote.snapshot.fields); setRemote(undefined);
             }); } }])} />
         </View>}
       </Card>}
       {blocked ? <Card title="Saved report">
-        <Text style={s.text}>{fields.crop || 'Crop incomplete'} · {fields.observed_on || 'Date incomplete'}</Text>
-        <Text style={s.muted}>{displayArea || 'Area incomplete'}</Text>
+        <Text style={s.text}>{fields.crop || t('Crop incomplete')} · {fields.observed_on ? dateText(fields.observed_on) : t('Date incomplete')}</Text>
+        <Text style={s.muted}>{displayArea || t('Area incomplete')}</Text>
         <Text style={s.text}>{fields.description}</Text>
         <Files owner={owner} files={draft.files} change={changeFiles} disabled progress={progress} />
         {draft.status === 'waiting' && <Message text="CropWatch will send this report when you reconnect with the app open." />}
@@ -195,12 +197,12 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
             <Files owner={owner} files={draft.files} change={changeFiles} disabled={working} onBusyChange={setPreparingFile} />
           </>}
           {step === 2 && <>
-            <Text style={s.text}>{fields.crop} · {fields.observed_on}</Text>
+            <Text style={s.text}>{fields.crop} · {dateText(fields.observed_on)}</Text>
             <Text style={s.text}>{displayArea}</Text>
             <Message text={verificationNote} />
             <Text style={s.text}>{fields.description}</Text>
             <Files owner={owner} files={draft.files} change={changeFiles} disabled />
-            <Text style={s.muted}>The agriculture office can review the report and its attachments after receiving them.</Text>
+            <Text style={s.muted}>{t("The agriculture office can review the report and its attachments after receiving them.")}</Text>
             <Message text={online ? 'CropWatch shows a reference number when the server receives the report.'
               : 'Offline. This report will wait on this device until CropWatch reconnects.'} />
           </>}
@@ -222,8 +224,8 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
         }); }} />
       </>}
       {draft.status !== 'submitting' && <Button label="Discard draft" tone="danger" disabled={busy || (draft.version > 0 && !online)}
-        onPress={() => Alert.alert('Discard draft?', 'This removes the saved draft and its device attachments.',
-          [{ text: 'Keep draft', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: () => { void run(() => discard(draft)); } }])} />}
+        onPress={() => Alert.alert(t('Discard draft?'), t('This removes the saved draft and its device attachments.'),
+          [{ text: t('Keep draft'), style: 'cancel' }, { text: t('Discard'), style: 'destructive', onPress: () => { void run(() => discard(draft)); } }])} />}
     </>}
   </Page>;
 }
