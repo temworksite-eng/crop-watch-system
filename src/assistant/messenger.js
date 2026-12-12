@@ -5,7 +5,7 @@ import { validateMedia, MAX_VIDEO_BYTES } from '../media.js';
 import { stageValidatedMedia } from '../routes/media.js';
 import { answerQuestion } from '../routes/bantay.js';
 import { humanRequest, reportRequest, reportHelp } from './knowledge.js';
-import { startDraft, advanceDraft, checkDraft, reportHash } from './report.js';
+import { observationFrom, startDraft, advanceDraft, checkDraft, reportHash } from './report.js';
 
 const choice = (title,payload) => ({ content_type:'text',title,payload });
 const stop = choice('Cancel','cancel');
@@ -18,7 +18,7 @@ const summary = choice('Confirm submission','submit');
 const guide = choice('Crop guides','knowledge');
 const threads = choice('Conversations','threads');
 const phoneConsent = 'To submit or contact staff as a guest, CropWatch needs a contact number. This demonstration stores it privately with your Messenger identity for case follow-up. Use practice data. Choose Agree to continue or cancel.';
-const guestInfo = 'Bantay · Automated CropWatch demonstration. This practice Page has no official DA affiliation. Ask about crops, report a problem or request a technician here. Use practice data only. Type “link” for optional account access.';
+const guestInfo = 'Bantay · Automated CropWatch demonstration. This practice Page has no official DA affiliation. Ask about crops, report a problem or request a technician here. Use practice data only. Type “link” for optional account access. Type “remember” to keep two crop questions for follow-ups for up to 24 hours of inactivity. “Forget” clears them.';
 
 function options(context) {
   if (!context.actor) return [report,help,connect,guide];
@@ -131,6 +131,11 @@ async function respond(service,config,c,action,text,attachments) {
     if (action==='text' && c.thread) return legacy('text');
     return {state,message:'This conversation is with the office. Return to Bantay to use automated tools.',choices:[assistant,threads]};
   }
+  if (/^forget$/i.test(typed)) {
+    const {history,remember,...rest}=state;
+    return {state:rest,message:'Bantay cleared the saved guidance context. Your reports and office conversations stay in CropWatch.',choices:buttons};
+  }
+  if (/^remember$/i.test(typed)) return {state:{...state,remember:true},message:'Bantay will remember the last two crop questions and replies for follow-ups. Type “forget” to clear them. Avoid personal details.',choices:buttons};
   if (state.awaiting==='consent') {
     if (action!=='agree' && !/^agree$/i.test(typed)) return {state,message:phoneConsent,choices:[choice('Agree','agree'),stop]};
     return {state:{...state,awaiting:'phone'},message:'Enter a contact number for the agriculture office. ' + phoneHelp,choices:[stop]};
@@ -159,7 +164,7 @@ async function respond(service,config,c,action,text,attachments) {
   const wantsReport = action==='report' || (reportRequest.test(typed) && !reportHelp.test(typed));
   if ((wantsStaff || wantsReport) && (!c.actor || c.role==='farmer')) {
     const intent=wantsStaff?'human':'report';
-    const observation=typed || state.history?.at(-1)?.question || '';
+    const observation=observationFrom(typed,state.history);
     if (!c.actor) return { state:{awaiting:'consent',intent,observation}, message:phoneConsent,choices:[choice('Agree','agree'),stop,connect] };
     if (!c.hasPhone) return { state,message:'Add a phone number to your CropWatch profile to continue.',path:'/profile?required=phone' };
     return begin(intent,wantsStaff?typed:observation);
@@ -171,10 +176,12 @@ async function respond(service,config,c,action,text,attachments) {
   const actor=c.actor?{id:c.actor,role:c.role}:null;
   const answer=await answerQuestion({config,service,actor,question,history:state.history, messenger:true});
   const update=answer.title==='CropWatch records' && answer.message.includes('Needs More Information') && c.role==='farmer';
-  const history=answer.title==='AI guidance' || answer.title==='CropWatch guide'
+  const history=state.remember && (answer.title==='AI guidance' || answer.title==='CropWatch guide')
     ? [...(state.history??[]),{question,answer:answer.message,title:answer.title}].slice(-2) : [];
   const guideLink=answer.links?.find(item=>item.href.startsWith('/knowledge/'));
-  return { state:{history},message:'Bantay · CropWatch demo · '+(answer.title||'Automated guidance')+'\n'+answer.message+
+  const cases=answer.links?.filter(item=>item.href.startsWith('/incidents/')).map(item=>item.href.slice(11));
+  const context = state.remember ? {remember:true,history} : {};
+  return { state:context,...(cases?.length?{cases}:{}),message:'Bantay · CropWatch demo · '+(answer.title||'Automated guidance')+'\n'+answer.message+
     (update?'\nType “reply CW-…” with your reference to add details and evidence.':''),
     path:guideLink?.href,choices:buttons };
 }
@@ -186,6 +193,9 @@ export async function assistedEvent(service,config,event) {
   if (!context) return;
   const turn=await respond(service,config,context,action,text,attachments);
   const apply=p_turn=>service.rpc('cw_messenger_turn',{...args,p_at:time,p_revision:context.revision,p_role:context.role,p_turn});
+  if (turn.message && !turn.message.startsWith('Bantay') && turn.action!=='handoff' && turn.action!=='photo') {
+    turn.message='Bantay · CropWatch demo\n'+turn.message;
+  }
   const result=await apply(turn);
   if (result.error && ['22023','42501','P0002','CW409'].includes(result.error.code) &&
       !result.error.message.includes('conversation changed')) {

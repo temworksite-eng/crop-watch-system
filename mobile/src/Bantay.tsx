@@ -15,7 +15,7 @@ export type BantayDestination = 'newReport' | 'reports' | 'resources' | 'convers
 type Guide = { welcome: string; replies: { label: string; text: string; links: { label: string; target: BantayDestination }[] }[] };
 type Draft = { ready: boolean; submission_key: string; media: string[] };
 type Reply = { title?: string; message: string; links: { href: string; label: string }[]; draft?: Draft };
-type Props = { role: Role; owner: string; thread?: string; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
+type Props = { role: Role; owner: string; thread?: string; caseId?: string; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
   role?: undefined; signIn: () => void; register: () => void;
 };
 
@@ -79,6 +79,7 @@ export function Bantay(props: Props) {
   const active = useRef<AbortController | null>(null);
   const owner = props.role && props.owner;
   const thread = props.role && props.thread;
+  const caseId = props.role && props.caseId;
   useEffect(() => () => {
     active.current?.abort();
     if (owner) for (const file of files.current) eraseFile(owner, file);
@@ -119,7 +120,7 @@ export function Bantay(props: Props) {
       }
       const body = confirm && draft
         ? { confirm:true, draft:{...draft, media:media.map(file => uploads.current.get(file.id))} }
-        : { question:text, history, draft, thread };
+        : { question:text, history, draft, thread, caseId };
       const reply = await api<Reply>(owner, confirm ? '/bantay/confirm' : '/bantay/chat', {method:'POST', body, signal});
       if (signal.aborted) return;
       if (!reply.draft) clearFiles();

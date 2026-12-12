@@ -76,6 +76,8 @@ await once(server, 'listening');
 try {
   const farmer = await account('farmer');
   const admin = await account('administrator');
+  const tech = await account('technician');
+  const techCookie = await signIn(tech);
   const cookie = await signIn(farmer);
   const staffCookie = await signIn(admin);
   const send = async (value,who=sender) => {
@@ -125,11 +127,32 @@ try {
   const details=await read('/api/incidents/'+incident.id,staffCookie);
   assert.equal(details.attachments.length,1);
   assert.ok((await read('/api/notifications',staffCookie)).items.some(n=>n.incident_id===incident.id));
+  const act = async (who,action,fields={})=>{
+    const response = await request('/api/incidents/'+incident.id+'/actions',{cookie:who,body:{action_key:randomUUID(),action,...fields}});
+    assert.equal(response.status,200,action+' '+JSON.stringify(await response.json()));
+  };
+  assert.doesNotMatch((await chat(techCookie,ref)).message,/Submitted/);
+  await act(staffCookie,'review');
+  await act(staffCookie,'assign',{technician_id:tech.id});
+  assert.match((await chat(techCookie,ref)).message,/Assigned/);
+  await act(techCookie,'investigate');
+  await act(techCookie,'request_info',{message:'Which side of the field is affected?'});
+  assert.match((await send(ref)).text,/Needs More Information/);
+  assert.match((await send('reply '+ref)).text,/What changed/);
+  assert.match((await send('The north side near the stream.')).text,/Review before sending/);
+  assert.match((await send(photo)).text,/1 attachment/);
+  assert.match((await click('submit')).text,/Saved CW-/);
+  assert.equal((await read('/api/incidents/'+incident.id,staffCookie)).attachments.length,2);
   assert.match((await send('I want to speak to a technician')).text,/office inbox/);
   await send('This is a second message to the office.');
   const inbox=await read('/api/conversations?filter=unread',staffCookie);
   const thread=inbox.items.find(item=>item.preview==='This is a second message to the office.').id;
-  const response=await request('/api/conversations/'+thread+'/messages',{cookie:staffCookie,body:{
+  const denied=await request('/api/conversations/'+thread,{cookie:techCookie});
+  assert.ok([403,404].includes(denied.status));
+  const linked=await request('/api/conversations/'+thread+'/organize',{cookie:staffCookie,body:{action:'link',reference_number:ref}});
+  assert.equal(linked.status,204);
+  assert.equal((await read('/api/conversations/'+thread,techCookie)).conversation.incident_id,incident.id);
+  const response=await request('/api/conversations/'+thread+'/messages',{cookie:techCookie,body:{
     id:randomUUID(),kind:'question',text:'When did the symptoms start?'}});
   assert.equal(response.status,201);
   await pump();
@@ -141,13 +164,15 @@ try {
   const token=new URLSearchParams(new URL(link.text.split('\n').at(-1)).hash.slice(1)).get('link');
   const consent=importText=>request('/api/messenger/link',{cookie,body:{token,importText}});
   assert.equal((await consent(false)).status,422);
+  assert.equal((await request('/api/messenger/link',{cookie:staffCookie,body:{token,importText:true}})).status,422);
   assert.equal((await consent(true)).status,200);
+  assert.equal((await consent(true)).status,409);
   await pump();
   await click(seen.at(-1).message.quick_replies[0].payload);
   assert.equal((await read('/api/messenger/link',cookie)).linked,true);
-  assert.equal((await read('/api/incidents/'+incident.id,cookie)).attachments.length,1);
+  assert.equal((await read('/api/incidents/'+incident.id,cookie)).attachments.length,2);
   assert.equal((await read('/api/conversations/'+thread,cookie)).messages.length,4);
-  assert.match((await chat(cookie,ref)).message,/Submitted/);
+  assert.match((await chat(cookie,ref)).message,new RegExp(ref));
   const draft=(await chat(cookie,'Start a report')).draft;
   let next=draft;
   for (const message of ['Corn','Holes in the upper leaves','today','Ampayon, Butuan']) next=(await chat(cookie,message,next)).draft;
@@ -155,11 +180,12 @@ try {
   const submit=()=>request('/api/bantay/confirm',{cookie,body:{confirm:true,draft:next}});
   const first=await submit();
   assert.equal(first.status,200);
+  assert.equal((await request('/api/bantay/confirm',{cookie:techCookie,body:{confirm:true,draft:next}})).status,403);
   assert.deepEqual(await first.json(),await (await submit()).json());
   assert.match((await chat(staffCookie,'Asa mo report?')).message,/pagrepaso/);
   assert.equal((await request('/api/messenger/link',{method:'DELETE',cookie})).status,204);
   assert.doesNotMatch((await send(ref)).text,/Submitted/);
-  console.log('Local Auth, REST, Storage, guest submission, replay, access, notifications, office replies, transfer and web confirmation passed. Meta and CDN simulated.');
+  console.log('Local Auth, REST, Storage, guest submission, replay, access, notifications, case clarification, technician assignment and replies, transfer and web confirmation passed. Meta and CDN simulated.');
 } finally {
   server.close();
   global.fetch=originalFetch;

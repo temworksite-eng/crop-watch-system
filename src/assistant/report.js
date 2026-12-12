@@ -2,6 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { barangays, municipalities, provinces } from '../geography.js';
 import { normalizePlace } from '../../public/assets/location-data.js';
 import { isCalendarDate, isUuid, validateReport } from '../validation.js';
+import { language } from './knowledge.js';
 import { HttpError } from '../errors.js';
 
 const places = new Map();
@@ -38,8 +39,15 @@ function place(text) {
     province_code: town.provinceCode ?? town.code };
 }
 
+export function observationFrom(question,history=[]) {
+  const previous=history.at(-1);
+  if (symptoms.test(question) || !previous || !symptoms.test(previous.question) ||
+      !['AI guidance','CropWatch guide'].includes(previous.title)) return question;
+  return previous.question;
+}
+
 export function startDraft(text = '', incident) {
-  const draft = { submission_key: randomUUID(), media: [], suspected_type: 'Not sure' };
+  const draft = { lang:language(text), submission_key: randomUUID(), media: [], suspected_type: 'Not sure' };
   if (incident) return { ...draft, incident: incident.id, reference: incident.reference_number };
   const crop = text.match(crops)?.[0];
   if (crop) draft.crop = crop;
@@ -57,13 +65,39 @@ const prompts = {
   location: 'Which barangay and city or municipality? For example, Ampayon, Butuan.',
 };
 
+const localized = {
+  ceb:{
+    crop:'Unsang tanom ang apektado?',
+    description:'Unsa imong namatikdan? Ihulagway ang apektadong bahin sa tanom sa labing menos 10 ka karakter.',
+    observed_on:'Kanus-a nimo unang nakita? Isulat ang karon, gahapon o YYYY-MM-DD.',
+    location:'Asa nga barangay ug lungsod o siyudad? Pananglitan, Ampayon, Butuan.',
+  },
+  fil:{
+    crop:'Anong pananim ang apektado?',
+    description:'Ano ang napansin mo? Ilarawan ang sintomas at apektadong bahagi sa hindi bababa sa 10 karakter.',
+    observed_on:'Kailan mo unang napansin? Isulat ang ngayon, kahapon o YYYY-MM-DD.',
+    location:'Saang barangay at bayan o lungsod? Halimbawa, Ampayon, Butuan.',
+  },
+};
 export function advanceDraft(input, text = '') {
   const draft = { ...input };
   const value = text.trim();
+  const lang = language(value);
+  if (lang!=='en') draft.lang=lang;
+  const ask = Object.hasOwn(localized,draft.lang) ? localized[draft.lang] : prompts;
   const edit = value.match(/^(?:change |edit )?(crop|description|symptoms|date|location|barangay)\s*[:=]\s*(.+)$/i);
   const aliases = { symptoms: 'description', date: 'observed_on', barangay: 'location' };
   let field = edit ? (aliases[edit[1].toLowerCase()] || edit[1].toLowerCase()) : draft.field;
-  const answer = edit?.[2]?.trim() || value;
+  let answer = edit?.[2]?.trim() || value;
+  if (!edit && !draft.incident && answer && !draft.ready) {
+    const extracted = startDraft(answer);
+    for (const key of ['crop','description','observed_on','barangay_code','barangay_name','municipality_code','province_code']) {
+      if (!draft[key] && extracted[key]) draft[key] = extracted[key];
+    }
+    if (field==='crop' && extracted.crop) answer=extracted.crop;
+    if (field==='location' && extracted.barangay_code) answer='';
+  }
+  if (draft.ready && answer && !edit) return {draft,message:'Nothing was changed. Type “description: …”, “crop: …”, “date: …” or “location: …” to correct a detail. Review it before confirming.'};
   if (draft.incident) field = 'description';
   if (answer && field && Object.hasOwn(prompts,field)) {
     let valid = false;
@@ -79,15 +113,20 @@ export function advanceDraft(input, text = '') {
       valid = field === 'crop' ? answer.length >= 2 && answer.length <= 80 : answer.length >= 10 && answer.length <= 2000;
       if (valid) draft[field] = answer;
     }
-    if (!valid) return { draft: { ...draft, ready: false, field }, message: 'Please check that detail. ' + prompts[field] };
+    if (!valid) return { draft: { ...draft, ready: false, field }, message: 'Please check that detail. ' + ask[field] };
     if (!draft.incident && field === 'description' && !draft.observed_on) draft.observed_on = observed(answer);
   }
   const fields = draft.incident ? ['description'] : ['crop','description','observed_on','location'];
   draft.field = fields.find(key => key === 'location' ? !draft.barangay_code : !draft[key]);
   draft.ready = !draft.field;
-  if (draft.field) return { draft, message: prompts[draft.field] };
+  if (draft.field) return { draft, message: ask[draft.field] };
   const title = draft.incident ? 'More information for ' + draft.reference :
     [draft.crop, draft.barangay_name, municipalities.get(draft.municipality_code)?.name, draft.observed_on].join(' · ');
+  const review = {ceb:'Susiha una. Idugang ang litrato kon naa. Isulat ang “crop: …”, “description: …”, “date: …” o “location: …” aron mausab. Kumpirmaha o kanselaha.',
+    fil:'Suriin muna. Idagdag ang larawan kung mayroon. Itama gamit ang “crop: …”, “description: …”, “date: …” o “location: …”. Kumpirmahin o kanselahin.'};
+  if (!draft.incident && Object.hasOwn(review,draft.lang)) {
+    return {draft,message:[title,draft.description,draft.media.length+' attachment(s).',review[draft.lang]].join('\n')};
+  }
   return { draft, message: [title, draft.description, draft.media.length + ' attachment(s).',
     'Review before sending. Attach evidence, type “description: …” to correct a detail' +
     (draft.incident ? '' : ' or use crop, date or location followed by a colon') + ', then confirm or cancel.'].join('\n') };

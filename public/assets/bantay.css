@@ -255,3 +255,5 @@
     height:min(35rem,72dvh,calc(100dvh - var(--bantay-bottom) - 5rem));
   }
 }
+.bantay-memory { display:flex; align-items:center; gap:8px; font-size:.81rem; color:#365640; margin-bottom:8px; min-height:38px }
+.bantay-memory input { accent-color:#205039; width:18px; height:18px; flex-shrink:0 }

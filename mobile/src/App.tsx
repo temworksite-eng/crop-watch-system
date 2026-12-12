@@ -552,7 +552,7 @@ function Workspace({ profile, online, signOut, refreshIdentity }: WorkspaceProps
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
     <Bantay key={owner + ':' + profile.role} role={profile.role} owner={owner} navigate={goFromBantay}
-      thread={screen.name === 'conversation' ? screen.id : undefined} openCase={openCase} />
+      caseId={screen.name === 'case' ? screen.id : undefined} thread={screen.name === 'conversation' ? screen.id : undefined} openCase={openCase} />
     </View>
     {!keyboard && screen.name !== 'conversation' && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,

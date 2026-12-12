@@ -4,6 +4,8 @@ alter table cropwatch_private.messenger_contacts
   add column guest_key uuid not null default gen_random_uuid() unique,
   add column dialogue jsonb not null default '{}',
   add column revision bigint not null default 0;
+alter table cropwatch_private.messenger_outbound add column case_scope uuid[] not null default '{}';
+create index cw_dialogue_cleanup on cropwatch_private.messenger_contacts(page_id,last_message_at) where dialogue<>'{}';
 create index cw_inbound_sender_time on cropwatch_private.messenger_inbound(page_id,psid,at desc);
 
 -- A guest uses a random, non-login farmer principal solely for the existing owner FKs.
@@ -129,7 +131,13 @@ begin
         update cropwatch_private.messenger_contacts set profile_id=c.profile_id where page_id=p_page and psid=p_psid;
       end if;
     end if;
-    if selected like 'thread:%' then
+    if selected='text' and c.dialogue->>'human'='true' then
+      update cropwatch_private.messenger_outbound set content=jsonb_set(content,'{quick_replies}',
+        jsonb_build_array(cropwatch_private.messenger_choice('Back to Bantay','assistant'),
+          cropwatch_private.messenger_choice('Conversations','threads')))
+        where page_id=p_page and psid=p_psid and event_key='event:'||p_event;
+    end if;
+    if selected like 'thread:%' or selected='text' then
       update cropwatch_private.messenger_contacts set dialogue=case when thread_id is null then '{}'::jsonb
         else jsonb_build_object('human',true) end where page_id=p_page and psid=p_psid;
     end if;
@@ -144,6 +152,11 @@ begin
     if c.profile_id is not null or c.dialogue->>'awaiting' is distinct from 'phone'
       or not exists(select 1 from public.profiles where id=c.guest_key and active and role='farmer')
       or cropwatch_private.normalized_phone(p_turn->>'phone') is null then raise insufficient_privilege; end if;
+    -- A challenge from before enrollment cannot authorize the transfer of new records.
+    update cropwatch_private.messenger_link_codes set used_at=now() where page_id=p_page and psid=p_psid and used_at is null;
+    update cropwatch_private.messenger_outbound set state='restricted',content='{}'
+      where page_id=p_page and psid=p_psid and messenger_outbound.state='pending'
+        and (event_key like 'consent:%' or content->>'path' like '/messenger/link%');
     c.profile_id:=c.guest_key; actor_role:='farmer';
     insert into public.account_preferences(profile_id,phone,case_updates)
       values(c.profile_id,p_turn->>'phone',false)
@@ -193,8 +206,82 @@ begin
     where page_id=p_page and psid=p_psid;
   if msg is not null then
     perform cropwatch_private.messenger_enqueue(p_page,p_psid,'event:'||p_event,msg,choices,path,c.profile_id,actor_role,thread);
+    if incident is not null or p_turn ? 'cases' then
+      update cropwatch_private.messenger_outbound set case_scope=case when incident is not null then array[incident]
+        else array(select jsonb_array_elements_text(p_turn->'cases')::uuid) end
+        where page_id=p_page and psid=p_psid and event_key='event:'||p_event;
+    end if;
   end if;
   return true;
+end
+$$;
+
+-- Guest notices should lead back into the Page chat, without a sign-in-only URL.
+create function cropwatch_private.messenger_guest_notice() returns trigger language plpgsql set search_path='' as $$
+declare ref text; state text;
+begin
+  if new.required_role='farmer' and exists(select 1 from cropwatch_private.messenger_contacts
+      where page_id=new.page_id and psid=new.psid and guest_key=new.profile_id) then
+    if new.content->>'path' like '/conversations%' or new.notice_id is not null then new.content:=new.content-'path'; end if;
+    if new.notice_id is not null then
+      select i.reference_number,i.status into ref,state from public.notifications n join public.incidents i on i.id=n.incident_id
+        where n.id=new.notice_id and i.farmer_id=new.profile_id;
+      if found then
+        new.content:=jsonb_build_object('text','CropWatch demo · '||ref||' · '||state||
+          case when state='Needs More Information' then '. Ask Bantay for details and type “reply '||ref||'” to respond.'
+          else '. Ask Bantay about this reference for details.' end,
+          'quick_replies',jsonb_build_array(cropwatch_private.messenger_choice('Back to Bantay','assistant')));
+      end if;
+    end if;
+  end if;
+  return new;
+end
+$$;
+create trigger cw_guest_notice before insert on cropwatch_private.messenger_outbound
+  for each row execute function cropwatch_private.messenger_guest_notice();
+revoke all on function cropwatch_private.messenger_guest_notice() from public,anon,authenticated;
+grant execute on function cropwatch_private.messenger_guest_notice() to service_role;
+
+create or replace function public.cw_messenger_claim(p_page text)
+returns table(id bigint,psid text,content jsonb) language plpgsql set search_path='' as $$
+begin
+  update cropwatch_private.messenger_contacts set dialogue='{}',thread_id=null,reply_kind='message'
+    where page_id=p_page and dialogue<>'{}' and last_message_at<=now()-interval '24 hours';
+  delete from cropwatch_private.messenger_link_codes where page_id=p_page and expires_at<=now()-interval '1 day';
+  delete from cropwatch_private.messenger_inbound where page_id=p_page and at<=now()-interval '7 days';
+  update cropwatch_private.messenger_inbound set pending_text=null where page_id=p_page
+    and pending_text is not null and at<=now()-interval '24 hours';
+  update cropwatch_private.messenger_outbound set state='uncertain',content='{}'
+    where page_id=p_page and state='sending' and lease_until<=now();
+  update cropwatch_private.messenger_outbound o set state='restricted',content='{}'
+    from cropwatch_private.messenger_contacts c where o.page_id=p_page and o.state='pending'
+    and c.page_id=o.page_id and c.psid=o.psid and (
+      c.last_message_at <= now()-interval '24 hours' or o.created_at <= now()-interval '24 hours' or
+      (o.profile_id is not null and (c.profile_id is distinct from o.profile_id or not exists(
+        select 1 from public.profiles p where p.id=o.profile_id and p.active and p.role=o.required_role))) or
+      exists(select 1 from unnest(o.case_scope) incident
+        where not cropwatch_private.user_reads_case(o.profile_id,incident)) or
+      exists(select 1 from jsonb_array_elements(o.content->'quick_replies') choice
+        where choice->>'payload' like 'thread:%' and not exists(
+          select 1 from cropwatch_private.conversation_context v
+          where v.id::text=substring(choice->>'payload' from 8)
+            and cropwatch_private.conversation_visible(o.profile_id,v.farmer_id,v.technician_id))) or
+      (o.thread_id is not null and not exists(select 1 from cropwatch_private.conversation_context v
+        where v.id=o.thread_id and cropwatch_private.conversation_visible(o.profile_id,v.farmer_id,v.technician_id))) or
+      (o.notice_id is not null and not exists(
+        select 1 from public.notifications n
+        left join public.account_preferences prefs on prefs.profile_id=n.recipient_id
+        where n.id=o.notice_id and n.recipient_id=o.profile_id and n.read_at is null
+          and coalesce(prefs.case_updates,true) and cropwatch_private.user_reads_case(o.profile_id,n.incident_id))));
+  return query with claims as (
+    select o.id from cropwatch_private.messenger_outbound o
+    where o.page_id=p_page and o.state='pending' and o.available_at<=now()
+      and not exists(select 1 from cropwatch_private.messenger_outbound earlier where earlier.page_id=o.page_id
+        and earlier.psid=o.psid and earlier.id<o.id and earlier.state in ('pending','sending'))
+    order by o.id limit 4 for update of o skip locked
+  )
+  update cropwatch_private.messenger_outbound o set state='sending',attempts=attempts+1,lease_until=now()+interval '1 minute'
+    from claims where o.id=claims.id returning o.id,o.psid,o.content;
 end
 $$;
 
