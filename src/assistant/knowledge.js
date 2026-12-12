@@ -51,11 +51,12 @@ const guides = [
   [/\b(messenger|link my|disconnect)\b/i, 'Messenger help',
     'The demonstration Page offers optional account connection when enabled. Request a link there, sign in, review consent, then confirm in the original Page chat. Never share the link or your password.', '/conversations'],
 ];
-export function lookup(text) {
+export function lookup(text,role) {
   const guide = guides.find(([match]) => match.test(text));
   if (!guide) return null;
   const [, title, message, href] = guide;
   const links = [{ label: title, href }];
+  if (title === 'Monitoring' && ['administrator','technician'].includes(role)) links[0].href='/monitoring';
   if (title === 'Agricultural advisories') links.push({ label:'ATI Caraga', href:'https://ati2.da.gov.ph/ati-13/' });
   return { title, message, links };
 }

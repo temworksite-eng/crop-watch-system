@@ -203,12 +203,14 @@ export function mountBantay(profile, path, messengerUrl, messengerDemo) {
     log.scrollTop = element.offsetTop;
   }
 
+  let returnTo;
   function setOpen(open, restoreFocus = true) {
+    if (open) returnTo = document.activeElement?.closest('[data-bantay],.ask-assistant') || launcher;
     panel.hidden = !open;
     launcher.setAttribute('aria-expanded', String(open));
     launcher.setAttribute('aria-label', open ? 'Close Bantay' : 'Open Bantay');
     if (open) scrollToReply(log.lastElementChild);
-    if (restoreFocus) (open ? close : launcher).focus();
+    if (restoreFocus) (open ? close : returnTo || launcher).focus();
   }
 
   async function respond(index, existing) {
@@ -255,6 +257,8 @@ export function mountBantay(profile, path, messengerUrl, messengerDemo) {
     if (!tools) return;
     tools.hidden = !draft;
     remove.hidden = !draft?.media.length;
+    const summary = log.querySelector('.bantay-chat-answer:last-child p');
+    if (draft?.ready && summary) summary.textContent=summary.textContent.replace(/\n\d+ attachment\(s\)\./,'\n'+draft.media.length+' attachment(s).');
     confirm.hidden = !draft?.ready;
     if (file) file.disabled = !draft || draft.media.length >= 6;
     status.textContent = draft?.media.length ? draft.media.length+' attached' : '';

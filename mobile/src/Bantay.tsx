@@ -213,7 +213,8 @@ export function Bantay(props: Props) {
                 <View style={styles.selection}><Text style={{ color: colors.white, fontWeight: '700' }}>{question}</Text></View>
                 <View accessibilityLiveRegion="polite" style={styles.answer}>
                   <Text style={s.label}>{reply.title || 'Bantay'}</Text>
-                  <Text selectable style={s.text}>{reply.message}</Text>
+                  <Text selectable style={s.text}>{reply.draft?.ready && i===turns.length-1 && draft
+                    ? reply.message.replace(/\n\d+ attachment\(s\)\./,'\n'+media.length+' attachment(s).') : reply.message}</Text>
                   {reply.links.map(link => <Button key={link.href} label={link.label} tone="secondary" onPress={() => follow(link.href)} />)}
                 </View>
               </View>)}

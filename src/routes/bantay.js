@@ -134,7 +134,7 @@ export async function answerQuestion({ config, service, actor, question, history
   if (/\bthis (?:case|report)\b/i.test(question) && !/cw-\d/i.test(question)) {
     return {title:'CropWatch records',message:'Which report do you mean? Include the CW reference so I can check your access.',links:[]};
   }
-  const info = lookup(question);
+  const info = lookup(question,role);
   if (info && !/cw-\d/i.test(question) && !(asksStatus.test(question) && /\b(my|assigned|queue|pending|recommendation)\b/i.test(question))) return info;
   if (asksStatus.test(question)) {
     if (!actor) return { message:'I can only show reports associated with this chat. Type “link” for existing CropWatch records.',links:[] };

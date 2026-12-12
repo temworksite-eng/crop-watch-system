@@ -181,7 +181,7 @@ async function respond(service,config,c,action,text,attachments) {
   }
   if (action==='knowledge') return {state,message:'Tell me the crop, what you see and when it started. I can help you document observations.',path:'/knowledge',choices:buttons};
   if (/^(hi|hello|good day|maayong adlaw|kumusta)[!. ]*$/i.test(typed)) return {state,message:guestInfo,choices:buttons};
-  const question=action==='reports'?'Check my reports':typed;
+  const question=action==='reports'?(c.role==='administrator'?'Check new reports':'Check my reports'):typed;
   if (!question || question.length>500) return {state,message:'Ask a question of up to 500 characters or choose an action.',choices:buttons};
   const actor=c.actor?{id:c.actor,role:c.role}:null;
   const answer=await answerQuestion({config,service,actor,question,history:state.history, messenger:true});
