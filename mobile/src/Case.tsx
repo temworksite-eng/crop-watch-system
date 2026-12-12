@@ -6,14 +6,14 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { randomUUID } from 'expo-crypto';
 import { api, apiUrl, ApiError, getAccess } from './api';
 import { clearCache,eraseFile,loadCache,storeCache } from './device';
-import { useCopy } from './copy';
+import { useDates, useCopy } from './copy';
 import { CaseFields } from './CaseFields';
 import { ReportRow } from './Home';
 import { caseStatuses } from './Map';
 import { Files } from './Files';
 import { uploadFile } from './sync';
 import type { Case, Incident, LocalFile, Person, Profile } from './contracts';
-import { Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, dateText, errorText, s, useResource } from './ui';
+import { Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, errorText, s, useResource } from './ui';
 
 const actionNames: Record<string, string> = {
   assign: 'Assign technician', transfer: 'Reassign technician', review: 'Start review', review_note: 'Add internal review note',
@@ -50,20 +50,23 @@ function choices(data: Case, profile: Profile) {
   }
   return available;
 }
-export function IncidentList({ profile, online, open }: { profile: Profile; online: boolean; open: (id: string) => void }) {
+export function IncidentList({ profile, online, open, work, initialStatus }: {
+  profile: Profile; online: boolean; open: (id: string) => void; work?: 'unassigned' | 'unmatched'; initialStatus?: 'Submitted';
+}) {
+  const dateText = useDates();
   const t=useCopy();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('');
-  const useCache = profile.role==='farmer' && page===1 && !query && !status;
+  const [status, setStatus] = useState<string>(initialStatus || '');
+  const useCache = profile.role==='farmer' && page===1 && !query && !status && !work;
   const cache = useResource(() => !online && useCache ? loadCache<Incident[]>(profile.id,'farmer-reports',24*60*60_000).catch(() => undefined)
     : Promise.resolve(undefined),[profile.id,online,useCache]);
   const result = useResource(async signal => {
     if (!online) return;
     try {
       const value = await api<{ incidents: Incident[]; pages: number }>(profile.id,
-        '/incidents?' + new URLSearchParams({ page:String(page), status, q:query }).toString(), { signal });
+        '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
       return value;
@@ -71,14 +74,15 @@ export function IncidentList({ profile, online, open }: { profile: Profile; onli
       if (useCache && error instanceof ApiError && [401,403,404].includes(error.status)) void clearCache(profile.id,'farmer-reports');
       throw error;
     }
-  }, [profile.id, page, query, status, online]);
+  }, [profile.id, page, query, status, online, work]);
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+    {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
     {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
       : 'Connect to load reports. Saved drafts remain available on this device.'} />}
     {!online && cache.data?.data.map(item => <Card key={item.id} title={item.reference_number}>
-      <Text style={s.text}>{item.crop} · {item.location.label}</Text><StatusPill status={item.status} />
+      <Text style={s.text}>{t(item.crop)} · {item.location.label}</Text><StatusPill status={item.status} />
       <Text style={s.muted}>{t('Last synchronized')} · {dateText(new Date(cache.data!.at).toISOString())}</Text>
     </Card>)}
     <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
@@ -89,7 +93,7 @@ export function IncidentList({ profile, online, open }: { profile: Profile; onli
     {online && result.loading && <Skeleton label="Loading reports…" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data?.incidents.map(item => <ReportRow key={item.id} item={item} open={open} />)}
-    {online && result.data && !result.data.incidents.length && <Text style={s.muted}>No reports match this view.</Text>}
+    {online && result.data && !result.data.incidents.length && <Text style={s.muted}>{t("No reports match this view.")}</Text>}
     {online && result.data && <View style={s.row}>
       <Button label="Previous page" disabled={page <= 1} tone="quiet" onPress={() => setPage(page - 1)} />
       <Button label="Next page" disabled={page >= result.data!.pages} tone="secondary" onPress={() => setPage(page + 1)} />
@@ -123,6 +127,7 @@ function Evidence({ owner, items }: { owner: string; items: { uri: string; name:
 }
 
 function CasePeople({ owner, people }: { owner: string; people: Person[] }) {
+  const t = useCopy();
   const [selected, setSelected] = useState('');
   const [message, setMessage] = useState('');
   const details = useResource(async () => {
@@ -144,10 +149,10 @@ function CasePeople({ owner, people }: { owner: string; people: Person[] }) {
     {selected && details.loading && <Busy label="Checking profile access…" />}
     {selected && details.error && <><Message text={details.error} error /><Button label="Retry profile" tone="secondary" onPress={details.refresh} /></>}
     {selected && person?.id === selected && <View style={{ gap: 8, backgroundColor: colors.sage, borderRadius: 12, padding: 12 }}>
-      {details.data?.avatar && <Image source={details.data.avatar} cachePolicy="none" accessibilityLabel="Shared profile picture"
+      {details.data?.avatar && <Image source={details.data.avatar} cachePolicy="none" accessibilityLabel={t("Shared profile picture")}
         style={{ width: 56, height: 56, borderRadius: 28 }} />}
       <Text style={s.label}>{person.full_name}</Text>
-      <Text style={s.text}>{person.phone || 'Contact number unavailable'}</Text>
+      <Text style={s.text}>{person.phone || t('Contact number unavailable')}</Text>
       {person.phone && <View style={s.row}>
         <Button label="Open phone app" tone="quiet" onPress={() => contact('tel:')} />
         <Button label="Open messaging app" tone="quiet" onPress={() => contact('sms:')} />
@@ -167,7 +172,11 @@ function CaseThumbnail({ owner, uri }: { owner:string; uri:string }) {
     style={{ width:76,height:76,borderRadius:13,backgroundColor:colors.sage }} />;
 }
 
-export function CaseView({ profile, id, online, refreshVersion }: { profile: Profile; id: string; online: boolean; refreshVersion: number }) {
+export function CaseView({ profile, id, online, refreshVersion, openConversations }: {
+  profile: Profile; id: string; online: boolean; refreshVersion: number; openConversations: () => void;
+}) {
+  const dateText = useDates();
+  const t = useCopy();
   const detail = useResource(async signal => {
     if (online) return api<Case>(profile.id, '/incidents/' + id, { signal });
   }, [profile.id, id, online, refreshVersion]);
@@ -188,16 +197,17 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
       <View style={{ flexDirection:'row',alignItems:'flex-start',gap:11 }}>
       {!!thumbnail && <CaseThumbnail owner={profile.id} uri={thumbnail} />}
       <View style={{ flex:1,gap:6 }}>
-      <Title title={incident.reference_number} subtitle={incident.crop + ' · ' + incident.location.label} />
+      <Title title={incident.reference_number} subtitle={t(incident.crop) + ' · ' + incident.location.label} literal />
       <StatusPill status={incident.status} />
-      <Text style={s.muted}>Reported {dateText(incident.created_at)}</Text>
+      <Text style={s.muted}>{t("Reported")} {dateText(incident.created_at)}</Text>
+      <Button label="Report conversations" tone="secondary" icon="chat" onPress={openConversations} />
       </View></View>
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
     <Card title="Farmer’s observation">
       <Text style={s.label}>{incident.location.label}</Text>
-      <Text style={s.muted}>Observed {dateText(incident.observed_on)}</Text>
+      <Text style={s.muted}>{t("Observed")} {dateText(incident.observed_on)}</Text>
       <Text style={s.text}>{incident.description}</Text>
       <Evidence owner={profile.id} items={[...media(null), ...data.photos.map((photo, index) => ({
         uri: apiUrl(base + '/photos/' + photo.id), name: 'report photo ' + (index + 1), type: 'image/webp',
@@ -205,7 +215,7 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
     </Card>
     <CaseFields data={data} profile={profile} online={online} />
     {(assignment || data.people.length > 0) && <Card title="People on this case">
-      {!!assignment && <Text style={s.text}>Assigned to {assignment.technician_name} by {assignment.administrator_name}</Text>}
+      {!!assignment && <Text style={s.text}>{t('Assigned to {technician} by {administrator}.', { technician: assignment.technician_name, administrator: assignment.administrator_name })}</Text>}
       <CasePeople owner={profile.id} people={data.people} />
     </Card>}
     {choices(data, profile).length > 0 && <Actions profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
@@ -213,18 +223,18 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
     }} />}
     <Card title="Case timeline">
       {data.actions.map(action => <View key={action.id} style={{ gap: 5, paddingVertical: 8, borderBottomColor: '#d8dfd1', borderBottomWidth: 1 }}>
-        <Text style={s.label}>{actionNames[action.action_type] || action.action_type.replaceAll('_', ' ')}</Text>
-        <Text style={s.muted}>{action.actor_name} · {dateText(action.created_at)}{action.visibility === 'staff' ? ' · Staff only' : ''}</Text>
+        <Text style={s.label}>{t(actionNames[action.action_type] || 'Case update')}</Text>
+        <Text style={s.muted}>{action.actor_name} · {dateText(action.created_at)}{action.visibility === 'staff' ? ' · ' + t('Staff only') : ''}</Text>
         {!!action.message && <Text style={s.text}>{action.message}</Text>}
         {!!action.recommendations && <Text style={s.muted}>{action.recommendations}</Text>}
         <Evidence owner={profile.id} items={media(action.id)} />
       </View>)}
       {data.history.filter(item => !item.case_action_id).map((item, index) => <View key={item.created_at + index}>
-        <Text style={s.label}>{item.to_status} · {dateText(item.created_at)}</Text>
+        <Text style={s.label}>{t(item.to_status)} · {dateText(item.created_at)}</Text>
         {(item.rejection_reason || item.remarks) && <Text style={s.text}>{item.rejection_reason || item.remarks}</Text>}
       </View>)}
       {data.findings.filter(item => !item.case_action_id).map((item, index) => <View key={item.created_at + index}>
-        <Text style={s.label}>{item.kind === 'assessment' ? 'Staff assessment' : 'Case update'} · {dateText(item.created_at)}</Text>
+        <Text style={s.label}>{t(item.kind === 'assessment' ? 'Staff assessment' : 'Case update')} · {dateText(item.created_at)}</Text>
         {(item.farmer_message || item.assessment) && <Text style={s.text}>{item.farmer_message || item.assessment}</Text>}
       </View>)}
     </Card>
@@ -233,6 +243,7 @@ export function CaseView({ profile, id, online, refreshVersion }: { profile: Pro
 }
 
 function Actions({ profile, data, online, onSuccess }: { profile: Profile; data: Case; online: boolean; onSuccess: () => void }) {
+  const dateText = useDates();
   const available = choices(data, profile);
   const [selectedAction, setAction] = useState(available[0]);
   const action = available.includes(selectedAction) ? selectedAction : available[0];

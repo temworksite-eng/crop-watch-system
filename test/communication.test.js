@@ -10,7 +10,18 @@ import { validateMedia } from '../src/media.js';
 import { mediaIds } from '../src/routes/media.js';
 import { tr } from '../public/assets/i18n.js';
 import { newKey } from '../public/assets/ids.js';
+import { groupMessages } from '../public/assets/message-groups.js';
 import { translations } from '../public/assets/translations.js';
+
+test('message bubbles group consecutive authors across minutes and preserve photo and receipt data', () => {
+  const first = { sender_id: 'one', sender_role: 'technician', sent_at: '2026-12-12T23:58', body: 'Hello' };
+  const photo = { ...first, sent_at: '2026-12-12T23:59', photo_name: 'rice.webp', messenger_state: 'sent' };
+  const messages = [first, photo, { ...first, sender_id: 'two' }, first, { ...first, sent_at: '2026-12-13T00:00' },
+    { ...first, sender_id: null }, { ...first, sender_id: null }];
+  const groups = groupMessages(messages, time => time.slice(0, 10));
+  assert.deepEqual(groups.map(group => group.entries.length), [2, 1, 1, 1, 1, 1]);
+  assert.deepEqual(groups.flatMap(group => group.entries), messages);
+});
 
 async function database(t) {
   const db=new PGlite();t.after(()=>db.close());
@@ -200,7 +211,24 @@ test('actual communication transactions preserve contacts, event recipients, ide
   assert.equal((await db.query('select count(*)::int n from status_history where case_action_id=$1',[reply.action_id])).rows[0].n,1);
   assert.equal((await db.query('select count(*)::int n from case_attachments where action_id=$1',[reply.action_id])).rows[0].n,1);
   await as(tech,async()=>{const contacts=(await db.query('select * from cw_case_contacts($1)',[report.id])).rows;assert.ok(contacts.some(row=>row.id===farmer.id&&row.phone));});
+  await as(tech,()=>assert.rejects(db.query("select cw_bantay_cases($1,null,'all')",[tech.id]),{code:'42501'}));
+  const facts=async user=>(await db.query("select cw_bantay_cases($1,$2,'all') facts",[user.id,report.id])).rows[0].facts;
+  await service(async()=>{
+    assert.equal((await facts(tech)).total,1);
+    assert.equal((await facts(tech2)).total,0);
+    assert.equal((await facts(other)).total,0);
+    assert.equal((await facts(admin)).areas,null);
+    await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values('4321','1234',$1,now())",[tech.id]);
+    await db.query("insert into cropwatch_private.messenger_outbound(page_id,psid,event_key,content,profile_id,required_role,case_scope) values('4321','1234','queued', $1,$2,'technician',array[$3::uuid])",[{text:'private case'},tech.id,report.id]);
+  });
   await service(()=>action(admin,report.id,'transfer',{technician:tech2.id,message:'Fictional reassignment for role-access verification.'}));
+  await service(async()=>{
+    assert.equal((await facts(tech)).total,0);
+    assert.equal((await facts(tech2)).total,1);
+    await db.query("select * from cw_messenger_claim('4321')");
+    const queued=(await db.query("select state,content from cropwatch_private.messenger_outbound where event_key='queued'")).rows[0];
+    assert.deepEqual(queued,{state:'restricted',content:{}});
+  });
   await as(tech,async()=>{
     assert.equal((await db.query('select * from case_attachments')).rows.length,0);
     assert.equal((await db.query('select * from notifications where incident_id=$1',[report.id])).rows.length,0);

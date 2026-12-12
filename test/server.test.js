@@ -26,13 +26,17 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   assert.match(csp, /frame-ancestors 'none'/);
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
   assert.match(responseHeaders.get('permissions-policy'), /camera=\(self\).*microphone=\(\)/);
+  for (const path of ['/conversations', '/conversations/', '/farmer/report']) {
+    const page = await fetch(base + path, { redirect: 'manual' });
+    assert.match(page.headers.get('permissions-policy'), /microphone=\(self\)/);
+  }
   assert.equal(responseHeaders.get('x-powered-by'), null);
   assert.equal(responseHeaders.get('x-content-type-options'), 'nosniff');
   for (const name of ['/.env', '/.git/config', '/assets/.env', '/supabase/config.toml',
     '/mobile/google-services.json', '/CropWatch-update.patch', '/docs/SETUP_REVIEW.md']) {
     assert.equal((await fetch(base + name)).status, 404, name);
   }
-  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.1', androidBuild: 16 });
+  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.5', androidBuild: 20 });
   const coverage = await fetch(base + '/coverage');
   assert.equal(coverage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.match(coverage.headers.get('content-security-policy'), /img-src[^;]*https:\/\/tile\.openstreetmap\.org/);

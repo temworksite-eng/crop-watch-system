@@ -1,5 +1,5 @@
 import { farmerGuidance, nextAction } from './report-guidance.js';
-import { api, dateMarkup, escapeHtml, icon } from './ui.js';
+import { api, confirmAction, dateMarkup, escapeHtml, icon } from './ui.js';
 
 const mascot = '/assets/bantay-head.webp';
 const guestWelcome = 'Sign in or create a CropWatch account to use Bantay.';
@@ -97,7 +97,7 @@ const guides = {
 function answerMarkup({ title, message, question, links = [] }) {
   return `${title ? `<strong>${escapeHtml(title)}</strong>` : ''}${message ? `<p>${escapeHtml(message)}</p>` : ''}
     ${question ? `<blockquote data-user-content>${escapeHtml(question)}</blockquote>` : ''}
-    ${links.length ? `<ul class="bantay-links">${links.map(link => `<li><a href="${escapeHtml(link.href)}">
+    ${links.length ? `<ul class="bantay-links">${links.map(link => `<li><a href="${escapeHtml(link.href)}"${link.href.startsWith('https://') ? ' target="_blank" rel="noopener noreferrer"' : ''}>
       <span><strong ${link.literal ? 'data-user-content' : ''}>${escapeHtml(link.label)}</strong>
       ${link.detail ? `<small>${escapeHtml(link.detail)}</small>` : ''}${link.at ? dateMarkup(link.at, true) : ''}</span>
       ${Number.isInteger(link.count) ? `<span class="bantay-count">${link.count}</span>` : icon('arrow')}</a></li>`).join('')}</ul>` : ''}`;
@@ -126,10 +126,17 @@ export function mountBantay(profile, path, messengerUrl, messengerDemo) {
           <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button>
         </div></header>
       <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
+        ${guide ? '<label class="bantay-memory"><input type="checkbox" data-remember> Keep two guidance replies in this tab for 30 minutes</label>' : ''}
         <div class="bantay-message"><p>${escapeHtml(guide?.welcome || guestWelcome)}</p></div></div>
       <div class="bantay-controls">${guide ? `<div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
-        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${farmerChat ? `
+        `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${guide ? `
         <form class="bantay-compose">
+          ${farmerChat ? `<div data-draft hidden>
+            <label>Attach<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label="Attach report evidence"></label>
+            <button type="button" data-remove-file hidden>Remove last file</button>
+            <button type="button" data-cancel-draft>Cancel</button>
+            <button type="button" data-submit-draft hidden>Review &amp; submit</button>
+            <small data-draft-status role="status"></small></div>` : ''}
           <label class="visually-hidden" for="bantay-question">Ask Bantay</label>
           <input id="bantay-question" maxlength="500" placeholder="Ask about crops or reports…" autocomplete="off" required>
           <button type="submit">Send</button>
@@ -144,27 +151,66 @@ export function mountBantay(profile, path, messengerUrl, messengerDemo) {
   const log = root.querySelector('.bantay-log');
   const replies = [...root.querySelectorAll('[data-bantay-reply]')];
   const composer = root.querySelector('.bantay-compose');
-  const input = composer?.querySelector('input');
-  const send = composer?.querySelector('button');
+  const input = composer?.querySelector('#bantay-question');
+  const send = composer?.querySelector('button[type=submit]');
   const history = [];
+  const remember = root.querySelector('[data-remember]');
+  const memoryKey = 'cropwatch.bantay.session';
+  const owner = profile?.id && profile.id + '/' + profile.role;
+  function saveMemory() {
+    try {
+      if (remember?.checked && owner) {
+        const turns = history.filter(turn=>!/https?:|@|CW-\d|\d[\d ()-]{7,}\d/i.test(turn.question));
+        sessionStorage.setItem(memoryKey,JSON.stringify({owner,until:Date.now()+1800000,turns}));
+      } else sessionStorage.removeItem(memoryKey);
+    } catch { if (remember) remember.checked=false; }
+  }
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(memoryKey) || 'null');
+    if (remember && owner && saved?.owner===owner && saved.until>Date.now() && Array.isArray(saved.turns)) {
+      remember.checked=true;
+      for (const turn of saved.turns.slice(-2)) {
+        if (!['CropWatch guide','AI guidance'].includes(turn?.title) ||
+            typeof turn.question!=='string' || typeof turn.answer!=='string') continue;
+        history.push(turn);
+        for (const [i,text] of [turn.question,turn.answer].entries()) {
+          const bubble=document.createElement('div');
+          bubble.className='bantay-message'+(i===0?' bantay-message-user':'');
+          bubble.textContent=text;
+          bubble.dataset.remembered='';
+          log.append(bubble);
+        }
+      }
+    } else sessionStorage.removeItem(memoryKey);
+  } catch { if (remember) remember.checked=false; }
+  remember?.addEventListener('change',()=>{
+    if (!remember.checked) {
+      history.length=0;
+      log.querySelectorAll('[data-remembered]').forEach(node=>node.remove());
+    }
+    saveMemory();
+  });
   let pending = false;
 
   function setPending(waiting) {
     pending = waiting;
     replies.forEach(button => button.setAttribute('aria-disabled', String(waiting)));
     if (send) send.disabled = waiting;
+    composer?.querySelectorAll('[data-draft] button').forEach(button=>{ button.disabled=waiting; });
   }
 
   function scrollToReply(element) {
     log.scrollTop = element.offsetTop;
   }
 
+  let returnTo;
   function setOpen(open, restoreFocus = true) {
+    if (open) returnTo = document.activeElement?.closest('[data-bantay],.ask-assistant') || launcher;
     panel.hidden = !open;
     launcher.setAttribute('aria-expanded', String(open));
     launcher.setAttribute('aria-label', open ? 'Close Bantay' : 'Open Bantay');
     if (open) scrollToReply(log.lastElementChild);
-    if (restoreFocus) (open ? close : launcher).focus();
+    if (restoreFocus) (open ? close : returnTo || launcher).focus();
   }
 
   async function respond(index, existing) {
@@ -196,6 +242,79 @@ export function mountBantay(profile, path, messengerUrl, messengerDemo) {
     }
   }
 
+  let draft;
+  const file = composer?.querySelector('input[type=file]');
+  const tools = composer?.querySelector('[data-draft]');
+  const confirm = composer?.querySelector('[data-submit-draft]');
+  const status = composer?.querySelector('[data-draft-status]');
+  const remove = composer?.querySelector('[data-remove-file]');
+  remove?.addEventListener('click',()=>{
+    if (pending || !draft) return;
+    draft.media.pop();
+    renderDraft();
+  });
+  function renderDraft() {
+    if (!tools) return;
+    tools.hidden = !draft;
+    remove.hidden = !draft?.media.length;
+    const summary = log.querySelector('.bantay-chat-answer:last-child p');
+    if (draft?.ready && summary) summary.textContent=summary.textContent.replace(/\n\d+ attachment\(s\)\./,'\n'+draft.media.length+' attachment(s).');
+    confirm.hidden = !draft?.ready;
+    if (file) file.disabled = !draft || draft.media.length >= 6;
+    status.textContent = draft?.media.length ? draft.media.length+' attached' : '';
+  }
+
+  file?.addEventListener('change', async () => {
+    const item=file.files[0];
+    if (!item || pending || !draft) return;
+    const form = new FormData();
+    form.set('file',item);
+    form.set('scope_key',draft.submission_key);
+    setPending(true);
+    status.textContent='Attaching…';
+    try {
+      const { media } = await api('/api/media/stage',{ method:'POST',body:form });
+      if (!draft.media.includes(media.id)) draft.media.push(media.id);
+      renderDraft();
+    } catch (error) {
+      status.textContent=error.message;
+    } finally {
+      file.value='';
+      setPending(false);
+    }
+  });
+
+  composer?.querySelector('[data-cancel-draft]')?.addEventListener('click',()=>{
+    if (pending) return;
+    draft=undefined;
+    renderDraft();
+    const message=document.createElement('p');
+    message.className='bantay-message';
+    message.textContent='Draft canceled.';
+    log.append(message);
+    scrollToReply(message);
+  });
+  confirm?.addEventListener('click', async () => {
+    if (input.value.trim()) { status.textContent='Send or clear your pending correction before submitting.'; return; }
+    if (pending || !draft?.ready || !await confirmAction('Submit this report?',
+      'Send your reviewed report and '+draft.media.length+' attachment(s) to the agriculture office?', 'Submit report')) return;
+    if (pending || !draft?.ready) return;
+    setPending(true);
+    status.textContent='Submitting…';
+    try {
+      const receipt=await api('/api/bantay/confirm',{method:'POST',body:{draft,confirm:true}});
+      const message=document.createElement('div');
+      message.className='bantay-message';
+      message.innerHTML=answerMarkup(receipt);
+      log.append(message);
+      draft=undefined;
+      renderDraft();
+      scrollToReply(message);
+    } catch (error) {
+      status.textContent=error.message;
+    } finally { setPending(false); }
+  });
+
   composer?.addEventListener('submit', async event => {
     event.preventDefault();
     const question = input.value.trim();
@@ -213,12 +332,18 @@ export function mountBantay(profile, path, messengerUrl, messengerDemo) {
     log.append(selection, bubble);
     scrollToReply(bubble);
     try {
+      const thread = path==='/conversations' ? new URLSearchParams(location.search).get('id') : undefined;
       const answer = await api('/api/bantay/chat', {
-        method: 'POST', redirectOnAuth: false, body: { question, history },
+        method: 'POST', redirectOnAuth: false, body: { question, history, draft, thread, caseId },
       });
       bubble.innerHTML = answerMarkup(answer);
-      history.push({ question, answer: answer.message });
-      if (history.length > 2) history.shift();
+      draft = answer.draft;
+      renderDraft();
+      if (!draft && ['AI guidance','CropWatch guide'].includes(answer.title)) {
+        history.push({ question, answer: answer.message, title:answer.title });
+        if (history.length > 2) history.shift();
+        saveMemory();
+      }
     } catch (error) {
       if (!input.value) input.value = question;
       bubble.innerHTML = answerMarkup(error.status === 401

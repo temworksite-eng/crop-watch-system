@@ -42,6 +42,7 @@ test('Bantay answers typed farmer questions with or without a reserved AI call',
       : new Response(null, { status: 429 });
   });
   const service = { rpc: async name => {
+    if (name === 'cw_bantay_cases') return { data: { total: 0 } };
     assert.equal(name, 'cw_bantay_reserve_ai');
     reservations++;
     return { data: reservation };
@@ -64,7 +65,9 @@ test('Bantay answers typed farmer questions with or without a reserved AI call',
 
   const input = { question: 'The edges of my rice leaves are turning brown.' };
   assert.equal((await post(input, null)).status, 401);
-  assert.equal((await post(input, 'technician')).status, 403);
+  for (const role of ['technician','administrator']) {
+    assert.equal((await post({ question: 'Asa mo report?' }, role)).status, 200);
+  }
   assert.equal((await post({ question: '  ' })).status, 422);
   assert.equal((await post({ question: 'x'.repeat(501) })).status, 422);
   assert.equal((await post({ ...input, history: [null] })).status, 422);

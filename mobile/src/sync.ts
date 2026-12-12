@@ -46,9 +46,9 @@ export function newDraft(): Draft {
 
 export async function uploadFile(
   owner: string, scope: string, item: LocalFile, incident?: string,
-  progress?: (percentage: number) => void, signal?: AbortSignal,
+  progress?: (percentage: number) => void, signal?: AbortSignal, conversation?: string,
 ) {
-  if (!incident) {
+  if (!incident && !conversation) {
     const resumed = await resumeLargeAttachment(owner,scope,item,progress,signal);
     if (resumed) return resumed;
   }
@@ -63,7 +63,11 @@ export async function uploadFile(
       const result = await file.createUploadTask(apiUrl('/media/stage'), {
         fieldName: 'file', mimeType: item.type, uploadType: UploadType.MULTIPART, sessionType: 'foreground',
         headers: { Authorization: 'Bearer ' + session.access_token, Accept: 'application/json' },
-        parameters: { scope_key: scope, ...(incident ? { incident_id: incident } : {}) },
+        parameters: {
+          scope_key: scope,
+          ...(incident && { incident_id: incident }),
+          ...(conversation && { conversation_id: conversation }),
+        },
         signal: controller.signal, onProgress: ({ bytesSent, totalBytes }) => {
           if (totalBytes) progress?.(Math.min(99, Math.round(bytesSent / totalBytes * 100)));
         },

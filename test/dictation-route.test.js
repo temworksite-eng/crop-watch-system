@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import express from 'express';
 import { dictationRoutes } from '../src/routes/dictation.js';
 
-test('automatic dictation forwards valid farmer recordings without a language hint or client key disclosure', async t => {
+test('automatic dictation supports all three roles without a language hint or client key disclosure', async t => {
   const app = express();
   const session = (req, res, next) => {
     const role = req.get('x-fixture-role');
@@ -41,11 +41,13 @@ test('automatic dictation forwards valid farmer recordings without a language hi
   assert.deepEqual(await config('/disabled/dictation/config'), { automatic: false });
   assert.equal((await post('/disabled/dictation')).status, 503);
   assert.equal((await post('/enabled/dictation', '')).status, 401);
-  assert.equal((await post('/enabled/dictation', 'administrator')).status, 403);
+  assert.equal((await post('/enabled/dictation', 'unknown')).status, 403);
   assert.equal((await post('/enabled/dictation', 'farmer', Uint8Array.of(1))).status, 400);
   assert.equal(calls, 0);
-  const response = await post();
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { text: 'Adunay mantsa sa mga dahon.' });
-  assert.equal(calls, 1);
+  for (const role of ['farmer', 'technician', 'administrator']) {
+    const response = await post('/enabled/dictation', role);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { text: 'Adunay mantsa sa mga dahon.' });
+  }
+  assert.equal(calls, 3);
 });

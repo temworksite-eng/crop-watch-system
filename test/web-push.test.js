@@ -111,7 +111,7 @@ test('the browser push worker uses the scoped inbox, retries provider failures a
     '20261125180342_cropwatch_hosted_security_indexes.sql',
     '20261126071552_cropwatch_retire_ai_sensor_features.sql',
   ]);
-  for (const file of names.filter(name => !name.endsWith('_cropwatch_caraga_locations.sql'))) {
+  for (const file of names) {
     const sql = await readFile(new URL(file,directory),'utf8');
     await db.exec(sql);
     if (replayable.has(file)) await db.exec(sql);

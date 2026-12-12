@@ -8,18 +8,19 @@ function reportLocale(language) {
   return 'en-PH';
 }
 
-export function mountDictation(slot, status, description) {
+export function mountDictation(slot, status, description, { message = false, onActiveChange } = {}) {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   const type = recordingType();
-  if (!Speech && !type) return () => {};
+  if (!message && !Speech && !type) return () => {};
   const button = document.createElement('button');
-  button.className = 'dictation-mic';
+  button.className = message ? 'chat-tool' : 'dictation-mic';
   button.type = 'button';
-  button.hidden = !Speech;
+  button.hidden = !message && !Speech;
   slot.append(button);
   let automatic = false;
   let active, timer;
   const disclosure = 'Automatic dictation sends your recording to ElevenLabs for transcription.';
+  description.form?.addEventListener('reset', () => { status.textContent = automatic ? disclosure : ''; });
   if (type) void automaticDictationAvailable().then(enabled => {
     automatic = enabled;
     if (enabled) {
@@ -30,8 +31,11 @@ export function mountDictation(slot, status, description) {
 
   function label(listening) {
     button.innerHTML = listening ? '<span aria-hidden="true">■</span>' : icon('microphone');
-    button.setAttribute('aria-label', listening ? 'Stop dictation' : 'Dictate observation');
+    const name = listening ? 'Stop dictation' : message ? 'Dictate message' : 'Dictate observation';
+    button.setAttribute('aria-label', name);
+    button.title = name;
     button.setAttribute('aria-pressed', String(listening));
+    onActiveChange?.(listening);
   }
   function idle() {
     clearTimeout(timer);
@@ -54,7 +58,7 @@ export function mountDictation(slot, status, description) {
     if (!text) { status.textContent = 'No speech recognized. You can type or try again.'; return; }
     const combined = [description.value.trimEnd(), text].filter(Boolean).join(' ');
     if (combined.length > description.maxLength) {
-      status.textContent = 'The dictated words would exceed 2,000 characters. Shorten the observation and try again.';
+      status.textContent = 'The dictated words would exceed 2,000 characters. Shorten the text and try again.';
       return;
     }
     description.value = combined;
@@ -77,9 +81,9 @@ export function mountDictation(slot, status, description) {
       if (active !== speech) return;
       idle();
       status.textContent = ['not-allowed', 'service-not-allowed'].includes(event.error)
-        ? 'Allow microphone access in browser settings or type your observation.'
+        ? 'Allow microphone access in browser settings or type instead.'
         : event.error === 'language-not-supported'
-          ? 'Your browser cannot dictate in the current app language. Try your keyboard microphone or type your observation.'
+          ? 'Your browser cannot dictate in the current app language. Try your keyboard microphone.'
           : 'Speech recognition was unavailable. You can type or try again.';
     };
     speech.onend = () => { if (active === speech) finish(words); };
@@ -107,7 +111,8 @@ export function mountDictation(slot, status, description) {
         });
         active = recording;
       } else if (!Speech) {
-        status.textContent = 'Reconnect to use automatic dictation or type your observation.';
+        status.textContent = navigator.onLine ? 'Dictation is unavailable in this browser. Try your keyboard microphone.'
+          : 'Reconnect to use automatic dictation or type instead.';
         return;
       } else startBrowserSpeech();
       label(true);
@@ -116,7 +121,7 @@ export function mountDictation(slot, status, description) {
       timer = setTimeout(() => active?.stop(), 30_000);
     } catch {
       idle();
-      status.textContent = 'Speech recognition could not start. You can type your observation.';
+      status.textContent = 'Speech recognition could not start. You can type or try again.';
     }
   };
   return cancel;

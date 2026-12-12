@@ -62,7 +62,8 @@ export function createApp(config = readConfig()) {
     },
   }));
   app.use((req, res, next) => {
-    res.set('Permissions-Policy', `camera=(self), microphone=${['/farmer/report','/farmer/report/','/cropwatch-offline-report'].includes(req.path) ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
+    const dictation = ['/farmer/report', '/cropwatch-offline-report', '/conversations'].includes(req.path.replace(/\/$/, ''));
+    res.set('Permissions-Policy', `camera=(self), microphone=${dictation ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
     next();
   });
   app.use(helmet({
@@ -99,7 +100,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.1', androidBuild: 16 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.5', androidBuild: 20 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(workerScript);
   });
@@ -119,7 +120,7 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
-    conversationRoutes(clients, requireSession),
+    conversationRoutes(clients, requireSession), bantayRoutes(config.bantayAi, clients?.service, requireSession),
     fieldRoutes(config, requireSession, clients),
   ];
   mobile.use(...sharedApi);
@@ -139,7 +140,6 @@ export function createApp(config = readConfig()) {
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
   app.use('/api', messengerAccountRoutes(config.messengerDemo, clients?.service, requireSession));
-  app.use('/api', bantayRoutes(config.bantayAi, clients?.service, requireSession));
   app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
   app.use('/api', ...sharedApi);

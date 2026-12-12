@@ -66,13 +66,13 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
               copy = new File(result.uri);
               if (copy.size && copy.size < before && copy.size <= limits['image/jpeg'] * 1024 ** 2) {
                 file = copy; type = 'image/jpeg'; name = asset.name.replace(/\.[^.]+$/, '') + '-upload.jpg';
-                kept.push('Prepared ' + sizeLabel(before) + ' → ' + sizeLabel(copy.size) + '.');
+                kept.push(t('Prepared {oldSize} → {size}.', { oldSize:sizeLabel(before), size:sizeLabel(copy.size) }));
               }
             } catch { warnings.push('Photo compression was unavailable. CropWatch checked the original attachment.'); }
           }
           const size = file.size;
           if (!type || !size || size > limits[type] * 1024 ** 2) {
-            warnings.push(asset.name + ' must be a JPG, PNG, WebP, MP4 or WebM within the attachment limit.');
+            warnings.push(t('{file} must be a JPG, PNG, WebP, MP4 or WebM within the attachment limit.', { file: asset.name }));
             continue;
           }
           if (prior.length + added.length >= 6 || total + size > 40 * 1024 ** 2) {
@@ -96,8 +96,8 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
       }
       setReplacement(undefined);
     }
-    setMessage([...new Set(warnings)].join(' '));
-    setInfo(kept.join(' '));
+    setMessage([...new Set(warnings)].join('\n'));
+    setInfo(kept.join('\n'));
   }
   async function run(work: () => Promise<void>) {
     setBusy(true); onBusyChange?.(true); setMessage(''); setInfo('');
@@ -125,8 +125,8 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
     })));
   }
   return <View style={{ gap: 8 }}>
-    <Text style={s.label}>Photos and videos</Text>
-    <Text style={s.muted}>Images up to 5 MB. Videos up to 20 MB and 3 minutes. Up to 40 MB total.</Text>
+    <Text style={s.label}>{t("Photos and videos")}</Text>
+    <Text style={s.muted}>{t("Images up to 5 MB. Videos up to 20 MB and 3 minutes. Up to 40 MB total.")}</Text>
     {files.map(item => <View key={item.id} style={{ gap: 5, paddingVertical: 6 }}>
       <Text style={s.text}>{item.name} · {sizeLabel(item.size)}</Text>
       <Badge warm={Boolean(item.error || (!item.stageId && !item.local))}>
@@ -136,8 +136,8 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
         {item.local && <Button label="Preview" icon="photo" tone="secondary" disabled={busy} onPress={() => { void openPreview(item); }} />}
         {!disabled && <>
           <Button label="Replace" tone="quiet" disabled={busy} onPress={() => setReplacement(item)} />
-          <Button label="Remove" tone="quiet" disabled={busy} onPress={() => Alert.alert('Remove attachment?', item.name, [
-            { text: 'Keep file', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => {
+          <Button label="Remove" tone="quiet" disabled={busy} onPress={() => Alert.alert(t('Remove attachment?'), item.name, [
+            { text: t('Keep file'), style: 'cancel' }, { text: t('Remove'), style: 'destructive', onPress: () => {
               void run(async () => { await change(files.filter(file => file.id !== item.id)); eraseFile(owner, item); setReplacement(undefined); });
             } },
           ])} />
@@ -146,11 +146,11 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
       <Message text={item.error} error />
     </View>)}
     {!disabled && <>
-      {replacement && <View style={s.row}><Badge warm>Replacing {replacement.name}</Badge>
+      {replacement && <View style={s.row}><Badge warm>{t('Replacing {name}', { name: replacement.name })}</Badge>
         <Button label="Cancel replacement" tone="quiet" onPress={() => setReplacement(undefined)} /></View>}
       <Button label="Use compressed copies for upload" selected={optimize} tone={optimize ? 'secondary' : 'quiet'}
         disabled={busy} onPress={() => setOptimize(!optimize)} />
-      {optimize && <Text style={s.muted}>The gallery file stays as it is. Preview the upload copy to check that symptoms are visible.</Text>}
+      {optimize && <Text style={s.muted}>{t("The gallery file stays as it is. Preview the upload copy to check that symptoms are visible.")}</Text>}
       <Button label={busy && !preview ? 'Preparing attachments…' : 'Add photos or videos'} icon="photo" tone="secondary"
         onPress={() => { void pick(); }} disabled={busy || (!replacement && files.length >= 6)} />
       <Button label="Take a photo" tone="secondary" onPress={() => { void camera(); }} disabled={busy || (!replacement && files.length >= 6)} />

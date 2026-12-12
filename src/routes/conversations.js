@@ -31,16 +31,17 @@ export function conversationRoutes(clients, requireSession) {
   }
 
   router.get('/conversations', requireSession, async (req, res) => {
-    const { incident, page = '1' } = req.query;
-    if (typeof page !== 'string' || !/^[1-9]\d{0,6}$/.test(page) || (incident !== undefined && !isUuid(incident))) {
+    const { incident, page = '1', q = '', filter = 'all' } = req.query;
+    if (typeof q !== 'string' || q.length > 80 || q.includes('\0') || !['all','unread','reports'].includes(filter)
+        || typeof page !== 'string' || !/^[1-9]\d{0,6}$/.test(page) || (incident !== undefined && !isUuid(incident))) {
       throw new HttpError(422, 'Choose a valid conversation filter.');
     }
-    const items = await rpc(req, 'inbox', { p_incident: incident ?? null, p_offset: (Number(page) - 1) * pageSize });
+    const items = await rpc(req, 'search', { p_query: q.trim(), p_filter: filter, p_incident: incident ?? null, p_offset: (Number(page) - 1) * pageSize });
     res.json({ items: items.slice(0, pageSize), more: items.length > pageSize });
   });
   router.get('/conversations/:id', requireSession, async (req, res) => {
     const before = req.query.before;
-    const data = await rpc(req, 'detail', { p_id: checkedId(req.params.id), p_before: before === undefined ? null : checkedId(before) });
+    const data = await rpc(req, 'messages', { p_id: checkedId(req.params.id), p_before: before === undefined ? null : checkedId(before) });
     const more = data.messages.length > 50;
     res.json({ ...data, messages: more ? data.messages.slice(1) : data.messages, more });
   });
