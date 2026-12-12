@@ -110,7 +110,7 @@ export function mountBantay(profile, path, messengerUrl, messengerDemo) {
   const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
   const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
   const messenger = guide && messengerDemo
-    ? '<a class="bantay-messenger" href="/messenger/link">Connect demo Messenger</a>'
+    ? '<a class="bantay-messenger" href="/messenger/link">Connect Messenger</a>'
     : guide && messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
     <span>Message the agriculture office on Messenger</span>
     <span class="visually-hidden">Opens in a new tab</span>${icon('arrow')}</a>` : '';

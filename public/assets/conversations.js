@@ -348,7 +348,7 @@ async function renderThread(main, profile, id, messengerDemo) {
       <small>${farmer ? 'Agriculture office' : 'Farmer'}</small></div>
     <div data-context></div><div data-organize></div>
     <div data-photos></div>
-    ${messengerDemo ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect demo Messenger</a>` : ''}
+    ${messengerDemo ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect Messenger</a>` : ''}
     <button class="button quiet" type="button" data-refresh>Refresh</button>
   </dialog>`;
   const info = main.querySelector('[data-info]');
