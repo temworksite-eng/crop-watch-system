@@ -11,11 +11,13 @@ import { CopyLanguage, useCopy } from './copy';
 import { Text, TextInput } from './Typography';
 import { ActionGrid, Button, Message, colors, errorText, s } from './ui';
 
-export type BantayDestination = 'newReport' | 'reports' | 'resources' | 'conversations' | 'replies' | 'newReports' | 'unassigned' | 'locations';
+export type BantayDestination = 'profile' | 'newReport' | 'reports' | 'resources' | 'conversations' | 'replies' | 'newReports' | 'unassigned' | 'locations';
 type Guide = { welcome: string; replies: { label: string; text: string; links: { label: string; target: BantayDestination }[] }[] };
 type Draft = { ready: boolean; submission_key: string; media: string[] };
-type Reply = { title?: string; message: string; links: { href: string; label: string }[]; draft?: Draft };
-type Props = { role: Role; owner: string; thread?: string; caseId?: string; inConversation?: boolean; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
+type Turn = { question: string; reply: Reply; at?: string };
+type SavedChat = { revision: string | null; turns: Turn[] };
+type Reply = { saved?: boolean; title?: string; message: string; links: { href: string; label: string }[]; draft?: Draft };
+type Props = { role: Role; owner: string; thread?: string; caseId?: string; inConversation?: boolean; inline?: boolean; hideLauncher?: boolean; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
   role?: undefined; signIn: () => void; register: () => void;
 };
 
@@ -66,13 +68,17 @@ export function Bantay(props: Props) {
   const [reduced, setReduced] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [question, setQuestion] = useState('');
-  const [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const inline = Boolean(props.role && props.inline);
+  const [revision,setRevision] = useState<string | null>(null);
+  const [checking,setChecking] = useState(false);
+  const [historyError,setHistoryError] = useState('');
+  const [reload,setReload] = useState(0);
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [media, setMedia] = useState<LocalFile[]>([]);
   const [attach, setAttach] = useState(false);
-  const [messenger, setMessenger] = useState<string>();
   const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const [error, setError] = useState('');
   const files = useRef<LocalFile[]>([]);
@@ -85,15 +91,51 @@ export function Bantay(props: Props) {
     active.current?.abort();
     if (owner) for (const file of files.current) eraseFile(owner, file);
   }, [owner]);
+  const visible = open || inline;
   useEffect(() => {
-    if (!open || !owner) return;
+    if (!visible && !busy && !draft) {
+      setTurns([]);
+      setQuestion('');
+      setRevision(null);
+    }
+  }, [visible,busy,draft]);
+  useEffect(() => {
+    if (!visible || !owner || !foreground) return;
     const controller = new AbortController();
-    api<{ pageUrl: string | null }>(owner, '/messenger-page', { signal:controller.signal })
-      .then(({ pageUrl }) => {
-        if (!controller.signal.aborted) setMessenger(pageUrl && /^https:\/\/m\.me\/\d+$/.test(pageUrl) ? pageUrl : undefined);
-      }).catch(() => setMessenger(undefined));
+    setChecking(true);
+    setHistoryError('');
+    api<SavedChat>(owner,'/bantay/history',{signal:controller.signal}).then(result => {
+      if (controller.signal.aborted) return;
+      setRevision(result.revision);
+      setTurns(old => [...result.turns, ...old.filter(turn => !turn.at)]);
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setHistoryError('Could not load saved chats.');
+        setRevision(null);
+        setTurns(old => old.filter(turn => !turn.at));
+      }
+    }).finally(() => { if (!controller.signal.aborted) setChecking(false); });
     return () => controller.abort();
-  }, [open, owner]);
+  }, [owner,visible,foreground,reload]);
+
+  async function changeSaving(enabled:boolean) {
+    if (!owner || busy || checking) return;
+    setChecking(true);
+    setHistoryError('');
+    try {
+      const result = await api<SavedChat>(owner,'/bantay/history',{method:'PUT',body:{enabled,revision}});
+      setRevision(result.revision);
+      setTurns(old => [...result.turns, ...old.filter(turn => !turn.at)]);
+    } catch (problem) { setHistoryError(errorText(problem)); }
+    finally { setChecking(false); }
+  }
+  function toggleSaving() {
+    if (!revision) { void changeSaving(true); return; }
+    Alert.alert(t('Turn off saving?'), t('This deletes your saved Bantay history for this role on all devices.'), [
+      {text:t('Cancel'),style:'cancel'},
+      {text:t('Delete history'),style:'destructive',onPress:() => void changeSaving(false)},
+    ]);
+  }
 
   function clearFiles() {
     if (owner) for (const file of files.current) eraseFile(owner, file);
@@ -104,14 +146,14 @@ export function Bantay(props: Props) {
   }
   async function send(value: string, confirm = false) {
     const text = value.trim();
-    if (!owner || !text || active.current || picking || (confirm && !draft?.ready)) return;
+    if (!owner || !text || checking || active.current || picking || (confirm && !draft?.ready)) return;
     const controller = new AbortController();
     active.current = controller;
     const signal = controller.signal;
     setBusy(true);
     setError('');
     try {
-      const history = turns.filter(item => ['AI guidance', 'CropWatch guide'].includes(item.reply.title || ''))
+      const history = turns.filter(item => ['AI guidance', 'CropWatch guide'].includes(item.reply.title || '') && item.reply.message.length <= 1000)
         .slice(-2).map(item => ({question:item.question, answer:item.reply.message, title:item.reply.title}));
       if (confirm && draft) {
         for (const file of media) {
@@ -121,12 +163,13 @@ export function Bantay(props: Props) {
       }
       const body = confirm && draft
         ? { confirm:true, draft:{...draft, media:media.map(file => uploads.current.get(file.id))} }
-        : { question:text, history, draft, thread, caseId, language };
+        : { question:text, history, draft, thread, caseId, language, saveRevision:revision };
       const reply = await api<Reply>(owner, confirm ? '/bantay/confirm' : '/bantay/chat', {method:'POST', body, signal});
       if (signal.aborted) return;
       if (!reply.draft) clearFiles();
       setDraft(reply.draft);
-      setTurns(old => [...old.slice(-29), { question:text, reply }]);
+      if (reply.saved === false) setHistoryError('This reply was not saved. Refresh history to check your settings.');
+      setTurns(old => [...old.slice(-99), { question:text, reply, at:reply.saved ? new Date().toISOString() : undefined }]);
       setQuestion('');
     } catch (e) {
       if (!signal.aborted) setError(errorText(e));
@@ -142,6 +185,7 @@ export function Bantay(props: Props) {
     if (target) { close(); props.navigate(target); return; }
     const incident = href.match(/^\/incidents\/([0-9a-f-]{36})(?:#case-actions)?$/i);
     if (incident) { close(); props.openCase(incident[1]); return; }
+    if (href === '/profile') { close(); props.navigate('profile'); return; }
     const destination = href.startsWith('/conversations') ? 'conversations'
       : href.startsWith('/farmer/report#') ? 'newReport' : href.endsWith('/reports') ? 'reports' : undefined;
     if (destination) { close(); props.navigate(destination); return; }
@@ -160,14 +204,14 @@ export function Bantay(props: Props) {
     return () => { present = false; reduce.remove(); foregroundChange.remove(); };
   }, []);
   useEffect(() => {
-    if (open || reduced || !foreground) return;
+    if (visible || reduced || !foreground) return;
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(pulse, { toValue: 1, duration: 1800, useNativeDriver: true, isInteraction: false }),
       Animated.delay(800),
     ]));
     loop.start();
     return () => { loop.stop(); pulse.setValue(0); };
-  }, [open, reduced, foreground, pulse]);
+  }, [visible, reduced, foreground, pulse]);
 
   function close() { setOpen(false); setError(''); }
   function resize() {
@@ -176,43 +220,42 @@ export function Bantay(props: Props) {
   }
   const guide = props.role ? guides[props.role] : undefined;
 
-  return <>
-    <View pointerEvents="box-none" style={[styles.position, thread ? { top: 4, bottom: undefined, right: 8, transform:[{scale:0.8}] } : null]}>
-      {!open && !reduced && foreground && <Animated.View importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.ring, {
-        opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [.8, 0] }),
-        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.34] }) }],
-      }]} />}
-      <Pressable accessibilityRole="button" accessibilityLabel={t('Open Bantay')} accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(true)} style={({ pressed }) => [styles.launcher, { opacity: pressed ? .78 : 1 }]}>
-        <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
-      </Pressable>
-    </View>
-    <Modal visible={open} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={close}>
-      <SafeAreaView style={styles.overlay}>
-        <Pressable importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill} onPress={close} />
-        <View accessibilityViewIsModal style={[styles.panel, expanded && styles.expanded, props.role ? { height: height * (expanded ? .9 : .78) } : null]}>
-          <View style={styles.header}>
+  const content = <>
+          <View style={[styles.header, inline && {backgroundColor:colors.white,borderBottomWidth:1,borderColor:colors.line}]}>
             <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
             <View style={{ flex: 1 }}>
-              <Text accessibilityRole="header" style={styles.title}>Bantay</Text>
-              <Text style={{ color: colors.sage }}>{t('AI assistant · CropWatch')}</Text>
+              <Text accessibilityRole="header" style={[styles.title,inline && {color:colors.dark}]}>Bantay</Text>
+              <Text style={{ color: inline ? colors.forest : colors.sage }}>{t(inline ? 'AI assistant · Private chat' : 'AI assistant · CropWatch')}</Text>
             </View>
-            {guide && <Pressable accessibilityRole="button" accessibilityLabel={t(expanded ? 'Restore Bantay size' : 'Expand Bantay')}
+            {guide && !inline && <Pressable accessibilityRole="button" accessibilityLabel={t(expanded ? 'Restore Bantay size' : 'Expand Bantay')}
               accessibilityState={{ expanded }} onPress={resize} style={styles.close}>
               <View style={[styles.sizeGlyph, expanded && { width: 13, height: 10 }]} />
             </Pressable>}
-            <Pressable accessibilityRole="button" accessibilityLabel={t('Close Bantay')} onPress={close} style={styles.close}>
+            {!inline && <Pressable accessibilityRole="button" accessibilityLabel={t('Close Bantay')} onPress={close} style={styles.close}>
               <Text style={{ fontSize: 24, color: colors.white }}>×</Text>
-            </Pressable>
+            </Pressable>}
           </View>
-          <ScrollView ref={log} keyboardShouldPersistTaps="handled" onContentSizeChange={() => {
+          {props.role && <View style={{paddingHorizontal:12,borderBottomWidth:1,borderColor:colors.line}}>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{checked:!!revision,disabled:busy || checking}}
+              onPress={toggleSaving} disabled={busy || checking} style={{flexDirection:'row',gap:9,alignItems:'center',minHeight:44}}>
+              <View style={{borderRadius:5,borderWidth:1,borderColor:colors.forest,width:20,height:20,alignItems:'center',
+                justifyContent:'center',backgroundColor:revision ? colors.forest : colors.white}}>
+                {revision && <Text style={{color:colors.white}}>✓</Text>}
+              </View>
+              <Text style={[s.muted,{flex:1}]}>{t('Save my last 100 Bantay exchanges')}</Text>
+            </Pressable>
+            {!!historyError && <View style={s.row}><Text style={[s.muted,{flex:1}]}>{t(historyError)}</Text>
+              <Button label="Retry" tone="quiet" disabled={busy || checking} onPress={() => setReload(n => n+1)} /></View>}
+          </View>}
+          <ScrollView ref={log} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" onContentSizeChange={() => {
             if (!attach) log.current?.scrollToEnd({animated:!reduced});
           }} bounces={false} style={props.role ? styles.log : null} contentContainerStyle={styles.content}>
+            {props.role && <Text style={[s.muted,{textAlign:'center',fontSize:12}]}>{t('Saving covers new messages. Drafts, case details and shared conversations are excluded.')}</Text>}
             <View style={styles.answer}><Text style={s.text}>{t(guide?.welcome || 'Sign in or create a CropWatch account to use Bantay.')}</Text></View>
             {props.role ? <>
               {turns.map(({question,reply}, i) => <View key={i} style={{gap: 8}}>
                 <View style={styles.selection}><Text style={{ color: colors.white, fontWeight: '700' }}>{question}</Text></View>
-                <View accessibilityLiveRegion="polite" style={styles.answer}>
+                <View accessibilityLiveRegion="polite" style={[styles.answer,{maxWidth:'94%'}]}>
                   <Text style={s.label}>{reply.title?.startsWith('Recent conversation · ') ? t('Recent conversation · {subject}', { subject:reply.title.slice('Recent conversation · '.length) }) : t(reply.title || 'Bantay')}</Text>
                   <Text selectable style={s.text}>{reply.draft?.ready && i===turns.length-1 && draft
                     ? reply.message.replace(/\n\d+ attachment\(s\)\./,'\n'+t('{count} attachments', { count:media.length })) : t(reply.message)}</Text>
@@ -238,7 +281,7 @@ export function Bantay(props: Props) {
                 ])} />}
             </View> : !props.inConversation && <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
               {guide?.replies.map(reply => <Pressable key={reply.label} accessibilityRole="button" disabled={busy}
-                onPress={() => setTurns(old => [...old.slice(-29),{ question:t(reply.label),
+                onPress={() => setTurns(old => [...old.slice(-99),{ question:t(reply.label),
                   reply:{title:'CropWatch guide',message:reply.text,links:reply.links.map(link => ({href:'action:'+link.target,label:link.label}))} }])}
                 style={({ pressed }) => [styles.quickReply, pressed && styles.quickActive]}>
                 <Text style={styles.quickLabel}>{t(reply.label)}</Text>
@@ -249,13 +292,28 @@ export function Bantay(props: Props) {
               <TextInput accessibilityLabel={t("Ask Bantay")} placeholder={t("Ask Bantay…")} style={[s.text,{flex:1,backgroundColor:colors.canvas,
                 borderRadius:19, minHeight:46,maxHeight:90,padding:10}]} multiline maxLength={500} editable={!busy}
                 value={question} onChangeText={setQuestion} />
-              <Button label="Send" disabled={busy || picking || !question.trim()} onPress={() => void send(question)} />
+              <Button label="Send" disabled={checking || busy || picking || !question.trim()} onPress={() => void send(question)} />
             </View>
-            {messenger && !draft && <View style={s.row}>
-              <Button label="Connect Messenger" tone="quiet" onPress={() => Linking.openURL(origin + '/messenger/link').catch(error => setError(errorText(error)))} />
-              <Button label="Open Messenger" tone="quiet" onPress={() => follow(messenger)} />
-            </View>}
           </View>}
+  </>;
+  if (inline) return <View style={{flex:1,backgroundColor:colors.white}}>{content}</View>;
+  if (props.role && props.hideLauncher && !open) return null;
+  return <>
+    <View pointerEvents="box-none" style={[styles.position, thread ? { top: 4, bottom: undefined, right: 8, transform:[{scale:0.8}] } : null]}>
+      {!open && !reduced && foreground && <Animated.View importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.ring, {
+        opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [.8, 0] }),
+        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.34] }) }],
+      }]} />}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Open Bantay')} accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(true)} style={({ pressed }) => [styles.launcher, { opacity: pressed ? .78 : 1 }]}>
+        <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
+      </Pressable>
+    </View>
+    <Modal visible={open} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={close}>
+      <SafeAreaView style={styles.overlay}>
+        <Pressable importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill} onPress={close} />
+        <View accessibilityViewIsModal style={[styles.panel, expanded && styles.expanded, props.role ? { height: height * (expanded ? .9 : .78) } : null]}>
+          {content}
         </View>
       </SafeAreaView>
     </Modal>

@@ -142,8 +142,8 @@ function Avatar({item,profile}: {item:Conversation;profile:Profile}) {
   </View>;
 }
 
-export function ConversationList({ profile, online, incident, open, start }: ProfileProps & {
-  incident?: string; open: (id: string) => void; start: () => void;
+export function ConversationList({ profile, online, incident, open, start, ask }: ProfileProps & {
+  incident?: string; open: (id: string) => void; start: () => void; ask: () => void;
 }) {
   const t = useCopy();
   const admin = profile.role === 'administrator';
@@ -175,6 +175,12 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
       {['All','Unread','Reports'].map(label => <Button key={label} label={label} selected={filter===label.toLowerCase()}
         onPress={() => { setPage(1); setFilter(label.toLowerCase()); }} tone={filter===label.toLowerCase()?'primary':'quiet'} />)}
     </View>
+    <Pressable accessibilityRole="button" onPress={ask} style={[s.card, { flexDirection:'row', alignItems:'center', minHeight:64 }]}>
+      <Image source={require('../assets/bantay-head.webp')} accessible={false} style={{width:44,height:44,borderRadius:22,backgroundColor:colors.forest}} />
+      <View style={{flex:1,gap:2}}><Text style={s.label}>Bantay</Text>
+        <Text style={s.muted}>{t('AI assistant · Private chat')}</Text></View>
+      <Icon name="next" size={18} />
+    </Pressable>
     {data.loading && !data.data && <Skeleton label="Loading conversations…" />}
     <Message text={data.error} error />
     {data.error && <Button label="Retry" tone="secondary" onPress={data.refresh} />}
@@ -316,10 +322,6 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         <Text style={s.label} numberOfLines={1}>{item.participant_role === 'office' ? t('Agriculture office') : participant(item,profile)}</Text>
         <Text style={s.muted}>{t(contactRole)}</Text>
       </View>
-      {admin && current.tools?.canAssign && <Pressable accessibilityRole="button" accessibilityLabel={t('Assign technician')}
-        style={{padding:12,borderRadius:24,backgroundColor:colors.sage}} onPress={() => setAssignment({reference:''})}>
-        <Icon name="reports" />
-      </Pressable>}
     </View>
     <ScrollView ref={list} style={{flex:1}} contentContainerStyle={{padding:12,gap:8}} keyboardShouldPersistTaps="handled"
       maintainVisibleContentPosition={{minIndexForVisible:0}} automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"

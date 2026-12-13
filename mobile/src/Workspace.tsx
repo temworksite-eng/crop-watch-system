@@ -43,6 +43,7 @@ export function ProfileView({ owner, online, foreground, pushOn, changePush, sig
     {!online && <Message text="Connect to view or edit your current profile." />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data && <ProfileForm account={result.data} onSave={async () => { await refreshIdentity(); result.refresh(); }} />}
+    {online && <MessengerSettings owner={owner} foreground={foreground} />}
     <Card title="Device settings">
       <Select label="Interface language" value={language} options={languageOptions} translateOptions={false}
         disabled={!online || languageBusy} onChange={value => { void saveLanguage(value); }} />
@@ -83,6 +84,44 @@ export function ProfileView({ owner, online, foreground, pushOn, changePush, sig
       </ScrollView>
     </Modal>
   </>;
+}
+
+function MessengerSettings({owner,foreground}: {owner:string;foreground:boolean}) {
+  const t = useCopy();
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const { data, loading, error:loadError, refresh } = useResource(async signal => {
+    if (foreground) return api<{linked:boolean;pageUrl:string}>(owner,'/messenger/link',{signal});
+  }, [owner,foreground],true);
+  async function disconnect() {
+    setBusy(true);
+    setError('');
+    try {
+      await api(owner,'/messenger/link',{method:'DELETE'});
+      refresh();
+    } catch (problem) { setError(errorText(problem)); }
+    finally { setBusy(false); }
+  }
+  return <Card title="Facebook Messenger">
+    {data && <>
+      <Text style={s.label}>{t(data.linked ? 'Messenger is connected.' : 'Messenger is not connected.')}</Text>
+      <Text style={s.muted}>{t(data.linked ? 'Eligible conversations sync through the CropWatch Page. Private Bantay chats stay in CropWatch.'
+        : 'Send “link” in Messenger, open the link, sign in to this account and confirm in Messenger.')}</Text>
+      <View style={s.row}>
+        <Button label={data.linked ? 'Open Messenger' : 'Connect Messenger'} tone="secondary" disabled={loading || busy}
+          onPress={() => { if (/^https:\/\/m\.me\/\d+$/.test(data.pageUrl)) {
+            Linking.openURL(data.pageUrl).catch(() => setError('Could not open this link.'));
+          } else setError('Could not open this link.'); }} />
+        {data.linked && <Button label="Disconnect Messenger" tone="quiet" disabled={loading || busy}
+          onPress={() => Alert.alert(t('Disconnect Messenger?'),t('Message sync will stop. Your sign-in methods will stay the same.'),[
+            {text:t('Cancel'),style:'cancel'}, {text:t('Disconnect'),style:'destructive',onPress:() => void disconnect()},
+          ])} />}
+      </View>
+    </>}
+    {loading && !data && <Busy label="Checking Messenger…" />}
+    <Message text={error || loadError} error />
+    <Button label="Refresh connection" tone="quiet" disabled={loading || busy} onPress={refresh} />
+  </Card>;
 }
 
 function PasswordChange({ owner, online }: { owner: string; online: boolean }) {

@@ -185,7 +185,7 @@ type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'ne
   | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' }
   | { name: 'cases'; work?: 'unassigned' | 'unmatched'; status?: 'Submitted' }
   | { name: 'inbox'; scope?: 'farmer-replies' }
-  | { name: 'conversations'; incident?: string }
+  | { name: 'conversations' | 'assistant'; incident?: string }
   | { name: 'conversation'; id: string; incident?: string }
   | { name: 'draft' | 'case'; id: string };
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void>; changeLanguage: (language: Language) => Promise<void> };
@@ -232,13 +232,14 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   function backScreen() {
     if (screen.name === 'draft') show(draftReturn.current);
     else if (screen.name === 'case') show(caseReturn.current);
-    else if (screen.name === 'conversation') show({ name: 'conversations', incident: screen.incident });
+    else if (screen.name === 'conversation' || screen.name === 'assistant') show({ name: 'conversations', incident: screen.incident });
     else if (screen.name === 'newConversation') show({ name: 'conversations' });
     else if (screen.name === 'conversations' && screen.incident) show({ name: 'case', id: screen.incident });
     else show({ name: screen.name === 'privacy' || screen.name === 'terms' ? 'profile' : 'home' });
   }
   function goFromBantay(target: BantayDestination) {
     switch (target) {
+      case 'profile': show({name:'profile'}); break;
       case 'newReport': createDraft(); break;
       case 'reports': show({ name: 'cases' }); break;
       case 'resources': show({ name: 'resources' }); break;
@@ -547,6 +548,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion}
       openConversations={() => show({ name: 'conversations', incident: screen.id })} />}
     {screen.name === 'conversations' && <ConversationList key={screen.incident || 'all'} profile={profile} online={online} incident={screen.incident}
+      ask={() => show({name:'assistant', incident:screen.incident})}
       open={id => show({ name: 'conversation', id, incident: screen.incident })} start={() => show({ name: 'newConversation' })} />}
     {screen.name === 'newConversation' && profile.role === 'farmer' && <StartConversation profile={profile} online={online}
       open={id => show({ name: 'conversation', id })} />}
@@ -575,11 +577,11 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       }} />}
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
-    <Bantay key={owner + ':' + profile.role} role={profile.role} owner={owner} navigate={goFromBantay}
+    <Bantay inline={screen.name === 'assistant'} hideLauncher={screen.name === 'conversations'} key={owner + ':' + profile.role} role={profile.role} owner={owner} navigate={goFromBantay}
       caseId={screen.name === 'case' ? screen.id : undefined} thread={screen.name === 'conversation' ? screen.id : undefined}
-      inConversation={['conversations','conversation','newConversation'].includes(screen.name)} openCase={openCase} />
+      inConversation={['conversations','conversation','newConversation','assistant'].includes(screen.name)} openCase={openCase} />
     </View>
-    {!keyboard && screen.name !== 'conversation' && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
+    {!keyboard && screen.name !== 'conversation' && screen.name !== 'assistant' && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
       marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: 740,
       borderRadius: 23, justifyContent: 'center' }}>
