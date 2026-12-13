@@ -82,7 +82,9 @@ async function receive(service, meta, entry, event, now) {
     if (typeof rawText === 'string' && (rawText.includes('\0') || Array.from(rawText).length > 2000)) return;
     if (!event.message && !control && !event.referral) return;
     const mid = event.message?.mid ?? event.postback?.mid;
-    const id = validId(mid) ? mid : createHash('sha256').update(JSON.stringify([psid,time,control,rawText])).digest('hex');
+    const fallback = [psid,time,control,rawText];
+    if (event.message?.attachments?.length) fallback.push(event.message.attachments);
+    const id = validId(mid) ? mid : createHash('sha256').update(JSON.stringify(fallback)).digest('hex');
     return pageEvent(service, meta, { psid, id, time: timestamp(time), message: event.message, control, referral: event.referral });
   }
   let action;
@@ -119,8 +121,12 @@ async function receivePage(service, meta, payload, notify) {
   const now = Date.now();
   for (const entry of payload.entry) {
     if (entry?.id !== meta.pageId || !Array.isArray(entry.messaging)) continue;
-    for (const event of entry.messaging) await receive(service, meta, entry, event, now);
-    notify?.();
+    try {
+      for (const event of entry.messaging) await receive(service, meta, entry, event, now);
+    } finally {
+      // Earlier events may have committed even if a later one needs a retry.
+      notify?.();
+    }
   }
 }
 
@@ -218,6 +224,7 @@ export async function receiveMessengerRelay(meta, service, fetcher = fetch, noti
     await receivePage(service, meta, JSON.parse(event.body), notify);
     await relayJson(meta, 'ack?id=' + event.id, fetcher, { method: 'POST' });
   }
+  if (events.length) console.info('CropWatch chat relay=acknowledged batches=' + events.length);
   return events.length;
 }
 
@@ -256,6 +263,7 @@ export async function drainMessenger(meta, origin, service, fetcher = fetch) {
     const result = await deliver(meta, origin, job, fetcher, service);
     await rpc(service, 'finish', { p_page: meta.pageId, p_id: job.id, p_state: result.state,
       p_external: result.external ?? null, p_retry_seconds: result.retry ?? 0 });
+    console.info('CropWatch chat destination=messenger result=' + result.state);
   }));
   return messages.length;
 }
@@ -281,7 +289,13 @@ export function runMessengerDelivery(meta, origin, service, notify) {
           checkAfter = Date.now() + (ready ? 240_000 : 30_000);
         }
         if (!relayReady) return;
-        if (await receiveMessengerRelay(meta, service, fetch, notify) === 8) again = true;
+        try {
+          if (await receiveMessengerRelay(meta, service, fetch, notify) === 8) again = true;
+        } catch {
+          // Keep the batch unacknowledged for retry. Independent, authorized
+          // outbound jobs must still drain when an inbound event fails.
+          console.error('CropWatch chat relay=receive-failed');
+        }
       }
       // Claims serialize per recipient. Drain adjacent replies and photo captions in order.
       for (let n = 0; n < 8; n++) {
@@ -289,7 +303,7 @@ export function runMessengerDelivery(meta, origin, service, notify) {
         notify?.();
       }
     } catch (error) {
-      console.error('CropWatch Messenger delivery pass failed', error.code || error.message || error.name);
+      console.error('CropWatch Messenger delivery pass failed', error.name);
     } finally {
       busy = false;
       if (again) { again = false; void wake(); }

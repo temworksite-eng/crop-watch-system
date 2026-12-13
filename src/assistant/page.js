@@ -17,8 +17,17 @@ const exactTask = /^(?:report|reports|my reports|my assignments|review reports|s
 export async function pageEvent(service, meta, { psid, id, time, message, control, referral }) {
   const args = { p_page: meta.pageId, p_psid: psid, p_event: id };
   const context = mutationData(await service.rpc('cw_messenger_context', args));
-  if (!context) return;
-  return conversationTurn(service, meta, context, { args, psid, id, time, message, control, referral });
+  if (!context) {
+    console.info('CropWatch chat source=messenger result=duplicate-or-ineligible');
+    return;
+  }
+  // Only fixed categories reach logs. Never log payloads, sender IDs or link challenges.
+  const role = ['farmer','technician','administrator'].includes(context.role) ? context.role : 'guest';
+  const record = (route, accepted) => {
+    console.info(`CropWatch chat source=messenger role=${role} route=${route} result=${accepted ? 'accepted' : 'skipped'}`);
+    return accepted;
+  };
+  return conversationTurn(service, meta, context, { args, psid, id, time, message, control, referral, record });
 }
 
 // The office composer shares the Page's language, commands and human handoff.
@@ -35,7 +44,7 @@ export async function officeReply(service, meta, actor, thread, { id, text, phot
   return { ...turn, revision: context.revision, role: context.role };
 }
 
-async function conversationTurn(service, meta, context, { args, psid, id, time, message, control, referral, inApp }) {
+async function conversationTurn(service, meta, context, { args, psid, id, time, message, control, referral, record, inApp }) {
   const typed = typeof message?.text === 'string' ? message.text.trim() : '';
   const hasFiles = Boolean(message?.attachments?.length);
   const { state, role } = context;
@@ -62,7 +71,10 @@ async function conversationTurn(service, meta, context, { args, psid, id, time, 
     || (task && /^(?:how|where|paano|asa|unsaon|saan)\b/i.test(text)));
   const reply = !inApp && state?.replyTo && !control && !office && !landing && !linking && !assigning && !assistantPrefix.test(typed);
   if (!reply && !explicit && (keepInOffice || (!inAssistant && !isQuestion))) {
-    if (message?.mid) return inboxMessage(service, meta, psid, id, time, message, context);
+    // receive() has already derived a stable key for signed events missing a Meta mid.
+    if (!inApp && (typed || hasFiles)) {
+      return record('office', await inboxMessage(service, meta, psid, id, time, message, context));
+    }
     return;
   }
 
@@ -84,10 +96,13 @@ async function conversationTurn(service, meta, context, { args, psid, id, time, 
   const apply = async turn => {
     if (inApp) return turn;
     const params = { ...args, p_at: time, p_revision: context.revision, p_role: role, p_turn: turn };
-    if (legacy || linking || context.limited) return mutationData(await service.rpc('cw_messenger_turn',params));
-    return mutationData(await service.rpc('cw_messenger_chat_turn',{
+    if (legacy || linking || context.limited) {
+      return record(context.limited ? 'limited' : 'account', mutationData(await service.rpc('cw_messenger_turn',params)));
+    }
+    const result = mutationData(await service.rpc('cw_messenger_chat_turn',{
       ...params, p_text:media?.text ?? typed, p_photo:media?.photo ?? null,
     }));
+    return record(selectedThread || reply ? 'case' : 'chat', result);
   };
   if (legacy) return apply({ action: 'legacy', legacy: control });
   if (context.limited) {

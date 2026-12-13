@@ -7,7 +7,7 @@ import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { conversationRoutes, inboxEvents } from '../src/routes/conversations.js';
 import { bantayRoutes } from '../src/routes/bantay.js';
-import { drainMessenger, messengerWebhook } from '../src/messenger.js';
+import { drainMessenger, messengerWebhook, runMessengerDelivery } from '../src/messenger.js';
 import relay from '../workers/messenger-relay.mjs';
 
 test('signed Page messages, grouped admin history, realtime events and human replies', async t => {
@@ -453,6 +453,27 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await send('606','handoff','Please talk to me');
   assert.equal(await queued('handoff'),undefined);
   assert.equal((await api('/'+office.id,undefined,'stranger')).messages.at(-1).body,'Please talk to me');
+  await t.test('account controls stay private and signed office messages without a mid persist once', async t => {
+    const lines = [];
+    t.mock.method(console, 'info', (...items) => lines.push(items.join(' ')));
+    const thread = '/'+office.id;
+    const count = (await api(thread,undefined,'stranger')).messages.length;
+    await send('606','already-linked','link');
+    assert.match((await queued('already-linked')).text, /office/i);
+    assert.equal((await api(thread,undefined,'stranger')).messages.length,count);
+    const stamp = Date.now();
+    for (let n=0;n<2;n++) await send('606',undefined,'Private test text',stamp);
+    for (const role of ['administrator','stranger']) {
+      for (const mobile of [true,false]) {
+        const {messages} = await api(thread+'?inbox=1',undefined,role,200,mobile);
+        assert.equal(messages.filter(m=>m.body==='Private test text').length,1);
+      }
+    }
+    assert.ok(lines.some(line=>line.includes('route=account result=accepted')));
+    assert.ok(lines.some(line=>line.includes('route=office result=accepted')));
+    assert.ok(lines.some(line=>line.includes('duplicate-or-ineligible')));
+    assert.doesNotMatch(lines.join(' '),/Private test text|already-linked|606/);
+  });
   await send('505','select-case','assign '+otherReport.reference_number);
   const techChoice = (await queued('select-case')).quick_replies.find(choice=>choice.payload==='tech:'+tech);
   assert.ok(techChoice);
@@ -599,4 +620,44 @@ test('upgrade keeps historical Page messages with their original account and nev
   await link(farmer);
   assert.deepEqual(await history(farmer),['Linked text','Office reply']);
   assert.deepEqual(await counts(),before);
+});
+
+test('an interrupted relay batch still wakes clients and permits outbound delivery before retry', async t => {
+  const meta = {pageId:'101',inbox:true,relay:{url:'https://example.invalid',token:'a'.repeat(64)}};
+  const body = JSON.stringify({object:'page',entry:[{id:'101',messaging:['first','second'].map(mid=>({
+    sender:{id:'202'},recipient:{id:'101'},timestamp:Date.now(),message:{mid,text:'Field message'},
+  }))}]});
+  const events = [{id:'c'.repeat(64),body}];
+  let attempts=0, claims=0, delivered=false, changes=0, acks=0;
+  const saved=[];
+  const service = { async rpc(name,args) {
+    if (name==='cw_messenger_context') return {data:saved.includes(args.p_event) ? null : {role:'farmer',actor:'linked',state:{pageMode:'office'}}};
+    if (name==='cw_messenger_inbox_receive') {
+      if (args.p_event==='second' && ++attempts===1) return {error:{code:'CW503'}};
+      saved.push(args.p_event);
+      return {data:true};
+    }
+    if (name==='cw_messenger_claim') return {data:claims++===0?[{id:5,psid:'303',content:{text:'Sent independently'}}]:[]};
+    if (name==='cw_messenger_finish') { delivered=args.p_state==='sent'; return {data:null}; }
+    assert.fail(name);
+  }};
+  t.mock.method(globalThis,'fetch',async url=>{
+    const path=new URL(url).pathname;
+    if (path.endsWith('/status')) return Response.json({pageId:'101',pageTokenMatches:true});
+    if (path.endsWith('/events')) return Response.json({events});
+    if (path.endsWith('/send')) return Response.json({message_id:'sent'});
+    if (path.endsWith('/ack')) { acks++; events.length=0; return Response.json({ok:true}); }
+    assert.fail(path);
+  });
+  const stop=runMessengerDelivery(meta,'https://example.invalid',service,()=>changes++);
+  t.after(stop);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(saved,['first']);
+  assert.equal(acks,0);
+  assert.equal(changes,2);
+  assert.equal(delivered,true);
+  await stop.wake();
+  assert.equal(acks,1);
+  assert.deepEqual(saved,['first','second']);
+  assert.equal(changes,3);
 });

@@ -164,6 +164,10 @@ export function conversationRoutes(clients, requireSession, { page = null, event
       ...(managed && { p_page: page, p_person: req.body.person === undefined ? null : checkedId(req.body.person) }),
       p_id: thread, p_message: id, p_kind: kind, p_photo: photo, p_body:body, p_subject:title,
     });
+    if (page) {
+      const source = req.mobileBearer ? 'mobile' : 'web';
+      console.info(`CropWatch chat source=${source} role=${req.actor.role} result=accepted`);
+    }
     events.notify();
     deliver?.();
     res.status(201).json({ id: result });
