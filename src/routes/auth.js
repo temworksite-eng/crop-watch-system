@@ -42,7 +42,7 @@ export function authRoutes(config, clients, sessions) {
     res.json({ profile, contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)),
       language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking),
       ...(profile && config.messengerUrl ? { messengerUrl: config.messengerUrl } : {}),
-      ...(config.messengerDemo ? { messengerDemo: true } : {}) });
+      ...(config.messenger ? { messengerEnabled: true } : {}) });
   });
 
   router.post('/auth/sign-in', limit, async (req, res) => {

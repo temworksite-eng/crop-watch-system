@@ -1,5 +1,7 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Open CropWatch in Messenger, send “link”, and follow the link you receive.", "Buksan ang CropWatch sa Messenger, ipadala ang “link”, at sundan ang link na matatanggap mo.", "Ablihi ang CropWatch sa Messenger, ipadala ang “link”, ug ablihi ang link nga imong madawat."],
+  ["CropWatch sensor reporting is paused.", "Naka-pause ang pag-uulat ng CropWatch sensor.", "Gihunong sa pagkakaron ang pagreport sa CropWatch sensor."],
   ["Dictate message", "Idikta ang mensahe", "Idikta ang mensahe"],
   ["The dictated words would exceed 2,000 characters. Shorten the text and try again.", "Lalampas sa 2,000 karakter ang idinikta. Paikliin ang teksto at subukang muli.", "Molapas sa 2,000 ka karakter ang gidiktar. Pamub-i ang teksto ug sulayi pag-usab."],
   ["You cannot attach a photo to this conversation.", "Hindi ka maaaring maglakip ng larawan sa usapang ito.", "Dili ka makalakip og litrato niini nga panag-istorya."],
@@ -515,7 +517,7 @@ export const interfaceTranslations = [
   ["Choose a valid upload part.", "Pumili ng wastong bahagi ng pag-upload.", "Pagpili usa ka balido nga bahin sa pag-upload."],
   ["Choose a verified impact rating.", "Pumili ng na-verify na rating ng epekto.", "Pagpili usa ka napamatud-an nga rating sa epekto."],
   ["Choose an active agricultural technician.", "Pumili ng aktibong technician ng agrikultura.", "Pagpili usa ka aktibo nga technician sa agrikultura."],
-  ["Choose an active prototype barangay.", "Pumili ng aktibong prototype na barangay.", "Pagpili ug aktibong prototype nga barangay."],
+  ["Choose an active barangay.", "Pumili ng aktibong barangay.", "Pagpili ug aktibong barangay."],
   ["Choose an allowed role, access state and reason.", "Pumili ng pinapayagang tungkulin, estado ng pag-access at dahilan.", "Pagpili usa ka gitugotan nga tahas, estado sa pag-access ug hinungdan."],
   ["Choose an analysis action.", "Pumili ng pagkilos sa pagsusuri.", "Pagpili og aksyon sa pagtuki."],
   [
@@ -653,9 +655,9 @@ export const interfaceTranslations = [
   ["Day", "Araw", "Adlaw"],
   ["Days", "Mga araw", "Mga adlaw"],
   [
-    "Deactivate the current pilot before activating another station.",
-    "I-deactivate ang kasalukuyang piloto bago i-activate ang isa pang istasyon.",
-    "I-deactivate ang kasamtangan nga piloto sa dili pa i-activate ang laing estasyon.",
+    "Deactivate the current station before activating another station.",
+    "I-deactivate ang kasalukuyang istasyon bago i-activate ang isa pang istasyon.",
+    "I-deactivate ang kasamtangan nga estasyon sa dili pa i-activate ang laing estasyon.",
   ],
   ["Department of Agriculture · Banana production guide", "Department of Agriculture · Gabay sa paggawa ng saging", "Departamento sa Agrikultura · Giya sa produksyon sa saging"],
   ["Describe symptoms on vegetable crops", "Ilarawan ang mga sintomas sa mga pananim na gulay", "Ihulagway ang mga sintomas sa mga tanom nga utanon"],
@@ -1108,7 +1110,7 @@ export const interfaceTranslations = [
     "Kapag nakumpirma ng CropWatch ang pagsusumite, i-save ang reference number. Buksan ang Aking Mga Ulat upang makita ang mga pagbabago sa kaso o tumugon kapag humiling ng paglilinaw ang tanggapan ng agrikultura.",
     "Kung makumpirma sa CropWatch ang pagsumite, i-save ang reference number. Ablihi ang Akong Mga Ulat aron makita ang mga pagbag-o sa kaso o pagtubag kung ang opisina sa agrikultura nangayo og katin-awan.",
   ],
-  ["One CropWatch pilot station can be active at a time.", "Isang CropWatch pilot station ay maaaring maging aktibo sa isang pagkakataon.", "Usa ka CropWatch pilot station mahimong aktibo sa usa ka higayon."],
+  ["One CropWatch station can be active at a time.", "Isang CropWatch station ay maaaring maging aktibo sa isang pagkakataon.", "Usa ka CropWatch station mahimong aktibo sa usa ka higayon."],
   ["One record, from field to office.", "Isang tala, mula sa larangan hanggang opisina.", "Usa ka rekord, gikan sa uma hangtod sa opisina."],
   ["One upload part could not be read. Retry the attachment.", "Hindi mabasa ang isang bahagi ng pag-upload. Subukang muli ang attachment.", "Usa ka bahin sa pag-upload dili mabasa. Sulayi pag-usab ang gilakip."],
   ["Only a farmer can submit a suspected incident.", "Isang magsasaka lamang ang maaaring magsumite ng pinaghihinalaang insidente.", "Usa ra ka mag-uuma ang makasumite sa gidudahang insidente."],

@@ -1,4 +1,4 @@
-import { readMessengerDemo } from './messenger.js';
+import { readMessengerConfig } from './messenger.js';
 import { browserPushConfig } from './web-push.js';
 
 const facebookPageHosts = new Set(['facebook.com', 'www.facebook.com', 'm.facebook.com', 'web.facebook.com', 'fb.com']);
@@ -79,16 +79,16 @@ export function readConfig(env = process.env) {
   if (!/^[0-2]$/.test(proxyValue)) throw new Error('CROPWATCH_TRUST_PROXY_HOPS must be 0, 1 or 2.');
   const trustedProxyHops = Number(proxyValue);
   const facebook = ready && env.ENABLE_FACEBOOK_AUTH === '1';
-  const messengerDemo = readMessengerDemo(env, ready);
-  if (messengerDemo && env.CROPWATCH_MESSENGER_INBOX === '1') messengerDemo.inbox = true;
+  const messenger = readMessengerConfig(env, ready);
+  if (messenger && env.CROPWATCH_MESSENGER_INBOX === '1') messenger.inbox = true;
   const bantayAi = bantayAiConfig(env);
-  if (messengerDemo && env.CROPWATCH_ASSISTED_MESSENGER === '1') {
-    Object.assign(messengerDemo, { assisted:true, ai:bantayAi });
+  if (messenger && env.CROPWATCH_ASSISTED_MESSENGER === '1') {
+    Object.assign(messenger, { assisted:true, ai:bantayAi });
   }
   return {
     port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
-    messengerDemo,
+    messenger,
     messengerUrl: messengerContact(env.CROPWATCH_MESSENGER_PAGE),
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),

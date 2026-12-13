@@ -103,13 +103,13 @@ function answerMarkup({ title, message, question, links = [] }) {
       ${Number.isInteger(link.count) ? `<span class="bantay-count">${link.count}</span>` : icon('arrow')}</a></li>`).join('')}</ul>` : ''}`;
 }
 
-export function mountBantay(profile, path, messengerUrl, messengerDemo) {
+export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
   if (document.querySelector('.bantay')) return;
   const guide = profile && Object.hasOwn(guides, profile.role) ? guides[profile.role] : null;
   const farmerChat = profile?.role === 'farmer';
   const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
   const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
-  const messenger = guide && messengerDemo
+  const messenger = guide && messengerEnabled
     ? '<a class="bantay-messenger" href="/messenger/link">Connect Messenger</a>'
     : guide && messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
     <span>Message the agriculture office on Messenger</span>

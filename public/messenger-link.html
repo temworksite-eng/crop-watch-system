@@ -14,7 +14,7 @@
     <section class="panel padded" aria-labelledby="messenger-heading">
       <img src="/assets/brand.svg" alt="" width="44" height="44">
       <h1 id="messenger-heading">Connect Messenger</h1>
-      <p>CropWatch demonstration for practice. It is not an official Department of Agriculture service.</p>
+      <p>Connect your CropWatch account to the CropWatch Facebook Page. Meta processes messages sent through Messenger.</p>
       <p id="link-status" class="notice" role="status">Checking your CropWatch session…</p>
       <div id="link-signin" class="button-row" hidden>
         <a class="button primary" href="/sign-in?next=messenger">Sign in</a>
@@ -22,7 +22,7 @@
       </div>
       <form id="link-consent" hidden>
         <p>Link this CropWatch account with the Messenger chat that sent you here. Future authorized messages may be sent through Meta. Confirm again in that chat to finish. You can disconnect at any time.</p>
-        <label for="link-thread">Continue an existing CropWatch conversation</label>
+        <label id="link-thread-label" for="link-thread">Continue an existing CropWatch conversation</label>
         <select id="link-thread" name="conversation">
           <option value="">Choose later in Messenger</option>
         </select>

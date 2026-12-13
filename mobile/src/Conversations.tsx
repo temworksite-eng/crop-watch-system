@@ -1,5 +1,6 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, ScrollView, View } from 'react-native';
+import { fetch as streamFetch } from 'expo/fetch';
 import { Image } from 'expo-image';
 import { randomUUID } from 'expo-crypto';
 import * as Picker from 'expo-document-picker';
@@ -18,7 +19,8 @@ import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, Statu
 
 type Kind = 'message' | 'question' | 'update';
 type Conversation = {
-  preview: string; unread: number; avatar_updated_at?: string; farmer_id: string;
+  preview: string; unread: number; avatar_updated_at?: string; farmer_id: string | null;
+  person?: string; thread_ids?: string[]; participant_role?: Profile['role'] | 'messenger'; page_picture?: boolean;
   id: string; subject: string; farmer_name: string; updated_at: string;
   technician_id: string | null; technician_name: string | null;
   incident_id: string | null; reference_number: string | null; crop: string | null;
@@ -26,41 +28,109 @@ type Conversation = {
 };
 type Entry = {
   id: string; sender_id: string | null; sender_name: string | null; body: string; kind: Kind;
-  sender_role: Profile['role']; messenger_state?: string; sent_at: string; photo_name: string | null;
+  sender_role: Profile['role'] | 'messenger'; ordinal: number; outgoing?: boolean; conversation_id?: string; messenger_state?: string; sent_at: string; photo_name: string | null;
 };
 type Thread = { conversation: Conversation; messages: Entry[]; more: boolean };
 type ProfileProps = { profile: Profile; online: boolean };
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const kindLabels = { question: 'Request for more information', update: 'Farmer update' };
 const pathFor = (id: string) => '/conversations/' + encodeURIComponent(id);
+function inboxPath(path: string, admin: boolean, params = new URLSearchParams()) {
+  if (admin) params.set('inbox', '1');
+  const query = params.toString();
+  return query ? path + '?' + query : path;
+}
+const orderMessages = (a: Entry, b: Entry) => Date.parse(a.sent_at) - Date.parse(b.sent_at) || a.ordinal - b.ordinal;
 const messageLength = (text: string) => Array.from(text.trim()).length;
 
 const receipts: Record<string,string> = {sent:'Accepted by Meta', delivered:'Delivered on Messenger',
   read:'Read on Messenger', restricted:'Messenger restricted', failed:'Messenger send failed',
   uncertain:'Delivery unknown', pending:'Queued', sending:'Sending'};
 
-function useVisibleRefresh(enabled: boolean, refresh: () => void) {
+function useVisibleRefresh(online: boolean, loading: boolean, refresh: () => void, adminOwner?: string) {
   const latest = useRef(refresh);
+  const busy = useRef(loading);
+  const pending = useRef(false);
   latest.current = refresh;
+  busy.current = loading;
   useEffect(() => {
-    if (!enabled) return;
-    const timer = setInterval(() => { if (AppState.currentState === 'active') latest.current(); }, 12_000);
-    const sub = AppState.addEventListener('change', state => { if (state === 'active') latest.current(); });
-    return () => { clearInterval(timer); sub.remove(); };
-  }, [enabled]);
+    if (!loading && pending.current && AppState.currentState === 'active') {
+      pending.current = false;
+      latest.current();
+    }
+  }, [loading]);
+  useEffect(() => {
+    if (!online) return;
+    let connection: AbortController | undefined;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
+    let coalesce: ReturnType<typeof setTimeout> | undefined;
+    function update() {
+      if (AppState.currentState !== 'active') return;
+      if (busy.current) pending.current = true;
+      else latest.current();
+    }
+    async function connect() {
+      if (!adminOwner || connection || AppState.currentState !== 'active') return;
+      const controller = new AbortController();
+      connection = controller;
+      try {
+        const { access_token } = await getAccess(adminOwner);
+        const response = await streamFetch(apiUrl('/conversations/events'), {
+          headers: { Authorization: 'Bearer ' + access_token, Accept: 'text/event-stream' },
+          signal: controller.signal, credentials: 'omit', redirect: 'error',
+        });
+        if (!response.ok || !response.body || controller.signal.aborted) return;
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let frame = '';
+        try {
+          while (!controller.signal.aborted) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            frame += decoder.decode(value, { stream: true });
+            const events = frame.split('\n\n');
+            frame = events.pop() || '';
+            if (events.some(event => event.includes('data: '))) {
+              clearTimeout(coalesce);
+              coalesce = setTimeout(update, 100);
+            }
+          }
+        } finally { reader.releaseLock(); }
+      } catch { /* Regular reads also reconnect and refresh expired sessions. */ }
+      finally {
+        if (connection === controller) connection = undefined;
+        if (!controller.signal.aborted) reconnect = setTimeout(connect, 3000);
+      }
+    }
+    function disconnect() {
+      clearTimeout(reconnect);
+      clearTimeout(coalesce);
+      connection?.abort();
+      connection = undefined;
+    }
+    const timer = setInterval(update, 12_000);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') { update(); void connect(); }
+      else disconnect();
+    });
+    void connect();
+    return () => { clearInterval(timer); subscription.remove(); disconnect(); pending.current = false; };
+  }, [online, adminOwner]);
 }
 const participant = (item: Conversation, profile: Profile) =>
   profile.role === 'farmer' ? item.technician_name || 'Agriculture office' : item.farmer_name;
 
 function Avatar({item,profile}: {item:Conversation;profile:Profile}) {
   const id = profile.role === 'farmer' ? item.technician_id : item.farmer_id;
+  const avatar = id && item.avatar_updated_at ? '/profiles/' + id + '/avatar'
+    : item.page_picture ? inboxPath(pathFor(item.id) + '/avatar', true) : null;
   const [failed, setFailed] = useState(false);
-  const token = useResource(async () => item.avatar_updated_at && id ? (await getAccess(profile.id)).access_token : null,
-    [profile.id,id,item.avatar_updated_at]);
+  useEffect(() => setFailed(false), [avatar, item.avatar_updated_at]);
+  const token = useResource(async () => avatar ? (await getAccess(profile.id)).access_token : null, [profile.id, avatar, item.avatar_updated_at]);
   const initials = participant(item,profile).split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
   return <View style={{width:44,height:44,borderRadius:22,justifyContent:'center',alignItems:'center',backgroundColor:colors.sage,overflow:'hidden'}}>
     <Text style={s.label}>{initials}</Text>
-    {!failed && token.data && <Image source={{uri:apiUrl('/profiles/' + id + '/avatar'),headers:{Authorization:'Bearer ' + token.data}}}
+    {!failed && avatar && token.data && <Image source={{uri:apiUrl(avatar),headers:{Authorization:'Bearer ' + token.data}}}
       cachePolicy="none" onError={() => setFailed(true)} style={{position:'absolute',width:44,height:44}} />}
   </View>;
 }
@@ -69,6 +139,7 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
   incident?: string; open: (id: string) => void; start: () => void;
 }) {
   const t = useCopy();
+  const admin = profile.role === 'administrator';
   const [page, setPage] = useState(1);
   const [text,setText] = useState('');
   const [query,setQuery] = useState('');
@@ -81,16 +152,16 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
     if (!online) return;
     const params = new URLSearchParams({ page: String(page), q:query, filter });
     if (incident) params.set('incident', incident);
-    return api<{ items: Conversation[]; more: boolean }>(profile.id, '/conversations?' + params.toString(), { signal });
+    return api<{ items: Conversation[]; more: boolean }>(profile.id, inboxPath('/conversations', admin, params), { signal });
   }, [profile.id, online, incident, page, query, filter], true);
-  useVisibleRefresh(online && !data.loading,data.refresh);
+  useVisibleRefresh(online, data.loading, data.refresh, admin ? profile.id : undefined);
   if (!online) return <Page><Title title="Conversations" /><Message text="Connect to open Conversations." /></Page>;
   return <Page>
-    <Title title={incident ? 'Report conversations' : 'Conversations'} />
-    <ActionGrid>
+    {(!admin || incident) && <Title title={incident ? 'Report conversations' : 'Conversations'} />}
+    {!admin && <ActionGrid>
       {profile.role === 'farmer' && !incident && <Button label="New conversation" icon="add" onPress={start} />}
       <Button label="Refresh" tone="secondary" onPress={data.refresh} disabled={data.loading} />
-    </ActionGrid>
+    </ActionGrid>}
     <TextInput placeholder={t("Search conversations")} accessibilityLabel={t("Search conversations")} value={text} onChangeText={setText}
       maxLength={80} style={[s.text,{paddingHorizontal:16,backgroundColor:colors.white,borderRadius:24,minHeight:48}]} />
     <View style={s.row}>
@@ -99,6 +170,7 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
     </View>
     {data.loading && !data.data && <Skeleton label="Loading conversations…" />}
     <Message text={data.error} error />
+    {admin && data.error && <Button label="Retry" tone="secondary" onPress={data.refresh} />}
     {data.data?.items.length === 0 && <Message text="There are no conversations here yet." />}
     {data.data?.items.map(item => <ConversationRow key={item.id} profile={profile} item={item} open={open} />)}
     <ActionGrid>
@@ -115,7 +187,7 @@ function ConversationRow({ profile, item, open }: Pick<ProfileProps, 'profile'> 
     <Avatar item={item} profile={profile} />
     <View style={{ flex: 1, gap: 2 }}>
       <Text numberOfLines={1} style={s.label}>{profile.role === 'farmer' && !item.technician_name ? t('Agriculture office') : participant(item,profile)}</Text>
-      <Text numberOfLines={1} style={s.text}>{item.subject}</Text>
+      {profile.role !== 'administrator' && <Text numberOfLines={1} style={s.text}>{item.subject}</Text>}
       <Text numberOfLines={1} style={item.unread ? s.label : s.muted}>{item.preview}</Text>
       <Text style={s.muted}>{item.reference_number || (item.draft_key ? t('Draft awaiting farmer review') + ' · ' : '')} {dateText(item.updated_at)}</Text>
     </View>
@@ -136,6 +208,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   id: string; accessVersion: number; openCase: (id: string) => void; openDraft: (key: string) => Promise<void>;
 }) {
   const dateText = useDates();
+  const admin = profile.role === 'administrator';
   const path = pathFor(id);
   const [details, setDetails] = useState(false);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -145,14 +218,17 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const data = useResource(async signal => {
     if (!online) { latest.current=undefined; return; }
     try {
-      const result = await api<Thread>(profile.id, path, {signal});
+      const result = await api<Thread>(profile.id, inboxPath(path, admin), {signal});
       if (signal.aborted) return;
       const old = latest.current;
-      if (old && result.more && result.messages.some(entry => entry.id === old.messages.at(-1)?.id)) {
-        const byId = new Map([...old.messages, ...result.messages].map(entry => [entry.id,entry]));
-        result.messages = Array.from(byId.values());
-        result.more = old.more;
-      } else if (old && result.more) setHistory(undefined);
+      if (old && old.conversation.person === result.conversation.person && result.more) {
+        const known = new Set(old.messages.map(entry => entry.ordinal));
+        if (result.messages.some(entry => known.has(entry.ordinal))) {
+          const byOrdinal = new Map([...old.messages, ...result.messages].map(entry => [entry.ordinal, entry]));
+          result.messages = [...byOrdinal.values()].sort(admin ? orderMessages : (a,b) => a.ordinal - b.ordinal);
+          result.more = old.more;
+        } else setHistory(undefined);
+      } else if (old && result.conversation.person !== old.conversation.person) setHistory(undefined);
       latest.current = result;
       return result;
     } catch (e) {
@@ -167,13 +243,15 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const [draftBusy, setDraftBusy] = useState(false);
   const t = useCopy();
   const current = online ? data.data : undefined;
-  useVisibleRefresh(online && !data.loading && !loadingEarlier, data.refresh);
-  const newest = current?.messages.at(-1)?.id;
+  useVisibleRefresh(online, data.loading || loadingEarlier, data.refresh, admin ? profile.id : undefined);
+  const newest = current?.messages.reduce((latest, entry) => Math.max(latest, entry.ordinal), 0).toString();
   function markRead() {
     if (!newest || lastRead.current === newest || AppState.currentState !== 'active') return;
     lastRead.current = newest;
-    void api(profile.id,'/notifications/read',{ method:'POST',body:{conversationId:id} })
-      .catch(() => { lastRead.current=undefined; });
+    const threadIds = current?.conversation.thread_ids || [id];
+    void Promise.all(threadIds.map(conversationId =>
+      api(profile.id, '/notifications/read', { method: 'POST', body: { conversationId } })))
+      .catch(() => { lastRead.current = undefined; });
   }
   useEffect(() => { if (nearEnd.current && !details) markRead(); },[newest, details]);
   function refresh() {
@@ -187,7 +265,9 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     setLoadingEarlier(true);
     setFeedback('');
     try {
-      const result = await api<Thread>(profile.id, path + '?before=' + encodeURIComponent(first.id));
+      const params = new URLSearchParams({ before: first.id });
+      if (admin) params.set('ordinal', String(first.ordinal));
+      const result = await api<Thread>(profile.id, inboxPath(path, admin, params));
       setHistory({ messages: [...result.messages, ...(history?.messages || [])], more: result.more });
     } catch (error) {
       setFeedback(errorText(error));
@@ -200,17 +280,23 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     {online && !data.loading && <Button label="Retry" onPress={refresh} />}
   </Page>;
   const item = current.conversation;
-  const messages = [...(history?.messages || []), ...current.messages];
-  const groups = groupMessages(messages, dateText);
+  const byOrdinal = new Map([...(history?.messages || []), ...current.messages].map(entry => [entry.ordinal, entry]));
+  const messages = [...byOrdinal.values()].sort(admin ? orderMessages : (a,b) => a.ordinal - b.ordinal);
+  const groups = admin ? messages.map(entry => ({ day: dateText(entry.sent_at), entries: [entry] })) : groupMessages(messages, dateText);
+  const contactRole = item.participant_role === 'technician' ? 'Technician'
+    : item.participant_role && item.participant_role !== 'messenger' ? roleName[item.participant_role] : 'Messenger';
   return <View style={{flex:1,backgroundColor:colors.white}}>
     <View style={[s.row,{paddingLeft:12,paddingRight:68,paddingVertical:8,minHeight:64,borderBottomWidth:1,borderColor:colors.line}]}>
       <Avatar item={item} profile={profile} />
-      <Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={{flex:1}}
+      {admin ? <View style={{flex:1}}>
+        <Text style={s.label} numberOfLines={1}>{participant(item,profile)}</Text>
+        <Text style={s.muted}>{t(contactRole)}</Text>
+      </View> : <><Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={{flex:1}}
         accessibilityLabel={t("Conversation details")} onPress={() => setDetails(!details)}>
         <Text style={s.label} numberOfLines={1}>{profile.role === 'farmer' && !item.technician_name ? t('Agriculture office') : participant(item,profile)}</Text>
         <Text style={s.muted} numberOfLines={1}>{item.subject}</Text>
       </Pressable>
-      <Button label={details?'Chat':'Details'} tone="quiet" onPress={() => setDetails(!details)} />
+      <Button label={details?'Chat':'Details'} tone="quiet" onPress={() => setDetails(!details)} /></>}
     </View>
     {details ? <Page>
     <Card title="Report details">
@@ -243,32 +329,32 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
       }}>
       {(history?.more ?? current.more) && <Button label="Load earlier messages" tone="secondary" onPress={more} disabled={data.loading || loadingEarlier} />}
       {groups.map(({ day, entries }, index) =>
-        <View key={entries[0].id} style={{gap:8}}>
+        <View key={entries[0].ordinal} style={{gap:8}}>
           {day !== groups[index - 1]?.day && <Text style={[s.muted,{textAlign:'center'}]}>{day}</Text>}
-          <ConversationMessage owner={profile.id} path={path} entries={entries} />
+          <ConversationMessage owner={profile.id} path={path} entries={entries} admin={admin} />
         </View>)}
     </ScrollView>}
     <Message text={feedback} error />
     <View style={details ? {display:'none'} : undefined}>
-      <Composer profile={profile} online={online} id={id} onSent={() => { nearEnd.current=true; refresh(); }} />
+      <Composer key={item.person || id} profile={profile} online={online} id={id} person={item.person} onSent={() => { nearEnd.current=true; refresh(); }} />
     </View>
   </View>;
 }
 
-function ConversationMessage({ owner, path, entries }: { owner: string; path: string; entries: Entry[] }) {
+function ConversationMessage({ owner, path, entries, admin }: { owner: string; path: string; entries: Entry[]; admin: boolean }) {
   const dateText = useDates();
   const t = useCopy();
   const sender = entries[0];
-  const mine = sender.sender_id === owner;
+  const mine = sender.outgoing ?? sender.sender_id === owner;
   const color = mine ? colors.white : colors.ink;
   return <View style={{ alignSelf:mine ? 'flex-end' : 'flex-start', maxWidth:'84%', minWidth:'35%', padding:11,
     gap:3, borderRadius:18, borderBottomLeftRadius:mine?18:4, borderBottomRightRadius:mine?4:18,
     backgroundColor: mine ? colors.forest : colors.canvas }}>
-    <Text style={{color,fontSize:12,fontWeight:'700'}}>{sender.sender_name || t('CropWatch participant')} · {t(roleName[sender.sender_role] || 'CropWatch')}</Text>
+    {!admin && <Text style={{color,fontSize:12,fontWeight:'700'}}>{sender.sender_name || t('CropWatch participant')} · {t(sender.sender_role === 'messenger' ? 'Messenger' : roleName[sender.sender_role])}</Text>}
     {entries.map(entry => <View key={entry.id} style={{gap:3}}>
       {entry.kind !== 'message' && <Text style={[s.label,{color}]}>{t(kindLabels[entry.kind])}</Text>}
       {!!entry.body && <Text selectable style={[s.text,{color}]}>{entry.body}</Text>}
-      {!!entry.photo_name && <ConversationPhoto owner={owner} path={path + '/photos/' + encodeURIComponent(entry.id)} name={entry.photo_name} />}
+      {!!entry.photo_name && <ConversationPhoto owner={owner} path={inboxPath((entry.conversation_id ? pathFor(entry.conversation_id) : path) + '/photos/' + encodeURIComponent(entry.id), admin)} name={entry.photo_name} />}
       {!!entry.messenger_state && !!receipts[entry.messenger_state] &&
         <Text style={{color,fontSize:12}}>{t(receipts[entry.messenger_state])}</Text>}
     </View>)}
@@ -286,8 +372,8 @@ function ConversationPhoto({ owner, path, name }: { owner: string; path: string;
       : <Text style={s.muted}>{name}</Text>;
 }
 
-function Composer({ profile, online, id, starting = false, onSent }: ProfileProps & {
-  id: string; starting?: boolean; onSent: () => void;
+function Composer({ profile, online, id, person, starting = false, onSent }: ProfileProps & {
+  id: string; person?: string; starting?: boolean; onSent: () => void;
 }) {
   const t = useCopy();
   const [subject, setSubject] = useState('');
@@ -359,7 +445,7 @@ function Composer({ profile, online, id, starting = false, onSent }: ProfileProp
       }
       attempted = true;
       await api(owner, pathFor(id) + '/messages', { method: 'POST', signal: controller.signal, body: {
-        id: request.id, subject: starting ? subject.trim() : undefined, text: text.trim(), photo: request.photoId,
+        id: request.id, person, subject: starting ? subject.trim() : undefined, text: text.trim(), photo: request.photoId,
       } });
       if (!mounted.current) return;
       setAttachment(); setSubject(''); setText(''); dictation.clear(); setRetrying(false); setSent(true); onSent();
@@ -391,7 +477,7 @@ function Composer({ profile, online, id, starting = false, onSent }: ProfileProp
         disabled={!editing || !online || dictating} onPress={choosePhoto} style={{padding:12}}>
         <Icon name="addPhoto" />
       </Pressable>
-      <TextInput accessibilityLabel={t('Message')} placeholder={t('Message')} editable={editing} value={text} multiline
+      <TextInput accessibilityLabel={t('Message')} placeholder={t('Write a message…')} editable={editing} value={text} multiline
         maxLength={2000} onChangeText={setText} style={[s.text,{flex:1,minHeight:46,maxHeight:104,backgroundColor:colors.canvas,
           borderRadius:22,paddingHorizontal:14,paddingVertical:9}]} />
       {!starting && <Button label={working?'…':retrying?'Retry':'Send'}

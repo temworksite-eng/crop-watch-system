@@ -45,6 +45,7 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   const app = express();
   const session = (req,res,next) => {
     req.actor = users[req.get('role') || 'administrator'];
+    req.mobileBearer = req.get('fixture-mobile') === '1';
     req.db = {from(){return this;},select(){return this;},eq(){return this;},maybeSingle(){return {data:{phone:'+12025550101'}};}};
     next();
   };
@@ -55,8 +56,8 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();});
   const base = 'http://127.0.0.1:'+server.address().port;
-  const api = async (path = '',body,role='administrator',expected=body?201:200) => {
-    const res = await fetch(base+'/conversations'+path,{method:body?'POST':'GET',headers:{role,'content-type':'application/json'},body:JSON.stringify(body)});
+  const api = async (path = '',body,role='administrator',expected=body?201:200,mobile=false) => {
+    const res = await fetch(base+'/conversations'+path,{method:body?'POST':'GET',headers:{role,'content-type':'application/json',...(mobile && {'fixture-mobile':'1'})},body:JSON.stringify(body)});
     const json = await res.json();
     assert.equal(res.status,expected,JSON.stringify(json.error));
     return json;
@@ -93,6 +94,9 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   assert.deepEqual(history.messages.slice(-3).map(m=>m.body),['Hello','My crop','Help']);
   assert.equal(history.conversation.person,joe.person);
   assert.equal((await api('/'+joe.id)).messages.length,5);
+  assert.equal((await api('?inbox=1',undefined,'administrator',200,true)).items.length,1);
+  assert.equal((await api('/'+joe.id+'?inbox=1',undefined,'administrator',200,true)).messages.length,5);
+  await api('/'+joe.id+'?inbox=1',undefined,'technician',404,true);
   await api('/'+joe.id,undefined,'technician',404);
   await api('/'+joe.id,undefined,'farmer',404);
   assert.equal((await db.query("select count(*)::int n from cropwatch_private.messenger_outbound")).rows[0].n,0);

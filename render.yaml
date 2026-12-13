@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cropwatch-capstone
+    name: cropwatch-caraga
     runtime: node
     plan: free
     autoDeployTrigger: "off"

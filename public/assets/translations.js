@@ -178,9 +178,9 @@ export const translations = [
     "Dagway sa leaf smut"
   ],
   [
-    "Research pilot for rice leaves",
-    "Pilot na pag-aaral sa dahon ng palay",
-    "Pilot nga pagtuon sa dahon sa humay"
+    "Rice leaf research",
+    "Pag-aaral sa dahon ng palay",
+    "Pagtuon sa dahon sa humay"
   ],
   [
     "Select report photo",

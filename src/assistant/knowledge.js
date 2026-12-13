@@ -49,7 +49,7 @@ const guides = [
   [/\b(soil|irrigation|fertili[sz]er|water|drainage|drought|flood|rotation|ipm|integrated pest management|recovery|prevention)\b/i, 'Field observations',
     'Compare affected and healthy areas. Note drainage, recent rain, irrigation, soil changes, input history and pest activity. Protect beneficial insects. Ask a local technician about soil testing and crop-specific water needs before changing inputs.', '/knowledge'],
   [/\b(messenger|link my|disconnect)\b/i, 'Messenger help',
-    'The demonstration Page offers optional account connection when enabled. Request a link there, sign in, review consent, then confirm in the original Page chat. Never share the link or your password.', '/conversations'],
+    'To connect your account, send “link” to the CropWatch Page in Messenger. Sign in, review consent, then confirm in the original chat. Never share the link or your password.', '/conversations'],
 ];
 export function lookup(text,role) {
   const guide = guides.find(([match]) => match.test(text));

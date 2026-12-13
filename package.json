@@ -2,7 +2,7 @@
   "name": "crop-pest-monitoring-system",
   "version": "1.0.0",
   "private": true,
-  "description": "CropWatch capstone prototype for suspected crop incident reporting",
+  "description": "CropWatch Caraga crop incident reporting and monitoring",
   "type": "module",
   "engines": {
     "node": ">=22.12 <25"

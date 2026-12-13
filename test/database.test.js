@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import express from 'express';
 import { once } from 'node:events';
-import { drainMessenger, messengerAccountRoutes, messengerWebhook, readMessengerDemo } from '../src/messenger.js';
+import { drainMessenger, messengerAccountRoutes, messengerWebhook, readMessengerConfig } from '../src/messenger.js';
 
 // The actual migrations run in PostgreSQL WASM. This fixture supplies only the
 // Supabase-owned auth/storage tables and claims helpers that the migrations use.
@@ -42,7 +42,7 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   const files = (await readdir(migrations)).sort().filter(file => !file.endsWith('_admin_messenger_inbox.sql'));
   const caragaMigration = files.find((file) => file.endsWith('_cropwatch_caraga_locations.sql'));
   // The legacy replay test deliberately defers the location upgrade. Defer reads that depend on its columns too.
-  const later = files.filter(file => file.endsWith('_communication_reads.sql') || file.endsWith('_assisted_messenger.sql'));
+  const later = files.filter(file => file.endsWith('_communication_reads.sql') || file.endsWith('_assisted_messenger.sql') || file.endsWith('_cropwatch_release_copy.sql'));
   for (const file of files.filter((file) => file !== caragaMigration && !later.includes(file))) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }
@@ -414,14 +414,14 @@ test('Expanded workflow preserves privacy for verification, notifications, accou
 
 async function testMessenger(t, db, { farmer, farmerTwo, admin, technician, otherTechnician }, asUser) {
   const metaEnv = {
-    CROPWATCH_MESSENGER_DEMO: '1', CROPWATCH_META_PAGE_ID: '1000',
+    CROPWATCH_MESSENGER_ENABLED: '1', CROPWATCH_META_PAGE_ID: '1000',
     CROPWATCH_META_APP_SECRET: 'a'.repeat(32), CROPWATCH_META_PAGE_TOKEN: 'fixture-token'.repeat(4),
     CROPWATCH_META_VERIFY_TOKEN: 'v'.repeat(40), CROPWATCH_META_GRAPH_VERSION: 'v27.0',
   };
-  const meta = readMessengerDemo(metaEnv, true);
-  assert.equal(readMessengerDemo({}, true), null);
-  assert.throws(() => readMessengerDemo(metaEnv, false));
-  assert.throws(() => readMessengerDemo({ ...metaEnv, CROPWATCH_META_PAGE_TOKEN: '' }, true));
+  const meta = readMessengerConfig(metaEnv, true);
+  assert.equal(readMessengerConfig({}, true), null);
+  assert.throws(() => readMessengerConfig(metaEnv, false));
+  assert.throws(() => readMessengerConfig({ ...metaEnv, CROPWATCH_META_PAGE_TOKEN: '' }, true));
   await asUser(farmer, () => assert.rejects(db.query('select public.cw_messenger_claim($1)', [meta.pageId]), { code: '42501' }));
   await db.query("update public.account_preferences set phone='+639171234567' where profile_id=any($1)", [
     [farmer.id, admin.id, technician.id, otherTechnician.id],

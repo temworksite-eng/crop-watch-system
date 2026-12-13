@@ -175,9 +175,9 @@
     "Dagway sa leaf smut"
   ],
   [
-    "Research pilot for rice leaves",
-    "Pilot na pag-aaral sa dahon ng palay",
-    "Pilot nga pagtuon sa dahon sa humay"
+    "Rice leaf research",
+    "Pag-aaral sa dahon ng palay",
+    "Pagtuon sa dahon sa humay"
   ],
   [
     "Select report photo",
@@ -6235,9 +6235,9 @@
     "Ipadala"
   ],
   [
-    "Open demo Messenger",
-    "Buksan ang demo sa Messenger",
-    "Ablihi ang demo sa Messenger"
+    "Open Messenger",
+    "Buksan ang Messenger",
+    "Ablihi ang Messenger"
   ],
   [
     "Informational",
@@ -7558,5 +7558,6 @@
     "Staff activity recorded",
     "Naitala ang aktibidad ng kawani",
     "Natala ang kalihokan sa kawani"
-  ]
+  ],
+  ["Write a message…", "Sumulat ng mensahe…", "Pagsulat og mensahe…"]
 ]

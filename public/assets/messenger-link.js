@@ -44,12 +44,16 @@ async function refresh() {
   try {
     const result = await api('/api/messenger/link', { redirectOnAuth: false });
     consent.hidden = result.linked || !tokenPattern.test(pending?.token ?? '');
-    if (!consent.hidden) void loadThreads();
+    const select = consent.elements.conversation;
+    select.hidden = Boolean(result.managedInbox);
+    document.getElementById('link-thread-label').hidden = select.hidden;
+    if (!consent.hidden && !select.hidden) void loadThreads();
+    else if (select.hidden) select.value = '';
     open.href = result.pageUrl;
     open.hidden = false;
     disconnect.hidden = !result.linked;
     notice(status, result.linked ? 'Messenger is connected.'
-      : consent.hidden ? 'Open the demonstration Page, send “menu”, and follow the link it sends back.' : 'Ready to connect your account.');
+      : consent.hidden ? 'Open CropWatch in Messenger, send “link”, and follow the link you receive.' : 'Ready to connect your account.');
   } catch (error) {
     signIn.hidden = error.status !== 401;
     notice(status, error.status === 401 ? 'Sign in to continue. Return to this tab if registration opens another window.'

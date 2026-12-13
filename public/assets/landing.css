@@ -73,7 +73,7 @@
 }
 
 .landing-hero-copy { max-width: 690px; text-align: center; }
-.landing-prototype {
+.landing-status {
   display: inline-flex;
   align-items: center;
   gap: .5rem;
@@ -163,7 +163,7 @@
   letter-spacing: .12em;
   color: var(--muted);
 }
-.preview-demo {
+.preview-status {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
@@ -175,7 +175,7 @@
   font-weight: 700;
   letter-spacing: 0;
 }
-.preview-demo .indicator { flex-basis: 6px; width: 6px; height: 6px; }
+.preview-status .indicator { flex-basis: 6px; width: 6px; height: 6px; }
 .preview-content h2 { margin: .53rem 0 .12rem; font-size: clamp(2.2rem, 3.2vw, 3.15rem); }
 .preview-reference { color: var(--muted); font-size: .78rem; font-weight: 650; }
 .preview-tracker {

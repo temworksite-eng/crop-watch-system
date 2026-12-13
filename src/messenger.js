@@ -11,12 +11,12 @@ const challengePattern = /^[a-f\d]{64}$/;
 const actionPattern = /^(assistant|human|link|agree|settings|updates-on|updates-off|menu|threads|reports|knowledge|report|cancel|save-draft|question|update|unlink|(thread|confirm|submit):[a-f\d-]{36})$/;
 const day = 24 * 60 * 60_000;
 
-export function readMessengerDemo(env, ready) {
-  if (env.CROPWATCH_MESSENGER_DEMO !== '1') return null;
+export function readMessengerConfig(env, ready) {
+  if ((env.CROPWATCH_MESSENGER_ENABLED ?? env.CROPWATCH_MESSENGER_DEMO) !== '1') return null;
   const pageId = env.CROPWATCH_META_PAGE_ID?.trim();
   const relayUrl = env.CROPWATCH_MESSENGER_RELAY_URL?.trim();
   const relayToken = env.CROPWATCH_MESSENGER_RELAY_TOKEN?.trim();
-  if (!ready || !pageIdPattern.test(pageId ?? '')) throw new Error('Configure the Messenger demo Page and database.');
+  if (!ready || !pageIdPattern.test(pageId ?? '')) throw new Error('Configure the Messenger Page and database.');
   if (relayUrl || relayToken) {
     if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(relayUrl ?? '')
         || !challengePattern.test(relayToken ?? '')) throw new Error('Configure the dedicated Messenger relay URL and token.');
@@ -28,7 +28,7 @@ export function readMessengerDemo(env, ready) {
   const version = env.CROPWATCH_META_GRAPH_VERSION?.trim();
   if (!/^[a-f\d]{32,128}$/i.test(appSecret ?? '')
       || !/^\S{20,4096}$/.test(pageToken ?? '') || !/^[A-Za-z\d_-]{32,128}$/.test(verifyToken ?? '')
-      || !/^v\d{1,2}\.0$/.test(version ?? '')) throw new Error('Configure the Messenger demo Page, Graph version and server credentials.');
+      || !/^v\d{1,2}\.0$/.test(version ?? '')) throw new Error('Configure the Messenger Page, Graph version and server credentials.');
   return { pageId, appSecret, pageToken, verifyToken, version, pageUrl: 'https://m.me/' + pageId };
 }
 
@@ -158,7 +158,7 @@ export function messengerAccountRoutes(meta, service, requireSession) {
     standardHeaders: 'draft-8', legacyHeaders: false });
   router.get('/messenger/link', requireSession, async (req, res) => {
     const linked = await rpc(service, 'status', { p_page: meta.pageId, p_actor: req.actor.id });
-    res.json({ linked, pageUrl: meta.pageUrl });
+    res.json({ linked, pageUrl: meta.pageUrl, ...(meta.inbox && { managedInbox: true }) });
   });
   router.post('/messenger/link', requireSession, limit, async (req, res) => {
     const { token, importText, conversation } = req.body ?? {};

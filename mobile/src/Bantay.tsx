@@ -250,7 +250,7 @@ export function Bantay(props: Props) {
                 value={question} onChangeText={setQuestion} />
               <Button label="Send" disabled={busy || picking || !question.trim()} onPress={() => void send(question)} />
             </View>
-            {messenger && !draft && <Button label="Open demo Messenger" tone="quiet" onPress={() => follow(messenger)} />}
+            {messenger && !draft && <Button label="Open Messenger" tone="quiet" onPress={() => follow(messenger)} />}
           </View>}
         </View>
       </SafeAreaView>

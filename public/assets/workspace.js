@@ -40,7 +40,9 @@ function navigation(profile, language) {
 }
 
 try {
-  const { profile, language, contactRequired, messengerDemo } = await siteContext;
+  const context = await siteContext;
+  const { profile, language, contactRequired } = context;
+  const messengerEnabled = context.messengerEnabled ?? context.messengerDemo;
   recordOfflineOwner(profile);
   if (!profile) {
     location.replace('/sign-in?reason=session' + (path === '/farmer/report' ? '&next=report' : ''));
@@ -57,7 +59,7 @@ try {
     else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
     else if (path === '/profile' || path.startsWith('/profiles/')) await (await import('./settings.js')).renderAccount(main, profile, path.startsWith('/profiles/') ? path.split('/')[2] : null);
     else if (path === '/advisories') (await import('./bulletins.js')).renderBulletins(main, profile);
-    else if (path === '/conversations') await (await import('./conversations.js')).renderConversations(main, profile, messengerDemo);
+    else if (path === '/conversations') await (await import('./conversations.js')).renderConversations(main, profile, messengerEnabled);
     else if (path === '/support') (await import('./support.js')).renderSupport(main,profile);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
     else if (path === '/analytics') (await import('./field-tools.js')).renderAnalytics(main, profile);

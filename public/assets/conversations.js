@@ -138,7 +138,7 @@ function listItem(item, farmer, selected, admin) {
     </span></a></li>`;
 }
 
-async function renderInbox(main, profile, params, messengerDemo) {
+async function renderInbox(main, profile, params, messengerEnabled) {
   const farmer = profile.role === 'farmer';
   const admin = profile.role === 'administrator';
   const reportId = params.get('case');
@@ -174,7 +174,7 @@ async function renderInbox(main, profile, params, messengerDemo) {
   const filter = () => directory.querySelector('[aria-pressed=true]').dataset.filter;
   let refreshThread;
   const open = async id => {
-    try { refreshThread = await renderThread(stage,profile,id,messengerDemo, () => load(true)); }
+    try { refreshThread = await renderThread(stage,profile,id,messengerEnabled, () => load(true)); }
     catch (error) {
       stage.innerHTML = '<div class="chat-empty"><a href="/conversations">Back to conversations</a><div data-error></div></div>';
       retryView(stage.querySelector('[data-error]'),error,()=>open(id));
@@ -335,7 +335,7 @@ function contextMarkup(item, profile) {
   </section>`;
 }
 
-async function renderThread(main, profile, id, messengerDemo, updateInbox) {
+async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
   const endpoint = `${base}/${encodeURIComponent(id)}`;
   async function markRead() {
     if (document.hidden) return;
@@ -374,7 +374,7 @@ async function renderThread(main, profile, id, messengerDemo, updateInbox) {
       <small>${farmer ? 'Agriculture office' : 'Farmer'}</small></div>
     <div data-context></div>
     <div data-photos></div>
-    ${messengerDemo ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect Messenger</a>` : ''}
+    ${messengerEnabled ? `<a class="button outline" href="/messenger/link?conversation=${encodeURIComponent(id)}">Connect Messenger</a>` : ''}
     <button class="button quiet" type="button" data-refresh>Refresh</button>
   </dialog>`}`;
   const info = main.querySelector('[data-info]');
@@ -505,9 +505,9 @@ async function renderThread(main, profile, id, messengerDemo, updateInbox) {
   return () => readMessages(false, true);
 }
 
-export async function renderConversations(main, profile, messengerDemo = false) {
+export async function renderConversations(main, profile, messengerEnabled = false) {
   document.title = 'Conversations | CropWatch';
   const params = new URLSearchParams(location.search);
   document.body.classList.add('chat-page');
-  return renderInbox(main,profile,params,messengerDemo);
+  return renderInbox(main,profile,params,messengerEnabled);
 }

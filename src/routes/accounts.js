@@ -140,7 +140,7 @@ export function accountRoutes(config, clients, requireSession) {
     if (id) update = update.eq('id', id); else update = update.is('read_at', null);
     if (advisoryId) update = update.eq('advisory_id', advisoryId);
     if (conversationId) update = update.eq('conversation_id', conversationId);
-    if (req.mobileBearer) update = update.is('conversation_id', null);
+    if (req.mobileBearer && !conversationId) update = update.is('conversation_id', null);
     const updated = dataOf(await update.select('id'));
     if (id && !updated.length) throw new HttpError(404, 'This notification is unavailable.');
     res.sendStatus(204);

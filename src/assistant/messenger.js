@@ -16,8 +16,8 @@ const help = choice('Talk to staff','human');
 const status = choice('My reports','reports');
 const guide = choice('Crop guides','knowledge');
 const threads = choice('Conversations','threads');
-const phoneConsent = 'To submit or contact staff as a guest, CropWatch needs a contact number. This demonstration stores it privately with your Messenger identity for case follow-up. Use practice data. Choose Agree to continue or cancel.';
-const guestInfo = 'Bantay · Automated CropWatch demonstration. This practice Page has no official DA affiliation. Ask about crops, report a problem or request a technician here. Use practice data only. Type “link” for optional account access. Type “remember” to keep two crop questions for follow-ups for up to 24 hours of inactivity. “Forget” clears them.';
+const phoneConsent = 'To submit or contact staff as a guest, CropWatch needs a contact number. CropWatch stores it privately with your Messenger identity for case follow-up. Choose Agree to continue or cancel.';
+const guestInfo = 'Bantay · Automated CropWatch assistant. Ask about crops, report a problem or request a technician here. Type “link” for optional account access. Type “remember” to keep two crop questions for follow-ups for up to 24 hours of inactivity. “Forget” clears them.';
 
 function options(context) {
   if (!context.actor) return [report,help,connect,guide];
@@ -191,7 +191,7 @@ async function respond(service,config,c,action,text,attachments) {
   const guideLink=answer.links?.find(item=>item.href.startsWith('/knowledge/'));
   const cases=answer.links?.filter(item=>item.href.startsWith('/incidents/')).map(item=>item.href.slice(11));
   const context = state.remember ? {remember:true,history} : {};
-  return { state:context,...(cases?.length?{cases}:{}),message:'Bantay · CropWatch demo · '+(answer.title||'Automated guidance')+'\n'+answer.message+
+  return { state:context,...(cases?.length?{cases}:{}),message:'Bantay · CropWatch · '+(answer.title||'Automated guidance')+'\n'+answer.message+
     (update?'\nType “reply CW-…” with your reference to add details and evidence.':''),
     path:guideLink?.href,choices:buttons };
 }
@@ -207,7 +207,7 @@ export async function assistedEvent(service,config,event) {
     delete turn.choices;
     if (turn.action === 'link') turn.message = 'Sign in or register, then confirm your account in this chat within 15 minutes.';
   } else if (turn.message && !turn.message.startsWith('Bantay') && turn.action!=='handoff' && turn.action!=='photo') {
-    turn.message='Bantay · CropWatch demo\n'+turn.message;
+    turn.message='Bantay · CropWatch\n'+turn.message;
   }
   const result=await apply(turn);
   if (result.error && ['22023','42501','P0002','CW409'].includes(result.error.code) &&

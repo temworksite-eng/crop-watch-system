@@ -15,12 +15,12 @@ const config = readConfig({
   APP_ORIGIN: origin, SUPABASE_URL: database,
   SUPABASE_PUBLISHABLE_KEY: process.env.PUBLISHABLE_KEY || process.env.ANON_KEY,
   SUPABASE_SECRET_KEY: process.env.SECRET_KEY || process.env.SERVICE_ROLE_KEY,
-  CROPWATCH_ASSISTED_MESSENGER: '1', CROPWATCH_MESSENGER_DEMO: '1', CROPWATCH_META_GRAPH_VERSION: 'v27.0',
+  CROPWATCH_ASSISTED_MESSENGER: '1', CROPWATCH_MESSENGER_ENABLED: '1', CROPWATCH_META_GRAPH_VERSION: 'v27.0',
   CROPWATCH_META_PAGE_ID: String(Math.floor(Math.random()*1e9+1e9)), CROPWATCH_META_APP_SECRET: randomBytes(16).toString('hex'),
   CROPWATCH_META_PAGE_TOKEN: randomBytes(24).toString('hex'),
   CROPWATCH_META_VERIFY_TOKEN: randomBytes(24).toString('hex'),
 });
-const meta = config.messengerDemo;
+const meta = config.messenger;
 const { service, auth } = createClients(config);
 
 const account = async role => {

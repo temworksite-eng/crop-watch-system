@@ -52,7 +52,7 @@ export function conversationRoutes(clients, requireSession, { page = null, event
     return mutationData(await clients.service.rpc('cw_conversation_' + name, { p_actor: req.actor.id, ...args }));
   }
 
-  const adminInbox = req => req.actor.role === 'administrator' && !req.mobileBearer;
+  const adminInbox = req => req.actor.role === 'administrator' && (!req.mobileBearer || req.query.inbox === '1');
   const read = (req, name, args, extra = {}) => adminInbox(req)
     ? rpc(req, 'admin_' + name, { p_page: page, ...args, ...extra }) : rpc(req, name, args);
 

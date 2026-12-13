@@ -80,7 +80,7 @@ export function createApp(config = readConfig()) {
   app.use(cookieParser(signingKey));
   app.use(auth.callbacks);
   const events = inboxEvents();
-  const meta = config.messengerDemo;
+  const meta = config.messenger;
   const deliver = () => app.locals.delivery?.wake?.();
   app.use('/webhooks/messenger', messengerWebhook(meta, clients?.service, events.notify, deliver));
   app.locals.startMessengerDelivery = () => {
@@ -146,7 +146,7 @@ export function createApp(config = readConfig()) {
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
-  app.use('/api', messengerAccountRoutes(config.messengerDemo, clients?.service, requireSession));
+  app.use('/api', messengerAccountRoutes(config.messenger, clients?.service, requireSession));
   app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
   app.use('/api', ...sharedApi);
@@ -154,7 +154,7 @@ export function createApp(config = readConfig()) {
 
   app.get('/', (req, res) => file(res, 'index.html'));
   app.get('/sign-in', (req, res) => file(res, 'sign-in.html'));
-  if (config.messengerDemo) app.get('/messenger/link', (_req,res) => {
+  if (config.messenger) app.get('/messenger/link', (_req,res) => {
     res.set('Cache-Control', 'no-store');
     file(res, 'messenger-link.html');
   });
