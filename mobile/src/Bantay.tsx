@@ -251,7 +251,10 @@ export function Bantay(props: Props) {
                 value={question} onChangeText={setQuestion} />
               <Button label="Send" disabled={busy || picking || !question.trim()} onPress={() => void send(question)} />
             </View>
-            {messenger && !draft && <Button label="Open Messenger" tone="quiet" onPress={() => follow(messenger)} />}
+            {messenger && !draft && <View style={s.row}>
+              <Button label="Connect Messenger" tone="quiet" onPress={() => Linking.openURL(origin + '/messenger/link').catch(error => setError(errorText(error)))} />
+              <Button label="Open Messenger" tone="quiet" onPress={() => follow(messenger)} />
+            </View>}
           </View>}
         </View>
       </SafeAreaView>

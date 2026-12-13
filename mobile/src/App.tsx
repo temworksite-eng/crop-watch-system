@@ -1,3 +1,4 @@
+import { workspaceTools } from '../../public/assets/cropwatch-tools.js';
 import { Text, bundledFonts } from './Typography';
 import { useFonts } from 'expo-font';
 import { BulletinBoard } from './Bulletins';
@@ -249,6 +250,11 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     }
   }
   function openConversationTool(href: string) {
+    const task = href.match(/^\/open\?task=([a-z]+)$/)?.[1];
+    if (task) {
+      const tool = workspaceTools(profile.role).find(([key]) => key === task);
+      if (tool) return openConversationTool(tool[2]);
+    }
     const [, incident] = href.match(/^\/incidents\/([a-f\d-]{36})(?:#case-actions)?$/i) || [];
     if (incident) return openCase(incident);
     if (href === '/farmer/report') return createDraft();
@@ -262,7 +268,9 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     if (href === '/notifications') return show({name:'inbox'});
     if (href === '/conversations') return show({name:'conversations'});
     if (href === '/' + profile.role) return show({name:'home'});
-    if (href === '/support') void Linking.openURL(origin + href).catch(error => setMessage(errorText(error)));
+    if (href === '/support' || href === '/messenger/link' || href.startsWith('/open?task=') || href.startsWith('/knowledge/')) {
+      void Linking.openURL(origin + href).catch(error => setMessage(errorText(error)));
+    }
   }
   useEffect(() => {
     const open = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));

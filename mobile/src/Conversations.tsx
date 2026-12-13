@@ -14,14 +14,13 @@ import { Icon } from './Icons';
 import { cleanTemp } from './PhotoTools';
 import { uploadFile } from './sync';
 import { useDictation } from './VoiceNote';
-import { groupMessages } from '../../public/assets/message-groups.js';
 import { Text, TextInput } from './Typography';
-import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, roleName, errorText, s, useResource } from './ui';
+import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, roleName, errorText, s, useResource } from './ui';
 
 type Kind = 'message' | 'question' | 'update';
 type Conversation = {
   preview: string; unread: number; avatar_updated_at?: string; farmer_id: string | null;
-  person?: string; thread_ids?: string[]; participant_role?: Profile['role'] | 'messenger'; page_picture?: boolean;
+  access_version?: string; office?: boolean; person?: string; thread_ids?: string[]; participant_role?: Profile['role'] | 'messenger' | 'office'; page_picture?: boolean;
   id: string; subject: string; farmer_name: string; updated_at: string;
   technician_id: string | null; technician_name: string | null;
   incident_id: string | null; reference_number: string | null; crop: string | null;
@@ -29,7 +28,7 @@ type Conversation = {
 };
 type Entry = {
   id: string; sender_id: string | null; sender_name: string | null; body: string; kind: Kind;
-  sender_role: Profile['role'] | 'messenger'; ordinal: number; outgoing?: boolean; conversation_id?: string; messenger_state?: string; sent_at: string; photo_name: string | null;
+  sender_role: Profile['role'] | 'messenger' | 'bantay'; assistant_path?: string; ordinal: number; outgoing?: boolean; conversation_id?: string; messenger_state?: string; sent_at: string; photo_name: string | null;
 };
 type Thread = {
   conversation: Conversation; messages: Entry[]; more: boolean;
@@ -51,7 +50,7 @@ const receipts: Record<string,string> = {sent:'Accepted by Meta', delivered:'Del
   read:'Read on Messenger', restricted:'Messenger restricted', failed:'Messenger send failed',
   uncertain:'Delivery unknown', pending:'Queued', sending:'Sending'};
 
-function useVisibleRefresh(online: boolean, loading: boolean, refresh: () => void, adminOwner?: string) {
+function useVisibleRefresh(online: boolean, loading: boolean, refresh: () => void, owner: string) {
   const latest = useRef(refresh);
   const busy = useRef(loading);
   const pending = useRef(false);
@@ -74,11 +73,11 @@ function useVisibleRefresh(online: boolean, loading: boolean, refresh: () => voi
       else latest.current();
     }
     async function connect() {
-      if (!adminOwner || connection || AppState.currentState !== 'active') return;
+      if (connection || AppState.currentState !== 'active') return;
       const controller = new AbortController();
       connection = controller;
       try {
-        const { access_token } = await getAccess(adminOwner);
+        const { access_token } = await getAccess(owner);
         const response = await streamFetch(apiUrl('/conversations/events'), {
           headers: { Authorization: 'Bearer ' + access_token, Accept: 'text/event-stream' },
           signal: controller.signal, credentials: 'omit', redirect: 'error',
@@ -119,10 +118,11 @@ function useVisibleRefresh(online: boolean, loading: boolean, refresh: () => voi
     });
     void connect();
     return () => { clearInterval(timer); subscription.remove(); disconnect(); pending.current = false; };
-  }, [online, adminOwner]);
+  }, [online, owner]);
 }
 const participant = (item: Conversation, profile: Profile) =>
-  profile.role === 'farmer' ? item.technician_name || 'Agriculture office' : item.farmer_name;
+  item.participant_role === 'office' ? 'Agriculture office'
+    : profile.role === 'farmer' ? item.technician_name || 'Agriculture office' : item.farmer_name;
 
 function Avatar({item,profile}: {item:Conversation;profile:Profile}) {
   const id = profile.role === 'farmer' ? item.technician_id : item.farmer_id;
@@ -131,6 +131,9 @@ function Avatar({item,profile}: {item:Conversation;profile:Profile}) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [avatar, item.avatar_updated_at]);
   const token = useResource(async () => avatar ? (await getAccess(profile.id)).access_token : null, [profile.id, avatar, item.avatar_updated_at]);
+  if (item.participant_role === 'office') {
+    return <Image source={require('../assets/brand.png')} style={{width:44,height:44,borderRadius:22}} />;
+  }
   const initials = participant(item,profile).split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
   return <View style={{width:44,height:44,borderRadius:22,justifyContent:'center',alignItems:'center',backgroundColor:colors.sage,overflow:'hidden'}}>
     <Text style={s.label}>{initials}</Text>
@@ -158,23 +161,23 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
     if (incident) params.set('incident', incident);
     return api<{ items: Conversation[]; more: boolean }>(profile.id, inboxPath('/conversations', admin, params), { signal });
   }, [profile.id, online, incident, page, query, filter], true);
-  useVisibleRefresh(online, data.loading, data.refresh, admin ? profile.id : undefined);
+  useVisibleRefresh(online, data.loading, data.refresh, profile.id);
   if (!online) return <Page><Title title="Conversations" /><Message text="Connect to open Conversations." /></Page>;
   return <Page>
-    {(!admin || incident) && <Title title={incident ? 'Report conversations' : 'Conversations'} />}
-    {!admin && <ActionGrid>
-      {profile.role === 'farmer' && !incident && <Button label="New conversation" icon="add" onPress={start} />}
-      <Button label="Refresh" tone="secondary" onPress={data.refresh} disabled={data.loading} />
-    </ActionGrid>}
-    <TextInput placeholder={t("Search conversations")} accessibilityLabel={t("Search conversations")} value={text} onChangeText={setText}
-      maxLength={80} style={[s.text,{paddingHorizontal:16,backgroundColor:colors.white,borderRadius:24,minHeight:48}]} />
+    {incident && <Title title="Report conversations" />}
+    <View style={s.row}>
+      <TextInput placeholder={t("Search conversations")} accessibilityLabel={t("Search conversations")} value={text} onChangeText={setText}
+        maxLength={80} style={[s.text,{flex:1,paddingHorizontal:16,backgroundColor:colors.white,borderRadius:24,minHeight:48}]} />
+      {profile.role === 'farmer' && !incident && <Pressable accessibilityRole="button" accessibilityLabel={t("New conversation")}
+        onPress={start} style={{padding:12,borderRadius:24,backgroundColor:colors.white}}><Icon name="add" /></Pressable>}
+    </View>
     <View style={s.row}>
       {['All','Unread','Reports'].map(label => <Button key={label} label={label} selected={filter===label.toLowerCase()}
         onPress={() => { setPage(1); setFilter(label.toLowerCase()); }} tone={filter===label.toLowerCase()?'primary':'quiet'} />)}
     </View>
     {data.loading && !data.data && <Skeleton label="Loading conversations…" />}
     <Message text={data.error} error />
-    {admin && data.error && <Button label="Retry" tone="secondary" onPress={data.refresh} />}
+    {data.error && <Button label="Retry" tone="secondary" onPress={data.refresh} />}
     {data.data?.items.length === 0 && <Message text="There are no conversations here yet." />}
     {data.data?.items.map(item => <ConversationRow key={item.id} profile={profile} item={item} open={open} />)}
     <ActionGrid>
@@ -190,10 +193,13 @@ function ConversationRow({ profile, item, open }: Pick<ProfileProps, 'profile'> 
   return <Pressable accessibilityRole="button" onPress={() => open(item.id)} style={[s.card, { flexDirection: 'row', alignItems: 'center', minHeight: 64 }]}>
     <Avatar item={item} profile={profile} />
     <View style={{ flex: 1, gap: 2 }}>
-      <Text numberOfLines={1} style={s.label}>{profile.role === 'farmer' && !item.technician_name ? t('Agriculture office') : participant(item,profile)}</Text>
-      {profile.role !== 'administrator' && <Text numberOfLines={1} style={s.text}>{item.subject}</Text>}
-      <Text numberOfLines={1} style={item.unread ? s.label : s.muted}>{item.preview}</Text>
-      <Text style={s.muted}>{item.reference_number || (item.draft_key ? t('Draft awaiting farmer review') + ' · ' : '')} {dateText(item.updated_at)}</Text>
+      <View style={[s.row,{flexWrap:'nowrap'}]}>
+        <Text numberOfLines={1} style={[s.label,{flex:1}]}>{item.participant_role === 'office' ? t('Agriculture office') : participant(item,profile)}</Text>
+        <Text style={[s.muted,{fontSize:12}]}>{dateText(item.updated_at,dateText(Date.now())===dateText(item.updated_at)?'time':'date')}</Text>
+      </View>
+      <Text numberOfLines={1} style={item.unread ? s.label : s.muted}>
+        {item.reference_number ? item.reference_number+' · ' : ''}{item.preview || (item.draft_key ? t('Draft awaiting farmer review') : t('New conversation'))}
+      </Text>
     </View>
     {item.unread > 0 ? <Text accessibilityLabel={t('{count} unread', { count: item.unread })} style={{backgroundColor:colors.forest,
       borderRadius:15,color:colors.white,paddingHorizontal:9,paddingVertical:4}}>{item.unread}</Text> : <Icon name="next" size={18} />}
@@ -215,7 +221,6 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const dateText = useDates();
   const admin = profile.role === 'administrator';
   const path = pathFor(id);
-  const [details, setDetails] = useState(false);
   const [assignment, setAssignment] = useState<{reference: string}>();
   const [receipt, setReceipt] = useState('');
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -223,19 +228,25 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const lastRead = useRef<string | undefined>(undefined);
   const latest = useRef<Thread | undefined>(undefined);
   const data = useResource(async signal => {
-    if (!online) { latest.current=undefined; return; }
+    if (!online) { latest.current=undefined; setHistory(undefined); return; }
     try {
       const result = await api<Thread>(profile.id, inboxPath(path, admin, new URLSearchParams({tools:'1'})), {signal});
       if (signal.aborted) return;
       const old = latest.current;
-      if (old && old.conversation.person === result.conversation.person && result.more) {
+      const audienceChanged = old && (result.conversation.person !== old.conversation.person
+        || result.conversation.farmer_id !== old.conversation.farmer_id
+        || result.conversation.technician_id !== old.conversation.technician_id
+        || result.conversation.access_version !== old.conversation.access_version
+        || old.conversation.thread_ids?.some(thread => !result.conversation.thread_ids?.includes(thread)));
+      if (audienceChanged) setHistory(undefined);
+      else if (old && result.more) {
         const known = new Set(old.messages.map(entry => entry.ordinal));
         if (result.messages.some(entry => known.has(entry.ordinal))) {
           const byOrdinal = new Map([...old.messages, ...result.messages].map(entry => [entry.ordinal, entry]));
-          result.messages = [...byOrdinal.values()].sort(admin ? orderMessages : (a,b) => a.ordinal - b.ordinal);
+          result.messages = [...byOrdinal.values()].sort(orderMessages);
           result.more = old.more;
         } else setHistory(undefined);
-      } else if (old && result.conversation.person !== old.conversation.person) setHistory(undefined);
+      }
       latest.current = result;
       return result;
     } catch (e) {
@@ -250,7 +261,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const [draftBusy, setDraftBusy] = useState(false);
   const t = useCopy();
   const current = online ? data.data : undefined;
-  useVisibleRefresh(online, data.loading || loadingEarlier, data.refresh, admin ? profile.id : undefined);
+  useVisibleRefresh(online, data.loading || loadingEarlier, data.refresh, profile.id);
   const newest = current?.messages.reduce((latest, entry) => Math.max(latest, entry.ordinal), 0).toString();
   function markRead() {
     if (!newest || lastRead.current === newest || AppState.currentState !== 'active') return;
@@ -260,7 +271,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
       api(profile.id, '/notifications/read', { method: 'POST', body: { conversationId } })))
       .catch(() => { lastRead.current = undefined; });
   }
-  useEffect(() => { if (nearEnd.current && !details) markRead(); },[newest, details]);
+  useEffect(() => { if (nearEnd.current) markRead(); },[newest]);
   function refresh() {
     setFeedback('');
     data.refresh();
@@ -273,8 +284,10 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     setFeedback('');
     try {
       const params = new URLSearchParams({ before: first.id });
-      if (admin) params.set('ordinal', String(first.ordinal));
+      params.set('ordinal', String(first.ordinal));
       const result = await api<Thread>(profile.id, inboxPath(path, admin, params));
+      if (current !== latest.current || result.conversation.person !== current.conversation.person
+          || result.conversation.access_version !== current.conversation.access_version) { refresh(); return; }
       setHistory({ messages: [...result.messages, ...(history?.messages || [])], more: result.more });
     } catch (error) {
       setFeedback(errorText(error));
@@ -288,45 +301,27 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   </Page>;
   const item = current.conversation;
   const byOrdinal = new Map([...(history?.messages || []), ...current.messages].map(entry => [entry.ordinal, entry]));
-  const messages = [...byOrdinal.values()].sort(admin ? orderMessages : (a,b) => a.ordinal - b.ordinal);
-  const groups = admin ? messages.map(entry => ({ day: dateText(entry.sent_at), entries: [entry] })) : groupMessages(messages, dateText);
-  const contactRole = item.participant_role === 'technician' ? 'Technician'
+  const messages = [...byOrdinal.values()].sort(orderMessages);
+  const contactRole = !item.participant_role
+    ? (profile.role === 'farmer' ? (item.technician_name ? 'Technician' : 'CropWatch') : 'Farmer')
+    : item.participant_role === 'office' ? 'CropWatch'
+    : item.participant_role === 'technician' ? 'Technician'
     : item.participant_role && item.participant_role !== 'messenger' ? roleName[item.participant_role] : 'Messenger';
+  const showReport = (profile.role !== 'technician' || current.tools?.assigned) && !!item.incident_id && !current.tools?.actions.some(action => action.href?.startsWith('/incidents/'+item.incident_id));
+  const showDraft = profile.role==='farmer' && !!item.draft_key;
   return <View style={{flex:1,backgroundColor:colors.white}}>
     <View style={[s.row,{paddingLeft:12,paddingRight:68,paddingVertical:8,minHeight:64,borderBottomWidth:1,borderColor:colors.line}]}>
       <Avatar item={item} profile={profile} />
-      {admin ? <><View style={{flex:1}}>
-        <Text style={s.label} numberOfLines={1}>{participant(item,profile)}</Text>
+      <View style={{flex:1}}>
+        <Text style={s.label} numberOfLines={1}>{item.participant_role === 'office' ? t('Agriculture office') : participant(item,profile)}</Text>
         <Text style={s.muted}>{t(contactRole)}</Text>
-      </View>{current.tools?.canAssign && <Button label="Assign technician" tone="quiet"
-        onPress={() => setAssignment({reference:''})} />}</> : <><Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={{flex:1}}
-        accessibilityLabel={t("Conversation details")} onPress={() => setDetails(!details)}>
-        <Text style={s.label} numberOfLines={1}>{profile.role === 'farmer' && !item.technician_name ? t('Agriculture office') : participant(item,profile)}</Text>
-        <Text style={s.muted} numberOfLines={1}>{item.subject}</Text>
-      </Pressable>
-      <Button label={details?'Chat':'Details'} tone="quiet" onPress={() => setDetails(!details)} /></>}
+      </View>
+      {admin && current.tools?.canAssign && <Pressable accessibilityRole="button" accessibilityLabel={t('Assign technician')}
+        style={{padding:12,borderRadius:24,backgroundColor:colors.sage}} onPress={() => setAssignment({reference:''})}>
+        <Icon name="reports" />
+      </Pressable>}
     </View>
-    {details ? <Page>
-    <Card title="Report details">
-      {item.incident_id ? <>
-        <Text style={s.label}>{item.reference_number} · {item.crop && t(item.crop)}</Text>
-        {item.status && <StatusPill status={item.status} />}
-        <Button label="View report" tone="secondary" onPress={() => openCase(item.incident_id!)} />
-      </> : item.draft_key ? <>
-        <Text style={s.muted}>{t('Draft awaiting farmer review')}</Text>
-        {profile.role === 'farmer' && <Button label="Review report draft" disabled={draftBusy || data.loading} onPress={async () => {
-          setFeedback(''); setDraftBusy(true);
-          try { await openDraft(item.draft_key!); }
-          catch (error) { setFeedback(errorText(error)); }
-          finally { setDraftBusy(false); }
-        }} />}
-      </> : <Text style={s.muted}>{t('No linked report')}</Text>}
-      {profile.role !== 'farmer' && <Text style={s.muted}>{t('Assigned technician')} · {item.technician_name || t('Unassigned')}</Text>}
-    </Card>
-    <Button label="Refresh" tone="secondary" onPress={refresh} disabled={data.loading || loadingEarlier} />
-    {messages.filter(entry => entry.photo_name).map(entry =>
-      <ConversationPhoto key={entry.id} owner={profile.id} path={path + '/photos/' + entry.id} name={entry.photo_name!} />)}
-    </Page> : <ScrollView ref={list} style={{flex:1}} contentContainerStyle={{padding:12,gap:8}} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={list} style={{flex:1}} contentContainerStyle={{padding:12,gap:8}} keyboardShouldPersistTaps="handled"
       maintainVisibleContentPosition={{minIndexForVisible:0}} automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
       onContentSizeChange={() => { if (nearEnd.current) list.current?.scrollToEnd({animated:false}); }}
       onScroll={({ nativeEvent:e }) => {
@@ -334,45 +329,53 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         if (nearEnd.current) markRead();
       }}>
       {(history?.more ?? current.more) && <Button label="Load earlier messages" tone="secondary" onPress={more} disabled={data.loading || loadingEarlier} />}
-      {groups.map(({ day, entries }, index) =>
-        <View key={entries[0].ordinal} style={{gap:8}}>
-          {day !== groups[index - 1]?.day && <Text style={[s.muted,{textAlign:'center'}]}>{day}</Text>}
-          <ConversationMessage owner={profile.id} path={path} entries={entries} admin={admin} />
+      {messages.map((entry,index) =>
+        <View key={entry.ordinal} style={{gap:8}}>
+          {(!index || dateText(entry.sent_at) !== dateText(messages[index-1].sent_at)) &&
+            <Text style={[s.muted,{textAlign:'center'}]}>{dateText(entry.sent_at)}</Text>}
+          <ConversationMessage owner={profile.id} path={path} entry={entry} admin={admin} openTool={openTool} />
         </View>)}
-    </ScrollView>}
+    </ScrollView>
     <Message text={feedback} error />
     <Message text={receipt} />
-    {!details && !!current.tools?.actions.length && <ScrollView horizontal keyboardShouldPersistTaps="handled"
+    {(showReport || showDraft || !!current.tools?.actions.length) && <ScrollView horizontal keyboardShouldPersistTaps="handled"
       style={{flexGrow:0}} contentContainerStyle={{gap:6,paddingHorizontal:12,paddingVertical:4}}>
-      {current.tools.actions.map(action => <Button key={action.href || action.action} label={action.label} tone="quiet"
+      {showReport && <Button label={item.reference_number || 'View report'} tone="quiet" onPress={() => openCase(item.incident_id!)} />}
+      {showDraft && <Button label="Review report draft" disabled={draftBusy || data.loading} onPress={async () => {
+        setFeedback(''); setDraftBusy(true);
+        try { await openDraft(item.draft_key!); }
+        catch (error) { setFeedback(errorText(error)); }
+        finally { setDraftBusy(false); }
+      }} />}
+      {current.tools?.actions.map(action => <Button key={action.href || action.action} label={action.label} tone="quiet"
         onPress={() => action.href ? openTool(action.href) : setAssignment({reference:current.tools?.reference || ''})} />)}
     </ScrollView>}
     {assignment && <AssignTechnician owner={profile.id} path={path} initialReference={assignment.reference}
       close={() => setAssignment(undefined)} saved={message => { setAssignment(undefined); setReceipt(message); refresh(); }} />}
-    <View style={details ? {display:'none'} : undefined}>
-      <Composer key={item.person || id} profile={profile} online={online} id={id} person={item.person} onSent={() => { nearEnd.current=true; refresh(); }} />
-    </View>
+    <Composer office={item.office} key={[item.person || id,item.farmer_id,item.technician_id].join(':')} profile={profile} online={online} id={id} person={item.person} onSent={() => { nearEnd.current=true; refresh(); }} />
   </View>;
 }
 
-function ConversationMessage({ owner, path, entries, admin }: { owner: string; path: string; entries: Entry[]; admin: boolean }) {
+function ConversationMessage({ owner, path, entry, admin, openTool }: {
+  owner: string; path: string; entry: Entry; admin: boolean; openTool: (href:string) => void;
+}) {
   const dateText = useDates();
   const t = useCopy();
-  const sender = entries[0];
-  const mine = sender.outgoing ?? sender.sender_id === owner;
+  const mine = entry.outgoing ?? entry.sender_id === owner;
   const color = mine ? colors.white : colors.ink;
   return <View style={{ alignSelf:mine ? 'flex-end' : 'flex-start', maxWidth:'84%', minWidth:'35%', padding:11,
     gap:3, borderRadius:18, borderBottomLeftRadius:mine?18:4, borderBottomRightRadius:mine?4:18,
     backgroundColor: mine ? colors.forest : colors.canvas }}>
-    {!admin && <Text style={{color,fontSize:12,fontWeight:'700'}}>{sender.sender_name || t('CropWatch participant')} · {t(sender.sender_role === 'messenger' ? 'Messenger' : roleName[sender.sender_role])}</Text>}
-    {entries.map(entry => <View key={entry.id} style={{gap:3}}>
-      {entry.kind !== 'message' && <Text style={[s.label,{color}]}>{t(kindLabels[entry.kind])}</Text>}
-      {!!entry.body && <Text selectable style={[s.text,{color}]}>{entry.body}</Text>}
-      {!!entry.photo_name && <ConversationPhoto owner={owner} path={inboxPath((entry.conversation_id ? pathFor(entry.conversation_id) : path) + '/photos/' + encodeURIComponent(entry.id), admin)} name={entry.photo_name} />}
-      {!!entry.messenger_state && !!receipts[entry.messenger_state] &&
+    {entry.sender_role === 'bantay' && <Text style={{color,fontSize:12,fontWeight:'700'}}>Bantay</Text>}
+    {entry.kind !== 'message' && <Text style={[s.label,{color}]}>{t(kindLabels[entry.kind])}</Text>}
+    {!!entry.body && <Text selectable style={[s.text,{color}]}>{entry.body}</Text>}
+    {!!entry.photo_name && <ConversationPhoto owner={owner} path={inboxPath((entry.conversation_id ? pathFor(entry.conversation_id) : path) + '/photos/' + encodeURIComponent(entry.id), admin)} name={entry.photo_name} />}
+    {!!entry.messenger_state && !!receipts[entry.messenger_state] &&
         <Text style={{color,fontSize:12}}>{t(receipts[entry.messenger_state])}</Text>}
-    </View>)}
-    <Text style={{color,fontSize:12}}>{dateText(entries.at(-1)?.sent_at, 'time')}</Text>
+    {!!entry.assistant_path && <Pressable accessibilityRole="link" onPress={() => openTool(entry.assistant_path!)}>
+      <Text style={{color,textDecorationLine:'underline',paddingVertical:6}}>{t('Open CropWatch')}</Text>
+    </Pressable>}
+    <Text style={{color,fontSize:12,alignSelf:'flex-end'}}>{dateText(entry.sent_at, 'time')}</Text>
   </View>;
 }
 
@@ -386,8 +389,8 @@ function ConversationPhoto({ owner, path, name }: { owner: string; path: string;
       : <Text style={s.muted}>{name}</Text>;
 }
 
-function Composer({ profile, online, id, person, starting = false, onSent }: ProfileProps & {
-  id: string; person?: string; starting?: boolean; onSent: () => void;
+function Composer({ profile, online, id, person, office, starting = false, onSent }: ProfileProps & {
+  id: string; person?: string; office?: boolean; starting?: boolean; onSent: () => void;
 }) {
   const t = useCopy();
   const [subject, setSubject] = useState('');
@@ -476,6 +479,10 @@ function Composer({ profile, online, id, person, starting = false, onSent }: Pro
   const controls = <>
     <Message text={message} error />
     <Message text={dictation.message} />
+    {office && !text && !photo && !dictating && <View style={[s.row,{gap:4}]}>
+      <Button label="Ask Bantay" tone="quiet" disabled={!editing} onPress={() => setText('Bantay, ')} />
+      <Button label="Talk to staff" tone="quiet" disabled={!editing} onPress={() => setText('office')} />
+    </View>}
     {photo && <View style={s.row}>
       <Text numberOfLines={1} style={[s.muted,{flex:1}]}>{photo.name}</Text>
       <Button label="Remove" tone="quiet" onPress={() => setAttachment()} disabled={!editing} />
