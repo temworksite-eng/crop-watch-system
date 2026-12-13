@@ -10,7 +10,7 @@ export const asksStatus = /\b(?:cw-\d{1,12}|status|progress|pending|unassigned|n
 
 export function language(text, fallback = 'en') {
   const bisaya = /\b(asa|unsa|unsaon|humay|akong|imong|ug|kahimtang|tabang|palihog|karon|gahapon|bisaya|cebuano|nagdalag|nanilaw|paghimo|tanom|kanus\w*|ngano|gusto ko mo|magreport ko|mopasa|magtaho|taho|daot|gilaya|sakit sa|naay|adunay|maayong)\b/gi;
-  const filipino = /\b(saan|paano|palay|mag[- ]?ulat|po|opo|aking|anong|bakit|kalagayan|tagalog|filipino|kailan|ngayon|kahapon|naninilaw|nalalanta|tanong|pananim|magsasaka|gusto kong|nais kong|mangyari|kailangan|ninyo|inyong|inyon?)\b/gi;
+  const filipino = /\b(saan|paano|palay|magandang|tulong|mag[- ]?ulat|po|opo|aking|anong|bakit|kalagayan|tagalog|filipino|kailan|ngayon|kahapon|naninilaw|nalalanta|tanong|pananim|magsasaka|gusto kong|nais kong|mangyari|kailangan|ninyo|inyong|inyon?)\b/gi;
   const explicit = text.match(/(?:reply in|respond in|sagot sa|tubag sa|in) (cebuano|bisaya|filipino|tagalog|english)\b/i)?.[1]?.toLowerCase();
   if (explicit) return explicit === 'english' ? 'en' : ['bisaya','cebuano'].includes(explicit) ? 'ceb' : 'fil';
   const ceb = (text.match(bisaya) || []).length;
