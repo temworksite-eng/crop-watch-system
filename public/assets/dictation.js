@@ -1,4 +1,4 @@
-import { icon } from './ui.js';
+import { icon, confirmAction } from './ui.js';
 import { automaticDictationAvailable, recordDictation, recordingType } from './dictation-recording.js';
 
 function reportLocale(language) {
@@ -8,7 +8,7 @@ function reportLocale(language) {
   return 'en-PH';
 }
 
-export function mountDictation(slot, status, description, { message = false, onActiveChange } = {}) {
+export function mountDictation(slot, status, description, { message = false, compact = false, onActiveChange } = {}) {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   const type = recordingType();
   if (!message && !Speech && !type) return () => {};
@@ -20,12 +20,12 @@ export function mountDictation(slot, status, description, { message = false, onA
   let automatic = false;
   let active, timer;
   const disclosure = 'Automatic dictation sends your recording to ElevenLabs for transcription.';
-  description.form?.addEventListener('reset', () => { status.textContent = automatic ? disclosure : ''; });
+  description.form?.addEventListener('reset', () => { status.textContent = automatic && !compact ? disclosure : ''; });
   if (type) void automaticDictationAvailable().then(enabled => {
     automatic = enabled;
     if (enabled) {
       button.hidden = false;
-      if (!active && !status.textContent) status.textContent = disclosure;
+      if (!compact && !active && !status.textContent) status.textContent = disclosure;
     }
   }).catch(() => undefined);
 
@@ -50,7 +50,7 @@ export function mountDictation(slot, status, description, { message = false, onA
     const current = active;
     idle();
     current.abort();
-    status.textContent = automatic ? disclosure : '';
+    status.textContent = automatic && !compact ? disclosure : '';
   }
   function visibility() { if (document.hidden) cancel(); }
   function finish(text) {
@@ -63,7 +63,7 @@ export function mountDictation(slot, status, description, { message = false, onA
     }
     description.value = combined;
     description.dispatchEvent(new Event('input', { bubbles: true }));
-    status.textContent = 'Review or edit the dictated words before submitting.';
+    status.textContent = compact ? '' : 'Review or edit the dictated words before submitting.';
     description.focus();
   }
   function startBrowserSpeech() {
@@ -91,10 +91,15 @@ export function mountDictation(slot, status, description, { message = false, onA
     status.textContent = 'Listening…';
   }
   label(false);
-  button.onclick = () => {
+  let disclosed = false;
+  button.onclick = async () => {
     if (active) { active.stop(); return; }
     try {
       if (automatic && navigator.onLine) {
+        if (compact && !disclosed) {
+          if (!await confirmAction('Dictate message', disclosure, 'Continue')) return;
+          disclosed = true;
+        }
         const recording = recordDictation(type, {
           onRecording() { status.textContent = 'Recording… Tap again to transcribe.'; },
           onProcessing() {

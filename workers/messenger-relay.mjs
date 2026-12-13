@@ -43,6 +43,18 @@ async function readBody(request) {
   return raw.subarray(0, length);
 }
 
+async function wakeInbox(secret) {
+  const time = String(Date.now());
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, encoder.encode('wake:' + time));
+  const signature = Array.from(new Uint8Array(mac), byte => byte.toString(16).padStart(2, '0')).join('');
+  const response = await fetch('https://cropwatch-caraga.onrender.com/webhooks/messenger/wake', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25_000),
+    headers: { 'X-CropWatch-Time': time, 'X-CropWatch-Signature': signature },
+  });
+  await response.body?.cancel();
+}
+
 async function receive(request, env, ctx) {
   const secret = env.CROPWATCH_META_APP_SECRET;
   const page = env.CROPWATCH_META_PAGE_ID;
@@ -82,32 +94,62 @@ async function receive(request, env, ctx) {
   ]);
   console.info('Accepted a signed CropWatch Messenger Page event');
   // A signed event can wake the Free Render web service while this reply returns to Meta.
-  ctx.waitUntil(fetch('https://cropwatch-caraga.onrender.com/healthz', {
-    redirect: 'manual', signal: AbortSignal.timeout(25_000),
-  }).then(response => response.body?.cancel()).catch(() => undefined));
+  ctx.waitUntil(wakeInbox(env.CROPWATCH_MESSENGER_RELAY_TOKEN).catch(() => undefined));
   return new Response('OK', { headers });
 }
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
+async function senderProfile(request, env) {
+  const raw = await readBody(request);
+  if (raw instanceof Response) return raw;
+  let id;
+  try { id = JSON.parse(new TextDecoder().decode(raw)).id; } catch { return json({}, 400); }
+  if (!pagePattern.test(id ?? '') || typeof id !== 'string') return json({}, 400);
+  const response = await fetch(graph + '/' + id + '?fields=first_name,last_name,profile_pic', {
+    headers: { Authorization: 'Bearer ' + env.CROPWATCH_META_PAGE_TOKEN },
+    redirect: 'error', signal: AbortSignal.timeout(2500),
+  });
+  if (!response.ok) return json({}, 404);
+  const { first_name, last_name, profile_pic } = await response.json();
+  return json({ first_name, last_name, profile_pic });
+}
+
 async function sendReply(request, env) {
-  if (!env.CROPWATCH_META_PAGE_TOKEN) return json({ error: 'Page token is unset' }, 503);
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
-  let input;
-  try { input = JSON.parse(new TextDecoder().decode(body)); }
-  catch { return json({ error: 'Invalid JSON' }, 400); }
-  const id = input?.recipient?.id;
-  const message = input?.message;
-  if (typeof id !== 'string' || !pagePattern.test(id) || input.messaging_type !== 'RESPONSE'
-      || typeof message?.text !== 'string' || message.text.length > 2000
-      || !pagePattern.test(env.CROPWATCH_META_PAGE_ID ?? '')) {
-    return json({ error: 'Invalid Messenger reply' }, 400);
+  if (!env.CROPWATCH_META_PAGE_TOKEN || !pagePattern.test(env.CROPWATCH_META_PAGE_ID ?? '')) return json({}, 503);
+  const auth = { Authorization: 'Bearer ' + env.CROPWATCH_META_PAGE_TOKEN };
+  const invalid = () => json({ error: 'Invalid Messenger reply' }, 400);
+  let body;
+  if (request.headers.get('Content-Type')?.startsWith('multipart/form-data;')) {
+    const size = Number(request.headers.get('content-length'));
+    if (!size || size > 8 * 1024 ** 2) return invalid();
+    let id, file;
+    try {
+      const form = await request.formData();
+      id = JSON.parse(form.get('recipient')).id;
+      file = form.get('filedata');
+    } catch { return invalid(); }
+    if (typeof id !== 'string' || !pagePattern.test(id) || file?.type !== 'image/jpeg' || !file.size) return invalid();
+    body = new FormData();
+    body.set('recipient', JSON.stringify({ id }));
+    body.set('messaging_type', 'RESPONSE');
+    body.set('message', JSON.stringify({ attachment: { type: 'image', payload: { is_reusable: false } } }));
+    body.set('filedata', file, 'photo.jpg');
+  } else {
+    const raw = await readBody(request);
+    if (raw instanceof Response) return raw;
+    let input;
+    try { input = JSON.parse(new TextDecoder().decode(raw)); } catch { return invalid(); }
+    const id = input?.recipient?.id;
+    const message = input?.message;
+    if (typeof id !== 'string' || !pagePattern.test(id) || input.messaging_type !== 'RESPONSE'
+        || typeof message?.text !== 'string' || Array.from(message.text).length > 2000) return invalid();
+    auth['Content-Type'] = 'application/json';
+    body = JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message });
   }
   const response = await fetch(graph + '/' + env.CROPWATCH_META_PAGE_ID + '/messages', {
     method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(6500),
-    headers: { Authorization: 'Bearer ' + env.CROPWATCH_META_PAGE_TOKEN, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message }),
+    headers: auth, body,
   });
   if (response.status >= 300 && response.status < 400) return json({ error: 'Unexpected Meta redirect' }, 502);
   if (response.ok) console.info('Meta accepted a CropWatch Messenger reply');
@@ -178,6 +220,7 @@ async function relay(request, url, env) {
     await env.MESSENGER_EVENTS.prepare('DELETE FROM webhook_events WHERE id = ?').bind(id).run();
     return json({ ok: true });
   }
+  if (url.pathname === relayPrefix + 'profile' && request.method === 'POST') return senderProfile(request, env);
   if (url.pathname === relayPrefix + 'send' && request.method === 'POST') return sendReply(request, env);
   return json({ error: 'Not found' }, 404);
 }

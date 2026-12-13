@@ -18,7 +18,7 @@ import { incidentRoutes, readCase } from './routes/incidents.js';
 import { resumableMediaRoutes } from './routes/resumable-media.js';
 import { mediaRoutes } from './routes/media.js';
 import { draftRoutes, mobileRoutes } from './routes/mobile.js';
-import { conversationRoutes } from './routes/conversations.js';
+import { conversationRoutes, inboxEvents } from './routes/conversations.js';
 import { workspaceReturn } from './routes/workspace-return.js';
 import { fieldRoutes } from './routes/field-tools.js';
 import { dictationRoutes } from './routes/dictation.js';
@@ -79,8 +79,15 @@ export function createApp(config = readConfig()) {
   }));
   app.use(cookieParser(signingKey));
   app.use(auth.callbacks);
-  app.use('/webhooks/messenger', messengerWebhook(config.messengerDemo, clients?.service));
-  app.locals.startMessengerDelivery = () => runMessengerDelivery(config.messengerDemo, config.origin, clients?.service);
+  const events = inboxEvents();
+  const meta = config.messengerDemo;
+  const deliver = () => app.locals.delivery?.wake?.();
+  app.use('/webhooks/messenger', messengerWebhook(meta, clients?.service, events.notify, deliver));
+  app.locals.startMessengerDelivery = () => {
+    const stop = runMessengerDelivery(meta, config.origin, clients?.service, events.notify);
+    app.locals.delivery = stop;
+    return stop;
+  };
   app.get('/manifest.webmanifest', (_req,res) => {
     res.type('application/manifest+json');
     file(res,'manifest.webmanifest');
@@ -120,7 +127,7 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
-    conversationRoutes(clients, requireSession), bantayRoutes(config.bantayAi, clients?.service, requireSession),
+    conversationRoutes(clients, requireSession, { page: meta?.pageId, events, deliver }), bantayRoutes(config.bantayAi, clients?.service, requireSession),
     fieldRoutes(config, requireSession, clients),
   ];
   mobile.use(...sharedApi);

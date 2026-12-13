@@ -302,3 +302,18 @@
   .chat-scroll .conversation-message { max-width:88% }
   .chat-tool,.chat-filters button { min-height:44px }
 }
+
+/* The administrator sees one row per person and one bubble per message. */
+.admin-chat .chat-directory { padding-top:16px }
+.admin-chat .chat-directory .chat-row { padding:12px 9px; gap:10px }
+.admin-chat .chat-directory .chat-avatar { width:42px; height:42px }
+.admin-chat .chat-snippet { gap:4px; font-size:.92rem }
+.admin-chat .chat-row:has(.chat-stamp b) small { color:var(--chat-green); font-weight:650 }
+.admin-chat .chat-scroll .conversation-thread { gap:7px }
+.admin-chat .chat-scroll .conversation-message { display:flex; flex-wrap:wrap; align-items:end; gap:3px 12px; padding:9px 14px; max-width:min(80%,38rem) }
+.admin-chat .conversation-message [data-message] { min-width:0; flex:1 1 auto }
+.admin-chat .conversation-message time { margin-left:auto; font-size:.69rem; opacity:.8; white-space:nowrap; line-height:1.8 }
+.admin-chat .chat-scroll .conversation-message p { margin:0 }
+.admin-chat .chat-receipt { display:block; font-size:.7rem; margin-top:3px }
+.admin-chat .chat-dictation:not(:empty) { margin:0 0 8px }
+.admin-chat .chat-head h2 { white-space:normal; overflow-wrap:anywhere }

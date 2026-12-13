@@ -80,6 +80,7 @@ export function readConfig(env = process.env) {
   const trustedProxyHops = Number(proxyValue);
   const facebook = ready && env.ENABLE_FACEBOOK_AUTH === '1';
   const messengerDemo = readMessengerDemo(env, ready);
+  if (messengerDemo && env.CROPWATCH_MESSENGER_INBOX === '1') messengerDemo.inbox = true;
   const bantayAi = bantayAiConfig(env);
   if (messengerDemo && env.CROPWATCH_ASSISTED_MESSENGER === '1') {
     Object.assign(messengerDemo, { assisted:true, ai:bantayAi });

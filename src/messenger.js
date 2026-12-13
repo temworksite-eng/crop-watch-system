@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { Router, raw } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { HttpError, mutationData } from './errors.js';
+import { inboxMessage, photoPayload } from './messenger-inbox.js';
 import { assistedEvent } from './assistant/messenger.js';
 import { isUuid } from './validation.js';
 
@@ -58,6 +59,21 @@ async function receive(service, meta, entry, event, now) {
     return;
   }
   if (event.account_linking?.status === 'unlinked') return;
+  // In the human inbox only explicit account controls go through the linking protocol.
+  // Ordinary text (including “help” and “report”) goes straight to the Page inbox.
+  if (meta.inbox) {
+    const control = event.message?.quick_reply?.payload ?? event.postback?.payload;
+    const typed = typeof event.message?.text === 'string' ? event.message.text.trim() : '';
+    const link = !event.message?.attachments?.length && /^(link|menu)$/i.test(typed ?? '');
+    const action = link ? 'link' : control;
+    if (action === 'link' || action === 'unlink' || /^confirm:[a-f0-9-]{36}$/.test(action ?? '')) {
+      const id = event.message?.mid ?? event.postback?.mid;
+      return assistedEvent(service, null, { page: meta.pageId, psid, time: timestamp(time), action, managed: true,
+        text: '', attachments: [], id: validId(id) ? id : createHash('sha256').update(JSON.stringify([psid,time,action])).digest('hex') });
+    }
+    if (!event.message || !validId(event.message.mid) || (!typed && !event.message.attachments?.length)) return;
+    return inboxMessage(service, meta, psid, event.message.mid, timestamp(time), event.message);
+  }
   let action;
   const payload = event.message?.quick_reply?.payload ?? event.postback?.payload;
   if (payload !== undefined || event.referral) {
@@ -87,17 +103,29 @@ function timestamp(time) {
   return new Date(time).toISOString();
 }
 
-async function receivePage(service, meta, payload) {
+async function receivePage(service, meta, payload, notify) {
   if (payload?.object !== 'page' || !Array.isArray(payload.entry)) throw new HttpError(400, 'Expected a Page event.');
   const now = Date.now();
   for (const entry of payload.entry) {
     if (entry?.id !== meta.pageId || !Array.isArray(entry.messaging)) continue;
     for (const event of entry.messaging) await receive(service, meta, entry, event, now);
+    notify?.();
   }
 }
 
-export function messengerWebhook(meta, service) {
+export function messengerWebhook(meta, service, notify, deliver) {
   const router = Router();
+  if (meta?.relay && service) {
+    router.post('/wake', (req, res) => {
+      const time = req.get('x-cropwatch-time');
+      const signature = req.get('x-cropwatch-signature');
+      if (!/^\d{13}$/.test(time ?? '') || Math.abs(Date.now() - Number(time)) > 60_000 ||
+          !/^[a-f0-9]{64}$/.test(signature ?? '') ||
+          !equal(signature, createHmac('sha256', meta.relay.token).update('wake:' + time).digest('hex'))) return res.sendStatus(401);
+      deliver?.();
+      res.sendStatus(204);
+    });
+  }
   if (!meta?.appSecret || !service) return router;
   router.get('/', (req, res) => {
     const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } = req.query;
@@ -112,7 +140,8 @@ export function messengerWebhook(meta, service) {
     if (!equal(signature, expected)) return res.sendStatus(401);
     let payload;
     try { payload = JSON.parse(req.body); } catch { return res.sendStatus(400); }
-    await receivePage(service, meta, payload);
+    await receivePage(service, meta, payload, notify);
+    deliver?.();
     res.sendStatus(200);
   });
   router.use((error, _req, res, _next) => {
@@ -157,7 +186,7 @@ function retrySeconds(header) {
 function relayRequest(meta, path, fetcher, options = {}) {
   return fetcher(meta.relay.url + '/internal/messenger/' + path, {
     ...options, redirect: 'error', signal: AbortSignal.timeout(10_000),
-    headers: { Authorization: 'Bearer ' + meta.relay.token, ...(options.body && { 'Content-Type': 'application/json' }) },
+    headers: { Authorization: 'Bearer ' + meta.relay.token, ...(typeof options.body === 'string' && { 'Content-Type': 'application/json' }) },
   });
 }
 
@@ -167,30 +196,34 @@ async function relayJson(meta, path, fetcher, options) {
   return response.json();
 }
 
-export async function receiveMessengerRelay(meta, service, fetcher = fetch) {
+export async function receiveMessengerRelay(meta, service, fetcher = fetch, notify) {
   const { events } = await relayJson(meta, 'events', fetcher);
   if (!Array.isArray(events) || events.length > 8) throw new Error('Invalid Messenger relay batch.');
   for (const event of events) {
     if (!challengePattern.test(event?.id ?? '') || typeof event.body !== 'string' || Buffer.byteLength(event.body) > 128 * 1024) {
       throw new Error('Invalid Messenger relay event.');
     }
-    await receivePage(service, meta, JSON.parse(event.body));
+    await receivePage(service, meta, JSON.parse(event.body), notify);
     await relayJson(meta, 'ack?id=' + event.id, fetcher, { method: 'POST' });
   }
   return events.length;
 }
 
-async function deliver(meta, origin, job, fetcher) {
+async function deliver(meta, origin, job, fetcher, service) {
   const { text, quick_replies, path } = job.content;
   const url = path?.startsWith('/') && !path.startsWith('//') ? new URL(path, origin) : null;
   const message = { text: url?.origin === origin ? text + '\n' + url.href : text, ...(quick_replies && { quick_replies }) };
+  let body;
+  if (job.content.photo) {
+    try { body = await photoPayload(service, job); }
+    catch { return { state: 'failed' }; }
+  } else body = JSON.stringify({ recipient: { id: job.psid }, messaging_type: 'RESPONSE', message });
   try {
-    const body = JSON.stringify({ recipient: { id: job.psid }, messaging_type: 'RESPONSE', message });
     const response = meta.relay
       ? await relayRequest(meta, 'send', fetcher, {method: 'POST', body})
       : await fetcher(`https://graph.facebook.com/${meta.version}/${meta.pageId}/messages`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
-        headers: { Authorization: 'Bearer ' + meta.pageToken, 'Content-Type': 'application/json' }, body,
+        headers: { Authorization: 'Bearer ' + meta.pageToken, ...(typeof body === 'string' && { 'Content-Type': 'application/json' }) }, body,
       });
     const data = await response.json().catch(() => null);
     if (response.ok && validId(data?.message_id)) return { state: 'sent', external: data.message_id };
@@ -208,19 +241,23 @@ async function deliver(meta, origin, job, fetcher) {
 export async function drainMessenger(meta, origin, service, fetcher = fetch) {
   const messages = await rpc(service, 'claim', { p_page: meta.pageId });
   await Promise.all(messages.map(async (job) => {
-    const result = await deliver(meta, origin, job, fetcher);
+    const result = await deliver(meta, origin, job, fetcher, service);
     await rpc(service, 'finish', { p_page: meta.pageId, p_id: job.id, p_state: result.state,
       p_external: result.external ?? null, p_retry_seconds: result.retry ?? 0 });
   }));
+  return messages.length;
 }
 
-export function runMessengerDelivery(meta, origin, service) {
+export function runMessengerDelivery(meta, origin, service, notify) {
   if (!meta || !service) return () => {};
   let busy = false;
   let checkAfter = 0;
   let relayReady = false;
-  const timer = setInterval(async () => {
-    if (busy) return;
+  let again = false;
+  let stopped = false;
+  async function wake() {
+    if (stopped) return;
+    if (busy) { again = true; return; }
     busy = true;
     try {
       if (meta.relay) {
@@ -232,13 +269,22 @@ export function runMessengerDelivery(meta, origin, service) {
           checkAfter = Date.now() + (ready ? 240_000 : 30_000);
         }
         if (!relayReady) return;
-        await receiveMessengerRelay(meta, service);
+        if (await receiveMessengerRelay(meta, service, fetch, notify) === 8) again = true;
       }
-      await drainMessenger(meta, origin, service);
+      // Claims serialize per recipient. Drain adjacent replies and photo captions in order.
+      for (let n = 0; n < 8; n++) {
+        if (!await drainMessenger(meta, origin, service)) break;
+        notify?.();
+      }
     } catch (error) {
       console.error('CropWatch Messenger delivery pass failed', error.code || error.message || error.name);
-    } finally { busy = false; }
-  }, 10_000);
+    } finally {
+      busy = false;
+      if (again) { again = false; void wake(); }
+    }
+  }
+  const timer = setInterval(wake, 10_000);
   timer.unref();
-  return () => clearInterval(timer);
+  void wake();
+  return Object.assign(() => { stopped = true; clearInterval(timer); }, { wake });
 }

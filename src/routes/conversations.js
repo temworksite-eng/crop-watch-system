@@ -21,7 +21,29 @@ function checkedText(value, min, max, message) {
   return clean;
 }
 
-export function conversationRoutes(clients, requireSession) {
+// Send only invalidations. Every read goes back through session and database authorization.
+export function inboxEvents() {
+  const listeners = new Set();
+  return {
+    notify() {
+      for (const res of listeners) res.write('data: changed\n\n');
+    },
+    subscribe(req, res) {
+      res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'private, no-store, no-transform', 'X-Accel-Buffering': 'no' });
+      res.write('retry: 2500\ndata: ready\n\n');
+      listeners.add(res);
+      const heartbeat = setInterval(() => res.write(': keepalive\n\n'), 20_000);
+      const renew = setTimeout(() => res.end(), 5 * 60_000);
+      res.on('close', () => {
+        listeners.delete(res);
+        clearInterval(heartbeat);
+        clearTimeout(renew);
+      });
+    },
+  };
+}
+
+export function conversationRoutes(clients, requireSession, { page = null, events = inboxEvents(), deliver } = {}) {
   const router = Router();
   const administrator = roleRequired('administrator');
   const limit = rateLimit({ windowMs: 60_000, limit: 25, keyGenerator: req => req.actor.id,
@@ -30,23 +52,37 @@ export function conversationRoutes(clients, requireSession) {
     return mutationData(await clients.service.rpc('cw_conversation_' + name, { p_actor: req.actor.id, ...args }));
   }
 
+  const adminInbox = req => req.actor.role === 'administrator' && !req.mobileBearer;
+  const read = (req, name, args, extra = {}) => adminInbox(req)
+    ? rpc(req, 'admin_' + name, { p_page: page, ...args, ...extra }) : rpc(req, name, args);
+
+  router.get('/conversations/events', requireSession, administrator, events.subscribe);
   router.get('/conversations', requireSession, async (req, res) => {
     const { incident, page = '1', q = '', filter = 'all' } = req.query;
     if (typeof q !== 'string' || q.length > 80 || q.includes('\0') || !['all','unread','reports'].includes(filter)
         || typeof page !== 'string' || !/^[1-9]\d{0,6}$/.test(page) || (incident !== undefined && !isUuid(incident))) {
       throw new HttpError(422, 'Choose a valid conversation filter.');
     }
-    const items = await rpc(req, 'search', { p_query: q.trim(), p_filter: filter, p_incident: incident ?? null, p_offset: (Number(page) - 1) * pageSize });
+    const items = await read(req, 'search', { p_query: q.trim(), p_filter: filter, p_incident: incident ?? null, p_offset: (Number(page) - 1) * pageSize });
     res.json({ items: items.slice(0, pageSize), more: items.length > pageSize });
   });
   router.get('/conversations/:id', requireSession, async (req, res) => {
     const before = req.query.before;
-    const data = await rpc(req, 'messages', { p_id: checkedId(req.params.id), p_before: before === undefined ? null : checkedId(before) });
+    const ordinal = req.query.ordinal;
+    if (ordinal !== undefined && (typeof ordinal !== 'string' || !/^[1-9]\d{0,17}$/.test(ordinal))) {
+      throw new HttpError(422, 'Refresh the conversation to see earlier messages.');
+    }
+    const data = await read(req, 'messages', {
+      p_id: checkedId(req.params.id), p_before: before === undefined ? null : checkedId(before),
+    }, { p_ordinal: ordinal ?? null });
     const more = data.messages.length > 50;
     res.json({ ...data, messages: more ? data.messages.slice(1) : data.messages, more });
   });
-  router.get('/conversations/:id/photos/:message', requireSession, async (req, res) => {
-    const [photo] = await rpc(req, 'photo', { p_id: checkedId(req.params.id), p_message: checkedId(req.params.message) });
+  router.get(['/conversations/:id/photos/:message', '/conversations/:id/avatar'], requireSession, async (req, res) => {
+    const args = { p_id: checkedId(req.params.id), p_message: req.params.message ? checkedId(req.params.message) : null };
+    const [photo] = adminInbox(req)
+      ? await rpc(req, 'admin_media', { p_page: page, ...args })
+      : await rpc(req, 'photo', args);
     if (!photo) throw new HttpError(404, 'Attachment unavailable.');
     await proxyMedia(req, res, clients, photo);
   });
@@ -57,11 +93,15 @@ export function conversationRoutes(clients, requireSession) {
     if (!isUuid(id) || (photo !== null && !isUuid(photo)) || !['message', 'question', 'update'].includes(kind)) {
       throw new HttpError(422, message);
     }
-    const result = await rpc(req, 'message', {
+    const managed = req.actor.role === 'administrator' && (page || req.body.person !== undefined);
+    const result = await rpc(req, managed ? 'admin_message' : 'message', {
+      ...(managed && { p_page: page, p_person: req.body.person === undefined ? null : checkedId(req.body.person) }),
       p_id: checkedId(req.params.id), p_message: id, p_kind: kind, p_photo: photo,
       p_body: checkedText(text, photo ? 0 : 1, 2000, message),
       p_subject: subject === undefined ? null : checkedText(subject, 3, 120, 'Enter a subject of 3 to 120 characters.'),
     });
+    events.notify();
+    deliver?.();
     res.status(201).json({ id: result });
   });
 
