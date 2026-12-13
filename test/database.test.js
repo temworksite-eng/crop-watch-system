@@ -504,6 +504,7 @@ async function testMessenger(t, db, { farmer, farmerTwo, admin, technician, othe
     assert.equal((await link(actor, 'POST', { token, importText })).status, 409);
     assert.equal((await (await link(actor)).json()).linked, false);
     await pump();
+    assert.match(last(psid).text, /^CropWatch: link this Messenger chat to /);
     return last(psid).quick_replies[0].payload;
   };
   const pair = async (actor, psid) => {
