@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { resources } from '../../public/assets/resource-catalog.js';
+import { reportReference } from '../../public/assets/conversation-actions.js';
 import { HttpError, mutationData } from '../errors.js';
 import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
@@ -201,7 +202,18 @@ export function bantayRoutes(config, service, requireSession) {
       const result = draft ? advanceDraft(draft,question) : advanceDraft(startDraft(observationFrom(question,history)));
       return res.json({title:'Report draft',...result,links:[]});
     }
-    const answer = await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId,preferredLanguage:['en','fil','ceb'].includes(req.body.language) ? req.body.language : undefined});
+    const preferredLanguage = ['en','fil','ceb'].includes(req.body.language) ? req.body.language : undefined;
+    if (req.actor.role === 'technician' && isUuid(thread)) {
+      const [report] = mutationData(await service.rpc('cw_conversation_cases',{
+        p_actor:req.actor.id,p_page:null,p_id:thread,p_reference:reportReference(question),
+      }));
+      if (!report) return res.json({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
+      const answer = asksStatus.test(question) || reportReference(question) || /\b(?:this case|this report|assessment|recommendation)\b/i.test(question)
+        ? await caseFacts(service,req.actor,question,report.id)
+        : await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId:report.id,preferredLanguage});
+      return res.json({...answer,links:[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]});
+    }
+    const answer = await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId,preferredLanguage});
     res.json(answer);
   });
   router.post('/bantay/confirm', requireSession, limit, requireContact, async (req,res) => {

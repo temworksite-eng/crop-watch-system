@@ -18,7 +18,11 @@ try {
     status.textContent = contactRequired ? 'Add a phone number to your profile before opening your tools.' : roleLabels[profile.role];
     const shortcuts = contactRequired ? [['profile', 'Profile', '/profile?required=phone']] : workspaceTools(profile.role);
     if (!contactRequired && messengerEnabled) shortcuts.push(['messenger', 'Connect Messenger', '/messenger/link']);
-    const ordered = [...shortcuts.filter(([key]) => key === task), ...shortcuts.filter(([key]) => key !== task)];
+    let ordered = task && toolKeys.includes(task) && !contactRequired ? shortcuts.filter(([key]) => key === task) : shortcuts;
+    if (!ordered.length) {
+      status.textContent = 'This tool is unavailable to your account.';
+      ordered = shortcuts.filter(([key]) => key === 'conversations');
+    }
     for (const [key, label, path] of ordered) {
       const link = document.createElement('a');
       link.href = path;

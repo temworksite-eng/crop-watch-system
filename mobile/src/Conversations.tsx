@@ -1,5 +1,6 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, View } from 'react-native';
+import { AppState, Modal, Pressable, ScrollView, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { fetch as streamFetch } from 'expo/fetch';
 import { Image } from 'expo-image';
 import { randomUUID } from 'expo-crypto';
@@ -30,7 +31,10 @@ type Entry = {
   id: string; sender_id: string | null; sender_name: string | null; body: string; kind: Kind;
   sender_role: Profile['role'] | 'messenger'; ordinal: number; outgoing?: boolean; conversation_id?: string; messenger_state?: string; sent_at: string; photo_name: string | null;
 };
-type Thread = { conversation: Conversation; messages: Entry[]; more: boolean };
+type Thread = {
+  conversation: Conversation; messages: Entry[]; more: boolean;
+  tools?: { actions: { label: string; href?: string; action?: 'assign' }[]; reference?: string; canAssign: boolean; assigned: boolean };
+};
 type ProfileProps = { profile: Profile; online: boolean };
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const kindLabels = { question: 'Request for more information', update: 'Farmer update' };
@@ -204,13 +208,16 @@ export function StartConversation({ profile, online, open }: ProfileProps & { op
   </Page>;
 }
 
-export function ConversationView({ profile, online, id, accessVersion, openCase, openDraft }: ProfileProps & {
+export function ConversationView({ profile, online, id, accessVersion, openCase, openDraft, openTool }: ProfileProps & {
   id: string; accessVersion: number; openCase: (id: string) => void; openDraft: (key: string) => Promise<void>;
+  openTool: (href: string) => void;
 }) {
   const dateText = useDates();
   const admin = profile.role === 'administrator';
   const path = pathFor(id);
   const [details, setDetails] = useState(false);
+  const [assignment, setAssignment] = useState<{reference: string}>();
+  const [receipt, setReceipt] = useState('');
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const nearEnd = useRef(true);
   const lastRead = useRef<string | undefined>(undefined);
@@ -218,7 +225,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const data = useResource(async signal => {
     if (!online) { latest.current=undefined; return; }
     try {
-      const result = await api<Thread>(profile.id, inboxPath(path, admin), {signal});
+      const result = await api<Thread>(profile.id, inboxPath(path, admin, new URLSearchParams({tools:'1'})), {signal});
       if (signal.aborted) return;
       const old = latest.current;
       if (old && old.conversation.person === result.conversation.person && result.more) {
@@ -288,10 +295,11 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   return <View style={{flex:1,backgroundColor:colors.white}}>
     <View style={[s.row,{paddingLeft:12,paddingRight:68,paddingVertical:8,minHeight:64,borderBottomWidth:1,borderColor:colors.line}]}>
       <Avatar item={item} profile={profile} />
-      {admin ? <View style={{flex:1}}>
+      {admin ? <><View style={{flex:1}}>
         <Text style={s.label} numberOfLines={1}>{participant(item,profile)}</Text>
         <Text style={s.muted}>{t(contactRole)}</Text>
-      </View> : <><Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={{flex:1}}
+      </View>{current.tools?.canAssign && <Button label="Assign technician" tone="quiet"
+        onPress={() => setAssignment({reference:''})} />}</> : <><Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={{flex:1}}
         accessibilityLabel={t("Conversation details")} onPress={() => setDetails(!details)}>
         <Text style={s.label} numberOfLines={1}>{profile.role === 'farmer' && !item.technician_name ? t('Agriculture office') : participant(item,profile)}</Text>
         <Text style={s.muted} numberOfLines={1}>{item.subject}</Text>
@@ -304,7 +312,6 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         <Text style={s.label}>{item.reference_number} · {item.crop && t(item.crop)}</Text>
         {item.status && <StatusPill status={item.status} />}
         <Button label="View report" tone="secondary" onPress={() => openCase(item.incident_id!)} />
-        {profile.role === 'administrator' && <Text style={s.muted}>{t('Manage assignments in the linked report.')}</Text>}
       </> : item.draft_key ? <>
         <Text style={s.muted}>{t('Draft awaiting farmer review')}</Text>
         {profile.role === 'farmer' && <Button label="Review report draft" disabled={draftBusy || data.loading} onPress={async () => {
@@ -316,7 +323,6 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
       </> : <Text style={s.muted}>{t('No linked report')}</Text>}
       {profile.role !== 'farmer' && <Text style={s.muted}>{t('Assigned technician')} · {item.technician_name || t('Unassigned')}</Text>}
     </Card>
-    {profile.role === 'administrator' && !item.incident_id && <Organize owner={profile.id} item={item} saved={refresh} disabled={data.loading} />}
     <Button label="Refresh" tone="secondary" onPress={refresh} disabled={data.loading || loadingEarlier} />
     {messages.filter(entry => entry.photo_name).map(entry =>
       <ConversationPhoto key={entry.id} owner={profile.id} path={path + '/photos/' + entry.id} name={entry.photo_name!} />)}
@@ -335,6 +341,14 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         </View>)}
     </ScrollView>}
     <Message text={feedback} error />
+    <Message text={receipt} />
+    {!details && !!current.tools?.actions.length && <ScrollView horizontal keyboardShouldPersistTaps="handled"
+      style={{flexGrow:0}} contentContainerStyle={{gap:6,paddingHorizontal:12,paddingVertical:4}}>
+      {current.tools.actions.map(action => <Button key={action.href || action.action} label={action.label} tone="quiet"
+        onPress={() => action.href ? openTool(action.href) : setAssignment({reference:current.tools?.reference || ''})} />)}
+    </ScrollView>}
+    {assignment && <AssignTechnician owner={profile.id} path={path} initialReference={assignment.reference}
+      close={() => setAssignment(undefined)} saved={message => { setAssignment(undefined); setReceipt(message); refresh(); }} />}
     <View style={details ? {display:'none'} : undefined}>
       <Composer key={item.person || id} profile={profile} online={online} id={id} person={item.person} onSent={() => { nearEnd.current=true; refresh(); }} />
     </View>
@@ -495,54 +509,88 @@ function Composer({ profile, online, id, person, starting = false, onSent }: Pro
   </Card>;
 }
 
-function Organize({ owner, item, saved, disabled }: { owner: string; item: Conversation; saved: () => void; disabled: boolean }) {
+type AssignableReport = {
+  id: string; reference_number: string; crop: string; status: string;
+  technician_id: string | null; technician_name: string | null; assignable: boolean;
+};
+
+function AssignTechnician({ owner, path, initialReference, close, saved }: {
+  owner: string; path: string; initialReference: string; close: () => void; saved: (message: string) => void;
+}) {
   const t = useCopy();
-  const directory = useResource(signal => api<{ technicians: { id: string; full_name: string }[] }>(owner, '/technicians', { signal }), [owner]);
-  const [selection, select] = useState(item.technician_id || '');
-  const [action, setAction] = useState<'link' | 'draft'>();
-  const [reference, setReference] = useState('');
-  const [crop, setCrop] = useState('');
-  const [description, setDescription] = useState('');
+  const [reference, setReference] = useState(initialReference);
+  const [searched, setSearched] = useState(initialReference);
+  const [selected, select] = useState('');
+  const [technician, setTechnician] = useState('');
+  const [note, setNote] = useState('');
   const [message, setMessage] = useState('');
-  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => select(item.technician_id || ''), [item.technician_id]);
-  async function organize(body: Record<string, string | null>, feedback: string) {
-    setBusy(true); setFailed(false); setMessage('');
+  const key = useRef<string | undefined>(undefined);
+  const reports = useResource(signal => api<{cases: AssignableReport[]}>(owner,
+    path + '/cases' + (searched ? '?reference=' + encodeURIComponent(searched) : ''), {signal}), [owner, path, searched]);
+  const directory = useResource(signal => api<{ technicians: {id: string; full_name: string}[] }>(
+    owner, '/technicians', {signal}), [owner]);
+  const options = reports.data?.cases.filter(item => item.assignable) || [];
+  const report = options.find(item => item.id === selected) || (options.length === 1 ? options[0] : undefined);
+  const review = report?.status === 'Submitted';
+  const transfer = !!report?.technician_id;
+
+  function find() {
+    const value = reference.trim().toUpperCase();
+    if (value && !/^CW-\d{1,12}$/.test(value)) {
+      setMessage('Enter a report reference such as CW-1023.');
+      return;
+    }
+    setMessage('');
+    select('');
+    key.current = undefined;
+    if (value === searched) reports.refresh();
+    else setSearched(value);
+  }
+
+  async function submit() {
+    if (busy || reports.loading || !report || !technician || (transfer && note.trim().length < 3)) return;
+    key.current ||= randomUUID();
+    setMessage('');
+    setBusy(true);
     try {
-      await api(owner, pathFor(item.id) + '/organize', { method: 'POST', body });
-      setMessage(feedback); setAction(undefined); saved();
-    } catch (error) { setMessage(errorText(error)); setFailed(true); }
+      await api(owner, path + '/assign-case', {method:'POST', body:{
+        case_id:report.id, technician_id:technician, expected:report.technician_id,
+        key:key.current, review, note:transfer ? note.trim() : '',
+      }});
+      saved(t('Technician assigned to {reference}.',{reference:report.reference_number}));
+    } catch (error) { setMessage(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <Card title="Organize conversation">
-    <Message text={directory.error} error />
-    {directory.error && <Button label="Retry" tone="quiet" onPress={directory.refresh} />}
-    <Select label="Technician" value={selection} onChange={select} disabled={busy || disabled || !directory.data}
-      translateOptions={false} options={[{ value: '', label: t('Unassigned') }, ...(directory.data?.technicians || []).map(person => ({ value: person.id, label: person.full_name }))]} />
-    <Button label="Save assignment" tone="secondary" disabled={busy || disabled || !directory.data}
-      onPress={() => organize({ action: 'assign', technician_id: selection || null }, 'Assignment saved.')} />
-    {!item.draft_key && <>
-      <ActionGrid>
-        <Button label="Link an existing report" selected={action === 'link'} tone="secondary" onPress={() => setAction(action === 'link' ? undefined : 'link')} disabled={busy || disabled} />
-        <Button label="Prepare a report draft" selected={action === 'draft'} tone="secondary" onPress={() => setAction(action === 'draft' ? undefined : 'draft')} disabled={busy || disabled} />
-      </ActionGrid>
-      {action === 'link' && <>
-        <Field label="Farmer’s report reference" value={reference} onChangeText={setReference} autoCapitalize="characters" maxLength={15} editable={!busy} />
-        <Button label="Link report" disabled={busy || disabled || !reference.trim()} onPress={() => Alert.alert(t('Link this report?'),
-          t('The conversation will follow this report’s technician assignment.'), [
-            { text: t('Cancel'), style: 'cancel' },
-            { text: t('Link report'), onPress: () => { void organize({ action: 'link', reference_number: reference.trim() }, 'Report linked.'); } },
-          ])} />
-      </>}
-      {action === 'draft' && <>
-        <Field label="Crop" value={crop} onChangeText={setCrop} maxLength={80} editable={!busy} />
-        <Field label="What did the farmer observe?" value={description} onChangeText={setDescription} multiline maxLength={2000} editable={!busy} />
-        <Text style={s.muted}>{t('The farmer can edit the draft and decide when to submit it.')}</Text>
-        <Button label="Share draft with farmer" disabled={busy || disabled || !crop.trim() || !description.trim()}
-          onPress={() => organize({ action: 'draft', crop: crop.trim(), description: description.trim() }, 'Draft shared with farmer.')} />
-      </>}
-    </>}
-    <Message text={message} error={failed} />
-  </Card>;
+
+  return <Modal visible animationType="slide" onRequestClose={() => { if (!busy) close(); }}>
+    <SafeAreaView style={{flex:1,backgroundColor:colors.white}}>
+      <Page>
+        <Title title="Assign a technician" />
+        <Field label="Find a report by reference" value={reference} onChangeText={setReference}
+          autoCapitalize="characters" placeholder="CW-1023" maxLength={15} editable={!busy} />
+        <Button label="Find report" tone="secondary" disabled={busy || reports.loading} onPress={find} />
+        <Message text={message || reports.error || directory.error} error />
+        {(reports.loading || directory.loading) && <Skeleton label="Checking reports and technicians…" />}
+        {reports.data && !reports.loading && !options.length && <Message text="No assignable report was found for this conversation participant." />}
+        {directory.error && <Button label="Retry" tone="quiet" onPress={directory.refresh} />}
+        <Select label="Report" value={report?.id || ''} disabled={busy || reports.loading}
+          onChange={value => { select(value); setNote(''); key.current = undefined; }}
+          translateOptions={false} options={options.map(item => ({
+            value:item.id, label:[item.reference_number,t(item.crop),t(item.status),item.technician_name].filter(Boolean).join(' · '),
+          }))} />
+        <Select label="Technician" value={technician} disabled={busy || directory.loading} search
+          onChange={value => { setTechnician(value); key.current = undefined; }} translateOptions={false}
+          options={(directory.data?.technicians || []).map(person => ({value:person.id,label:person.full_name}))} />
+        {transfer && <Field label="Reason for reassignment" value={note} multiline maxLength={1000} editable={!busy}
+          onChangeText={value => { setNote(value); key.current = undefined; }} />}
+        <ActionGrid>
+          <Button label="Close" tone="secondary" disabled={busy} onPress={close} />
+          <Button label={transfer ? 'Reassign technician' : review ? 'Review and assign' : 'Assign technician'}
+            disabled={busy || reports.loading || !report || !technician || (transfer && note.trim().length < 3)}
+            onPress={submit} />
+        </ActionGrid>
+      </Page>
+    </SafeAreaView>
+  </Modal>;
 }

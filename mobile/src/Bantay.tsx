@@ -15,7 +15,7 @@ export type BantayDestination = 'newReport' | 'reports' | 'resources' | 'convers
 type Guide = { welcome: string; replies: { label: string; text: string; links: { label: string; target: BantayDestination }[] }[] };
 type Draft = { ready: boolean; submission_key: string; media: string[] };
 type Reply = { title?: string; message: string; links: { href: string; label: string }[]; draft?: Draft };
-type Props = { role: Role; owner: string; thread?: string; caseId?: string; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
+type Props = { role: Role; owner: string; thread?: string; caseId?: string; inConversation?: boolean; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
   role?: undefined; signIn: () => void; register: () => void;
 };
 
@@ -140,7 +140,7 @@ export function Bantay(props: Props) {
     if (!props.role) return;
     const target = guide?.replies.flatMap(reply => reply.links).find(link => href === 'action:' + link.target)?.target;
     if (target) { close(); props.navigate(target); return; }
-    const incident = href.match(/^\/incidents\/([0-9a-f-]{36})$/i);
+    const incident = href.match(/^\/incidents\/([0-9a-f-]{36})(?:#case-actions)?$/i);
     if (incident) { close(); props.openCase(incident[1]); return; }
     const destination = href.startsWith('/conversations') ? 'conversations'
       : href.startsWith('/farmer/report#') ? 'newReport' : href.endsWith('/reports') ? 'reports' : undefined;
@@ -236,7 +236,7 @@ export function Bantay(props: Props) {
                 Alert.alert(t('Submit the reviewed report?'), t('Send this report with {count} attachments to the agriculture office?', { count:media.length }), [
                   { text:t('Back'), style:'cancel' }, { text:t('Submit'), onPress:() => void send('Confirm submission',true) },
                 ])} />}
-            </View> : <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
+            </View> : !props.inConversation && <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
               {guide?.replies.map(reply => <Pressable key={reply.label} accessibilityRole="button" disabled={busy}
                 onPress={() => setTurns(old => [...old.slice(-29),{ question:t(reply.label),
                   reply:{title:'CropWatch guide',message:reply.text,links:reply.links.map(link => ({href:'action:'+link.target,label:link.label}))} }])}
@@ -251,7 +251,6 @@ export function Bantay(props: Props) {
                 value={question} onChangeText={setQuestion} />
               <Button label="Send" disabled={busy || picking || !question.trim()} onPress={() => void send(question)} />
             </View>
-            {!draft && <Button label="CropWatch tools" tone="quiet" onPress={() => follow('/open')} />}
             {messenger && !draft && <Button label="Open Messenger" tone="quiet" onPress={() => follow(messenger)} />}
           </View>}
         </View>

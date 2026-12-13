@@ -128,7 +128,7 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
       <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
         ${guide ? '<label class="bantay-memory"><input type="checkbox" data-remember> Keep two guidance replies in this tab for 30 minutes</label>' : ''}
         <div class="bantay-message"><p>${escapeHtml(guide?.welcome || guestWelcome)}</p></div></div>
-      <div class="bantay-controls">${guide ? `<div class="bantay-replies" role="group" aria-label="Quick replies">${guide.replies.map(([label], index) =>
+      <div class="bantay-controls">${guide ? `<div class="bantay-replies" role="group" aria-label="Quick replies">${(path === '/conversations' ? [] : guide.replies).map(([label], index) =>
         `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${guide ? `
         <form class="bantay-compose">
           ${farmerChat ? `<div data-draft hidden>
@@ -140,7 +140,7 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
           <label class="visually-hidden" for="bantay-question">Ask Bantay</label>
           <input id="bantay-question" maxlength="500" placeholder="Ask about crops or reports…" autocomplete="off" required>
           <button type="submit">Send</button>
-        </form>` : ''}${path === '/conversations' ? '<a class="bantay-messenger" href="/open">CropWatch tools</a>' : ''}${messenger}`
+        </form>` : ''}${messenger}`
         : `<div class="bantay-auth"><a class="button primary" href="/sign-in">Sign in</a>
           <a class="button outline" href="/register">Create an account</a></div>`}</div>
     </section>`;

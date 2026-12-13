@@ -318,4 +318,6 @@
 .admin-chat .chat-dictation:not(:empty) { margin:0 0 8px }
 .admin-chat .chat-head h2 { white-space:normal; overflow-wrap:anywhere }
 
-.chat-tools-link { margin: 0 10px 3px; font-size: .84rem; font-weight: 650; color: var(--chat-green); }
+.chat-actions { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; }
+.chat-actions :is(a,button) { display:inline-flex; align-items:center; min-height:36px; padding:3px 12px; border:1px solid var(--chat-rule); border-radius:24px; color:var(--chat-green); background:#edf4ef; text-decoration:none; font-size:.85rem; font-weight:650; }
+.chat-actions :is(a,button):hover { background:#dfede1; }

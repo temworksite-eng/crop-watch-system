@@ -1,3 +1,4 @@
+import { messageActions, reportReference } from '../../public/assets/conversation-actions.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { requireContact } from '../contact.js';
@@ -76,7 +77,20 @@ export function conversationRoutes(clients, requireSession, { page = null, event
       p_id: checkedId(req.params.id), p_before: before === undefined ? null : checkedId(before),
     }, { p_ordinal: ordinal ?? null });
     const more = data.messages.length > 50;
-    res.json({ ...data, messages: more ? data.messages.slice(1) : data.messages, more });
+    const payload = { ...data, messages: more ? data.messages.slice(1) : data.messages, more };
+    if (req.query.tools === '1' && before === undefined) {
+      const recent = data.messages.findLast(entry => entry.body && (req.actor.role === 'farmer'
+        || !(entry.outgoing ?? entry.sender_id === req.actor.id))) || data.messages.at(-1);
+      const reference = reportReference(recent?.body);
+      const cases = await rpc(req, 'cases', { p_page: page, p_id: req.params.id, p_reference: reference });
+      payload.tools = {
+        actions: messageActions(req.actor.role, recent?.body, cases),
+        reference,
+        canAssign: req.actor.role === 'administrator' && (data.conversation.participant_role === 'farmer' || (!adminInbox(req) && !!data.conversation.farmer_id)),
+        assigned: req.actor.role !== 'technician' || cases.length > 0,
+      };
+    }
+    res.json(payload);
   });
   router.get(['/conversations/:id/photos/:message', '/conversations/:id/avatar'], requireSession, async (req, res) => {
     const args = { p_id: checkedId(req.params.id), p_message: req.params.message ? checkedId(req.params.message) : null };
@@ -103,6 +117,30 @@ export function conversationRoutes(clients, requireSession, { page = null, event
     events.notify();
     deliver?.();
     res.status(201).json({ id: result });
+  });
+
+  router.get('/conversations/:id/cases', requireSession, administrator, async (req, res) => {
+    const reference = req.query.reference ?? null;
+    if (reference !== null && (typeof reference !== 'string' || !/^CW-\d{1,12}$/i.test(reference))) {
+      throw new HttpError(422, 'Enter a report reference such as CW-1023.');
+    }
+    const cases = await rpc(req, 'cases', { p_page: page, p_id: checkedId(req.params.id), p_reference: reference?.toUpperCase() ?? null });
+    res.json({ cases });
+  });
+
+  router.post('/conversations/:id/assign-case', requireSession, administrator, requireContact, limit, async (req, res) => {
+    const { case_id, technician_id, expected, key, review, note } = req.body || {};
+    if (![case_id, technician_id, key].every(isUuid) || (expected !== null && !isUuid(expected)) || typeof review !== 'boolean') {
+      throw new HttpError(422, 'Select a report and a technician before confirming.');
+    }
+    const action = await rpc(req, 'assign_case', {
+      p_page: page, p_id: checkedId(req.params.id), p_case: case_id, p_key: key, p_tech: technician_id,
+      p_expected: expected, p_review: review,
+      p_note: checkedText(note, expected ? 3 : 0, 1000, 'Enter a reason for reassignment of 3 to 1,000 characters.') || null,
+    });
+    events.notify();
+    deliver?.();
+    res.status(201).json({ id: action });
   });
 
   router.post('/conversations/:id/organize', requireSession, administrator, limit, async (req, res) => {

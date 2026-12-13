@@ -18,6 +18,7 @@ export const officeCommand = /^(?:office|staff|human|human help|agriculture offi
 export const workflowTask = text => workflowIntent.find(([, pattern]) => pattern.test(text))?.[0];
 const instructions = {
   en: {
+    unassigned: 'Case tools appear after an administrator assigns that report to you.',
     menu: 'I’m Bantay. Ask about a crop in English, Filipino, or Bisaya. Type “office” to message staff, or open CropWatch for your tools.',
     office: 'Your next messages will go to the agriculture office. Type “Bantay” to return to the assistant.',
     report: 'Open the report form to describe the crop, symptoms, date and location. You can attach photos and review before submitting.',
@@ -30,6 +31,7 @@ const instructions = {
     photo: 'Attach photos through CropWatch, or type “office” to send a photo to staff.',
   },
   fil: {
+    unassigned: 'Lalabas ang mga tool ng kaso kapag itinalaga na sa iyo ng administrator ang ulat.',
     menu: 'Ako si Bantay. Magtanong tungkol sa pananim sa Filipino, Bisaya o Ingles. I-type ang “office” para makausap ang kawani, o buksan ang CropWatch para sa mga tool.',
     office: 'Mapupunta sa tanggapan ng agrikultura ang susunod mong mga mensahe. I-type ang “Bantay” para bumalik sa assistant.',
     report: 'Buksan ang form. Ilagay ang pananim, sintomas, petsa at lugar. Maaari kang maglakip ng larawan at suriin ang ulat bago ipadala.',
@@ -42,6 +44,7 @@ const instructions = {
     photo: 'Maglakip ng larawan sa CropWatch o i-type ang “office” para ipadala ito sa kawani.',
   },
   ceb: {
+    unassigned: 'Makita nimo ang mga himan sa kaso kon itugyan na sa administrador kanimo ang taho.',
     menu: 'Ako si Bantay. Pangutana bahin sa tanom sa Bisaya, Filipino o Iningles. I-type ang “office” aron makig-istorya sa kawani, o ablihi ang CropWatch para sa mga himan.',
     office: 'Ang sunod nimong mga mensahe ipadala sa opisina sa agrikultura. I-type ang “Bantay” aron mobalik sa assistant.',
     report: 'Ablihi ang porma sa taho. Isulat ang tanom, mga sintomas, petsa ug lugar. Mahimo kang maglakip og litrato ug mosusi sa taho una ipadala.',

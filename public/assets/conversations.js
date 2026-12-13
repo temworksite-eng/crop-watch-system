@@ -1,3 +1,4 @@
+import { mountAssignment } from './conversation-assignment.js';
 import { openBantay } from './site.js';
 import { mountDictation } from './dictation.js';
 import { newKey } from './ids.js';
@@ -163,7 +164,6 @@ async function renderInbox(main, profile, params, messengerEnabled) {
         <img src="/assets/bantay-head.webp" width="44" height="44" alt="">
         <span class="chat-snippet"><strong>Bantay</strong><small>AI assistant · Ask a question</small></span>${icon('arrow')}
       </button>
-      <a class="chat-tools-link" href="/open">CropWatch tools</a>
       <div data-inbox>${loading('Opening inbox…','list')}</div>
     </aside>
     <div class="chat-stage"><div class="chat-empty">${icon('message')}<p>Select a conversation</p></div></div>
@@ -349,7 +349,7 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
     } catch { /* Retry unread counts on the next update. */ }
   }
   main.innerHTML = loading('Opening conversation…');
-  const { conversation, messages, more } = await api(endpoint);
+  const { conversation, messages, more, tools } = await api(endpoint + '?tools=1');
   let current = conversation;
   const farmer = profile.role === 'farmer';
   const admin = profile.role === 'administrator';
@@ -360,6 +360,7 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
       <a class="chat-tool chat-back" aria-label="Back to conversations" href="/conversations">${icon('arrow')}</a>
       ${avatar(conversation,farmer)}
       <div><h2 data-user-content>${escapeHtml(participant(conversation,farmer))}</h2><small ${admin ? '' : 'data-user-content'}>${escapeHtml(subtitle)}</small></div>
+      ${admin ? '<button class="chat-tool" type="button" aria-label="Assign technician" title="Assign technician" data-assign hidden>' + icon('reports') + '</button>' : ''}
       <button class="chat-tool" type="button" aria-label="Ask Bantay" data-bantay><img src="/assets/bantay-head.webp" alt="" width="32" height="32"></button>
       ${admin ? '' : `<button class="chat-tool" type="button" aria-label="Conversation details" title="Conversation details" aria-controls="case-info" aria-haspopup="dialog" data-info>${icon('reports')}</button>`}
     </div>
@@ -368,6 +369,7 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
       <button class="button quiet" data-older type="button" ${more ? '' : 'hidden'}>Load earlier messages</button>
       <ol class="conversation-thread" aria-label="Conversation messages" aria-live="polite" data-messages></ol>
     </div>
+    <nav class="chat-actions" data-quick-actions aria-label="Suggested actions" hidden></nav>
     ${composer(false, admin)}
   </div>
   ${admin ? '' : `<dialog class="app-dialog chat-info" id="case-info" aria-label="Conversation details">
@@ -403,6 +405,32 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
   const refresh = main.querySelector('[data-refresh]');
   const feedback = main.querySelector('[data-thread-feedback]');
   const context = main.querySelector('[data-context]');
+  const actionsBar = main.querySelector('[data-quick-actions]');
+  const assignment = admin ? mountAssignment(main,endpoint,message => {
+    notice(feedback,message);
+    void readMessages(false,true);
+  }) : null;
+  const assignButton = main.querySelector('[data-assign]');
+  if (assignButton) assignButton.onclick = () => assignment();
+  let previousTools = '';
+  function drawTools(data) {
+    const serialized = JSON.stringify(data || {});
+    if (serialized === previousTools) return;
+    previousTools = serialized;
+    if (assignButton) assignButton.hidden = !data?.canAssign;
+    actionsBar.replaceChildren(...(data?.actions || []).map(action => {
+      const control = document.createElement(action.href ? 'a' : 'button');
+      control.textContent = action.label;
+      if (action.href) control.href = action.href;
+      else {
+        control.type = 'button';
+        control.onclick = () => assignment?.(data.reference || '');
+      }
+      return control;
+    }));
+    actionsBar.hidden = !actionsBar.childElementCount;
+  }
+
   let oldest = messages[0];
   let newest = messages.reduce((max,m)=>Math.max(max,Number(m.ordinal)),0);
   let loadingMessages = false;
@@ -422,6 +450,7 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
     if (context) context.innerHTML = contextMarkup(current, profile);
   }
   list.innerHTML = draw(messages);
+  drawTools(tools);
   scroller.scrollTop=scroller.scrollHeight;
   drawContext();
   void markRead();
@@ -437,7 +466,7 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
     if (refresh) refresh.disabled = true;
     if (!quiet) notice(feedback);
     try {
-      const data = await api(endpoint + (older ? '?before=' + encodeURIComponent(oldest.id) + '&ordinal=' + oldest.ordinal : ''));
+      const data = await api(endpoint + (older ? '?before=' + encodeURIComponent(oldest.id) + '&ordinal=' + oldest.ordinal : '?tools=1'));
       if (admin && (data.conversation.person !== current.person || data.conversation.farmer_id !== current.farmer_id)) {
         location.replace(inboxPath);
         return;
@@ -445,6 +474,7 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
       const changed = ['incident_id', 'status', 'draft_key', 'technician_id', 'technician_name']
         .some(key => current[key] !== data.conversation[key]);
       current = data.conversation;
+      if (!older) drawTools(data.tools);
       if (changed) drawContext();
       const wasNearEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90;
       const previousHeight = scroller.scrollHeight;

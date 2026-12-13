@@ -39,7 +39,7 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   const migrations = new URL('../supabase/migrations/', import.meta.url);
   // This fixture runs the original pilot teardown. The new inbox depends on
   // contacts and is covered by the full migration replays and admin-inbox test.
-  const files = (await readdir(migrations)).sort().filter(file => !file.endsWith('_admin_messenger_inbox.sql'));
+  const files = (await readdir(migrations)).sort().filter(file => !file.endsWith('_admin_messenger_inbox.sql') && !file.endsWith('_conversation_case_tools.sql'));
   const caragaMigration = files.find((file) => file.endsWith('_cropwatch_caraga_locations.sql'));
   // The legacy replay test deliberately defers the location upgrade. Defer reads that depend on its columns too.
   const later = files.filter(file => file.endsWith('_communication_reads.sql') || file.endsWith('_assisted_messenger.sql') || file.endsWith('_cropwatch_release_copy.sql'));

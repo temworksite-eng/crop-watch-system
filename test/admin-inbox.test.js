@@ -32,7 +32,7 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   const service = {
     async rpc(name, args) {
       const params = Object.keys(args).map((key,i)=>key+' => $'+(i+1)).join(',');
-      const rows = ['cw_messenger_claim','cw_conversation_admin_media'].includes(name);
+      const rows = ['cw_messenger_claim','cw_conversation_admin_media','cw_conversation_cases'].includes(name);
       try {
         const query = (rows ? 'select * from ' : 'select ') + name + '(' + params + ') as result';
         const result = await db.query(query,Object.values(args));
@@ -149,7 +149,7 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   const queued = async mid => (await db.query(
     "select content from cropwatch_private.messenger_outbound where event_key='event:'||$1", [mid])).rows[0]?.content;
   await send('404','start-bantay','Bisaya');
-  assert.equal((await queued('start-bantay')).path, '/open');
+  assert.equal((await queued('start-bantay')).path, '/open?task=conversations');
   assert.match((await queued('start-bantay')).text, /Pangutana bahin sa tanom/);
   await send('404','guest-report','Unsaon pag-report?');
   assert.equal((await queued('guest-report')).path, '/open?task=report');
@@ -162,10 +162,10 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   assert.equal((await queued('message-office')), undefined);
   assert.equal((await api('/'+guest.id)).messages.at(-1).body, 'Ngano nanilaw ang akong tanom?');
   await send('303','staff-case-list','reports');
-  assert.equal((await queued('staff-case-list')).path, '/open?task=reports');
-  assert.match((await queued('staff-case-list')).text, /Available reports/);
+  assert.equal((await queued('staff-case-list')).path, undefined);
+  assert.match((await queued('staff-case-list')).text, /after an administrator assigns/);
   await send('303','staff-user-management','users');
-  assert.match((await queued('staff-user-management')).text, /account authorized/);
+  assert.match((await queued('staff-user-management')).text, /after an administrator assigns/);
   await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values('101','505',$1,now())", [admin]);
   await send('505','administrator-users','users');
   assert.equal((await queued('administrator-users')).path, '/open?task=users');
@@ -176,6 +176,78 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await send('404','guest-report-status','Bantay status CW-123');
   assert.equal((await db.query("select count(*)::int n from cropwatch_private.messenger_outbound where event_key='event:guest-report-status'")).rows[0].n, 1);
 
+  async function fixtureUser(role, name) {
+    const id = randomUUID();
+    await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',
+      [id,{full_name:name,contact_phone:'+12025550101'}]);
+    await db.query('update profiles set role=$1 where id=$2',[role,id]);
+    return id;
+  }
+  async function submit(owner) {
+    return (await db.query(
+      "select * from cw_submit_report($1,$2,$3,null,'Corn','2026-01-01','Not sure','Several corn leaves have ragged holes.',$4,'[]')",
+      [owner,randomUUID(),'d'.repeat(64),{municipality_code:'1630400000',barangay_code:'1630400007',barangay_name:'Ampayon'}],
+    )).rows[0];
+  }
+  await db.exec('reset role');
+  const nextTech = await fixtureUser('technician','Second Technician');
+  const stranger = await fixtureUser('farmer','Other Farmer');
+  await db.exec('set role service_role');
+  const report = await submit(farmer);
+  const otherReport = await submit(stranger);
+  await db.query("update cropwatch_private.messenger_contacts set profile_id=$1 where page_id='101' and psid='202'",[farmer]);
+  await send('202','talk-about-report','I have an update on '+report.reference_number);
+  const opening = await api('/'+joe.id+'?tools=1');
+  assert.equal(opening.tools.canAssign,true);
+  assert.equal(opening.tools.reference,report.reference_number);
+  assert.deepEqual(opening.tools.actions.map(action=>action.label),['Assign technician','View report']);
+  assert.deepEqual((await api('/'+joe.id+'/cases')).cases.map(item=>item.id),[report.id]);
+  assert.deepEqual((await api('/'+joe.id+'/cases?reference='+otherReport.reference_number)).cases,[]);
+  await api('/'+joe.id+'/cases',undefined,'technician',403);
+  const assignment = {case_id:report.id,technician_id:tech,key:randomUUID(),expected:null,review:true,note:''};
+  await api('/'+joe.id+'/assign-case',{...assignment,case_id:otherReport.id},'administrator',404);
+  const record = await api('/'+joe.id+'/assign-case',assignment);
+  assert.deepEqual(await api('/'+joe.id+'/assign-case',assignment),record);
+  assert.equal((await api('/'+joe.id+'/cases')).cases[0].technician_id,tech);
+  const caseThread = (await db.query('select id from cropwatch_private.conversations where incident_id=$1',[report.id])).rows[0].id;
+  await db.query("select cw_conversation_message($1,$2,$3,null,'message','Can you check case status?',null)",[farmer,caseThread,randomUUID()]);
+  const techConversation = await api('/'+caseThread+'?tools=1',undefined,'technician');
+  assert.deepEqual(techConversation.tools.actions,[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]);
+  await api('/'+joe.id,undefined,'technician',404);
+  await send('303','my-cases-now','My assignments');
+  assert.equal((await queued('my-cases-now')).quick_replies[0].payload,'view:'+report.reference_number.slice(3));
+  await send('303','my-case-now',report.reference_number);
+  assert.equal((await queued('my-case-now')).path,'/incidents/'+report.id+'#case-actions');
+  await send('303','someone-elses-case',otherReport.reference_number);
+  assert.equal((await queued('someone-elses-case')).path,undefined);
+
+  await api('/'+joe.id+'/assign-case',{...assignment,key:randomUUID(),technician_id:nextTech,expected:tech,review:false,note:'Coverage changed'});
+  await api('/'+caseThread+'?tools=1',undefined,'technician',404);
+  await send('303','reports-after-transfer','reports');
+  assert.equal((await queued('reports-after-transfer')).path,undefined);
+  await api('/'+joe.id+'/assign-case',{...assignment,key:randomUUID()},'administrator',409);
+
+  await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values('101','606',$1,now())", [stranger]);
+  await send('606','farmer-cannot-assign','assign '+otherReport.reference_number);
+  assert.match((await queued('farmer-cannot-assign')).text,/administrator account/);
+  await send('606','farmer-tool','Unsaon pag-report?');
+  assert.equal((await queued('farmer-tool')).path,'/open?task=report');
+  assert.deepEqual((await queued('farmer-tool')).quick_replies.map(choice=>choice.payload),['reports','human']);
+  await db.query("select cw_conversation_message($1,$2,$3,null,'message','Unsaon pag-report?',null)",[farmer,a,randomUUID()]);
+  assert.deepEqual((await api('/'+a+'?tools=1',undefined,'farmer')).tools.actions.map(action=>action.label),
+    ['Report a problem','My reports']);
+  await send('505','select-case','assign '+otherReport.reference_number);
+  const techChoice = (await queued('select-case')).quick_replies.find(choice=>choice.payload==='tech:'+tech);
+  assert.ok(techChoice);
+  await send('505','select-technician',techChoice.title,Date.now(),{quick_reply:{payload:techChoice.payload}});
+  const confirm = (await queued('select-technician')).quick_replies[0];
+  assert.equal(confirm.title,'Confirm assignment');
+  assert.equal((await db.query('select count(*)::int n from assignments where incident_id=$1',[otherReport.id])).rows[0].n,0);
+  await send('505','confirm-technician',confirm.title,Date.now(),{quick_reply:{payload:confirm.payload}});
+  assert.match((await queued('confirm-technician')).text,/Technician assigned to CW-/);
+  await send('505','confirm-technician',confirm.title,Date.now(),{quick_reply:{payload:confirm.payload}});
+  assert.deepEqual((await db.query('select technician_id from assignments where incident_id=$1',[otherReport.id])).rows,[{technician_id:tech}]);
+  assert.equal((await db.query('select count(*)::int n from cropwatch_private.conversations where incident_id=$1',[otherReport.id])).rows[0].n,1);
 });
 
 test('the relay wake-up requires a fresh signature and delivers no message content', async t => {

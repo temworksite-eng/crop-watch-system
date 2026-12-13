@@ -248,6 +248,22 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       case 'locations': show({ name: 'cases', work: 'unmatched' }); break;
     }
   }
+  function openConversationTool(href: string) {
+    const [, incident] = href.match(/^\/incidents\/([a-f\d-]{36})(?:#case-actions)?$/i) || [];
+    if (incident) return openCase(incident);
+    if (href === '/farmer/report') return createDraft();
+    if (href === '/' + profile.role + '/reports') return show({name:'cases'});
+    if (href === '/knowledge') return show({name:'resources'});
+    if (href === '/monitoring') return show({name:'map'});
+    if (href === '/analytics') return show({name:'analytics'});
+    if (href === '/administrator/users') return show({name:'accounts'});
+    if (href === '/administrator/audit') return show({name:'audit'});
+    if (href === '/profile') return show({name:'profile'});
+    if (href === '/notifications') return show({name:'inbox'});
+    if (href === '/conversations') return show({name:'conversations'});
+    if (href === '/' + profile.role) return show({name:'home'});
+    if (href === '/support') void Linking.openURL(origin + href).catch(error => setMessage(errorText(error)));
+  }
   useEffect(() => {
     const open = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
     const close = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
@@ -527,7 +543,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     {screen.name === 'newConversation' && profile.role === 'farmer' && <StartConversation profile={profile} online={online}
       open={id => show({ name: 'conversation', id })} />}
     {screen.name === 'conversation' && <ConversationView key={screen.id} profile={profile} online={online} id={screen.id}
-      accessVersion={accessVersion} openCase={openCase} openDraft={openConversationDraft} />}
+      accessVersion={accessVersion} openCase={openCase} openDraft={openConversationDraft} openTool={openConversationTool} />}
     {screen.name === 'drafts' && profile.role === 'farmer' && (draftsLoading ? <Page><Title title="Saved drafts" /><Skeleton label="Unlocking drafts…" /></Page>
       : draftsError ? <Page><Title title="Saved drafts" /><Message text={draftsError} error />
         <Button label="Retry opening drafts" onPress={async () => {
@@ -552,7 +568,8 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     {screen.name === 'accounts' && profile.role === 'administrator' && <Accounts owner={owner} online={online} />}
     {screen.name === 'audit' && profile.role === 'administrator' && <Audit owner={owner} online={online} />}
     <Bantay key={owner + ':' + profile.role} role={profile.role} owner={owner} navigate={goFromBantay}
-      caseId={screen.name === 'case' ? screen.id : undefined} thread={screen.name === 'conversation' ? screen.id : undefined} openCase={openCase} />
+      caseId={screen.name === 'case' ? screen.id : undefined} thread={screen.name === 'conversation' ? screen.id : undefined}
+      inConversation={['conversations','conversation','newConversation'].includes(screen.name)} openCase={openCase} />
     </View>
     {!keyboard && screen.name !== 'conversation' && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
