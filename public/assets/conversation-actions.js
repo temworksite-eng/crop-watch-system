@@ -24,8 +24,9 @@ export function messageActions(role, text = '', cases = []) {
   const report = ref ? cases.find(item => item.reference_number === ref) : cases.length === 1 ? cases[0] : undefined;
   if (role === 'technician') {
     if (!cases.length || !intent) return [];
-    const tool = workspaceTools(role).find(([key]) => ['knowledge','support','notifications','profile'].includes(intent) && key === intent);
+    const tool = workspaceTools(role).find(([key]) => key === intent);
     if (tool) return [{ label:tool[1], href:tool[2] }];
+    if (!['case','assign','report'].includes(intent)) return [];
     return report ? [{ label: 'Open assigned case', href: '/incidents/' + report.id + '#case-actions' }]
       : [{ label: 'My assignments', href: '/technician/reports' }];
   }

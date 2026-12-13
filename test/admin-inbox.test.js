@@ -223,6 +223,11 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   const techConversation = await api('/'+caseThread+'?tools=1',undefined,'technician');
   assert.deepEqual(techConversation.tools.actions,[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]);
   assert.deepEqual((await technicianBantay(caseThread)).links,techConversation.tools.actions);
+  await db.query("select cw_conversation_message($1,$2,$3,null,'message','Where is the monitoring map?',null)",[farmer,caseThread,randomUUID()]);
+  assert.deepEqual((await api('/'+caseThread+'?tools=1',undefined,'technician')).tools.actions,
+    [{label:'Monitoring Map',href:'/monitoring'}]);
+  await send('303','assigned-monitoring','monitoring');
+  assert.equal((await queued('assigned-monitoring')).path,'/open?task=monitoring');
   await api('/'+joe.id,undefined,'technician',404);
   await send('303','my-cases-now','My assignments');
   assert.equal((await queued('my-cases-now')).quick_replies[0].payload,'view:'+report.reference_number.slice(3));
