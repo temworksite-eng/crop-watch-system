@@ -51,7 +51,7 @@
 .bantay-panel {
   grid-row: 1;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: min(31rem, calc(100vw - 2 * var(--bantay-inset)));
   height: min(41rem, 77dvh, calc(100dvh - var(--bantay-bottom) - 5rem));
   overflow: hidden;
@@ -65,7 +65,7 @@
   width: min(48rem, calc(100vw - 2 * var(--bantay-inset)));
   height: min(45rem, calc(100dvh - var(--bantay-bottom) - 5rem));
 }
-.bantay-panel-guest { height: auto; max-height: calc(100dvh - var(--bantay-bottom) - 5rem); }
+.bantay-panel-guest { grid-template-rows:auto minmax(0,1fr) auto; height: auto; max-height: calc(100dvh - var(--bantay-bottom) - 5rem); }
 .bantay-auth { display: flex; flex-wrap: wrap; gap: .5rem; padding: .65rem .7rem; }
 .bantay-auth a { min-height: 44px; }
 .bantay-header {
@@ -94,7 +94,7 @@
 .bantay-size:focus-visible, .bantay-close:focus-visible { outline-color: #f1d491; outline-offset: 0; }
 .bantay-size-icon { width: .8rem; height: .66rem; border: 1.5px solid currentColor; border-radius: 2px; }
 .bantay-size[aria-pressed="true"] .bantay-size-icon { width: .62rem; height: .5rem; }
-.bantay-close svg, .bantay-links svg, .bantay-messenger svg { width: 1rem; height: 1rem; flex: none; }
+.bantay-close svg, .bantay-links svg { width: 1rem; height: 1rem; flex: none; }
 
 .bantay-log {
   position: relative;
@@ -180,23 +180,6 @@
 }
 .bantay-compose button:disabled { opacity: .65; cursor: wait; }
 .bantay-chat-answer > p { white-space: pre-line; }
-.bantay-messenger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .55rem;
-  min-height: 44px;
-  padding: .45rem .72rem;
-  border-top: 1px solid #e0e9dd;
-  color: #214c35;
-  font-size: .81rem;
-  font-weight: 800;
-  line-height: 1.35;
-  text-decoration-thickness: 1px;
-  text-underline-offset: .18em;
-}
-.bantay-messenger:hover { background: #e7f0e2; }
-.bantay-messenger:focus-visible { outline-offset: -4px; }
 .bantay-replies button, .bantay-message button {
   min-height: 44px;
   max-width: 100%;
@@ -257,3 +240,25 @@
 }
 .bantay-memory { display:flex; align-items:center; gap:8px; font-size:.81rem; color:#365640; margin-bottom:8px; min-height:38px }
 .bantay-memory input { accent-color:#205039; width:18px; height:18px; flex-shrink:0 }
+
+.bantay-preference { background:white; padding:3px 14px; border-bottom:1px solid #dfe7e1 }
+.bantay-preference .bantay-memory { margin:0; cursor:pointer }
+.bantay-policy { text-align:center; margin:0 0 14px; font-size:.78rem; color:#52685c }
+[data-history-error] { color:#89351d; font-size:.83rem; padding:0 0 6px }
+[data-history-error] button { color:#15543d; border:0; background:none; text-decoration:underline; font:inherit }
+.bantay-replies:empty { display:none }
+.bantay-thread { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0 }
+.bantay-thread .chat-head img { width:43px; height:43px; padding:3px; background:#15543d; border-radius:50% }
+.bantay-thread .bantay-log { flex:1; min-height:0; background:white; padding:14px clamp(14px,2vw,34px); font-size:.96rem }
+.bantay-thread .bantay-message { background:#f0f3f1; border-radius:19px 19px 19px 5px; max-width:min(84%,37rem); padding:10px 15px }
+.bantay-thread .bantay-message-user { background:#185b43; color:white; border-radius:19px 19px 5px 19px; white-space:pre-wrap }
+.bantay-thread .bantay-message p { margin:0 }
+.bantay-thread .bantay-controls { background:white }
+.bantay-thread .bantay-compose { padding:12px 16px; gap:10px; border:0; align-items:center }
+.bantay-thread #bantay-question { background:#f0f4f1; color:#192c24; border:0; border-radius:25px; padding:12px 16px; font-size:1rem }
+.bantay-thread .bantay-compose [type=submit] { border-radius:50%; min-width:44px; width:44px; height:44px; padding:0; display:grid; place-items:center; background:#15543d }
+.bantay-thread .bantay-compose [type=submit] svg { width:22px; height:22px }
+@media(max-width:600px) {
+  .bantay-thread .bantay-compose { padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px)) }
+  .bantay-thread .bantay-message { max-width:95% }
+}

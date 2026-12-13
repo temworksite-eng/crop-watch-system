@@ -1,5 +1,5 @@
 import { mountAssignment } from './conversation-assignment.js';
-import { openBantay } from './site.js';
+import { openBantay, showBantay } from './site.js';
 import { mountDictation } from './dictation.js';
 import { newKey } from './ids.js';
 import { api, busy, escapeHtml, icon, loading, notice, retryView } from './ui.js';
@@ -142,12 +142,13 @@ function listItem(item, farmer, selected) {
 async function renderInbox(main, profile, params) {
   const farmer = profile.role === 'farmer';
   const reportId = params.get('case');
-  const starting = farmer && !reportId && params.get('new') === '1';
-  let selected = params.get('id');
+  const assistant = params.get('assistant') === 'bantay';
+  const starting = !assistant && farmer && !reportId && params.get('new') === '1';
+  let selected = assistant ? null : params.get('id');
   let page = 1;
   let version = 0;
   let latest = '';
-  main.innerHTML = `<div class="chat-space ${selected || starting ? 'has-chat' : ''}">
+  main.innerHTML = `<div class="chat-space ${selected || starting || assistant ? 'has-chat' : ''}">
     <aside class="chat-directory" aria-label="Conversation list">
       ${reportId ? `<div class="chat-toolbar"><a href="${reportPath(reportId)}">Back to report</a><a href="/conversations">All conversations</a></div>` : ''}
       <div class="chat-search-row"><label class="chat-search">${icon('search')}<input type="search" maxlength="80" placeholder="Search" aria-label="Search conversations"></label>
@@ -157,10 +158,10 @@ async function renderInbox(main, profile, params) {
         <button data-filter="all" aria-pressed="true">All</button><button data-filter="unread" aria-pressed="false">Unread</button>
         <button data-filter="reports" aria-pressed="false">Reports</button>
       </div>
-      <button type="button" class="chat-row ask-assistant">
+      <a class="chat-row ask-assistant" href="/conversations?assistant=bantay" ${assistant ? 'aria-current="page"' : ''}>
         <img src="/assets/bantay-head.webp" width="44" height="44" alt="">
-        <span class="chat-snippet"><strong>Bantay</strong><small>AI assistant · Ask a question</small></span>${icon('arrow')}
-      </button>
+        <span class="chat-snippet"><strong>Bantay</strong><small>AI assistant · Private chat</small></span>${icon('arrow')}
+      </a>
       <div data-inbox>${loading('Opening inbox…','list')}</div>
     </aside>
     <div class="chat-stage"><div class="chat-empty">${icon('message')}<p>Select a conversation</p></div></div>
@@ -179,7 +180,6 @@ async function renderInbox(main, profile, params) {
       retryView(stage.querySelector('[data-error]'),error,()=>open(id));
     }
   };
-  directory.querySelector('.ask-assistant').onclick = openBantay;
   main.addEventListener('error',e => { if (e.target.closest('.chat-avatar')) e.target.remove(); },true);
   async function load(quiet = false) {
     const current = ++version;
@@ -188,7 +188,7 @@ async function renderInbox(main, profile, params) {
     try {
       const {items,more} = await api(base+'?'+query);
       if (current!==version || !inbox.isConnected) return;
-      if (!selected && !starting && !reportId && !input.value && filter()==='all' && items.length && matchMedia('(min-width: 861px)').matches) {
+      if (!assistant && !selected && !starting && !reportId && !input.value && filter()==='all' && items.length && matchMedia('(min-width: 861px)').matches) {
         selected=items[0].id;
         history.replaceState(null,'',threadPath(selected));
         main.querySelector('.chat-space').classList.add('has-chat');
@@ -251,7 +251,10 @@ async function renderInbox(main, profile, params) {
   addEventListener('online', sync);
   document.addEventListener('visibilitychange', sync);
   connect();
-  if (starting) {
+  if (assistant) {
+    document.title = 'Bantay | CropWatch';
+    await showBantay(profile,stage);
+  } else if (starting) {
     stage.innerHTML=`<div class="chat-start"><a href="/conversations">← Back to conversations</a><h2>New conversation</h2>${composer(true)}</div>`;
     const id=newKey();
     bindComposer(stage.querySelector('form'),id,farmer,()=>location.assign(threadPath(id)));
@@ -327,14 +330,13 @@ async function renderThread(main, profile, id, updateInbox) {
       <a class="chat-tool chat-back" aria-label="Back to conversations" href="/conversations">${icon('arrow')}</a>
       ${avatar(conversation,farmer)}
       <div><h2 data-user-content>${escapeHtml(participant(conversation,farmer))}</h2><small>${roleSubtitle(conversation,farmer)}</small></div>
-      ${admin ? '<button class="chat-tool" type="button" aria-label="Assign technician" title="Assign technician" data-assign hidden>' + icon('reports') + '</button>' : ''}
       <button class="chat-tool" type="button" aria-label="Ask Bantay" data-bantay><img src="/assets/bantay-head.webp" alt="" width="32" height="32"></button>
     </div>
-    <p class="notice" data-thread-feedback role="status" hidden></p>
     <div class="chat-scroll">
       <button class="button quiet" data-older type="button" ${more ? '' : 'hidden'}>Load earlier messages</button>
       <ol class="conversation-thread" aria-label="Conversation messages" aria-live="polite" data-messages></ol>
     </div>
+    <p class="notice" data-thread-feedback role="status" hidden></p>
     <nav class="chat-actions" data-quick-actions aria-label="Suggested actions" hidden></nav>
     ${composer()}
   </div>`;
@@ -354,12 +356,15 @@ async function renderThread(main, profile, id, updateInbox) {
   const earlier = main.querySelector('[data-older]');
   const feedback = main.querySelector('[data-thread-feedback]');
   const actionsBar = main.querySelector('[data-quick-actions]');
+  let confirmationTimer;
   const assignment = admin ? mountAssignment(main,endpoint,message => {
     notice(feedback,message);
+    clearTimeout(confirmationTimer);
+    confirmationTimer = setTimeout(() => {
+      if (feedback.textContent === message) notice(feedback);
+    },4500);
     void readMessages(false,true);
   }) : null;
-  const assignButton = main.querySelector('[data-assign]');
-  if (assignButton) assignButton.onclick = () => assignment();
   let previousTools = '';
   function drawTools(data) {
     const actions = [...(data?.actions || [])];
@@ -375,7 +380,6 @@ async function renderThread(main, profile, id, updateInbox) {
     const serialized = JSON.stringify([data,actions]);
     if (serialized === previousTools) return;
     previousTools = serialized;
-    if (assignButton) assignButton.hidden = !data?.canAssign;
     actionsBar.replaceChildren(...actions.map(action => {
       const control = document.createElement(action.href ? 'a' : 'button');
       control.textContent = action.label;

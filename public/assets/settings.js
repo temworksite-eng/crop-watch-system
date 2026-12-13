@@ -6,7 +6,51 @@ import { mountWebPush } from './web-push.js';
 
 export { workHeading, pageControls };
 
-export async function renderAccount(main, viewer, target = null) {
+function mountMessenger(panel) {
+  panel.innerHTML = `<h2>Facebook Messenger</h2>
+    <p class="notice" role="status">Checking Messenger…</p>
+    <p class="hint" hidden></p>
+    <div class="button-row">
+      <a class="button primary" target="_blank" rel="noopener noreferrer" hidden></a>
+      <button type="button" class="button outline" data-unlink hidden>Disconnect Messenger</button>
+      <button type="button" class="button quiet" data-refresh>Refresh connection</button>
+    </div>`;
+  const link = panel.querySelector('a');
+  const hint = panel.querySelector('.hint');
+  const status = panel.querySelector('[role=status]');
+  const unlink = panel.querySelector('[data-unlink]');
+  const refresh = panel.querySelector('[data-refresh]');
+  async function sync(disconnect = false) {
+    if (refresh.disabled) return;
+    unlink.disabled = refresh.disabled = true;
+    try {
+      if (disconnect) await api('/api/messenger/link',{method:'DELETE'});
+      const {linked,pageUrl} = await api('/api/messenger/link');
+      if (!/^https:\/\/m\.me\/\d+$/.test(pageUrl)) throw new Error('Could not open this link.');
+      link.href = pageUrl;
+      link.textContent = linked ? 'Open Messenger' : 'Connect Messenger';
+      link.hidden = hint.hidden = false;
+      unlink.hidden = !linked;
+      hint.textContent = linked ? 'Eligible conversations sync through the CropWatch Page. Private Bantay chats stay in CropWatch.'
+        : 'Send “link” in Messenger, open the link, sign in to this account and confirm in Messenger.';
+      notice(status,linked ? 'Messenger is connected.' : 'Messenger is not connected.');
+    } catch (error) {
+      link.hidden = hint.hidden = unlink.hidden = true;
+      notice(status,error.message,'error');
+    } finally { unlink.disabled = refresh.disabled = false; }
+  }
+  unlink.onclick = async () => {
+    if (await confirmAction('Disconnect Messenger?', 'Message sync will stop. Your sign-in methods will stay the same.', 'Disconnect')) {
+      await sync(true);
+    }
+  };
+  refresh.onclick = () => sync();
+  window.addEventListener('focus', () => { if (panel.isConnected) void sync(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && panel.isConnected) void sync(); });
+  void sync();
+}
+
+export async function renderAccount(main, viewer, target = null, messengerEnabled = false) {
   if (target && target !== viewer.id) {
     main.innerHTML = loading('Loading profile…');
     const {person} = await api('/api/profiles/' + encodeURIComponent(target));
@@ -59,6 +103,13 @@ export async function renderAccount(main, viewer, target = null) {
   left.append(grid.querySelector('.profile-about'), grid.querySelector('[data-browser-alerts]'));
   right.append(grid.querySelector('.profile-security'));
   grid.append(left, right);
+  if (messengerEnabled) {
+    const messenger = document.createElement('section');
+    messenger.className = 'panel padded';
+    messenger.id = 'messenger';
+    left.insertBefore(messenger,left.querySelector('[data-browser-alerts]'));
+    mountMessenger(messenger);
+  }
   void mountWebPush(main.querySelector('[data-browser-alerts]'), viewer.id);
   const avatarForm = main.querySelector('#avatar-form');
   const picture = avatarForm.elements.picture, avatarFeedback = main.querySelector('#avatar-feedback');

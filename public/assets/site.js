@@ -229,7 +229,7 @@ export async function openBantay() {
   document.querySelector('.bantay-launcher')?.click();
 }
 
-function showBantay(profile, messengerUrl, messengerEnabled) {
+export function showBantay(profile, host) {
   const href = '/assets/bantay.css';
   const stylesheet = document.querySelector(`link[rel="stylesheet"][href="${href}"]`);
   const ready = stylesheet?.sheet ? Promise.resolve() : new Promise((resolve, reject) => {
@@ -242,9 +242,9 @@ function showBantay(profile, messengerUrl, messengerEnabled) {
       document.head.append(link);
     }
   });
-  bantayReady = Promise.all([ready, import('./bantay.js')])
-    .then(([, { mountBantay }]) => mountBantay(profile, path, messengerUrl, messengerEnabled))
-    .catch(() => undefined);
+  return bantayReady = Promise.all([ready, import('./bantay.js')])
+    .then(([, { mountBantay }]) => mountBantay(profile, path, host))
+    .catch(error => { if (host) throw error; });
 }
 
 siteContext.then(context => {
@@ -259,7 +259,8 @@ siteContext.then(context => {
   }
   if (profile) void import('./web-push.js').then(({reconcileBrowserPush}) => reconcileBrowserPush(profile.id)).catch(() => undefined);
   renderFooter(profile);
-  showBantay(profile, context.messengerUrl, context.messengerEnabled ?? context.messengerDemo);
+  const inline = profile && path === '/conversations' && new URLSearchParams(location.search).get('assistant') === 'bantay';
+  if (!inline) showBantay(profile);
 }).catch(() => {
   headerProfile = null;
   if (header) {

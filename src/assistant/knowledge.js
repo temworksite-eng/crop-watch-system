@@ -55,7 +55,7 @@ const guides = [
   [/\b(soil|irrigation|fertili[sz]er|water|drainage|drought|flood|rotation|ipm|integrated pest management|recovery|prevention)\b/i, 'Field observations',
     'Compare affected and healthy areas. Note drainage, recent rain, irrigation, soil changes, input history and pest activity. Protect beneficial insects. Ask a local technician about soil testing and crop-specific water needs before changing inputs.', '/knowledge'],
   [/\b(messenger|link my|disconnect)\b/i, 'Messenger help',
-    'To connect your account, send “link” to the CropWatch Page in Messenger. Sign in, review consent, then confirm in the original chat. Never share the link or your password.', '/conversations'],
+    'Open Profile to connect or disconnect Messenger. Send “link” to the CropWatch Page, sign in and confirm in the original chat. Never share the link or your password.', '/profile'],
 ];
 export function lookup(text,role) {
   const guide = guides.find(([match]) => match.test(text));
@@ -73,9 +73,11 @@ export function relevantGuide(question, history) {
     .replace(/\bkamatis\b/g,'tomato').match(/[\p{L}\d]+/gu) ?? []);
   const current = words(question);
   const terms = words(history.map(turn => turn.question).join(' '));
+  // An explicitly named crop wins over a symptom keyword or a previous turn.
+  const named = resources.filter(item => item.crop !== 'All crops' && current.has(item.crop.toLowerCase()));
   let best;
   let highest = 0;
-  for (const resource of resources) {
+  for (const resource of named.length ? named : resources) {
     if (resource.crop === 'All crops') continue;
     const score = [...words(resource.keywords + ' ' + resource.crop + ' ' + resource.title)]
       .filter(word => word.length > 2 && !['the','and','for','from','with','how','field','plant','plants','look','your'].includes(word))

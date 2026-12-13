@@ -107,7 +107,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.9', androidBuild: 24 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.10', androidBuild: 25 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(workerScript);
   });
@@ -124,6 +124,7 @@ export function createApp(config = readConfig()) {
   }, express.json({ limit: '16kb' }));
   mobile.use(mobileRoutes(config, clients, requireSession));
   const sharedApi = [
+    messengerAccountRoutes(config.messenger, clients?.service, requireSession, events.notify),
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession, events.notify),
@@ -149,7 +150,6 @@ export function createApp(config = readConfig()) {
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
-  app.use('/api', messengerAccountRoutes(config.messenger, clients?.service, requireSession, events.notify));
   app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
   app.use('/api', ...sharedApi);

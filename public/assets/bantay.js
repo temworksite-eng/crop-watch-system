@@ -103,30 +103,33 @@ function answerMarkup({ title, message, question, links = [] }) {
       ${Number.isInteger(link.count) ? `<span class="bantay-count">${link.count}</span>` : icon('arrow')}</a></li>`).join('')}</ul>` : ''}`;
 }
 
-export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
+export function mountBantay(profile, path, host) {
   if (document.querySelector('.bantay')) return;
   const guide = profile && Object.hasOwn(guides, profile.role) ? guides[profile.role] : null;
   const farmerChat = profile?.role === 'farmer';
   const caseId = path.match(/^\/incidents\/([a-f0-9-]{36})$/i)?.[1];
   const avatar = `<img src="${mascot}" width="52" height="52" alt="">`;
-  const messenger = guide && messengerEnabled
-    ? '<a class="bantay-messenger" href="/messenger/link">Connect Messenger</a>'
-    : guide && messengerUrl ? `<a class="bantay-messenger" href="${escapeHtml(messengerUrl)}" target="_blank" rel="noopener noreferrer">
-    <span>Message the agriculture office on Messenger</span>
-    <span class="visually-hidden">Opens in a new tab</span>${icon('arrow')}</a>` : '';
   const root = document.createElement('div');
-  root.className = 'bantay';
-  root.innerHTML = `<button class="bantay-launcher" type="button" aria-label="Open Bantay" aria-haspopup="dialog" aria-expanded="false" aria-controls="bantay-panel">
-    ${avatar}</button>
-    <section class="bantay-panel${guide ? '' : ' bantay-panel-guest'}" id="bantay-panel" role="dialog" aria-labelledby="bantay-heading" hidden>
-      <header class="bantay-header">${avatar}<div><h2 id="bantay-heading" translate="no">Bantay</h2><p>CropWatch guide</p></div>
+  root.className = host ? 'chat-thread bantay-inline' : 'bantay';
+  const header = host ? `<div class="chat-head">
+      <a class="chat-tool chat-back" aria-label="Back to conversations" href="/conversations">${icon('arrow')}</a>
+      ${avatar}<div><h2 id="bantay-heading" translate="no">Bantay</h2><small>AI assistant · Private chat</small></div>
+    </div>` : `<header class="bantay-header">${avatar}<div><h2 id="bantay-heading" translate="no">Bantay</h2><p>CropWatch guide</p></div>
         <div class="bantay-window-actions">
           ${guide ? `<button class="bantay-size" type="button" aria-label="Expand Bantay" aria-pressed="false">
             <span class="bantay-size-icon" aria-hidden="true"></span></button>` : ''}
           <button class="bantay-close" type="button" aria-label="Close Bantay">${icon('close')}</button>
-        </div></header>
+        </div></header>`;
+  root.innerHTML = (host ? '' : `<button class="bantay-launcher" type="button" aria-label="Open Bantay" aria-haspopup="dialog" aria-expanded="false" aria-controls="bantay-panel">
+    ${avatar}</button>`) + `<section class="${host ? 'bantay-thread' : 'bantay-panel'}${guide ? '' : ' bantay-panel-guest'}"
+        id="bantay-panel" aria-labelledby="bantay-heading" ${host ? '' : 'role="dialog" hidden'}>
+      ${header}
+      ${guide ? `<div class="bantay-preference">
+        <label class="bantay-memory"><input type="checkbox" data-remember autocomplete="off" disabled> Save my last 100 Bantay exchanges</label>
+        <div data-history-error hidden><span role="status"></span> <button type="button">Retry</button></div>
+      </div>` : ''}
       <div class="bantay-log" role="log" aria-label="Conversation with Bantay" tabindex="0">
-        ${guide ? '<label class="bantay-memory"><input type="checkbox" data-remember> Keep two guidance replies in this tab for 30 minutes</label>' : ''}
+        ${guide ? '<p class="bantay-policy">Saving covers new messages. Drafts, case details and shared conversations are excluded.</p>' : ''}
         <div class="bantay-message"><p>${escapeHtml(guide?.welcome || guestWelcome)}</p></div></div>
       <div class="bantay-controls">${guide ? `<div class="bantay-replies" role="group" aria-label="Quick replies">${(path === '/conversations' ? [] : guide.replies).map(([label], index) =>
         `<button type="button" data-bantay-reply="${index}">${escapeHtml(label)}</button>`).join('')}</div>${guide ? `
@@ -139,13 +142,13 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
             <small data-draft-status role="status"></small></div>` : ''}
           <label class="visually-hidden" for="bantay-question">Ask Bantay</label>
           <input id="bantay-question" maxlength="500" placeholder="Ask about crops or reports…" autocomplete="off" required>
-          <button type="submit">Send</button>
-        </form>` : ''}${messenger}`
+          <button type="submit" aria-label="Send">${host ? icon('arrow') : 'Send'}</button>
+        </form>` : ''}`
         : `<div class="bantay-auth"><a class="button primary" href="/sign-in">Sign in</a>
           <a class="button outline" href="/register">Create an account</a></div>`}</div>
     </section>`;
   const launcher = root.querySelector('.bantay-launcher');
-  const panel = root.querySelector('.bantay-panel');
+  const panel = root.querySelector('#bantay-panel');
   const close = root.querySelector('.bantay-close');
   const size = root.querySelector('.bantay-size');
   const log = root.querySelector('.bantay-log');
@@ -155,45 +158,63 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
   const send = composer?.querySelector('button[type=submit]');
   const history = [];
   const remember = root.querySelector('[data-remember]');
-  const memoryKey = 'cropwatch.bantay.session';
-  const owner = profile?.id && profile.id + '/' + profile.role;
-  function saveMemory() {
-    try {
-      if (remember?.checked && owner) {
-        const turns = history.filter(turn=>!/https?:|@|CW-\d|\d[\d ()-]{7,}\d/i.test(turn.question));
-        sessionStorage.setItem(memoryKey,JSON.stringify({owner,until:Date.now()+1800000,turns}));
-      } else sessionStorage.removeItem(memoryKey);
-    } catch { if (remember) remember.checked=false; }
+  const warning = root.querySelector('[data-history-error]');
+  const endpoint = '/api/bantay/history';
+  try { sessionStorage.removeItem('cropwatch.bantay.session'); } catch { /* Storage can be disabled. */ }
+  let revision = null;
+  function historyError(message = '') {
+    warning.hidden = !message;
+    warning.querySelector('span').textContent = message;
   }
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(memoryKey) || 'null');
-    if (remember && owner && saved?.owner===owner && saved.until>Date.now() && Array.isArray(saved.turns)) {
-      remember.checked=true;
-      for (const turn of saved.turns.slice(-2)) {
-        if (!['CropWatch guide','AI guidance'].includes(turn?.title) ||
-            typeof turn.question!=='string' || typeof turn.answer!=='string') continue;
-        history.push(turn);
-        for (const [i,text] of [turn.question,turn.answer].entries()) {
-          const bubble=document.createElement('div');
-          bubble.className='bantay-message'+(i===0?' bantay-message-user':'');
-          bubble.textContent=text;
-          bubble.dataset.remembered='';
-          log.append(bubble);
-        }
-      }
-    } else sessionStorage.removeItem(memoryKey);
-  } catch { if (remember) remember.checked=false; }
-  remember?.addEventListener('change',()=>{
-    if (!remember.checked) {
-      history.length=0;
-      log.querySelectorAll('[data-remembered]').forEach(node=>node.remove());
+  function keepContext(question, reply) {
+    if (!['AI guidance','CropWatch guide'].includes(reply.title) || reply.message.length > 1000) return;
+    history.push({question,answer:reply.message,title:reply.title});
+    if (history.length > 2) history.shift();
+  }
+  function restore(saved) {
+    revision = saved.revision;
+    remember.checked = Boolean(revision);
+    history.length = 0;
+    log.querySelectorAll('[data-remembered]').forEach(node => node.remove());
+    const fragment = document.createDocumentFragment();
+    for (const {question,reply} of saved.turns) {
+      const selection = document.createElement('p');
+      selection.className = 'bantay-message bantay-message-user';
+      selection.setAttribute('data-user-content','');
+      selection.textContent = question;
+      const answer = document.createElement('div');
+      answer.className = 'bantay-message bantay-chat-answer';
+      answer.innerHTML = answerMarkup(reply);
+      selection.dataset.remembered = answer.dataset.remembered = '';
+      fragment.append(selection,answer);
+      keepContext(question,reply);
     }
-    saveMemory();
-  });
+    log.querySelector('.bantay-message').after(fragment);
+    log.scrollTop = log.scrollHeight;
+  }
+  async function loadHistory(enabled) {
+    if (!remember || pending) return;
+    setPending(true);
+    historyError();
+    try {
+      if (enabled === false) {
+        remember.checked = true;
+        if (!await confirmAction('Turn off saving?', 'This deletes your saved Bantay history for this role on all devices.', 'Delete history')) return;
+      }
+      const options = enabled === undefined ? {} : {method:'PUT',body:{enabled,revision}};
+      restore(await api(endpoint,{...options,redirectOnAuth:false}));
+    } catch (error) {
+      remember.checked = Boolean(revision);
+      historyError(enabled === undefined ? 'Could not load saved chats.' : error.message);
+    } finally { setPending(false); }
+  }
+  remember?.addEventListener('change', () => void loadHistory(remember.checked));
+  warning?.querySelector('button').addEventListener('click', () => void loadHistory());
   let pending = false;
 
   function setPending(waiting) {
     pending = waiting;
+    if (remember) remember.disabled = waiting;
     replies.forEach(button => button.setAttribute('aria-disabled', String(waiting)));
     if (send) send.disabled = waiting;
     composer?.querySelectorAll('[data-draft] button').forEach(button=>{ button.disabled=waiting; });
@@ -205,6 +226,8 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
 
   let returnTo;
   function setOpen(open, restoreFocus = true) {
+    if (host) return;
+    if (open && !draft) void loadHistory();
     if (open) returnTo = document.activeElement?.closest('[data-bantay],.ask-assistant') || launcher;
     panel.hidden = !open;
     launcher.setAttribute('aria-expanded', String(open));
@@ -332,18 +355,16 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
     log.append(selection, bubble);
     scrollToReply(bubble);
     try {
-      const thread = path==='/conversations' ? new URLSearchParams(location.search).get('id') : undefined;
+      const thread = !host && path==='/conversations' ? new URLSearchParams(location.search).get('id') : undefined;
       const answer = await api('/api/bantay/chat', {
-        method: 'POST', redirectOnAuth: false, body: { question, history, draft, thread, caseId, language: document.documentElement.lang },
+        method: 'POST', redirectOnAuth: false, body: { question, history, saveRevision:revision, draft, thread, caseId, language: document.documentElement.lang },
       });
       bubble.innerHTML = answerMarkup(answer);
       draft = answer.draft;
       renderDraft();
-      if (!draft && ['AI guidance','CropWatch guide'].includes(answer.title)) {
-        history.push({ question, answer: answer.message, title:answer.title });
-        if (history.length > 2) history.shift();
-        saveMemory();
-      }
+      if (!draft) keepContext(question,answer);
+      if (answer.saved) selection.dataset.remembered = bubble.dataset.remembered = '';
+      if (answer.saved === false) historyError('This reply was not saved. Refresh history to check your settings.');
     } catch (error) {
       if (!input.value) input.value = question;
       bubble.innerHTML = answerMarkup(error.status === 401
@@ -360,8 +381,8 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
     size.setAttribute('aria-pressed', String(expanded));
     size.setAttribute('aria-label', expanded ? 'Restore Bantay size' : 'Expand Bantay');
   });
-  launcher.addEventListener('click', () => setOpen(panel.hidden));
-  close.addEventListener('click', () => setOpen(false));
+  launcher?.addEventListener('click', () => setOpen(panel.hidden));
+  close?.addEventListener('click', () => setOpen(false));
   replies.forEach((button, index) => button.addEventListener('click', () => void respond(index)));
   log.addEventListener('click', event => {
     const retry = event.target.closest('[data-bantay-retry]');
@@ -369,10 +390,13 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
     if (event.target.closest('a')) setOpen(false, false);
   });
   root.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || panel.hidden) return;
+    if (host || event.key !== 'Escape' || panel.hidden) return;
     event.preventDefault();
     event.stopPropagation();
     setOpen(false);
   });
-  document.body.append(root);
+  if (host) {
+    host.replaceChildren(root);
+    void loadHistory();
+  } else document.body.append(root);
 }

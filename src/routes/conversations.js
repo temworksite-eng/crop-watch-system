@@ -128,7 +128,8 @@ export function conversationRoutes(clients, requireSession, { page = null, event
         cases = await rpc(req,'cases',{p_page:page,p_id:req.params.id,p_reference:reference});
       }
       payload.tools = {
-        actions: messageActions(req.actor.role, recent?.body, cases),
+        actions: messageActions(req.actor.role, recent?.body, cases).filter(action => action.action !== 'assign'
+          || (recent?.sender_role === 'farmer' && !(recent.outgoing ?? recent.sender_id === req.actor.id))),
         reference,
         canAssign: req.actor.role === 'administrator' && (data.conversation.participant_role === 'farmer' || (!adminInbox(req) && !!data.conversation.farmer_id)),
         assigned: req.actor.role !== 'technician' || cases.length > 0,

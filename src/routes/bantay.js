@@ -205,9 +205,34 @@ export function bantayRoutes(config, service, requireSession, page) {
     standardHeaders: 'draft-8', legacyHeaders: false,
     message: { error: 'Too many messages. Try again in a few minutes or use a quick reply.' },
   });
+  const savedChat = async (actor, action, revision = null, turn = null) =>
+    mutationData(await service.rpc('cw_bantay_history', {
+      p_actor:actor.id, p_role:actor.role, p_action:action, p_revision:revision, p_turn:turn,
+    }));
+  router.get('/bantay/history', requireSession, async (req,res) => {
+    res.json(await savedChat(req.actor,'read'));
+  });
+  router.put('/bantay/history', requireSession, limit, async (req,res) => {
+    const { enabled, revision } = req.body || {};
+    if (typeof enabled !== 'boolean' || (enabled ? revision != null : !isUuid(revision))) {
+      throw new HttpError(422,'Refresh history and try again.');
+    }
+    res.json(await savedChat(req.actor,enabled ? 'enable' : 'disable',revision));
+  });
   router.post('/bantay/chat', requireSession, limit, async (req,res) => {
     const { question,history } = chatInput(req.body);
-    const { draft,thread,caseId } = req.body;
+    const { draft,thread,caseId,saveRevision } = req.body;
+    // Only the server's private guidance response can enter history. Shared
+    // summaries and case answers could outlive a technician's assignment.
+    async function respond(answer) {
+      if (!isUuid(saveRevision) || draft || answer.draft || answer.title === 'CropWatch records'
+          || answer.title?.startsWith('Recent conversation · ') || answer.links?.some(link => link.href.startsWith('/incidents/'))) {
+        return res.json(answer);
+      }
+      const result = await savedChat(req.actor,'append',saveRevision,{question,reply:answer})
+        .catch(() => ({saved:false}));
+      return res.json({...answer,saved:result.saved});
+    }
     if (req.actor.role === 'farmer' && (draft || (reportRequest.test(question) && !reportHelp.test(question)))) {
       if (/^cancel$/i.test(question)) return res.json({message:'Draft canceled.', links:[]});
       if (draft && (!isUuid(draft.submission_key) || draft.incident || !Array.isArray(draft.media))) throw new HttpError(422,'Start a new report.');
@@ -228,15 +253,15 @@ export function bantayRoutes(config, service, requireSession, page) {
             p_actor:req.actor.id,p_reference:reportReference(question),p_filter:'all',
           }));
           report = scoped.cases?.length === 1 ? scoped.cases[0] : null;
-          if (scoped.total > 1) return res.json({message:workflowCopy(language(question,preferredLanguage)).reports,
+          if (scoped.total > 1) return respond({message:workflowCopy(language(question,preferredLanguage)).reports,
             links:[{label:'My assignments',href:'/technician/reports'}]});
         }
       }
-      if (!report) return res.json({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
+      if (!report) return respond({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
       const answer = asksStatus.test(question) || reportReference(question) || /\b(?:this case|this report|assessment|recommendation)\b/i.test(question)
         ? await caseFacts(service,req.actor,question,report.id)
         : await answerQuestion({config,service,actor:req.actor,question,history,page,thread,caseId:report.id,preferredLanguage});
-      return res.json({...answer,links:[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]});
+      return respond({...answer,links:[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]});
     }
     if (req.actor.role === 'technician') {
       const assigned = mutationData(await service.rpc('cw_bantay_cases',{
@@ -244,14 +269,14 @@ export function bantayRoutes(config, service, requireSession, page) {
       }));
       if (!assigned.total) {
         if (workflowTask(question) || asksStatus.test(question) || reportHelp.test(question)) {
-          return res.json({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
+          return respond({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
         }
         const answer = await answerQuestion({config,service,actor:req.actor,question,history,preferredLanguage});
-        return res.json({...answer,links:[]});
+        return respond({...answer,links:[]});
       }
     }
     const answer = await answerQuestion({config,service,actor:req.actor,question,history,page,thread,caseId,preferredLanguage});
-    res.json(answer);
+    return respond(answer);
   });
   router.post('/bantay/confirm', requireSession, limit, requireContact, async (req,res) => {
     const { draft, confirm } = req.body ?? {};

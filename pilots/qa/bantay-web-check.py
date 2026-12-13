@@ -40,6 +40,8 @@ def mock_requests(route, actor, requests, messenger=MESSENGER):
     query = parse_qs(url.query)
     if url.path == '/api/context':
         return route.fulfill(json={'profile': actor, 'language': 'en', 'contactRequired': False, 'messengerUrl': messenger})
+    if url.path == '/api/bantay/history':
+        return route.fulfill(json={'revision': None, 'turns': []})
     if url.path == '/api/bantay/chat':
         assert route.request.method == 'POST' and actor['role'] == 'farmer'
         data = route.request.post_data_json
@@ -140,18 +142,13 @@ def check_role(browser, role):
     assert expanded['x'] >= 0 and expanded['y'] >= 0
     restore.click()
     expect(expand).to_have_attribute('aria-pressed', 'false')
-    messenger = panel.get_by_role('link', name='Message the agriculture office on Messenger Opens in a new tab')
-    expect(messenger).to_have_attribute('href', MESSENGER)
-    expect(messenger).to_have_attribute('target', '_blank')
-    expect(messenger).to_have_attribute('rel', 'noopener noreferrer')
+    expect(panel.locator('a[href*="messenger"], a[href*="m.me"]')).to_have_count(0)
+    expect(panel.locator('[data-remember]')).not_to_be_checked()
     for language, label in FIRST_REPLY[role].items():
         switch(page, language)
         expect(replies.first).to_have_text(label)
         assert all(translated != english for translated, english in zip(replies.all_text_contents(), LABELS[role]))
-        expect(panel.locator('.bantay-messenger span').first).to_have_text({
-            'fil': 'Magmensahe sa tanggapan ng agrikultura sa Messenger',
-            'ceb': 'Pagpadala og mensahe sa opisina sa agrikultura sa Messenger',
-        }[language])
+        expect(panel.locator('.bantay-memory')).not_to_contain_text('Save my last')
     switch(page, 'en')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     assert panel.bounding_box()['y'] + panel.bounding_box()['height'] < page.locator('.mobile-work-actions').bounding_box()['y']
@@ -171,15 +168,10 @@ def check_role(browser, role):
         expect(panel.locator('.bantay-chat-answer')).to_have_count(2)
         expect(panel.locator('.bantay-chat-answer').last).to_contain_text('How long')
         typed = [data for path, data in requests if path == '/api/bantay/chat']
-        assert typed[0] == {'question': question, 'history': []}
+        assert typed[0]['question'] == question and typed[0]['history'] == []
+        assert typed[0]['saveRevision'] is None
         assert typed[1]['history'][0]['question'] == question
         expect(replies).to_have_text(LABELS[role])
-        with context.expect_page() as opened:
-            messenger.click()
-        popup = opened.value
-        expect(popup).to_have_url(MESSENGER)
-        expect(popup.locator('body')).to_have_text('Messenger navigation fixture')
-        popup.close()
         expect(panel).to_be_visible()
         press(panel, 'Report a crop problem', '/farmer/report#report-form')
         press(panel, 'Check my report', '/farmer/reports?work=needs-info')

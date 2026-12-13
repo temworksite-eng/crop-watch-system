@@ -5,9 +5,14 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
+import { relevantGuide } from '../src/assistant/knowledge.js';
 import { bantayRoutes } from '../src/routes/bantay.js';
 import { readConfig } from '../src/config.js';
 import bantayWorker from '../workers/bantay-ai.js';
+
+test('a crop named in a new question takes precedence over restored guidance context', () => {
+  assert.equal(relevantGuide('My corn leaves are yellow', [{question:'banana leaves'}]).crop,'Corn');
+});
 
 test('Bantay answers typed farmer questions with or without a reserved AI call', async (t) => {
   let reservation = false;

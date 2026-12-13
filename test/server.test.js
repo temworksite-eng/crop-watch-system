@@ -38,7 +38,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     '/mobile/google-services.json', '/CropWatch-update.patch', '/docs/SETUP_REVIEW.md']) {
     assert.equal((await fetch(base + name)).status, 404, name);
   }
-  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.9', androidBuild: 24 });
+  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.10', androidBuild: 25 });
   assert.match(await (await fetch(base + '/open?task=report')).text(), /Create an account/);
   const coverage = await fetch(base + '/coverage');
   assert.equal(coverage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
@@ -52,7 +52,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   assert.equal((await fetch(base + '/knowledge/unknown-resource')).status, 404);
   assert.equal((await fetch(base + '/api/incidents')).status, 401);
   assert.equal((await (await fetch(base + '/api/context')).json()).profile, null);
-  for (const url of ['/api/admin/users', '/api/account', '/api/notifications', '/api/monitoring', '/api/incidents/export']) {
+  for (const url of ['/api/admin/users', '/api/account', '/api/notifications', '/api/monitoring', '/api/incidents/export', '/api/bantay/history', '/api/mobile/bantay/history']) {
     assert.equal((await fetch(base + url)).status, 401);
   }
   const response = await fetch(base + '/farmer/report', { redirect: 'manual' });
