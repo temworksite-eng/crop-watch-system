@@ -144,11 +144,11 @@ export async function runAction(button, feedback, action) {
 
 export function renderNotifications(main) {
   main.innerHTML = workHeading('Notifications', 'Follow changes to your cases and your account.', 'My account')
-    + `<section class="panel padded"><div class="list-heading"><h2>Activity inbox</h2><a href="/advisories">Agricultural advisories</a><div class="button-row inbox-actions"><button class="button outline" id="refresh-inbox" type="button">Refresh</button>
+    + `<section class="panel padded"><div class="list-heading"><h2>Activity inbox</h2><div class="button-row inbox-actions"><button class="button outline" id="refresh-inbox" type="button">Refresh</button>
       <button class="button outline" id="read-all" type="button" disabled>Mark all as read</button></div></div>
       <div class="field"><label for="inbox-scope">Inbox category</label><select id="inbox-scope">
       <option value="">All updates</option><option value="reports">My reports</option><option value="updates">Updates</option>
-      <option value="announcements">Announcements</option><option value="farmer-replies">Farmer replies</option></select></div>
+      <option value="farmer-replies">Farmer replies</option></select></div>
       <p id="notification-feedback"  class="notice" role="status" hidden></p><div id="notifications-feed" aria-live="polite"></div></section>`;
   const feed = main.querySelector('#notifications-feed');
   const feedback = main.querySelector('#notification-feedback');

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open CropWatch</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=2">
+  <link rel="stylesheet" href="/assets/theme.css">
+  <script type="module" src="/assets/open.js"></script>
+</head>
+<body>
+  <main class="container section">
+    <section class="panel padded" aria-labelledby="open-title">
+      <a href="/"><img src="/assets/brand.svg" alt="CropWatch home" width="44" height="44"></a>
+      <h1 id="open-title">Open CropWatch</h1>
+      <p id="open-status" role="status">Sign in to access your reports and tools.</p>
+      <div class="button-row" id="open-auth">
+        <a class="button primary" href="/sign-in?next=tools">Sign in</a>
+        <a class="button outline" href="/register?next=tools">Create an account</a>
+      </div>
+      <nav class="button-row" id="open-tools" aria-label="CropWatch tools" hidden></nav>
+      <p id="open-guide"><a href="/knowledge">Browse crop guides</a></p>
+    </section>
+  </main>
+</body>
+</html>

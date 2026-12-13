@@ -140,7 +140,7 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
           <label class="visually-hidden" for="bantay-question">Ask Bantay</label>
           <input id="bantay-question" maxlength="500" placeholder="Ask about crops or reports…" autocomplete="off" required>
           <button type="submit">Send</button>
-        </form>` : ''}${messenger}`
+        </form>` : ''}${path === '/conversations' ? '<a class="bantay-messenger" href="/open">CropWatch tools</a>' : ''}${messenger}`
         : `<div class="bantay-auth"><a class="button primary" href="/sign-in">Sign in</a>
           <a class="button outline" href="/register">Create an account</a></div>`}</div>
     </section>`;
@@ -334,7 +334,7 @@ export function mountBantay(profile, path, messengerUrl, messengerEnabled) {
     try {
       const thread = path==='/conversations' ? new URLSearchParams(location.search).get('id') : undefined;
       const answer = await api('/api/bantay/chat', {
-        method: 'POST', redirectOnAuth: false, body: { question, history, draft, thread, caseId },
+        method: 'POST', redirectOnAuth: false, body: { question, history, draft, thread, caseId, language: document.documentElement.lang },
       });
       bubble.innerHTML = answerMarkup(answer);
       draft = answer.draft;

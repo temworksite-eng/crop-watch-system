@@ -82,16 +82,16 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   assert.equal(new TextDecoder().decode((await reader.read()).value),'data: changed\n\n');
   await reader.cancel();
   await send('202','m1','Hello',now);
-  await send('202','m3','Help',now+2);
+  await send('202','m3','Can you help with my rice?',now+2);
   await send('202','m2','My crop',now+1);
   await send('202','m4','Echo',now+3,{is_echo:true});
   const [joe] = (await api('?q=Brown')).items;
   assert.equal(joe.thread_ids.length,3);
-  assert.equal(joe.preview,'Help');
+  assert.equal(joe.preview,'Can you help with my rice?');
   assert.equal(joe.participant_role,'farmer');
   const history = await api('/'+a);
   assert.equal(history.messages.length,5);
-  assert.deepEqual(history.messages.slice(-3).map(m=>m.body),['Hello','My crop','Help']);
+  assert.deepEqual(history.messages.slice(-3).map(m=>m.body),['Hello','My crop','Can you help with my rice?']);
   assert.equal(history.conversation.person,joe.person);
   assert.equal((await api('/'+joe.id)).messages.length,5);
   assert.equal((await api('?inbox=1',undefined,'administrator',200,true)).items.length,1);
@@ -146,6 +146,36 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   assert.equal(new Set([...page.messages,...older.messages].map(m=>m.ordinal)).size,61);
   await db.query("select cw_messenger_unlink('101',$1)",[farmer]);
   await api('/'+a+'/messages',{id:randomUUID(),text:'Stale',person:joe.person},'administrator',409);
+  const queued = async mid => (await db.query(
+    "select content from cropwatch_private.messenger_outbound where event_key='event:'||$1", [mid])).rows[0]?.content;
+  await send('404','start-bantay','Bisaya');
+  assert.equal((await queued('start-bantay')).path, '/open');
+  assert.match((await queued('start-bantay')).text, /Pangutana bahin sa tanom/);
+  await send('404','guest-report','Unsaon pag-report?');
+  assert.equal((await queued('guest-report')).path, '/open?task=report');
+  await send('404','assistant-question','Ngano nanilaw ang akong humay?');
+  assert.match((await queued('assistant-question')).text, /Bantay.*CropWatch/);
+  await send('404','account-link','link');
+  assert.match((await queued('account-link')).path, /^\/messenger\/link#link=[a-f0-9]{64}$/);
+  await send('404','open-office','office');
+  await send('404','message-office','Ngano nanilaw ang akong tanom?');
+  assert.equal((await queued('message-office')), undefined);
+  assert.equal((await api('/'+guest.id)).messages.at(-1).body, 'Ngano nanilaw ang akong tanom?');
+  await send('303','staff-case-list','reports');
+  assert.equal((await queued('staff-case-list')).path, '/open?task=reports');
+  assert.match((await queued('staff-case-list')).text, /Available reports/);
+  await send('303','staff-user-management','users');
+  assert.match((await queued('staff-user-management')).text, /account authorized/);
+  await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values('101','505',$1,now())", [admin]);
+  await send('505','administrator-users','users');
+  assert.equal((await queued('administrator-users')).path, '/open?task=users');
+  assert.doesNotMatch((await queued('administrator-users')).text, /account authorized/);
+  await send('404','guest-report-status','Bantay status CW-123');
+  assert.equal((await queued('guest-report-status')).path, '/open?task=reports');
+  assert.doesNotMatch((await queued('guest-report-status')).text, /CW-123/);
+  await send('404','guest-report-status','Bantay status CW-123');
+  assert.equal((await db.query("select count(*)::int n from cropwatch_private.messenger_outbound where event_key='event:guest-report-status'")).rows[0].n, 1);
+
 });
 
 test('the relay wake-up requires a fresh signature and delivers no message content', async t => {

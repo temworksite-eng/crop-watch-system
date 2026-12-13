@@ -1,5 +1,9 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Open CropWatch", "Buksan ang CropWatch", "Ablihi ang CropWatch"],
+  ["CropWatch tools", "Mga tool ng CropWatch", "Mga himan sa CropWatch"],
+  ["Sign in to access your reports and tools.", "Mag-sign in para makita ang iyong mga ulat at tool.", "Pag-sign in aron makita ang imong mga taho ug himan."],
+  ["Add a phone number to your profile before opening your tools.", "Magdagdag ng numero ng telepono sa iyong profile bago buksan ang mga tool.", "Pagdugang og numero sa telepono sa imong profile una ablihi ang mga himan."],
   ["Open CropWatch in Messenger, send “link”, and follow the link you receive.", "Buksan ang CropWatch sa Messenger, ipadala ang “link”, at sundan ang link na matatanggap mo.", "Ablihi ang CropWatch sa Messenger, ipadala ang “link”, ug ablihi ang link nga imong madawat."],
   ["CropWatch sensor reporting is paused.", "Naka-pause ang pag-uulat ng CropWatch sensor.", "Gihunong sa pagkakaron ang pagreport sa CropWatch sensor."],
   ["Dictate message", "Idikta ang mensahe", "Idikta ang mensahe"],

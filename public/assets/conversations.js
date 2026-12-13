@@ -1,3 +1,4 @@
+import { openBantay } from './site.js';
 import { mountDictation } from './dictation.js';
 import { newKey } from './ids.js';
 import { groupMessages } from './message-groups.js';
@@ -158,10 +159,11 @@ async function renderInbox(main, profile, params, messengerEnabled) {
         <button data-filter="all" aria-pressed="true">All</button><button data-filter="unread" aria-pressed="false">Unread</button>
         <button data-filter="reports" aria-pressed="false">Reports</button>
       </div>
-      ${admin ? '' : `<button type="button" class="chat-row ask-assistant">
+      <button type="button" class="chat-row ask-assistant">
         <img src="/assets/bantay-head.webp" width="44" height="44" alt="">
         <span class="chat-snippet"><strong>Bantay</strong><small>AI assistant · Ask a question</small></span>${icon('arrow')}
-      </button>`}
+      </button>
+      <a class="chat-tools-link" href="/open">CropWatch tools</a>
       <div data-inbox>${loading('Opening inbox…','list')}</div>
     </aside>
     <div class="chat-stage"><div class="chat-empty">${icon('message')}<p>Select a conversation</p></div></div>
@@ -180,7 +182,7 @@ async function renderInbox(main, profile, params, messengerEnabled) {
       retryView(stage.querySelector('[data-error]'),error,()=>open(id));
     }
   };
-  if (!admin) directory.querySelector('.ask-assistant').onclick = () => document.querySelector('.bantay-launcher')?.click();
+  directory.querySelector('.ask-assistant').onclick = openBantay;
   main.addEventListener('error',e => { if (e.target.closest('.chat-avatar')) e.target.remove(); },true);
   async function load(quiet = false) {
     const current = ++version;
@@ -358,8 +360,8 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
       <a class="chat-tool chat-back" aria-label="Back to conversations" href="/conversations">${icon('arrow')}</a>
       ${avatar(conversation,farmer)}
       <div><h2 data-user-content>${escapeHtml(participant(conversation,farmer))}</h2><small ${admin ? '' : 'data-user-content'}>${escapeHtml(subtitle)}</small></div>
-      ${admin ? '' : `<button class="chat-tool" type="button" aria-label="Ask Bantay" data-bantay><img src="/assets/bantay-head.webp" alt="" width="32" height="32"></button>
-      <button class="chat-tool" type="button" aria-label="Conversation details" title="Conversation details" aria-controls="case-info" aria-haspopup="dialog" data-info>${icon('reports')}</button>`}
+      <button class="chat-tool" type="button" aria-label="Ask Bantay" data-bantay><img src="/assets/bantay-head.webp" alt="" width="32" height="32"></button>
+      ${admin ? '' : `<button class="chat-tool" type="button" aria-label="Conversation details" title="Conversation details" aria-controls="case-info" aria-haspopup="dialog" data-info>${icon('reports')}</button>`}
     </div>
     <p class="notice" data-thread-feedback role="status" hidden></p>
     <div class="chat-scroll">
@@ -380,8 +382,8 @@ async function renderThread(main, profile, id, messengerEnabled, updateInbox) {
   const info = main.querySelector('[data-info]');
   const dialog = main.querySelector('#case-info');
   const scroller = main.querySelector('.chat-scroll');
+  main.querySelector('[data-bantay]').onclick = openBantay;
   if (!admin) {
-    main.querySelector('[data-bantay]').onclick = () => document.querySelector('.bantay-launcher')?.click();
     info.onclick = () => dialog.showModal();
     main.querySelector('[data-hide]').onclick = () => dialog.close();
   }

@@ -68,7 +68,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
       chart('Reports by status', summary.by_status, 'Statuses appear as reports are received.')
       + chart('Reports submitted per month', summary.by_month, 'No reports were submitted in the last six months.', true)
       + chart('Reports by crop', summary.by_crop, 'No crop reports in your current scope.')
-      + `<article class="panel padded"><p class="eyebrow">Geographic monitoring</p><h2>Reporting areas</h2>
+      + `<article class="panel padded"><p class="eyebrow">Geographic monitoring</p><h2>Monitoring Map</h2>
         <p class="muted">Compare barangay totals, filter by crop and status, and open the related report list.</p>
         <a class="button outline" href="/monitoring">Open monitoring map ${icon('map')}</a></article>`
       + (admin ? `<article class="panel padded"><h2>Registered accounts</h2><div id="user-stats">${loading()}</div>
@@ -158,7 +158,6 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <div class="button-row"><a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a>
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
-      <section class="panel padded" id="dashboard-advisories"><h2>Agricultural advisories</h2><div data-advisory-preview></div><a class="text-link" href="/advisories">View all advisories</a></section>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
@@ -209,16 +208,6 @@ export function renderOverview(main, profile, reportsOnly = false) {
   const legacyFilter = form.elements.barangay.closest('.field');
   const initial = new URLSearchParams(location.search);
   if (!farmer && !initial.size) initial.set('sort', 'newest');
-  if (!reportsOnly) {
-    const preview = main.querySelector('[data-advisory-preview]');
-    void api('/api/field-tools/advisories').then(({items}) => {
-      const visible = items.filter(item=>!item.is_archived && (!farmer || item.state==='published')).slice(0,2);
-      if (preview?.isConnected && visible.length) preview.innerHTML = '<ul>' + visible.map(item =>
-        '<li><a href="/advisories?id=' + encodeURIComponent(item.id) + '">' +
-        (item.priority==='urgent' ? 'Urgent · ' : item.priority==='warning' ? 'Warning · ' : '') +
-        escapeHtml(item.title) + '</a></li>').join('') + '</ul>';
-    }).catch(()=>undefined);
-  }
   let filters = new URLSearchParams([...initial].filter(([name]) => filterFields.includes(name) || areaFields.includes(name)));
   let page = /^[1-9]\d{0,5}$/.test(initial.get('page')) ? Number(initial.get('page')) : 1;
   let requestNumber = 0;

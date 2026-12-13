@@ -153,6 +153,7 @@ export function createApp(config = readConfig()) {
   app.use('/api', (req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
 
   app.get('/', (req, res) => file(res, 'index.html'));
+  app.get('/open', (_req, res) => file(res, 'open.html'));
   app.get('/sign-in', (req, res) => file(res, 'sign-in.html'));
   if (config.messenger) app.get('/messenger/link', (_req,res) => {
     res.set('Cache-Control', 'no-store');
@@ -200,16 +201,17 @@ export function createApp(config = readConfig()) {
     const { profileCard } = await import('./routes/profiles.js');
     await profileCard(req,req.params.id); file(res,'workspace.html');
   });
-  app.get(['/profile', '/notifications', '/advisories', '/support', '/conversations'], protectedPage, (req, res) => file(res, 'workspace.html'));
+  app.get(['/profile', '/notifications', '/support', '/conversations'], protectedPage, (req, res) => file(res, 'workspace.html'));
   app.get('/notifications/open/:id', protectedPage, async (req, res) => {
     const target = await noticeTarget(req, config, req.params.id);
     res.redirect(303, target.incident_id ? '/incidents/' + encodeURIComponent(target.incident_id)
       : target.conversation_id ? '/conversations?id=' + encodeURIComponent(target.conversation_id)
-      : target.advisory_id ? '/advisories?id=' + encodeURIComponent(target.advisory_id) + '&notice=' + encodeURIComponent(req.params.id)
-      : '/advisories');
+      : '/notifications');
   });
-  app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit', '/administrator/settings'],
+  app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit'],
     protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
+  app.get('/advisories', protectedPage, (_req, res) => res.redirect(303, '/notifications'));
+  app.get('/administrator/settings', protectedPage, roleRequired('administrator'), (_req, res) => res.redirect(303, '/monitoring'));
   app.get(['/analytics'], protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
   app.get('/monitoring', protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
   app.get(['/technician', '/technician/reports'], protectedPage, roleRequired('technician'), (req, res) => file(res, 'workspace.html'));

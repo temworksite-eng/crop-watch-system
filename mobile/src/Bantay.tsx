@@ -1,4 +1,4 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -7,7 +7,7 @@ import { Files } from './Files';
 import { eraseFile } from './device';
 import { uploadFile } from './sync';
 import type { LocalFile, Role } from './contracts';
-import { useCopy } from './copy';
+import { CopyLanguage, useCopy } from './copy';
 import { Text, TextInput } from './Typography';
 import { ActionGrid, Button, Message, colors, errorText, s } from './ui';
 
@@ -59,6 +59,7 @@ const guides: Record<Role, Guide> = {
 
 export function Bantay(props: Props) {
   const t = useCopy();
+  const language = useContext(CopyLanguage);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const { height } = useWindowDimensions();
@@ -120,7 +121,7 @@ export function Bantay(props: Props) {
       }
       const body = confirm && draft
         ? { confirm:true, draft:{...draft, media:media.map(file => uploads.current.get(file.id))} }
-        : { question:text, history, draft, thread, caseId };
+        : { question:text, history, draft, thread, caseId, language };
       const reply = await api<Reply>(owner, confirm ? '/bantay/confirm' : '/bantay/chat', {method:'POST', body, signal});
       if (signal.aborted) return;
       if (!reply.draft) clearFiles();
@@ -250,6 +251,7 @@ export function Bantay(props: Props) {
                 value={question} onChangeText={setQuestion} />
               <Button label="Send" disabled={busy || picking || !question.trim()} onPress={() => void send(question)} />
             </View>
+            {!draft && <Button label="CropWatch tools" tone="quiet" onPress={() => follow('/open')} />}
             {messenger && !draft && <Button label="Open Messenger" tone="quiet" onPress={() => follow(messenger)} />}
           </View>}
         </View>

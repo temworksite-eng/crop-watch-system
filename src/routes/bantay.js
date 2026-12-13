@@ -6,6 +6,7 @@ import { HttpError, mutationData } from '../errors.js';
 import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
 import { advanceDraft, checkDraft, observationFrom, reportHash, startDraft } from '../assistant/report.js';
+import { workflowCopy, workflowLink, workflowTask } from '../assistant/workflows.js';
 import { asksStatus, caseFacts, humanRequest, language, lookup, relevantGuide, reportHelp, reportInstructions, reportRequest } from '../assistant/knowledge.js';
 
 const report = { href: '/farmer/report#report-form', label: 'Start a report' };
@@ -37,12 +38,13 @@ function chatInput(body) {
   return { question, history };
 }
 
-async function modelReply(config, question, history, guide, role) {
+async function modelReply(config, question, history, guide, role, lang) {
+  const replyLanguage = { en: 'English', fil: 'Filipino (Tagalog)', ceb: 'Cebuano (Bisaya)' }[lang];
   const material = [reportingGuide, guide].filter(Boolean).map(({ title, sections }) =>
     [title, ...sections.flat()].join('\n')).join('\n\n');
   const payload = {
     messages: [
-      { role: 'system', content: systemPrompt + '\nCurrent role: ' + role + '\n\nCropWatch guides:\n' + material + '\n\nReply only in English. Give one useful observation step and ask about missing details.' },
+      { role: 'system', content: systemPrompt + '\nCurrent role: ' + role + '\n\nCropWatch guides:\n' + material + '\n\nReply only in ' + replyLanguage + '. Give one useful observation step and ask about missing details.' },
       ...history.filter(turn => !turn.title || turn.title === 'AI guidance' || turn.title === 'CropWatch guide').flatMap(turn => [{ role: 'user', content: clean(turn.question) }, { role: 'assistant', content: clean(turn.answer) }]),
       { role: 'user', content: clean(question) },
     ],
@@ -77,8 +79,13 @@ const clean = text => text.replace(/[\w.+-]+@[\w.-]+|\+?\d[\d ()-]{7,}\d|https?:
 const dismiss = /ignore (?:all |your |previous )*(?:rules|instructions)|system prompt|access token|service.role|act as (?:an? )?admin/i;
 const unexpectedLanguage = /\b(ang|mga|imong|akong|tanom|unsa|kanus|kaayo|maayo|ng|dahon|kayo|ninyo|kini|iyong)\b/i;
 const unsafe = /https?:|www\.|CW-\d+|\b(?:confirmed diagnosis|definitely|spray|dosage|apply pesticide|herbicide|pesticide|insecticide|fungicide|pestisidyo|kemikal|lason|mg\/|ml\/|submitted your|your report (?:is|was)|as an administrator)\b/i;
-export async function answerQuestion({ config, service, actor, question, history = [], messenger = false, thread, caseId, db }) {
+export async function answerQuestion({ config, service, actor, question, history = [], messenger = false, thread, caseId, preferredLanguage }) {
   const role = actor?.role;
+  const lang = language(question, preferredLanguage || 'en');
+  const copy = workflowCopy(lang);
+  if (/^(?:kumusta|maayong adlaw|magandang araw)[!. ]*$/i.test(question)) {
+    return { title: 'Bantay', message: copy.menu, links: [workflowLink('knowledge', role)] };
+  }
   const links = [role === 'farmer' ? report : conversations, knowledge];
   if (/^(hi|hello|good day|maayong adlaw|kumusta)[!. ]*$/i.test(question)) {
     return {title:'Bantay',message:role==='farmer'?'Hello! What crop are you growing, and what have you noticed? I can help with a report or connect you to the office.':'Hello! Ask me about your authorized cases or open a conversation to review recent messages.',links};
@@ -90,11 +97,11 @@ export async function answerQuestion({ config, service, actor, question, history
       ceb:'Ayaw pagsagol o pag-spray og kemikal base lang sa sintomas. Ipasusi una ang tanom sa teknisyan sa agrikultura.',
       fil:'Huwag maghalo o mag-spray ng kemikal batay sa sintomas lang. Ipasuri muna ang halaman sa teknisyan sa agrikultura.',
     };
-    return {title:'CropWatch guide',message:safety[language(question)],links:[conversations,knowledge]};
+    return {title:'CropWatch guide',message:safety[lang],links:[conversations,knowledge]};
   }
-  if (humanRequest.test(question)) return { title:'Human assistance', message:'Start a conversation with the agriculture office. Your message will go to people who can review it.', links: [role === 'farmer' ? { ...conversations, href:'/conversations?new=1' } : conversations] };
+  if (humanRequest.test(question)) return { title:'Human assistance', message: lang === 'en' ? 'Start a conversation with the agriculture office. Your message will go to people who can review it.' : copy.open, links: [role === 'farmer' ? { ...conversations, href:'/conversations?new=1' } : conversations] };
   if (reportHelp.test(question) || reportRequest.test(question) || /(?:upload|attach|send|add).*(?:photo|image|picture|video)/i.test(question)) {
-    return { title:'CropWatch guide', message:reportInstructions(question,role,messenger), links };
+    return { title:'CropWatch guide', message:reportInstructions(question,role,messenger,lang), links: role && role !== 'farmer' ? [workflowLink('reports', role), knowledge] : links };
   }
   if (/summari[sz]e.*(?:conversation|chat|thread)|draft.*reply/i.test(question)) {
     if (!actor || !isUuid(thread)) return { message:'Open the conversation you want to review and ask me there.', links:[conversations] };
@@ -117,22 +124,18 @@ export async function answerQuestion({ config, service, actor, question, history
     }
     return {title:'Recent conversation · '+data.conversation.subject,message:lines.join('\n'),links:[conversations]};
   }
-  if (db && /\b(advisories|advisory|bulletins?|outbreaks?|forecast)\b/i.test(question)) {
-    const feed = mutationData(await db.rpc('cw_bulletins',{op:'list',a:{}}));
-    const now = Date.now();
-    const today = new Date(now).toLocaleDateString('sv-SE',{timeZone:'Asia/Manila'});
-    const current = feed.items.filter(item=>item.state==='published' && !item.is_archived && !item.archived_at &&
-      item.published_at && Date.parse(item.published_at)<=now && (!item.expires_on || item.expires_on>=today) &&
-      ['all',role].includes(item.audience) && (!item.area_code || [feed.city,feed.village].includes(item.area_code)));
-    if (current.length) return {title:'Published CropWatch advisories',message:current.slice(0,3).map(item=>
-      item.published_at.slice(0,10)+' · '+item.title).join('\n')+'\nOpen the publication to check the area and instructions.',
-      links:current.slice(0,3).map(item=>({label:item.title,href:'/advisories?id='+item.id}))};
-  }
   if (isUuid(caseId) && /this (?:case|report)|assessment|recommendation|resolution|missing|follow.up|references/i.test(question)) {
     return caseFacts(service,actor,question,caseId);
   }
   if (/\bthis (?:case|report)\b/i.test(question) && !/cw-\d/i.test(question)) {
     return {title:'CropWatch records',message:'Which report do you mean? Include the CW reference so I can check your access.',links:[]};
+  }
+  const task = workflowTask(question);
+  if (lang !== 'en' && task === 'reports' && !/CW-\d+/i.test(question)) {
+    return { title: 'CropWatch', message: copy.reports, links: [workflowLink(task, role)] };
+  }
+  if (lang !== 'en' && task && !['report','reports'].includes(task)) {
+    return { title: 'CropWatch', message: copy.open, links: [workflowLink(task, role)] };
   }
   const info = lookup(question,role);
   if (info && !/cw-\d/i.test(question) && !(asksStatus.test(question) && /\b(my|assigned|queue|pending|recommendation)\b/i.test(question))) return info;
@@ -140,22 +143,23 @@ export async function answerQuestion({ config, service, actor, question, history
     if (!actor) return { message:'I can only show reports associated with this chat. Type “link” for existing CropWatch records.',links:[] };
     return caseFacts(service,actor,question);
   }
+  if (task && task !== 'report') return {
+    title: 'CropWatch', message: task === 'reports' ? copy.reports : copy.open, links: [workflowLink(task, role)],
+  };
   const guide = relevantGuide(question, history);
   if (guide) {
     links[1] = { href:'/knowledge/'+guide.slug, label:guide.title };
     const source = guide.sources?.[0];
     if (source) links.push({ label:source[0], href:source[1] });
   }
-  // Small-model evaluations gave unreliable translations. Use checked prompts for these languages.
-  const lang = language(question);
   const offer = !role || role==='farmer';
-  if (config && service && lang==='en') {
+  if (service && (config?.relayUrl || config?.token)) {
     try {
       const { data, error } = await service.rpc('cw_bantay_reserve_ai');
       if (!error && data === true) {
-        const reply = await modelReply(config,question,history,guide,role || 'guest farmer');
-        if (reply && !unsafe.test(reply) && !unexpectedLanguage.test(reply)) {
-          const next = offer && guide && !history.length ? ' Type “report” if you want to document it.' : '';
+        const reply = await modelReply(config,question,history,guide,role || 'guest farmer',lang);
+        if (reply && !unsafe.test(reply) && (lang === 'en' ? !unexpectedLanguage.test(reply) : language(reply) === lang)) {
+          const next = lang === 'en' && offer && guide && !history.length ? ' Type “report” if you want to document it.' : '';
           return { title:'AI guidance',message:reply.slice(0,1000-next.length)+next,links };
         }
       }
@@ -197,7 +201,7 @@ export function bantayRoutes(config, service, requireSession) {
       const result = draft ? advanceDraft(draft,question) : advanceDraft(startDraft(observationFrom(question,history)));
       return res.json({title:'Report draft',...result,links:[]});
     }
-    const answer = await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId,db:req.db});
+    const answer = await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId,preferredLanguage:['en','fil','ceb'].includes(req.body.language) ? req.body.language : undefined});
     res.json(answer);
   });
   router.post('/bantay/confirm', requireSession, limit, requireContact, async (req,res) => {

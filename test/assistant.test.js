@@ -73,14 +73,27 @@ test('Messenger downloads require approved HTTPS hosts, limited content and real
   });
   assert.equal(media.contentType,'video/mp4');
 });
-test('bulletins show only published, current, relevant items from the scoped client',async()=>{
-  const current={id:randomUUID(),title:'Rice field meeting',published_at:'2025-01-01T00:00:00+08:00',
-    state:'published',audience:'farmer',area_code:'local'};
-  const items=[current,...[{area_code:'elsewhere'},{state:'draft'},{expires_on:'2025-01-02'},
-    {published_at:'2099-01-01'},{audience:'technician'},{archived_at:'2025-01-03'}].map(item=>({...current,title:'Private',...item}))];
-  const db={rpc:async(name)=>{assert.equal(name,'cw_bulletins');return {data:{items,city:'local'}};}};
-  const answer=await answerQuestion({db,actor:{role:'farmer'},question:'Any advisories?'});
-  assert.match(answer.message,/2025-01-01 · Rice field meeting/);
-  assert.doesNotMatch(answer.message,/Private/);
-  assert.equal(answer.links.length,1);
+test('advisory questions point to public guidance after the workspace section is removed', async () => {
+  const answer = await answerQuestion({ actor: { role: 'farmer' }, question: 'Any advisories?' });
+  assert.match(answer.message, /ATI Caraga/);
+  assert.ok(answer.links.every(link => !link.href.startsWith('/advisories')));
+});
+
+test('the model receives the requested language and wrong-language output uses local guidance', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+    const system = JSON.parse(body).messages[0].content;
+    calls.push(system);
+    return Response.json({ result: { response: system.includes('Cebuano (Bisaya)')
+      ? 'Pila ka adlaw na kini? Kuhaa og litrato ang dahon sa imong tanom.'
+      : 'When did the leaf change color?' } });
+  });
+  const ask = question => answerQuestion({ question, config: { relayUrl: 'https://model.example/infer', relaySecret: 'secret' },
+    service: { rpc: async () => ({ data: true }) } });
+  assert.equal((await ask('Ngano nangalaya ang dahon sa akong humay?')).title, 'AI guidance');
+  const filipino = await ask('Naninilaw ang mga dahon ng palay ko.');
+  assert.equal(filipino.title, 'CropWatch guide');
+  assert.match(filipino.message, /Kailan ito nagsimula/);
+  assert.match(calls[0], /Reply only in Cebuano/);
+  assert.match(calls[1], /Reply only in Filipino/);
 });

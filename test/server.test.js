@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { workspaceReturn } from '../src/routes/workspace-return.js';
+import { workspaceTools } from '../public/assets/cropwatch-tools.js';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import sharp from 'sharp';
@@ -37,6 +39,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     assert.equal((await fetch(base + name)).status, 404, name);
   }
   assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.6', androidBuild: 21 });
+  assert.match(await (await fetch(base + '/open?task=report')).text(), /Create an account/);
   const coverage = await fetch(base + '/coverage');
   assert.equal(coverage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.match(coverage.headers.get('content-security-policy'), /img-src[^;]*https:\/\/tile\.openstreetmap\.org/);
@@ -151,4 +154,16 @@ test('Report filters reject malformed dates and exported user text cannot start 
   const csv = reportCsv([{ crop: '=1+1', suspected_issue: 'A "quoted" term' }]);
   assert.ok(csv.includes(`"'=1+1"`));
   assert.doesNotMatch(csv,/Suspected category|Suspected issue|quoted/);
+});
+
+test('the Messenger portal links to tools within the signed-in role and filters redirect targets', () => {
+  assert.equal(workspaceReturn({ tools: 'report' }), '/open?task=report');
+  assert.equal(workspaceReturn({ tools: '' }), '/open');
+  assert.equal(workspaceReturn({ tools: '//other.example' }), null);
+  const farmer = workspaceTools('farmer').map(x => x[2]);
+  const technician = workspaceTools('technician').map(x => x[2]);
+  const admin = workspaceTools('administrator').map(x => x[2]);
+  assert.ok(farmer.includes('/farmer/report') && !farmer.includes('/administrator/users'));
+  assert.ok(technician.includes('/technician/reports') && !technician.includes('/farmer/report'));
+  assert.ok(admin.includes('/administrator/users') && !admin.includes('/farmer/reports'));
 });

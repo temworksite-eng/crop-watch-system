@@ -82,8 +82,9 @@ export function readConfig(env = process.env) {
   const messenger = readMessengerConfig(env, ready);
   if (messenger && env.CROPWATCH_MESSENGER_INBOX === '1') messenger.inbox = true;
   const bantayAi = bantayAiConfig(env);
-  if (messenger && env.CROPWATCH_ASSISTED_MESSENGER === '1') {
-    Object.assign(messenger, { assisted:true, ai:bantayAi });
+  if (messenger) {
+    messenger.assisted = env.CROPWATCH_ASSISTED_MESSENGER === '1';
+    messenger.ai = bantayAi;
   }
   return {
     port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,

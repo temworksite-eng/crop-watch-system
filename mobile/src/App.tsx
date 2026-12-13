@@ -186,7 +186,7 @@ type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'ne
   | { name: 'inbox'; scope?: 'farmer-replies' }
   | { name: 'conversations'; incident?: string }
   | { name: 'conversation'; id: string; incident?: string }
-  | { name: 'draft' | 'case'; id: string } | { name:'advisories'; id?:string };
+  | { name: 'draft' | 'case'; id: string };
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void>; changeLanguage: (language: Language) => Promise<void> };
 function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }: WorkspaceProps) {
   const owner = profile.id;
@@ -354,7 +354,6 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
         const target = await api<NoticeTarget>(owner, '/notifications/' + notification + '/target');
         if (!live) return;
         if (target.incident_id) openCase(target.incident_id);
-        else if (target.announcement) show({name:'advisories',id:target.advisory_id});
         await api(owner, '/notifications/read', { method: 'POST', body: { id: notification } }).catch(() => undefined);
       } catch (error) {
         finished = error instanceof ApiError && [400, 401, 403, 404].includes(error.status);
@@ -513,7 +512,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     </View>}
     <View style={{ flex: 1 }}>
     {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
-      openCase={openCase} openAdvisories={()=>show({name:'advisories'})} go={name => show({ name })} refreshVersion={accessVersion} />}
+      openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
       refreshVersion={accessVersion} />}
     {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics owner={owner} online={online} admin={profile.role === 'administrator'} />}
@@ -541,12 +540,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={(current, remote) => useRemote(current, remote, true)} />}
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + (screen.scope || '')} owner={owner} online={online} openCase={openCase} initialScope={screen.scope}
-      openAdvisory={id=>show({name:'advisories',id})} />}
-    {screen.name === 'advisories' && <Page>
-      <Title title="Agricultural advisories" />
-      {online ? <BulletinBoard owner={owner} role={profile.role} id={screen.id}
-        changeId={id=>show({name:'advisories',id})} /> : <Message text="Connect to view agricultural advisories." />}
-    </Page>}
+      />}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} language={profile.language || 'en'} changeLanguage={changeLanguage} changePush={async enabled => {
         if (enabled) {

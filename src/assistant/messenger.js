@@ -203,10 +203,7 @@ export async function assistedEvent(service,config,event) {
   if (!context) return;
   const turn=await respond(service,config,context,action,text,attachments);
   const apply=p_turn=>service.rpc('cw_messenger_turn',{...args,p_at:time,p_revision:context.revision,p_role:context.role,p_turn});
-  if (event.managed) {
-    delete turn.choices;
-    if (turn.action === 'link') turn.message = 'Sign in or register, then confirm your account in this chat within 15 minutes.';
-  } else if (turn.message && !turn.message.startsWith('Bantay') && turn.action!=='handoff' && turn.action!=='photo') {
+  if (turn.message && !turn.message.startsWith('Bantay') && turn.action!=='handoff' && turn.action!=='photo') {
     turn.message='Bantay · CropWatch\n'+turn.message;
   }
   const result=await apply(turn);

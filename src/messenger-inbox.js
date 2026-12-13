@@ -34,9 +34,9 @@ async function profile(service, meta, psid) {
   return { name, avatar };
 }
 
-export async function inboxMessage(service, meta, psid, eventId, time, message) {
+export async function inboxMessage(service, meta, psid, eventId, time, message, knownContact) {
   const keys = { p_page: meta.pageId, p_psid: psid, p_event: eventId };
-  const contact = mutationData(await service.rpc('cw_messenger_context', keys));
+  const contact = knownContact ?? mutationData(await service.rpc('cw_messenger_context', keys));
   if (!contact) return false; // An acknowledged retry must not download media again.
   const identity = contact.actor || contact.knownContact ? {} : await profile(service, meta, psid).catch(() => ({}));
   let text = typeof message.text === 'string' ? message.text.trim() : '';

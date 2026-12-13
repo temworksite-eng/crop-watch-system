@@ -317,3 +317,5 @@
 .admin-chat .chat-receipt { display:block; font-size:.7rem; margin-top:3px }
 .admin-chat .chat-dictation:not(:empty) { margin:0 0 8px }
 .admin-chat .chat-head h2 { white-space:normal; overflow-wrap:anywhere }
+
+.chat-tools-link { margin: 0 10px 3px; font-size: .84rem; font-weight: 650; color: var(--chat-green); }

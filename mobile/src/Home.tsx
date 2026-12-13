@@ -30,9 +30,9 @@ export function ReportRow({ item, open }: { item: Incident; open: (id: string) =
   </Pressable>;
 }
 
-export function Home({ profile, online, drafts, start, openCase, go, openAdvisories, refreshVersion }: {
+export function Home({ profile, online, drafts, start, openCase, go, refreshVersion }: {
   profile: Profile; online: boolean; drafts: Draft[]; start: () => void; openCase: (id: string) => void;
-  go: (name: Destination) => void; openAdvisories: () => void; refreshVersion: number;
+  go: (name: Destination) => void; refreshVersion: number;
 }) {
   const t = useCopy();
   const { width, fontScale } = useWindowDimensions();
@@ -46,11 +46,6 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
     ]);
     return { overview, work: work.totals, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
   }, [profile.id, online, refreshVersion]);
-  const advisories = useResource(
-    signal => online ? api<{items:{id:string;title:string;priority:string;state:string;is_archived:boolean}[]}>(profile.id,'/field-tools/advisories',{signal}) : Promise.resolve(undefined),
-    [profile.id,online,refreshVersion],
-  );
-  const recentAdvisories = advisories.data?.items.filter(item=>!item.is_archived && (profile.role !== 'farmer' || item.state==='published')).slice(0,2);
   const data = result.data;
   const farmer = profile.role === 'farmer';
   const technician = profile.role === 'technician';
@@ -116,12 +111,6 @@ export function Home({ profile, online, drafts, start, openCase, go, openAdvisor
         : <Text style={s.muted}>{t("No reports are available yet.")}</Text>}
       <Button label="View all" tone="quiet" onPress={() => go('cases')} />
     </Card>}
-    <Card title="Agricultural advisories">
-      {recentAdvisories?.map(item=><Text key={item.id} style={s.text} numberOfLines={2}>
-        {item.priority==='urgent' ? t('Urgent') + ' · ' : item.priority==='warning' ? t('Warning') + ' · ' : ''}{item.title}
-      </Text>)}
-      <Button icon="book" tone="secondary" label="View all advisories" onPress={openAdvisories} />
-    </Card>
     <Card title={farmer ? 'Knowledge Center' : 'Workspace tools'}>
       <ActionGrid>
       {farmer ? <Button icon="book" label="Browse crop resources" tone="secondary" onPress={() => go('resources')} /> :

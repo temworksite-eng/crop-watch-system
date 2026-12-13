@@ -24,7 +24,7 @@ export function notificationItems(items, compact = false) {
   return items.length ? '<ul class="notification-list">' + items.map((item) => {
     const link = item.incident_id ? '/incidents/' + encodeURIComponent(item.incident_id) + (item.case_action_id ? '#action-' + encodeURIComponent(item.case_action_id) : '')
       : item.conversation_id ? '/conversations?id=' + encodeURIComponent(item.conversation_id)
-      : item.event_type === 'mao_advisory' ? (item.advisory_id ? '/advisories?id=' + encodeURIComponent(item.advisory_id) + '&notice=' + encodeURIComponent(item.id) : '/advisories') : '/profile';
+      : '/profile';
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.title)}</strong><span ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.message)}</span>
       ${dateMarkup(item.created_at, true)}</a>
@@ -223,6 +223,12 @@ if (header) {
   update();
   addEventListener('scroll', update, { passive: true });
 }
+let bantayReady;
+export async function openBantay() {
+  await bantayReady;
+  document.querySelector('.bantay-launcher')?.click();
+}
+
 function showBantay(profile, messengerUrl, messengerEnabled) {
   const href = '/assets/bantay.css';
   const stylesheet = document.querySelector(`link[rel="stylesheet"][href="${href}"]`);
@@ -236,7 +242,7 @@ function showBantay(profile, messengerUrl, messengerEnabled) {
       document.head.append(link);
     }
   });
-  void Promise.all([ready, import('./bantay.js')])
+  bantayReady = Promise.all([ready, import('./bantay.js')])
     .then(([, { mountBantay }]) => mountBantay(profile, path, messengerUrl, messengerEnabled))
     .catch(() => undefined);
 }

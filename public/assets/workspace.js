@@ -18,9 +18,8 @@ function navigation(profile, language) {
     ...(profile.role !== 'farmer' ? [['/analytics', 'Report analytics', 'dashboard']] : []),
     ...(profile.role === 'administrator' ? [
       ['/administrator/users', l('users'), 'user'], ['/administrator/audit', l('audit'), 'lock'],
-      ['/administrator/settings', l('areas'), 'settings'],
     ] : []),
-    ['/conversations', 'Conversations', 'message'], ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/advisories','Agricultural advisories','bell'], ['/support','Help and feedback','book'], ['/profile', l('account'), 'user'],
+    ['/conversations', 'Conversations', 'message'], ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/support','Help and feedback','book'], ['/profile', l('account'), 'user'],
   ];
   const primary = primaryWorkLinks(profile.role);
   primary.push(['/conversations', 'Messages', 'message'], ['/notifications', 'Alerts', 'bell']);
@@ -58,7 +57,6 @@ try {
     }
     else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
     else if (path === '/profile' || path.startsWith('/profiles/')) await (await import('./settings.js')).renderAccount(main, profile, path.startsWith('/profiles/') ? path.split('/')[2] : null);
-    else if (path === '/advisories') (await import('./bulletins.js')).renderBulletins(main, profile);
     else if (path === '/conversations') await (await import('./conversations.js')).renderConversations(main, profile, messengerEnabled);
     else if (path === '/support') (await import('./support.js')).renderSupport(main,profile);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
@@ -66,7 +64,6 @@ try {
     else if (path === '/monitoring') (await import('./monitoring.js')).renderMonitoring(main, profile);
     else if (path === '/administrator/users') (await import('./admin.js')).renderUsers(main);
     else if (path === '/administrator/audit') (await import('./admin.js')).renderAudit(main);
-    else if (path === '/administrator/settings') (await import('./admin.js')).renderAdminSettings(main);
     else (await import('./overview.js')).renderOverview(main, profile, path.endsWith('/reports'));
     }
   }

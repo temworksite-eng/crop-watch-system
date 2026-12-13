@@ -5,17 +5,23 @@ import { isUuid, statuses } from '../validation.js';
 
 export const humanRequest = /\b(speak|talk|connect|chat|contact|message|reach|kausap|makausap|makigstorya|istorya)\b.*\b(technician|officer|tao|mao|agriculturist|agriculture office|human|staff|teknisyan)\b|someone help me personally|human help|talk to a person/i;
 export const reportRequest = /\b(start|submit|create|file|make|send|mag|mo|gusto ko mag|help me)\s*(?:a |an |my |new |crop |incident |pest |disease |ko |ug |og |ng )*report\b|^report(?: a)? (?:problem|pest|disease|crop|incident)|^report$|mag[- ]?ulat/i;
-export const reportHelp = /\b(asa|paano|saan|unsaon|how|where)\b.*\b(?:mag[- ]?|mo[- ]?|i[- ]?)?(?:report|ulat|file|submit)\b/i;
+export const reportHelp = /\b(asa|paano|saan|unsaon|how|where)\b.*\b(?:mag[- ]?|mo[- ]?|i[- ]?|pag[- ]?)?(?:report|ulat|file|submit|taho)\b/i;
 export const asksStatus = /\b(?:cw-\d{1,12}|status|progress|pending|unassigned|not (?:yet )?been assigned|overdue|case resolution|case summary|this (?:report|case)|reporting activities|assigned to me|trends?|workload|bottlenecks?|kahimtang|kalagayan|my cases|my reports|assignments?|unresolved|recommendations?|needs? (?:more )?information|require additional information)\b|\b(check|view|see|track|summari[sz]e|how many|which|what is|distribution|review|missing)\b.*\b(report[s]?|activities|barangays?|cases?|incidents?|assessment|recommendation|reporting|more information)\b/i;
 
-export function language(text) {
-  if (/\b(asa|unsa|unsaon|humay|akong|mga dahon sa|kahimtang|tabang|palihog|karon|gahapon|bisaya|cebuano|nagdalag|paghimo|tanom|kanus|gusto ko mo|magreport ko)\b/i.test(text)) return 'ceb';
-  if (/\b(saan|paano|palay|mag[- ]?ulat|po|ang|aking|kalagayan|tagalog|filipino|ngayon|kahapon|naninilaw|tanong|pananim|magsasaka|gusto kong|nais kong)\b/i.test(text)) return 'fil';
-  return 'en';
+export function language(text, fallback = 'en') {
+  const bisaya = /\b(asa|unsa|unsaon|humay|akong|imong|ug|kahimtang|tabang|palihog|karon|gahapon|bisaya|cebuano|nagdalag|nanilaw|paghimo|tanom|kanus\w*|ngano|gusto ko mo|magreport ko|mopasa|magtaho|taho|daot|gilaya|sakit sa|naay|adunay|maayong)\b/gi;
+  const filipino = /\b(saan|paano|palay|mag[- ]?ulat|po|opo|aking|anong|bakit|kalagayan|tagalog|filipino|kailan|ngayon|kahapon|naninilaw|nalalanta|tanong|pananim|magsasaka|gusto kong|nais kong|mangyari|kailangan|ninyo|inyong|inyon?)\b/gi;
+  const explicit = text.match(/(?:reply in|respond in|sagot sa|tubag sa|in) (cebuano|bisaya|filipino|tagalog|english)\b/i)?.[1]?.toLowerCase();
+  if (explicit) return explicit === 'english' ? 'en' : ['bisaya','cebuano'].includes(explicit) ? 'ceb' : 'fil';
+  const ceb = (text.match(bisaya) || []).length;
+  const fil = (text.match(filipino) || []).length;
+  if (ceb || fil) return ceb >= fil ? 'ceb' : 'fil';
+  if (/\b(?:mo[- ]?report|dahon sa|maayong adlaw)\b/i.test(text)) return 'ceb';
+  if (/\b(?:ang|mga|ng|kumusta|salamat)\b/i.test(text)) return fallback === 'ceb' ? 'ceb' : 'fil';
+  return fallback;
 }
 
-export function reportInstructions(text, role, messenger) {
-  const who = language(text);
+export function reportInstructions(text, role, messenger, who = language(text)) {
   const messages = {
     ceb: 'Sa CropWatch, ang mag-uuma moabli sa “Report a crop problem”. Isulat ang tanom, mga sintomas, petsa ug barangay. Idugang ang litrato kon naa, unya susiha una ipadala.',
     fil: 'Sa CropWatch, piliin ng magsasaka ang “Report a crop problem”. Ilagay ang pananim, sintomas, petsa at barangay. Idagdag ang larawan kung mayroon at suriin bago ipadala.',
@@ -38,8 +44,8 @@ const guides = [
     'Ask about crop symptoms or a CropWatch feature. Farmers can type “report” to prepare an incident, or request a technician. Staff can review their authorized queue and draft follow-up questions. A person reviews assessments.', '/knowledge'],
   [/\b(profile|account|password|phone|login|sign in|register|contact number)\b/i, 'Account help',
     'Use Profile to update your name, language, contact number or notification preferences. A valid phone is required for reporting. Use the password recovery option on the sign-in screen for an email account.', '/profile'],
-  [/\b(advisory|advisories|outbreak|programs?|weather|forecast|subsidy)\b/i, 'Agricultural advisories',
-    'Check the publication date and location in Agricultural advisories. I cannot verify a current outbreak, forecast or aid program from this chat. Check local extension programs with ATI Caraga.', '/advisories'],
+  [/\b(advisory|advisories|outbreak|programs?|weather|forecast|subsidy)\b/i, 'Local agriculture information',
+    'Check with your agriculture office or ATI Caraga for current outbreaks, forecasts, and local programs.', '/knowledge'],
   [/\b(alerts?|notifications?|reminders?)\b/i, 'Notifications',
     'Open Notifications for requests, assignments and case updates. Open the linked case to respond. Your profile controls case updates.', '/notifications'],
   [/\b(maps?|monitoring)\b/i, 'Monitoring',
@@ -57,7 +63,7 @@ export function lookup(text,role) {
   const [, title, message, href] = guide;
   const links = [{ label: title, href }];
   if (title === 'Monitoring' && ['administrator','technician'].includes(role)) links[0].href='/monitoring';
-  if (title === 'Agricultural advisories') links.push({ label:'ATI Caraga', href:'https://ati2.da.gov.ph/ati-13/' });
+  if (title === 'Local agriculture information') links.push({ label:'ATI Caraga', href:'https://ati2.da.gov.ph/ati-13/' });
   return { title, message, links };
 }
 

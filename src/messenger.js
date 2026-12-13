@@ -2,7 +2,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { Router, raw } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { HttpError, mutationData } from './errors.js';
-import { inboxMessage, photoPayload } from './messenger-inbox.js';
+import { pageEvent } from './assistant/page.js';
+import { photoPayload } from './messenger-inbox.js';
 import { assistedEvent } from './assistant/messenger.js';
 import { isUuid } from './validation.js';
 
@@ -59,20 +60,14 @@ async function receive(service, meta, entry, event, now) {
     return;
   }
   if (event.account_linking?.status === 'unlinked') return;
-  // In the human inbox only explicit account controls go through the linking protocol.
-  // Ordinary text (including “help” and “report”) goes straight to the Page inbox.
   if (meta.inbox) {
     const control = event.message?.quick_reply?.payload ?? event.postback?.payload;
-    const typed = typeof event.message?.text === 'string' ? event.message.text.trim() : '';
-    const link = !event.message?.attachments?.length && /^(link|menu)$/i.test(typed ?? '');
-    const action = link ? 'link' : control;
-    if (action === 'link' || action === 'unlink' || /^confirm:[a-f0-9-]{36}$/.test(action ?? '')) {
-      const id = event.message?.mid ?? event.postback?.mid;
-      return assistedEvent(service, null, { page: meta.pageId, psid, time: timestamp(time), action, managed: true,
-        text: '', attachments: [], id: validId(id) ? id : createHash('sha256').update(JSON.stringify([psid,time,action])).digest('hex') });
-    }
-    if (!event.message || !validId(event.message.mid) || (!typed && !event.message.attachments?.length)) return;
-    return inboxMessage(service, meta, psid, event.message.mid, timestamp(time), event.message);
+    const rawText = event.message?.text;
+    if (typeof rawText === 'string' && (rawText.includes('\0') || Array.from(rawText).length > 2000)) return;
+    if (!event.message && !control && !event.referral) return;
+    const mid = event.message?.mid ?? event.postback?.mid;
+    const id = validId(mid) ? mid : createHash('sha256').update(JSON.stringify([psid,time,control,rawText])).digest('hex');
+    return pageEvent(service, meta, { psid, id, time: timestamp(time), message: event.message, control, referral: event.referral });
   }
   let action;
   const payload = event.message?.quick_reply?.payload ?? event.postback?.payload;
@@ -164,7 +159,7 @@ export function messengerAccountRoutes(meta, service, requireSession) {
     const { token, importText, conversation } = req.body ?? {};
     if (!challengePattern.test(typeof token === 'string' ? token : '') || typeof importText !== 'boolean'
         || (conversation != null && !isUuid(conversation))) throw new HttpError(422, 'Open a valid connection link from Messenger.');
-    const allowed = await rpc(service, meta.assisted ? 'assisted_consent' : 'consent', { p_page: meta.pageId, p_actor: req.actor.id,
+    const allowed = await rpc(service, meta.assisted || meta.inbox ? 'assisted_consent' : 'consent', { p_page: meta.pageId, p_actor: req.actor.id,
       p_token: token, p_import: importText, p_thread: conversation ?? null });
     if (!allowed) throw new HttpError(409, 'This connection link expired or was used. Ask for a new link in Messenger.');
     res.json({ pageUrl: meta.pageUrl });

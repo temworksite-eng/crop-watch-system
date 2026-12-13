@@ -74,7 +74,8 @@ export function authRoutes(config, clients, sessions) {
   router.post('/auth/register', limit, async (req, res) => {
     requireAccountsConfigured(clients);
     const { name, email, password, phone } = registrationInput(req.body);
-    await startRegistration(res, config, clients, { name, email, password, phone });
+    await startRegistration(res, config, clients, { name, email, password, phone,
+      target: workspaceReturn({ tools: req.body?.workspace?.tools }) });
   });
 
   router.post('/auth/sign-out', async (req, res) => {

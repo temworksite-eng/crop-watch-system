@@ -241,9 +241,9 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
   </Card></>;
 }
 
-export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
+export function Inbox({ owner, online, openCase, initialScope }: {
   initialScope?: 'farmer-replies';
-  owner: string; online: boolean; openCase: (id: string) => void; openAdvisory:(id?:string)=>void;
+  owner: string; online: boolean; openCase: (id: string) => void;
 }) {
   const dateText = useDates();
   const [page, setPage] = useState(1);
@@ -258,13 +258,12 @@ export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
   async function open(item: Notice) {
     setMessage('');
     try {
-      if (!item.incident_id && item.event_type !== 'mao_advisory') {
+      if (!item.incident_id) {
         await mark({ id: item.id }); result.refresh(); return;
       }
       const target = await api<import('./contracts').NoticeTarget>(owner, '/notifications/' + item.id + '/target');
       if (!item.read_at) await mark({ id: item.id });
       if (target.incident_id) openCase(target.incident_id);
-      else if (target.announcement) openAdvisory(target.advisory_id);
     } catch (error) { setMessage(errorText(error)); }
   }
   const cards = online ? result.data?.items : [];
@@ -275,7 +274,7 @@ export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
       }} />
       <Button label="Refresh" tone="quiet" disabled={!online || result.loading} onPress={result.refresh} />
     </View>
-    <View style={s.row}>{[['','All'],['reports','My reports'],['updates','Updates'],['announcements','Announcements']].map(([key,label]) =>
+    <View style={s.row}>{[['','All'],['reports','My reports'],['updates','Updates']].map(([key,label]) =>
       <Button key={key} tone={scope===key?'primary':'secondary'} label={label} onPress={() => { setScope(key);setPage(1); }} />)}
     </View>
     <Select label="Notification filter" value={filter} options={[{ label: 'All updates', value: '' },
@@ -285,10 +284,10 @@ export function Inbox({ owner, online, openCase, openAdvisory, initialScope }: {
     <Message text={online ? result.error || message : undefined} error />
     {cards?.map(item => <View key={item.id} style={{ borderRadius: 16, padding: 4, borderWidth: 1,
       borderColor: item.read_at ? colors.line : colors.leaf, backgroundColor: item.read_at ? colors.white : colors.sage }}>
-      <Pressable accessibilityRole="button" accessibilityHint={t(item.incident_id ? 'Checks your access and opens the report' : item.event_type === 'mao_advisory' ? 'Opens the advisory' : 'Marks this update as read')}
+      <Pressable accessibilityRole="button" accessibilityHint={t(item.incident_id ? 'Checks your access and opens the report' : 'Marks this update as read')}
         onPress={() => { void open(item); }} style={{ padding: 10, minHeight: 60, flexDirection: 'row', alignItems: 'flex-start', gap: 11 }}>
         <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white }}>
-          <Icon name={item.event_type === 'mao_advisory' ? 'book' : item.read_at ? 'inbox' : 'bell'} size={20} />
+          <Icon name={item.read_at ? 'inbox' : 'bell'} size={20} />
         </View>
         <View style={{ flex: 1, gap: 6 }}>
           <Text style={s.label}>{item.event_type === 'mao_advisory' ? item.title : t(item.title)}</Text>

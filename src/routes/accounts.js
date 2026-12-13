@@ -108,10 +108,12 @@ export function accountRoutes(config, clients, requireSession) {
     if (state) list = state === 'unread' ? list.is('read_at', null) : list.not('read_at', 'is', null);
     if (scope === 'reports') list = list.not('incident_id','is',null);
     if (scope === 'updates') list = list.or('event_type.is.null,event_type.not.in.(report_submitted,mao_advisory)');
+    if (scope !== 'updates') list = list.or('event_type.is.null,event_type.neq.mao_advisory');
     if (scope === 'announcements') list = list.eq('event_type','mao_advisory');
     if (scope === 'farmer-replies') list = list.eq('event_type', 'farmer_reply');
     if (req.mobileBearer) list = list.is('conversation_id', null);
-    let unread = req.db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
+    let unread = req.db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+      .or('event_type.is.null,event_type.neq.mao_advisory');
     if (req.mobileBearer) unread = unread.is('conversation_id', null);
     const [items, count] = await Promise.all([list, unread]);
     dataOf(count);

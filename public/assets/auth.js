@@ -1,3 +1,4 @@
+import { toolKeys } from './cropwatch-tools.js';
 import { api, busy, fieldErrors, notice } from './ui.js';
 import { normalizePhone } from './phone.js';
 import { siteContext } from './site.js';
@@ -6,11 +7,18 @@ const form = document.querySelector('#account-form');
 const feedback = document.querySelector('#account-message');
 const mode = form.dataset.mode;
 const params = new URLSearchParams(location.search);
-if (params.get('next') === 'messenger') {
+const next = params.get('next');
+const task = params.get('task');
+if (next === 'messenger' || next === 'tools') {
   const alternate = document.querySelector('.account-link a');
-  if (alternate) alternate.search = '?next=messenger';
+  if (alternate) {
+    const destination = new URLSearchParams({ next });
+    if (next === 'tools' && toolKeys.includes(task)) destination.set('task', task);
+    alternate.search = destination;
+  }
 }
 const workspace = Object.fromEntries(['incident', 'draft', 'conversation'].filter(key => params.has(key)).map(key => [key, params.get(key)]));
+if (next === 'tools') workspace.tools = toolKeys.includes(task) ? task : '';
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 
 const messages = {
@@ -37,7 +45,7 @@ if (confirmation) {
     notice(feedback);
     busy(resend, true, 'Sending…');
     try {
-      const result = await api('/api/auth/resend-confirmation', { method: 'POST', body: { email: email.value }, redirectOnAuth: false });
+      const result = await api('/api/auth/resend-confirmation', { method: 'POST', body: { email: email.value, workspace }, redirectOnAuth: false });
       notice(feedback, result.message);
     } catch (error) {
       notice(feedback, error.message, 'error');
@@ -84,7 +92,7 @@ form.addEventListener('submit', async (event) => {
   notice(feedback);
   const body = Object.fromEntries(new FormData(form));
   body.remember = Boolean(form.elements.remember?.checked);
-  if (mode === 'sign-in') body.workspace = workspace;
+  if (mode === 'sign-in' || (mode === 'register' && next === 'tools')) body.workspace = workspace;
   if ((mode === 'register' || mode === 'reset-password') && body.password !== body.confirm_password) {
     fieldErrors(form, { confirm_password: 'Enter the same password again.' });
     return;

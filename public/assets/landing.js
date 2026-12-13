@@ -52,7 +52,7 @@ async function renderHome(profile, offline = false) {
   title.innerHTML = '<span>' + view.title[0] + '</span> ' + view.title[1];
   document.querySelector('.landing-hero-intro').innerHTML = (profile
     ? `<span>Welcome, ${escapeHtml(profile.full_name)}.</span> ` : '') + escapeHtml(view.text);
-  actions.innerHTML = (profile ? [...view.links,['/advisories','Agricultural advisories']] : view.links).map(([href, text], index) =>
+  actions.innerHTML = view.links.map(([href, text], index) =>
     `<a class="button ${index ? 'quiet' : 'primary'}" href="${href}">${text} ${icon('arrow')}</a>`).join('');
   actions.setAttribute('aria-busy', 'false');
   for (const link of document.querySelectorAll('[data-journey]')) {
