@@ -29,11 +29,13 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   const tech = users.technician.id;
   await db.exec('set role authenticated');
   await assert.rejects(db.query("select cw_conversation_admin_search($1,'101',null,0,'','all')",[admin]), {code:'42501'});
+  await assert.rejects(db.query("select cw_conversation_participant_messages($1,'101',$2,null,null)",[farmer,randomUUID()]),{code:'42501'});
+  await assert.rejects(db.query("select cw_conversation_versions(array[$1::uuid],'101')",[farmer]),{code:'42501'});
   await db.exec('set role service_role');
   const service = {
     async rpc(name, args) {
       const params = Object.keys(args).map((key,i)=>key+' => $'+(i+1)).join(',');
-      const rows = ['cw_messenger_claim','cw_conversation_admin_media','cw_conversation_cases'].includes(name);
+      const rows = ['cw_messenger_claim','cw_conversation_admin_media','cw_conversation_participant_media','cw_conversation_cases'].includes(name);
       try {
         const query = (rows ? 'select * from ' : 'select ') + name + '(' + params + ') as result';
         const result = await db.query(query,Object.values(args));
@@ -51,8 +53,8 @@ test('signed Page messages, grouped admin history, realtime events and human rep
     next();
   };
   app.use('/webhook',messengerWebhook(meta,service,events.notify));
-  app.use(express.json(),conversationRoutes({service},session,{page:meta.pageId,events}));
-  app.use(bantayRoutes({},service,session));
+  app.use(express.json(),conversationRoutes({service},session,{page:meta.pageId,events,assistant:meta}));
+  app.use(bantayRoutes({},service,session,meta.pageId));
   app.use((err,req,res,next)=>res.status(err.status || 500).json({ error:err.message,code:err.code }));
   const server = app.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -66,6 +68,10 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   };
   const send = async (psid,mid,text,timestamp=Date.now(),extra={}) => {
     const event = {sender:{id:psid},recipient:{id:'101'},timestamp,message:{mid,text,...extra}};
+    if (extra.is_echo && extra.fromPage) {
+      event.sender.id='101';
+      event.recipient.id=psid;
+    }
     const body = JSON.stringify({object:'page',entry:[{id:'101',messaging:[event]}]});
     const signature = createHmac('sha256',meta.appSecret).update(body).digest('hex');
     const response = await fetch(base+'/webhook',{method:'POST',body,headers:{'content-type':'application/json','x-hub-signature-256':'sha256='+signature}});
@@ -75,7 +81,17 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   for (const id of [a,b]) await db.query("select cw_conversation_message($1,$2,$3,$4,'message',$5,null)",[farmer,id,sharedMessageId,id===a?'Brown leaves':'Maize','case '+id]);
   await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values ('101','202',$1,now()),('101','303',$2,now())",[farmer,tech]);
   assert.equal((await api()).items.length,1);
-  await api('/events',undefined,'farmer',403);
+  const [emptyOffice] = (await api('',undefined,'technician')).items;
+  assert.equal(emptyOffice.office,true);
+  assert.deepEqual((await api('/'+emptyOffice.id,undefined,'technician')).messages,[]);
+  const farmerStream = await fetch(base+'/conversations/events',{headers:{role:'farmer'},signal:AbortSignal.timeout(8000)});
+  const farmerReader = farmerStream.body.getReader();
+  assert.match(new TextDecoder().decode((await farmerReader.read()).value),/ready/);
+  const techStream = await fetch(base+'/conversations/events',{headers:{role:'technician','fixture-mobile':'1'},signal:AbortSignal.timeout(15000)});
+  const techReader = techStream.body.getReader();
+  assert.match(new TextDecoder().decode((await techReader.read()).value),/ready/);
+  let sawChange = false;
+  const nextTechEvent = techReader.read().then(event => { sawChange = true; return new TextDecoder().decode(event.value); });
   const stream = await fetch(base+'/conversations/events',{signal:AbortSignal.timeout(8000)});
   const reader = stream.body.getReader();
   assert.match(new TextDecoder().decode((await reader.read()).value),/ready/);
@@ -83,6 +99,8 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await send('202','m1','Hello',now);
   assert.equal(new TextDecoder().decode((await reader.read()).value),'data: changed\n\n');
   await reader.cancel();
+  assert.match(new TextDecoder().decode((await farmerReader.read()).value),/changed/);
+  await farmerReader.cancel();
   await send('202','m1','Hello',now);
   await send('202','m3','Can you help with my rice?',now+2);
   await send('202','m2','My crop',now+1);
@@ -100,12 +118,19 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   assert.equal((await api('/'+joe.id+'?inbox=1',undefined,'administrator',200,true)).messages.length,5);
   await api('/'+joe.id+'?inbox=1',undefined,'technician',404,true);
   await api('/'+joe.id,undefined,'technician',404);
-  await api('/'+joe.id,undefined,'farmer',404);
+  const linked = await api('/'+joe.id,undefined,'farmer');
+  assert.deepEqual(linked.messages.slice(-3).map(m=>m.body),['Hello','My crop','Can you help with my rice?']);
+  assert.ok(linked.messages.every(m=>m.outgoing));
+  assert.equal((await api('',undefined,'farmer')).items.length,1);
   assert.equal((await db.query("select count(*)::int n from cropwatch_private.messenger_outbound")).rows[0].n,0);
+  assert.equal(sawChange,false,'unrelated farmer activity must not wake a technician');
   await send('303','tech1','Technician request');
+  assert.match(await nextTechEvent,/changed/);
+  await techReader.cancel();
   const items = (await api()).items;
   assert.equal(items.length,2);
   const technician = items.find(m=>m.participant_role==='technician');
+  assert.equal(technician.id,emptyOffice.id);
   assert.equal(technician.preview,'Technician request');
   assert.equal((await api('/'+technician.id)).messages[0].outgoing,false);
   const sent = [];
@@ -123,8 +148,11 @@ test('signed Page messages, grouped admin history, realtime events and human rep
     await pump();
     const reply = (await api('/'+user.id)).messages.at(-1);
     assert.equal(reply.outgoing,true);
+    const unread = await db.query("select count(*)::int n from public.notifications where recipient_id=$1 and event_key=$2",
+      [user.farmer_id,'conversation:'+user.id+':'+body.id]);
+    assert.equal(unread.rows[0].n,1);
     assert.equal(reply.messenger_state,'sent');
-    assert.deepEqual(sent.at(-1).message,{text:body.text});
+    assert.deepEqual(sent.at(-1).message,{text:body.text,metadata:'cropwatch-outbox'});
   }
   assert.deepEqual(sent.map(m=>m.recipient.id),['202','303']);
   await db.query("select cw_messenger_receipt('101','202',array['sent1'],null)");
@@ -146,7 +174,46 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   assert.equal(page.more,true);
   assert.equal(older.more,false);
   assert.equal(new Set([...page.messages,...older.messages].map(m=>m.ordinal)).size,61);
+  const farmerOlder = await api('/'+joe.id+'?before='+page.messages[0].id+'&ordinal='+page.messages[0].ordinal,undefined,'farmer');
+  assert.deepEqual(farmerOlder.messages.map(m=>m.ordinal),older.messages.map(m=>m.ordinal));
+  const echo = {is_echo:true,fromPage:true};
+  await send('202','sent1','ignored echo',Date.now(),echo);
+  await send('202','from-meta','Page reply',Date.now(),echo);
+  await send('202','from-meta','Page reply',Date.now(),echo);
+  await send('202','our-app','ignored app echo',Date.now(),{...echo,app_id:'1201146818929881'});
+  await send('202','our-meta','ignored tagged copy',Date.now(),{...echo,metadata:'cropwatch-outbox'});
+  const latest = (await api('/'+joe.id,undefined,'farmer')).messages;
+  assert.equal(latest.filter(row=>row.body==='Page reply').length,1);
+  assert.equal(latest.at(-1).outgoing,false);
+  assert.equal(latest.some(row=>row.body.includes('ignored')),false);
+  assert.equal((await api('/'+joe.id)).messages.at(-1).outgoing,true);
+  for (const [role,contact,psid] of [['farmer',joe,'202'],['technician',technician,'303']]) {
+    const post = {id:randomUUID(),text:'Sent by '+role+' in CropWatch'};
+    await api('/'+contact.id+'/messages',post,role);
+    await api('/'+contact.id+'/messages',post,role);
+    const timeline = await api('/'+contact.id+'?tools=1',undefined,role,200,true);
+    assert.equal(timeline.messages.at(-1).outgoing,true);
+    assert.equal(timeline.messages.filter(m=>m.body===post.text).length,1);
+    assert.equal((await api('/'+contact.id)).messages.at(-1).outgoing,false);
+    await pump();
+    assert.equal(sent.at(-1).recipient.id,psid);
+    assert.equal(sent.at(-1).message.text,'You in CropWatch\n'+post.text);
+    assert.equal((await api('/'+contact.id,undefined,role)).messages.at(-1).messenger_state,'sent');
+  }
+  const summary = await fetch(base+'/bantay/chat',{method:'POST',headers:{role:'farmer','content-type':'application/json'},
+    body:JSON.stringify({question:'Summarize this conversation',thread:joe.id})});
+  assert.equal(summary.status,200);
+  assert.match((await summary.json()).message,/Sent by farmer in CropWatch/);
+  await api('/'+technician.id+'/messages',{id:randomUUID(),text:'Wrong account'},'farmer',404);
+  await db.query("select cw_messenger_inbox_receive('101','202','incoming-photo',now(),'Crop photo','messenger/photos/'||repeat('a',64)||'.webp',null,null)");
+  const photo = (await api('/'+joe.id,undefined,'farmer')).messages.at(-1);
+  assert.equal(photo.photo_name,'Messenger photo.webp');
+  const photoPath = async actor => (await db.query("select object_path from cw_conversation_participant_media($1,'101',$2,$3)",[actor,joe.id,photo.id])).rows;
+  assert.equal((await photoPath(farmer)).length,1);
+  assert.equal((await photoPath(tech)).length,0);
   await db.query("select cw_messenger_unlink('101',$1)",[farmer]);
+  await api('/'+joe.id,undefined,'farmer',404);
+  assert.equal((await photoPath(farmer)).length,0);
   await api('/'+a+'/messages',{id:randomUUID(),text:'Stale',person:joe.person},'administrator',409);
   const queued = async mid => (await db.query(
     "select content from cropwatch_private.messenger_outbound where event_key='event:'||$1", [mid])).rows[0]?.content;
@@ -163,6 +230,11 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   assert.equal((await queued('guest-report')).path, '/open?task=report');
   await send('404','assistant-question','Ngano nanilaw ang akong humay?');
   assert.match((await queued('assistant-question')).text, /Bantay.*CropWatch/);
+  const bot = (await api('/'+guest.id)).messages;
+  assert.equal(bot.at(-1).sender_role,'bantay');
+  assert.equal(bot.at(-1).outgoing,true);
+  assert.equal(bot.at(-2).body,'Ngano nanilaw ang akong humay?');
+  assert.equal(bot.at(-2).outgoing,false);
   await send('404','account-link','link');
   assert.match((await queued('account-link')).path, /^\/messenger\/link#link=[a-f0-9]{64}$/);
   await send('404','open-office','office');
@@ -202,6 +274,12 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   const nextTech = await fixtureUser('technician','Second Technician');
   const stranger = await fixtureUser('farmer','Other Farmer');
   await db.exec('set role service_role');
+  await db.query("update cropwatch_private.messenger_contacts set profile_id=$1 where page_id='101' and psid='202'",[stranger]);
+  assert.equal((await photoPath(stranger)).length,0);
+  await send('202','delayed','Delayed text from previous account',Date.now()-60000);
+  await send('202','delayed-echo','Delayed reply to previous account',Date.now()-60000,echo);
+  await send('202','delayed-tool','Bantay',Date.now()-60000);
+  assert.deepEqual((await db.query("select cw_conversation_participant_messages($1,'101',$2,null,null) as history",[stranger,joe.id])).rows[0].history.messages,[]);
   const report = await submit(farmer);
   const otherReport = await submit(stranger);
   await db.query("update cropwatch_private.messenger_contacts set profile_id=$1 where page_id='101' and psid='202'",[farmer]);
@@ -226,6 +304,45 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await db.query("select cw_conversation_message($1,$2,$3,null,'message','Where is the monitoring map?',null)",[farmer,caseThread,randomUUID()]);
   assert.deepEqual((await api('/'+caseThread+'?tools=1',undefined,'technician')).tools.actions,
     [{label:'Monitoring Map',href:'/monitoring'}]);
+  const fromFarmer = {id:randomUUID(),text:'Please visit the field.'};
+  await api('/'+caseThread+'/messages',fromFarmer,'farmer');
+  const toTech = (await db.query("select content from cropwatch_private.messenger_outbound where psid='303' and event_key=$1",['conversation:'+caseThread+':'+fromFarmer.id])).rows[0].content;
+  const replyButton = {quick_reply:{payload:toTech.quick_replies[0].payload}};
+  await send('303','reply-to-case','Reply to case',Date.now(),replyButton);
+  assert.match((await queued('reply-to-case')).text,/next message or photo/);
+  await send('303','tech-case-reply','I can come tomorrow.');
+  await send('303','tech-case-reply','I can come tomorrow.');
+  const answers = (await api('/'+caseThread,undefined,'farmer')).messages.filter(m=>m.body==='I can come tomorrow.');
+  assert.equal(answers.length,1);
+  assert.equal(answers[0].outgoing,false);
+  assert.equal((await api('/'+caseThread,undefined,'technician')).messages.at(-1).outgoing,true);
+  const toFarmer = (await db.query("select content from cropwatch_private.messenger_outbound where psid='202' and event_key=$1",['conversation:'+caseThread+':'+answers[0].id])).rows[0].content;
+  assert.equal(toFarmer.text,'Technician · '+report.reference_number+'\nI can come tomorrow.');
+  const longText = 'Z'.repeat(2000);
+  const longId = randomUUID();
+  await api('/'+caseThread+'/messages',{id:longId,text:longText},'technician');
+  const maxCopy = await db.query("select content from cropwatch_private.messenger_outbound where event_key=$1",
+    ['conversation:'+caseThread+':'+longId]);
+  assert.equal(maxCopy.rows[0].content.text,longText);
+  const pickFarmer = {quick_reply:{payload:toFarmer.quick_replies[0].payload}};
+  // The pagination fixtures above intentionally exceeded the Page rate limit.
+  // A case reply must never land in the office chat, even during throttling.
+  await send('202','throttled-case','Reply to case',Date.now(),pickFarmer);
+  assert.match((await queued('throttled-case')).text,/wait a minute/i);
+  await db.query("update cropwatch_private.messenger_inbound set at=at-interval '2 minutes' where psid='202' and external_id like 'many-%'");
+  await send('202','select-farmer-case','Reply to case',Date.now(),pickFarmer);
+  await send('202','farmer-case-reply','That works for me.');
+  assert.equal((await api('/'+caseThread,undefined,'technician')).messages.at(-1).body,'That works for me.');
+  const oldAccess = (await api('/'+technician.id,undefined,'technician')).conversation.access_version;
+  const photoId=randomUUID();
+  const [upload]=(await db.query("select * from cw_stage_media($1,$2,null,repeat('d',64),'field.webp','image/webp',1000,null,$3)",[tech,photoId,caseThread])).rows;
+  await db.exec('reset role');
+  await db.query("insert into storage.objects(bucket_id,name) values('cropwatch-case-media',$1)",[upload.object_path]);
+  await db.exec('set role service_role');
+  for (let attempt=0;attempt<2;attempt++) await api('/'+caseThread+'/messages',{id:photoId,photo:upload.id},'technician');
+  const copies = (await db.query("select psid,content from cropwatch_private.messenger_outbound where content->>'photo'=$1 order by psid",[upload.object_path])).rows;
+  assert.deepEqual(copies.map(row=>row.psid),['202','303']);
+  assert.equal((await api('/'+caseThread,undefined,'farmer')).messages.at(-1).photo_name,'field.webp');
   await send('303','assigned-monitoring','monitoring');
   assert.equal((await queued('assigned-monitoring')).path,'/open?task=monitoring');
   await api('/'+joe.id,undefined,'technician',404);
@@ -236,12 +353,26 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await send('303','someone-elses-case',otherReport.reference_number);
   assert.equal((await queued('someone-elses-case')).path,undefined);
 
+  await send('303','select-before-transfer','Reply to case',Date.now(),replyButton);
   await api('/'+joe.id+'/assign-case',{...assignment,key:randomUUID(),technician_id:nextTech,expected:tech,review:false,note:'Coverage changed'});
   await api('/'+caseThread+'?tools=1',undefined,'technician',404);
   assert.deepEqual((await technicianBantay(caseThread)).links,[]);
+  const revokedPhoto = await db.query("select * from cw_conversation_participant_media($1,'101',$2,$3)",[tech,caseThread,photoId]);
+  assert.deepEqual(revokedPhoto.rows,[]);
+  const former = await api('/'+technician.id+'?tools=1',undefined,'technician');
+  assert.notEqual(former.conversation.access_version,oldAccess);
+  assert.equal(former.tools.assigned,false);
+  assert.equal(former.messages.some(item=>item.assistant_path?.includes(report.id)),false);
+  assert.ok(former.messages.some(item=>item.body==='Case unavailable'));
+  await send('303','old-tech-replies','No permission now');
+  assert.match((await queued('old-tech-replies')).text,/unavailable/);
+  assert.equal((await api('/'+caseThread,undefined,'farmer')).messages.some(m=>m.body==='No permission now'),false);
   await send('303','reports-after-transfer','reports');
   assert.equal((await queued('reports-after-transfer')).path,undefined);
   await api('/'+joe.id+'/assign-case',{...assignment,key:randomUUID()},'administrator',409);
+  await db.query("select * from cw_messenger_claim('101')");
+  const revoked = await db.query("select state from cropwatch_private.messenger_outbound where event_key=$1 and psid='303'",['mirror-photo:'+caseThread+':'+photoId]);
+  assert.equal(revoked.rows[0].state,'restricted');
 
   await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values('101','606',$1,now())", [stranger]);
   await send('606','farmer-cannot-assign','assign '+otherReport.reference_number);
@@ -252,6 +383,22 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await db.query("select cw_conversation_message($1,$2,$3,null,'message','Unsaon pag-report?',null)",[farmer,a,randomUUID()]);
   assert.deepEqual((await api('/'+a+'?tools=1',undefined,'farmer')).tools.actions.map(action=>action.label),
     ['Report a problem','My reports']);
+  users.stranger = { id:stranger, role:'farmer' };
+  const [office] = (await api('',undefined,'stranger')).items;
+  const appQuestion = {id:randomUUID(),text:'Unsaon pag-report?'};
+  for (let attempt=0;attempt<2;attempt++) await api('/'+office.id+'/messages',appQuestion,'stranger');
+  const appHistory = await api('/'+office.id+'?tools=1',undefined,'stranger',200,true);
+  assert.equal(appHistory.messages.filter(m=>m.id===appQuestion.id).length,1);
+  assert.equal(appHistory.messages.at(-2).id,appQuestion.id);
+  assert.equal(appHistory.messages.at(-1).sender_role,'bantay');
+  assert.equal(appHistory.messages.at(-1).assistant_path,'/open?task=report');
+  const answersQueued = await db.query("select content from cropwatch_private.messenger_outbound where event_key=$1",
+    ['answer:'+office.id+':'+appQuestion.id]);
+  assert.deepEqual(answersQueued.rows,[{content:await queued('farmer-tool')}]);
+  await api('/'+office.id+'/messages',{id:randomUUID(),text:'office'},'stranger');
+  await send('606','handoff','Please talk to me');
+  assert.equal(await queued('handoff'),undefined);
+  assert.equal((await api('/'+office.id,undefined,'stranger')).messages.at(-1).body,'Please talk to me');
   await send('505','select-case','assign '+otherReport.reference_number);
   const techChoice = (await queued('select-case')).quick_replies.find(choice=>choice.payload==='tech:'+tech);
   assert.ok(techChoice);
@@ -354,4 +501,48 @@ test('unlinked contacts can send a photo even if Meta withholds their profile',a
   assert.equal(result.p_text,'Image caption');
   assert.match(result.p_photo,/^messenger\/photos\/[a-f0-9]{64}\.webp$/);
   assert.equal(uploads[0][1].toString('ascii',8,12),'WEBP');
+});
+
+test('upgrade keeps historical Page messages with their original account and never sends old copies', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const source = await readFile(new URL('database.test.js', import.meta.url), 'utf8');
+  await db.exec(source.match(/const baseSql = `([\s\S]*?)`;/)[1]);
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const files = (await readdir(dir)).sort();
+  const migration = files.find(file => file.endsWith('_shared_inbox.sql'));
+  for (const file of files.slice(0,files.indexOf(migration))) await db.exec(await readFile(new URL(file,dir),'utf8'));
+  const [farmer,other,admin] = [randomUUID(),randomUUID(),randomUUID()];
+  for (const id of [farmer,other,admin]) {
+    await db.query('insert into auth.users(id,raw_user_meta_data) values($1,$2)',[id,{full_name:'Test User',contact_phone:'+12025550101'}]);
+  }
+  await db.query("update profiles set role='administrator' where id=$1",[admin]);
+  const receive = async body => db.query("select cw_messenger_inbox_receive('101','202',$1,now(),$2,null,null,null)",[randomUUID(),body]);
+  const link = actor => db.query("update cropwatch_private.messenger_contacts set profile_id=$1 where psid='202'",[actor]);
+  await receive('Unlinked text');
+  await link(farmer);
+  await receive('Linked text');
+  const [{id,person}] = (await db.query("select * from cropwatch_private.admin_threads($1,'101')",[admin])).rows;
+  await db.query("select cw_conversation_admin_message($1,'101',$2,$3,$4,null,'message','Office reply',null)",
+    [admin,person,id,randomUUID()]);
+  await link(null);
+  await link(other);
+  await receive('Other account');
+  const counts = async () => (await db.query(`select
+    (select count(*)::int from cropwatch_private.conversation_messages) as messages,
+    (select count(*)::int from cropwatch_private.messenger_outbound) as queued`)).rows[0];
+  const before = await counts();
+  assert.deepEqual(before,{messages:4,queued:1});
+  await db.exec(await readFile(new URL(migration,dir),'utf8'));
+  assert.deepEqual(await counts(),before);
+  await db.exec('set role service_role');
+  const history = async actor => (await db.query(
+    "select cw_conversation_participant_messages($1,'101',$2,null,null) as result",[actor,id]
+  )).rows[0].result.messages.map(item => item.body);
+  assert.deepEqual(await history(other),['Other account']);
+  await assert.rejects(history(farmer),{code:'P0002'});
+  await link(null);
+  await link(farmer);
+  assert.deepEqual(await history(farmer),['Linked text','Office reply']);
+  assert.deepEqual(await counts(),before);
 });

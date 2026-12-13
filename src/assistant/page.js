@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
+import { isUuid } from '../validation.js';
 import { mutationData } from '../errors.js';
-import { inboxMessage } from '../messenger-inbox.js';
+import { inboxMessage, readPageMessage } from '../messenger-inbox.js';
 import { answerQuestion } from '../routes/bantay.js';
 import { toolKeys, toolsPath, workspaceTools } from '../../public/assets/cropwatch-tools.js';
 import { language, humanRequest, reportHelp, caseFilter } from './knowledge.js';
@@ -17,6 +18,24 @@ export async function pageEvent(service, meta, { psid, id, time, message, contro
   const args = { p_page: meta.pageId, p_psid: psid, p_event: id };
   const context = mutationData(await service.rpc('cw_messenger_context', args));
   if (!context) return;
+  return conversationTurn(service, meta, context, { args, psid, id, time, message, control, referral });
+}
+
+// The office composer shares the Page's language, commands and human handoff.
+// Account-link challenges, pending case replies and assignment confirmations
+// remain bound to the channel where the user chose them.
+export async function officeReply(service, meta, actor, thread, { id, text, photo, subject }) {
+  const context = mutationData(await service.rpc('cw_conversation_office_context', {
+    p_actor: actor.id, p_page: meta.pageId, p_id: thread, p_message: id, p_start: subject !== null,
+  }));
+  if (!context) return null;
+  const message = { text, attachments: photo ? [{}] : [] };
+  const turn = await conversationTurn(service, meta, context, { message, inApp: true });
+  if (!turn?.message) return null;
+  return { ...turn, revision: context.revision, role: context.role };
+}
+
+async function conversationTurn(service, meta, context, { args, psid, id, time, message, control, referral, inApp }) {
   const typed = typeof message?.text === 'string' ? message.text.trim() : '';
   const hasFiles = Boolean(message?.attachments?.length);
   const { state, role } = context;
@@ -31,8 +50,9 @@ export async function pageEvent(service, meta, { psid, id, time, message, contro
   const office = control === 'human' || officeCommand.test(typed) || humanRequest.test(typed);
   const linking = control === 'link' || /^link[ .!?]*$/i.test(typed);
   const legacy = /^(?:unlink|confirm:[a-f\d-]{36})$/.test(control || '');
-  const selectedThread = /^thread:[a-f\d-]{36}$/.test(control || '');
+  const selectedThread = typeof control === 'string' && control.startsWith('thread:') && isUuid(control.slice(7));
   const assigning = assignmentRequest(text, control);
+  if (inApp && (linking || legacy || assigning)) return null;
   const explicit = assigning || landing || linking || office || legacy || assistantPrefix.test(typed) || exactTask.test(typed)
     || selectedThread || /^view:\d{1,12}$/.test(control || '') || ['report','reports','threads','knowledge','settings'].includes(control);
   const inAssistant = state?.pageMode === 'bantay';
@@ -40,7 +60,8 @@ export async function pageEvent(service, meta, { psid, id, time, message, contro
   const cropQuestion = /\b(why|what|how|ngano|unsa|paano|bakit|ano|kanus\w*)\b.*\b(crop|rice|corn|leaves|pest|pananim|palay|humay|mais|dahon|tanom|sakit|peste)\b/i.test(typed);
   const isQuestion = !hasFiles && (reportHelp.test(typed) || cropQuestion
     || (task && /^(?:how|where|paano|asa|unsaon|saan)\b/i.test(text)));
-  if (!explicit && (keepInOffice || (!inAssistant && !isQuestion))) {
+  const reply = !inApp && state?.replyTo && !control && !office && !landing && !linking && !assigning && !assistantPrefix.test(typed);
+  if (!reply && !explicit && (keepInOffice || (!inAssistant && !isQuestion))) {
     if (message?.mid) return inboxMessage(service, meta, psid, id, time, message, context);
     return;
   }
@@ -59,11 +80,22 @@ export async function pageEvent(service, meta, { psid, id, time, message, contro
   const casesFor = async (ref, filter = ref ? 'all' : caseFilter(text)) => mutationData(await service.rpc('cw_bantay_cases', {
     p_actor: context.actor, p_reference: ref || null, p_filter: filter,
   }));
-  const apply = async turn => mutationData(await service.rpc('cw_messenger_turn', {
-    ...args, p_at: time, p_revision: context.revision, p_role: role, p_turn: turn,
-  }));
+  const media = hasFiles && !inApp && !context.limited ? await readPageMessage(service,message) : null;
+  const apply = async turn => {
+    if (inApp) return turn;
+    const params = { ...args, p_at: time, p_revision: context.revision, p_role: role, p_turn: turn };
+    if (legacy || linking || context.limited) return mutationData(await service.rpc('cw_messenger_turn',params));
+    return mutationData(await service.rpc('cw_messenger_chat_turn',{
+      ...params, p_text:media?.text ?? typed, p_photo:media?.photo ?? null,
+    }));
+  };
   if (legacy) return apply({ action: 'legacy', legacy: control });
-  if (context.limited) return apply({ state: state || {} });
+  if (context.limited) {
+    return apply({ state:state || {}, ...(selectedThread || reply
+      ? {message:'Please wait a minute, then select Reply to case again. Your message was not sent.'} : {}) });
+  }
+  if (selectedThread) return apply({selectThread:control.slice(7)});
+  if (reply && (typed || media?.text || media?.photo)) return apply({action:'reply',state:{pageMode:'office',lang}});
   if (assigning) return messengerAssignment({ service, context, args, time, typed: text, control, session, apply });
   const techCases = role === 'technician' && context.actor ? await casesFor(reference, 'all') : null;
   const hasTechCase = role !== 'technician' || Boolean(techCases?.total);
@@ -81,8 +113,6 @@ export async function pageEvent(service, meta, { psid, id, time, message, contro
   if (office) return apply({ state: { pageMode: 'office', lang }, message: copy.office, choices: [choice('Back to Bantay', 'assistant')] });
   if (landing) return apply({ state: session, message: hasTechCase ? copy.menu : copy.unassigned,
     path: hasTechCase ? toolsPath('conversations') : undefined, choices: menuActions, ...techScope });
-  if (selectedThread) return apply({ state: session, message: hasTechCase ? copy.open : copy.unassigned,
-    path: hasTechCase ? toolsPath('conversations') : undefined, choices: [officeButton, ...connect], ...techScope });
   if (hasFiles) return apply({ state: session, message: hasTechCase ? copy.photo : copy.unassigned,
     path: hasTechCase ? toolsPath(role === 'farmer' ? 'report' : 'conversations') : undefined, choices: [officeButton, ...connect], ...techScope });
 

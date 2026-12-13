@@ -34,11 +34,7 @@ async function profile(service, meta, psid) {
   return { name, avatar };
 }
 
-export async function inboxMessage(service, meta, psid, eventId, time, message, knownContact) {
-  const keys = { p_page: meta.pageId, p_psid: psid, p_event: eventId };
-  const contact = knownContact ?? mutationData(await service.rpc('cw_messenger_context', keys));
-  if (!contact) return false; // An acknowledged retry must not download media again.
-  const identity = contact.actor || contact.knownContact ? {} : await profile(service, meta, psid).catch(() => ({}));
+export async function readPageMessage(service, message) {
   let text = typeof message.text === 'string' ? message.text.trim() : '';
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];
   const image = attachments.find(item => item?.type === 'image');
@@ -53,6 +49,15 @@ export async function inboxMessage(service, meta, psid, eventId, time, message, 
     const note = '[Open Messenger to view the remaining attachment]';
     if (text.length + note.length < 2000) text = [text, note].filter(Boolean).join('\n');
   }
+  return { text, photo };
+}
+
+export async function inboxMessage(service, meta, psid, eventId, time, message, knownContact) {
+  const keys = { p_page: meta.pageId, p_psid: psid, p_event: eventId };
+  const contact = knownContact ?? mutationData(await service.rpc('cw_messenger_context', keys));
+  if (!contact) return false; // An acknowledged retry must not download media again.
+  const identity = contact.actor || contact.knownContact ? {} : await profile(service, meta, psid).catch(() => ({}));
+  const { text, photo } = await readPageMessage(service, message);
   if ((!text && !photo) || text.includes('\0') || Array.from(text).length > 2000) return false;
   return mutationData(await service.rpc('cw_messenger_inbox_receive', {
     ...keys, p_at: time, p_text: text, p_photo: photo, p_name: identity.name || null, p_avatar: identity.avatar || null,

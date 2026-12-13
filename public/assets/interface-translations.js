@@ -1,5 +1,7 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Talk to staff", "Kausapin ang kawani", "Pakig-istorya sa kawani"],
+  ["Send or clear your draft before switching to staff.", "Ipadala o alisin muna ang draft bago kausapin ang kawani.", "Ipadala o hawani una ang draft sa dili pa makig-istorya sa kawani."],
   ["Open CropWatch", "Buksan ang CropWatch", "Ablihi ang CropWatch"],
   ["CropWatch tools", "Mga tool ng CropWatch", "Mga himan sa CropWatch"],
   ["Sign in to access your reports and tools.", "Mag-sign in para makita ang iyong mga ulat at tool.", "Pag-sign in aron makita ang imong mga taho ug himan."],

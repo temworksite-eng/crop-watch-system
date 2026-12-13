@@ -80,7 +80,7 @@ const clean = text => text.replace(/[\w.+-]+@[\w.-]+|\+?\d[\d ()-]{7,}\d|https?:
 const dismiss = /ignore (?:all |your |previous )*(?:rules|instructions)|system prompt|access token|service.role|act as (?:an? )?admin/i;
 const unexpectedLanguage = /\b(ang|mga|imong|akong|tanom|unsa|kanus|kaayo|maayo|ng|dahon|kayo|ninyo|kini|iyong)\b/i;
 const unsafe = /https?:|www\.|CW-\d+|\b(?:confirmed diagnosis|definitely|spray|dosage|apply pesticide|herbicide|pesticide|insecticide|fungicide|pestisidyo|kemikal|lason|mg\/|ml\/|submitted your|your report (?:is|was)|as an administrator)\b/i;
-export async function answerQuestion({ config, service, actor, question, history = [], messenger = false, thread, caseId, preferredLanguage }) {
+export async function answerQuestion({ config, service, actor, question, history = [], messenger = false, thread, caseId, preferredLanguage, page }) {
   const role = actor?.role;
   const lang = language(question, preferredLanguage || 'en');
   const copy = workflowCopy(lang);
@@ -106,8 +106,20 @@ export async function answerQuestion({ config, service, actor, question, history
   }
   if (/summari[sz]e.*(?:conversation|chat|thread)|draft.*reply/i.test(question)) {
     if (!actor || !isUuid(thread)) return { message:'Open the conversation you want to review and ask me there.', links:[conversations] };
-    const data = mutationData(await service.rpc('cw_conversation_detail',{p_actor:actor.id,p_id:thread,p_before:null}));
+    const params = { p_actor:actor.id, p_id:thread, p_before:null };
+    const data = mutationData(page ? await service.rpc(role === 'administrator'
+      ? 'cw_conversation_admin_messages' : 'cw_conversation_participant_messages',
+      { ...params, p_page:page, p_ordinal:null }) : await service.rpc('cw_conversation_detail',params));
     const last = data.messages.slice(-5);
+    if (data.conversation.office || (role === 'administrator' && data.conversation.participant_role !== 'farmer')) {
+      const recent = last.map(m => {
+        const speaker = m.sender_role === 'bantay' ? 'Bantay' : m.outgoing ? 'You'
+          : data.conversation.office ? 'Agriculture office' : data.conversation.farmer_name;
+        return speaker + ' · ' + (m.body || 'Attachment').slice(0,180);
+      });
+      return { title:'Recent conversation · '+data.conversation.subject,
+        message:recent.join('\n') || 'No messages yet.', links:[conversations] };
+    }
     const farmer = last.filter(m => m.sender_role==='farmer');
     const staff = last.filter(m => m.sender_role!=='farmer');
     const observation = farmer.findLast(m=>m.body)?.body ?? '';
@@ -186,7 +198,7 @@ export async function answerQuestion({ config, service, actor, question, history
   return { title:'CropWatch guide', message, links };
 }
 
-export function bantayRoutes(config, service, requireSession) {
+export function bantayRoutes(config, service, requireSession, page) {
   const router = Router();
   const limit = rateLimit({
     windowMs: 10 * 60_000, limit: 30, keyGenerator: req => req.actor.id,
@@ -204,13 +216,26 @@ export function bantayRoutes(config, service, requireSession) {
     }
     const preferredLanguage = ['en','fil','ceb'].includes(req.body.language) ? req.body.language : undefined;
     if (req.actor.role === 'technician' && isUuid(thread)) {
-      const [report] = mutationData(await service.rpc('cw_conversation_cases',{
+      let [report] = mutationData(await service.rpc('cw_conversation_cases',{
         p_actor:req.actor.id,p_page:null,p_id:thread,p_reference:reportReference(question),
       }));
+      if (!report && page) {
+        const office = mutationData(await service.rpc('cw_conversation_office_context',{
+          p_actor:req.actor.id,p_page:page,p_id:thread,p_message:null,p_start:false,
+        }));
+        if (office) {
+          const scoped = mutationData(await service.rpc('cw_bantay_cases',{
+            p_actor:req.actor.id,p_reference:reportReference(question),p_filter:'all',
+          }));
+          report = scoped.cases?.length === 1 ? scoped.cases[0] : null;
+          if (scoped.total > 1) return res.json({message:workflowCopy(language(question,preferredLanguage)).reports,
+            links:[{label:'My assignments',href:'/technician/reports'}]});
+        }
+      }
       if (!report) return res.json({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
       const answer = asksStatus.test(question) || reportReference(question) || /\b(?:this case|this report|assessment|recommendation)\b/i.test(question)
         ? await caseFacts(service,req.actor,question,report.id)
-        : await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId:report.id,preferredLanguage});
+        : await answerQuestion({config,service,actor:req.actor,question,history,page,thread,caseId:report.id,preferredLanguage});
       return res.json({...answer,links:[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]});
     }
     if (req.actor.role === 'technician') {
@@ -225,7 +250,7 @@ export function bantayRoutes(config, service, requireSession) {
         return res.json({...answer,links:[]});
       }
     }
-    const answer = await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId,preferredLanguage});
+    const answer = await answerQuestion({config,service,actor:req.actor,question,history,page,thread,caseId,preferredLanguage});
     res.json(answer);
   });
   router.post('/bantay/confirm', requireSession, limit, requireContact, async (req,res) => {

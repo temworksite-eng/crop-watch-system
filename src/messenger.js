@@ -3,7 +3,7 @@ import { Router, raw } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { HttpError, mutationData } from './errors.js';
 import { pageEvent } from './assistant/page.js';
-import { photoPayload } from './messenger-inbox.js';
+import { photoPayload, readPageMessage } from './messenger-inbox.js';
 import { assistedEvent } from './assistant/messenger.js';
 import { isUuid } from './validation.js';
 
@@ -11,6 +11,8 @@ const pageIdPattern = /^\d{1,32}$/;
 const challengePattern = /^[a-f\d]{64}$/;
 const actionPattern = /^(assistant|human|link|agree|settings|updates-on|updates-off|menu|threads|reports|knowledge|report|cancel|save-draft|question|update|unlink|(thread|confirm|submit):[a-f\d-]{36})$/;
 const day = 24 * 60 * 60_000;
+// Matches the Page app used by the relay. Direct integrations may use another app.
+const relayAppId = '1201146818929881';
 
 export function readMessengerConfig(env, ready) {
   if ((env.CROPWATCH_MESSENGER_ENABLED ?? env.CROPWATCH_MESSENGER_DEMO) !== '1') return null;
@@ -23,6 +25,7 @@ export function readMessengerConfig(env, ready) {
         || !challengePattern.test(relayToken ?? '')) throw new Error('Configure the dedicated Messenger relay URL and token.');
     return { pageId, pageUrl: 'https://m.me/' + pageId, relay: { url: relayUrl, token: relayToken } };
   }
+  const appId = env.CROPWATCH_META_APP_ID?.trim();
   const appSecret = env.CROPWATCH_META_APP_SECRET?.trim();
   const pageToken = env.CROPWATCH_META_PAGE_TOKEN?.trim();
   const verifyToken = env.CROPWATCH_META_VERIFY_TOKEN?.trim();
@@ -30,7 +33,7 @@ export function readMessengerConfig(env, ready) {
   if (!/^[a-f\d]{32,128}$/i.test(appSecret ?? '')
       || !/^\S{20,4096}$/.test(pageToken ?? '') || !/^[A-Za-z\d_-]{32,128}$/.test(verifyToken ?? '')
       || !/^v\d{1,2}\.0$/.test(version ?? '')) throw new Error('Configure the Messenger Page, Graph version and server credentials.');
-  return { pageId, appSecret, pageToken, verifyToken, version, pageUrl: 'https://m.me/' + pageId };
+  return { pageId, ...(appId && { appId }), appSecret, pageToken, verifyToken, version, pageUrl: 'https://m.me/' + pageId };
 }
 
 function equal(left, right) {
@@ -47,12 +50,25 @@ function validAt(value, now) {
 }
 
 async function receive(service, meta, entry, event, now) {
-  const psid = event?.sender?.id;
-  if (typeof psid !== 'string' || !pageIdPattern.test(psid) || psid === meta.pageId || event?.recipient?.id !== meta.pageId
-      || event.message?.is_echo) return;
+  const echo = event?.message?.is_echo === true;
+  const psid = echo ? event.recipient?.id : event?.sender?.id;
+  const pageId = echo ? event.sender?.id : event?.recipient?.id;
+  if (typeof psid !== 'string' || !pageIdPattern.test(psid) || psid === meta.pageId || pageId !== meta.pageId) return;
   const time = event.timestamp ?? entry.time;
   if (!validAt(time, now)) return;
   const page = { p_page: meta.pageId, p_psid: psid };
+  if (echo) {
+    // The Page app's own sends already have a durable outbox record. Native
+    // Facebook replies are recorded as Page messages, never as signed-in staff.
+    const message = event.message;
+    if (!meta.inbox || !validId(message.mid) || String(message.app_id) === (meta.appId || relayAppId)
+        || message.metadata === 'cropwatch-outbox') return;
+    const { text, photo } = await readPageMessage(service, message);
+    if ((!text && !photo) || text.includes('\0') || Array.from(text).length > 2000) return;
+    return rpc(service, 'page_echo', {
+      ...page,p_at:timestamp(time),p_event:message.mid,p_text:text,p_photo:photo,
+    });
+  }
   if (Array.isArray(event.delivery?.mids) || validAt(event.read?.watermark, now)) {
     const mids = Array.isArray(event.delivery?.mids) ? event.delivery.mids.slice(0, 25).filter(validId) : [];
     await rpc(service, 'receipt', { ...page, p_ids: mids, p_read_before: mids.length ? null
@@ -146,7 +162,7 @@ export function messengerWebhook(meta, service, notify, deliver) {
   return router;
 }
 
-export function messengerAccountRoutes(meta, service, requireSession) {
+export function messengerAccountRoutes(meta, service, requireSession, notify) {
   const router = Router();
   if (!meta || !service) return router;
   const limit = rateLimit({ windowMs: 15 * 60_000, limit: 12, keyGenerator: req => req.actor.id,
@@ -166,6 +182,7 @@ export function messengerAccountRoutes(meta, service, requireSession) {
   });
   router.delete('/messenger/link', requireSession, limit, async (req, res) => {
     await rpc(service, 'unlink', { p_page: meta.pageId, p_actor: req.actor.id });
+    notify?.();
     res.sendStatus(204);
   });
   return router;
@@ -207,7 +224,7 @@ export async function receiveMessengerRelay(meta, service, fetcher = fetch, noti
 async function deliver(meta, origin, job, fetcher, service) {
   const { text, quick_replies, path } = job.content;
   const url = path?.startsWith('/') && !path.startsWith('//') ? new URL(path, origin) : null;
-  const message = { text: url?.origin === origin ? text + '\n' + url.href : text, ...(quick_replies && { quick_replies }) };
+  const message = { ...(meta.inbox && {metadata:'cropwatch-outbox'}), text: url?.origin === origin ? text + '\n' + url.href : text, ...(quick_replies && { quick_replies }) };
   let body;
   if (job.content.photo) {
     try { body = await photoPayload(service, job); }

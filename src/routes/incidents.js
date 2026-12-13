@@ -34,7 +34,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession) {
+export function incidentRoutes(clients, requireSession, notify) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -251,6 +251,7 @@ export function incidentRoutes(clients, requireSession) {
       p_actor: req.actor.id, p_incident: incident.id, p_key: req.body.action_key, p_hash: hash, ...action,
       p_related: related, p_media: media,
     }));
+    notify?.();
     res.json(result);
   });
 

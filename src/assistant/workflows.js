@@ -28,7 +28,7 @@ const instructions = {
     connected: 'Your CropWatch account is connected.',
     scope: 'Available reports',
     hidden: 'Use the account authorized for this task.',
-    photo: 'Attach photos through CropWatch, or type “office” to send a photo to staff.',
+    photo: 'Your attachment is in Conversations. Type “office” to talk to staff.',
   },
   fil: {
     unassigned: 'Lalabas ang mga tool ng kaso kapag itinalaga na sa iyo ng administrator ang ulat.',
@@ -41,7 +41,7 @@ const instructions = {
     connected: 'Nakakonekta na ang iyong CropWatch account.',
     scope: 'Mga ulat na puwedeng makita',
     hidden: 'Gamitin ang account na may pahintulot sa gawaing ito.',
-    photo: 'Maglakip ng larawan sa CropWatch o i-type ang “office” para ipadala ito sa kawani.',
+    photo: 'Nasa Conversations ang ipinadala mo. I-type ang “office” para makausap ang kawani.',
   },
   ceb: {
     unassigned: 'Makita nimo ang mga himan sa kaso kon itugyan na sa administrador kanimo ang taho.',
@@ -54,7 +54,7 @@ const instructions = {
     connected: 'Konektado na ang imong CropWatch account.',
     scope: 'Mga taho nga imong makita',
     hidden: 'Gamita ang account nga adunay permiso ani nga buluhaton.',
-    photo: 'Ilakip ang litrato sa CropWatch o i-type ang “office” aron ipadala kini sa kawani.',
+    photo: 'Naa sa Conversations ang imong gipadala. I-type ang “office” aron makig-istorya sa kawani.',
   },
 };
 

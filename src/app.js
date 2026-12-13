@@ -126,8 +126,11 @@ export function createApp(config = readConfig()) {
   const sharedApi = [
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
-    mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession),
-    conversationRoutes(clients, requireSession, { page: meta?.pageId, events, deliver }), bantayRoutes(config.bantayAi, clients?.service, requireSession),
+    mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession, events.notify),
+    conversationRoutes(clients, requireSession, {
+      page: meta?.pageId, events, deliver, assistant: meta?.inbox ? meta : null,
+    }),
+    bantayRoutes(config.bantayAi, clients?.service, requireSession, meta?.inbox && meta.pageId),
     fieldRoutes(config, requireSession, clients),
   ];
   mobile.use(...sharedApi);
@@ -146,7 +149,7 @@ export function createApp(config = readConfig()) {
     next();
   }, requireSameOrigin(config), express.json({ limit: '16kb' }));
   app.use('/api', auth.router);
-  app.use('/api', messengerAccountRoutes(config.messenger, clients?.service, requireSession));
+  app.use('/api', messengerAccountRoutes(config.messenger, clients?.service, requireSession, events.notify));
   app.use('/api', dictationRoutes(config.dictationKey, requireSession));
   app.use('/api', webPushRoutes(config, clients, requireSession));
   app.use('/api', ...sharedApi);
