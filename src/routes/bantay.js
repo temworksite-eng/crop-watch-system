@@ -213,6 +213,18 @@ export function bantayRoutes(config, service, requireSession) {
         : await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId:report.id,preferredLanguage});
       return res.json({...answer,links:[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]});
     }
+    if (req.actor.role === 'technician') {
+      const assigned = mutationData(await service.rpc('cw_bantay_cases',{
+        p_actor:req.actor.id,p_reference:isUuid(caseId) ? caseId : null,p_filter:'all',
+      }));
+      if (!assigned.total) {
+        if (workflowTask(question) || asksStatus.test(question) || reportHelp.test(question)) {
+          return res.json({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
+        }
+        const answer = await answerQuestion({config,service,actor:req.actor,question,history,preferredLanguage});
+        return res.json({...answer,links:[]});
+      }
+    }
     const answer = await answerQuestion({config,service,actor:req.actor,question,history,thread,caseId,preferredLanguage});
     res.json(answer);
   });

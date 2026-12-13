@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { conversationRoutes, inboxEvents } from '../src/routes/conversations.js';
+import { bantayRoutes } from '../src/routes/bantay.js';
 import { drainMessenger, messengerWebhook } from '../src/messenger.js';
 import relay from '../workers/messenger-relay.mjs';
 
@@ -51,6 +52,7 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   };
   app.use('/webhook',messengerWebhook(meta,service,events.notify));
   app.use(express.json(),conversationRoutes({service},session,{page:meta.pageId,events}));
+  app.use(bantayRoutes({},service,session));
   app.use((err,req,res,next)=>res.status(err.status || 500).json({ error:err.message,code:err.code }));
   const server = app.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -148,6 +150,12 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await api('/'+a+'/messages',{id:randomUUID(),text:'Stale',person:joe.person},'administrator',409);
   const queued = async mid => (await db.query(
     "select content from cropwatch_private.messenger_outbound where event_key='event:'||$1", [mid])).rows[0]?.content;
+  async function technicianBantay(thread) {
+    const res = await fetch(base+'/bantay/chat',{method:'POST',headers:{role:'technician','content-type':'application/json'},
+      body:JSON.stringify({question:'What is my case status?',thread})});
+    assert.equal(res.status,200);
+    return res.json();
+  }
   await send('404','start-bantay','Bisaya');
   assert.equal((await queued('start-bantay')).path, '/open?task=conversations');
   assert.match((await queued('start-bantay')).text, /Pangutana bahin sa tanom/);
@@ -164,6 +172,7 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await send('303','staff-case-list','reports');
   assert.equal((await queued('staff-case-list')).path, undefined);
   assert.match((await queued('staff-case-list')).text, /after an administrator assigns/);
+  assert.deepEqual((await technicianBantay()).links,[]);
   await send('303','staff-user-management','users');
   assert.match((await queued('staff-user-management')).text, /after an administrator assigns/);
   await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values('101','505',$1,now())", [admin]);
@@ -213,6 +222,7 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   await db.query("select cw_conversation_message($1,$2,$3,null,'message','Can you check case status?',null)",[farmer,caseThread,randomUUID()]);
   const techConversation = await api('/'+caseThread+'?tools=1',undefined,'technician');
   assert.deepEqual(techConversation.tools.actions,[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]);
+  assert.deepEqual((await technicianBantay(caseThread)).links,techConversation.tools.actions);
   await api('/'+joe.id,undefined,'technician',404);
   await send('303','my-cases-now','My assignments');
   assert.equal((await queued('my-cases-now')).quick_replies[0].payload,'view:'+report.reference_number.slice(3));
@@ -223,6 +233,7 @@ test('signed Page messages, grouped admin history, realtime events and human rep
 
   await api('/'+joe.id+'/assign-case',{...assignment,key:randomUUID(),technician_id:nextTech,expected:tech,review:false,note:'Coverage changed'});
   await api('/'+caseThread+'?tools=1',undefined,'technician',404);
+  assert.deepEqual((await technicianBantay(caseThread)).links,[]);
   await send('303','reports-after-transfer','reports');
   assert.equal((await queued('reports-after-transfer')).path,undefined);
   await api('/'+joe.id+'/assign-case',{...assignment,key:randomUUID()},'administrator',409);
