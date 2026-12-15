@@ -1,4 +1,9 @@
 [
+  ["Export CSV", "I-export ang CSV", "I-export ang CSV"],
+  ["Exporting…", "Ini-export…", "Gi-export…"],
+  ["CSV saved to the selected folder.", "Na-save ang CSV sa napiling folder.", "Na-save ang CSV sa gipiling folder."],
+  ["Could not save the CSV. Choose another folder and try again.", "Hindi na-save ang CSV. Pumili ng ibang folder at subukang muli.", "Wala ma-save ang CSV. Pagpili og laing folder ug suwayi pag-usab."],
+  ["Narrow the filters to export 500 or fewer reports.", "Paliitin ang mga filter upang mag-export ng 500 o mas kaunting ulat.", "Limitahan ang mga filter aron ma-export ang 500 o mas gamay nga mga taho."],
   ["AI assistant · Private chat", "AI assistant · Pribadong chat", "AI assistant · Pribadong chat"],
   ["Save my last 100 Bantay exchanges", "I-save ang huli kong 100 tanong at sagot ni Bantay", "I-save ang akong 100 ka labing bag-ong pangutana ug tubag ni Bantay"],
   ["Saving covers new messages. Drafts, case details and shared conversations are excluded.", "Mga bagong mensahe lang ang ise-save. Hindi kasama ang mga draft, detalye ng kaso at usapan sa iba.", "Bag-ong mga mensahe lang ang i-save. Dili apil ang mga draft, detalye sa kaso ug chat sa uban."],

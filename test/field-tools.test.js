@@ -117,6 +117,7 @@ test('retained HTTP routes require sessions and retired features stay unavailabl
   if (!server.listening) await new Promise(resolve => server.once('listening',resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
   for (const route of ['/api/analytics','/api/mobile/analytics','/api/mobile/map-reports',
+    '/api/monitoring/export','/api/mobile/map-reports/export',
     '/api/mobile/push/devices/'+randomUUID(),'/api/web-push/settings']) {
     assert.equal((await fetch(base+route)).status,401,route);
   }

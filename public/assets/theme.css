@@ -412,7 +412,7 @@ html[data-motion="on"] :is(button,a):active .jiggicon { animation: cropwatch-pre
 /* Caraga geography and monitoring */
 .regional-monitoring .map-layout, .coverage-map-panel .map-layout { grid-template-columns: minmax(0, 1.7fr) minmax(235px, 1fr); gap: 1.05rem; }
 .monitoring-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.monitoring-filters .filter-buttons { grid-column: 1 / -1; }
+.monitoring-filters .filter-buttons { grid-column: 1 / -1; flex-wrap: wrap; }
 .map-column, .map-results { min-width: 0; }
 .map-stage .leaflet-control-attribution { background: #fffef7eb; color: #263c30; font: 650 .66rem/1.45 var(--body); }
 .map-stage .leaflet-control-attribution a { color: #234a38; text-decoration: underline; }
