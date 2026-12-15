@@ -90,6 +90,17 @@ test('map downloads use the same filters and authorized scope as the map', async
   const provinceCsv = await (await request('/api/monitoring/export?province=1600200000&crop=rice', 'administrator')).text();
   assert.match(provinceCsv, /"administrator-5","Rice","Sample barangay"/);
   assert.doesNotMatch(provinceCsv, /"administrator-1"|Ampayon|Corn/);
+  for (const role of ['administrator', 'technician']) {
+    const cropCsv = await request('/api/monitoring/export?crop=%20RiCe%20&status=&province=&municipality=', role);
+    assert.equal(cropCsv.status, 200);
+    assert.deepEqual((await cropCsv.text()).split('\r\n'), ['"Crop"', ...Array(54).fill('"Rice"')]);
+  }
+  const noCropMatches = await request('/api/monitoring/export?crop=Cacao', 'administrator');
+  assert.equal(await noCropMatches.text(), '"Crop"');
+  for (const query of ['', '?crop=Rice&status=Verified', '?crop=Rice&municipality=1630400000']) {
+    const reportsCsv = await request('/api/monitoring/export' + query, 'administrator');
+    assert.match(await reportsCsv.text(), /^"Reference","Crop","Barangay"/);
+  }
   const standardCsv = await request('/api/incidents/export?status=Verified', 'administrator');
   assert.equal((await standardCsv.bytes())[0], '"'.charCodeAt(0));
   assert.equal((await request('/api/monitoring/export?status=invalid', 'administrator')).status, 422);

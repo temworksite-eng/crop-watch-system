@@ -8,7 +8,7 @@ import { PHOTO_BUCKET } from '../supabase.js';
 import { requireContact } from '../contact.js';
 import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
-import { filteredReports, reportCsv, reportFilters } from './report-filters.js';
+import { csvRows, filteredReports, reportCsv, reportFilters } from './report-filters.js';
 import { reportLocation } from '../geography.js';
 import { barangayNameRequired, isUnmatchedBarangayName } from '../../public/assets/location-data.js';
 
@@ -36,12 +36,12 @@ async function monitoringAreas(req) {
   })), truncated: areas.length > maxAreas };
 }
 
-async function loadReportCsv(req, filters) {
+async function loadReportsForExport(req, filters) {
   const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), filters, req.actor.role);
   const result = await query.limit(500);
   const reports = dataOf(result);
   if (result.count > 500) throw new HttpError(422, 'Narrow the filters to export 500 or fewer reports.');
-  return reportCsv(reports);
+  return reports;
 }
 
 export async function readCase(req, id) {
@@ -115,13 +115,15 @@ export function incidentRoutes(clients, requireSession, notify) {
 
   router.get('/monitoring/export', requireSession, monitoringRoles, async (req, res) => {
     const { crop, status, province, municipality } = reportFilters(req.query);
-    const csv = await loadReportCsv(req, { crop, status, province, municipality, sort: 'newest' });
+    const reports = await loadReportsForExport(req, { crop, status, province, municipality, sort: 'newest' });
+    const cropOnly = Boolean(crop) && !status && !province && !municipality;
+    const csv = cropOnly ? csvRows([['Crop'], ...reports.map((report) => [report.crop])]) : reportCsv(reports);
     res.attachment('cropwatch-monitoring-reports.csv').type('text/csv; charset=utf-8').send('\uFEFF' + csv);
   });
 
   router.get('/incidents/export', requireSession, monitoringRoles, async (req, res) => {
-    const csv = await loadReportCsv(req, reportFilters(req.query));
-    res.attachment('cropwatch-reports.csv').type('text/csv').send(csv);
+    const reports = await loadReportsForExport(req, reportFilters(req.query));
+    res.attachment('cropwatch-reports.csv').type('text/csv').send(reportCsv(reports));
   });
 
   router.get('/incidents', requireSession, async (req, res) => {

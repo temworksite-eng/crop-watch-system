@@ -33,7 +33,7 @@ export async function renderMonitoring(main, profile) {
           <button class="button quiet" id="map-clear" type="button">Clear</button>
           <button class="button outline" id="map-export" type="button" aria-describedby="map-export-hint">Download CSV</button></div>
       </form>
-      <p id="map-export-hint" class="hint">The CSV includes one row per report matching the filters selected above.</p>
+      <p id="map-export-hint" class="hint">The CSV includes one row per matching report. Select only Crop to download just the Crop column.</p>
       <p id="map-export-feedback" class="notice" role="status" hidden></p>
       <p id="map-feedback" class="notice" role="status" hidden></p>
       <div class="map-layout">

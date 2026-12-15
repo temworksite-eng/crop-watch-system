@@ -816,7 +816,7 @@ export const interfaceTranslations = [
   ],
   ["Export CSV", "I-export ang CSV", "I-export ang CSV"],
   ["Download CSV", "I-download ang CSV", "I-download ang CSV"],
-  ["The CSV includes one row per report matching the filters selected above.", "May isang hilera sa CSV para sa bawat ulat na tumutugma sa mga filter na pinili sa itaas.", "Adunay usa ka laray sa CSV alang sa matag taho nga motakdo sa mga filter nga gipili sa taas."],
+  ["The CSV includes one row per matching report. Select only Crop to download just the Crop column.", "May isang hilera sa CSV para sa bawat tumutugmang ulat. Piliin lamang ang Pananim upang i-download ang kolum na iyon.", "Adunay usa ka laray sa CSV alang sa matag motakdong taho. Pilia lang ang Tanom aron kana ra nga kolum ang ma-download."],
   ["Exporting…", "Ini-export…", "Gi-eksport…"],
   [
     "Facebook could not be connected. Check that the account isn’t already in use.",
