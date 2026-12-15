@@ -33,7 +33,7 @@ export async function renderMonitoring(main, profile) {
           <button class="button quiet" id="map-clear" type="button">Clear</button>
           <button class="button outline" id="map-export" type="button" aria-describedby="map-export-hint">Download CSV</button></div>
       </form>
-      <p id="map-export-hint" class="hint">The CSV includes one row per report matching your applied filters.</p>
+      <p id="map-export-hint" class="hint">The CSV includes one row per report matching the filters selected above.</p>
       <p id="map-export-feedback" class="notice" role="status" hidden></p>
       <p id="map-feedback" class="notice" role="status" hidden></p>
       <div class="map-layout">
@@ -75,6 +75,11 @@ export async function renderMonitoring(main, profile) {
   let mapRequest = 0;
   let detailRequest = 0;
   let pins = new Map();
+
+  function selectedFilters() {
+    return new URLSearchParams([...new FormData(form)]
+      .map(([name, value]) => [name, value.trim()]).filter(([, value]) => value));
+  }
 
   function areaQuery(area) {
     const query = new URLSearchParams(filters);
@@ -199,7 +204,7 @@ export async function renderMonitoring(main, profile) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (submit.disabled) return;
-    const next = new URLSearchParams([...new FormData(form)].filter(([, value]) => value.trim()));
+    const next = selectedFilters();
     if (next.toString() === filters.toString()) return;
     filters = next;
     busy(submit, true, 'Loading…');
@@ -214,10 +219,11 @@ export async function renderMonitoring(main, profile) {
     load();
   });
   exportButton.addEventListener('click', async () => {
+    const downloadFilters = selectedFilters();
     busy(exportButton, true, 'Exporting…');
     notice(exportFeedback);
     try {
-      const response = await fetch('/api/monitoring/export?' + filters, {
+      const response = await fetch('/api/monitoring/export?' + downloadFilters, {
         credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000),
       });
       if (!response.ok) {
