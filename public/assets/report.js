@@ -8,8 +8,10 @@ import { newKey } from './ids.js';
 import { mountDictation } from './dictation.js';
 import { reportVault } from './report-vault.js';
 
-const fields = { crop: 'Crop', observed_on: 'Date observed', description: 'What did you observe?' };
-const firstStep = ['province_search', 'municipality_search', 'barangay_name', 'crop', 'observed_on'];
+const fields = {
+  crop: 'Crop', observed_on: 'Date observed from', observed_to: 'Date observed to', description: 'What did you observe?',
+};
+const firstStep = ['province_search', 'municipality_search', 'barangay_name', 'crop', 'observed_on', 'observed_to'];
 const draftLifetime = 14 * 24 * 60 * 60 * 1000;
 
 function loadDraft(storage, key) {
@@ -50,6 +52,9 @@ function validation(values, files, today, step, picker) {
     }
     if (values.crop.trim().length < 2) errors.crop = 'Enter a crop name.';
     if (!values.observed_on || values.observed_on < '1900-01-01' || values.observed_on > today) errors.observed_on = 'Choose a date on or before today.';
+    if (values.observed_to && (values.observed_to < values.observed_on || values.observed_to > today)) {
+      errors.observed_to = 'Choose an end date between the start date and today.';
+    }
   }
   if (step !== 0) {
     if (values.description.trim().length < 10) errors.description = 'Describe what you observed in at least 10 characters.';
@@ -190,11 +195,13 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       <form id="report-form" enctype="multipart/form-data" novalidate>
         <input type="hidden" name="submission_key" value="${escapeHtml(draft.id)}">
         <fieldset class="report-step"><legend tabindex="-1">Crop and location</legend>
-          <div class="two-fields">
-            ${inputField('crop', 'maxlength="80" list="crop-examples" required placeholder="e.g. Rice or eggplant"')}
-            ${inputField('observed_on', 'type="date" min="1900-01-01" required')}
-          </div>
+          ${inputField('crop', 'maxlength="80" list="crop-examples" required placeholder="e.g. Rice or eggplant"')}
           <datalist id="crop-examples">${resourceCrops.map((crop) => '<option value="' + escapeHtml(crop) + '" label="' + escapeHtml(crop) + '"></option>').join('')}</datalist>
+          <div class="observation-dates">
+            ${inputField('observed_on', 'type="date" min="1900-01-01" required')}
+            ${inputField('observed_to', 'type="date" aria-describedby="observed-to-hint"')}
+          </div>
+          <p id="observed-to-hint" class="hint">Leave the end date blank for a single day.</p>
           ${locationFields(legacyArea)}
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Observations and evidence</legend>
@@ -238,9 +245,14 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   const picker = bindLocationPicker(form, catalog, draft.values, legacyArea);
   let step = 0;
   let submitting = false;
-  form.elements.observed_on.max = today;
-  form.elements.observed_on.value = today;
+  const startDate = form.elements.observed_on;
+  const endDate = form.elements.observed_to;
+  startDate.max = endDate.max = today;
+  startDate.value = today;
   for (const name of Object.keys(fields)) if (typeof draft.values[name] === 'string') form.elements[name].value = draft.values[name];
+  const updateEndMinimum = () => { endDate.min = startDate.value || startDate.min; };
+  updateEndMinimum();
+  startDate.addEventListener('input', updateEndMinimum);
   discard.hidden = !savedToDevice && !Object.keys(draft.values).length;
   if (draftMessage) notice(feedback, draftMessage, 'warning');
 

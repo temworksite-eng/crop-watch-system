@@ -11,7 +11,7 @@ import { accountError, normalizeAccountEmail } from './auth-flow.js';
 
 const fieldLimits = {
   province_code: 12, municipality_code: 12, barangay_code: 12, barangay_name: 120, barangay_id: 5,
-  crop: 80, observed_on: 10, suspected_type: 32, suspected_issue: 120,
+  crop: 80, observed_on: 10, observed_to: 10, suspected_type: 32, suspected_issue: 120,
   symptoms: 500, description: 2000, location_notes: 300,
 };
 const fileLimits = {

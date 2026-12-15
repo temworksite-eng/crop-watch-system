@@ -267,6 +267,12 @@ button:disabled { cursor: wait; opacity: .6; }
 .form-layout, .detail-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1.7fr) minmax(215px, 1fr); gap: 1rem; }
 .form-panel form { margin-top: 1.12rem; }
 .two-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.observation-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .7rem; }
+.observation-dates .field { display: grid; grid-row: span 3; grid-template-rows: subgrid; margin-bottom: .35rem; }
+#observed-to-hint { margin-bottom: 1.08rem; font-size: .79rem; }
+@media (max-width: 390px) {
+  .observation-dates input[type=date] { padding-inline: .35rem; }
+}
 .report-aside { background: #edf3e9; }
 .report-aside h2 { margin-top: .75rem; }
 .report-aside ul { padding-left: 1.15rem; margin: .72rem 0; }

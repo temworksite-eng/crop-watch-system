@@ -39,7 +39,7 @@ async function monitoringAreas(req) {
 export async function readCase(req, id) {
   if (!isUuid(id)) throw unavailable();
   const incident = dataOf(await req.db.from('incidents')
-    .select(`${summaryFields}, farmer_id, description, symptoms, location_notes`).eq('id', id).maybeSingle());
+    .select(`${summaryFields}, observed_to, farmer_id, description, symptoms, location_notes`).eq('id', id).maybeSingle());
   if (!incident) throw unavailable();
   return { ...incident, location: reportLocation(incident) };
 }
@@ -191,7 +191,7 @@ export function incidentRoutes(clients, requireSession, notify) {
       p_details: {
         suspected_issue: input.suspected_issue, symptoms: input.symptoms, location_notes: input.location_notes,
         province_code: input.province_code, municipality_code: input.municipality_code, barangay_code: input.barangay_code,
-        barangay_name: input.barangay_name,
+        barangay_name: input.barangay_name, observed_to: input.observed_to,
       },
       p_photos: photos.map((photo) => ({ digest: photo.hash, bytes: photo.bytes.length })), p_media: media,
       ...(versioned ? { p_version: version } : {}),

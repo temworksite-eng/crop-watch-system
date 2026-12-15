@@ -42,7 +42,7 @@ test('CropWatch SQL workflow, atomic writes, raw RLS and session revocation', as
   const files = (await readdir(migrations)).sort().filter(file => !file.endsWith('_admin_messenger_inbox.sql') && !file.endsWith('_conversation_case_tools.sql') && !file.endsWith('_shared_inbox.sql'));
   const caragaMigration = files.find((file) => file.endsWith('_cropwatch_caraga_locations.sql'));
   // The legacy replay test deliberately defers the location upgrade. Defer reads that depend on its columns too.
-  const later = files.filter(file => file.endsWith('_communication_reads.sql') || file.endsWith('_assisted_messenger.sql') || file.endsWith('_cropwatch_release_copy.sql'));
+  const later = files.filter(file => /_(communication_reads|assisted_messenger|cropwatch_release_copy|cropwatch_observation_period)\.sql$/.test(file));
   for (const file of files.filter((file) => file !== caragaMigration && !later.includes(file))) {
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
   }

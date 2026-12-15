@@ -10,13 +10,13 @@ const source = new URL('database.test.js', import.meta.url);
 const migrations = new URL('../supabase/migrations/', import.meta.url);
 const fields = {
   province_code: '1630400000', municipality_code: '1630400000', barangay_code: '1630400007', barangay_name: 'Ampayon',
-  crop: 'Rice', observed_on: '2026-01-01', suspected_type: 'Others', suspected_issue: 'Flooding',
+  crop: 'Rice', observed_on: '2026-01-01', observed_to: '2026-01-03', suspected_type: 'Others', suspected_issue: 'Flooding',
   description: 'Fictional leaves changed after a period of flooding.',
 };
 const draft = { fields, files: [] };
 const changed = { fields: { ...fields, description: 'Changed on the second device.' }, files: [] };
 const details = { municipality_code: fields.municipality_code, barangay_code: fields.barangay_code,
-  barangay_name: fields.barangay_name, suspected_issue: fields.suspected_issue };
+  barangay_name: fields.barangay_name, suspected_issue: fields.suspected_issue, observed_to: fields.observed_to };
 
 async function setup(t, { includeParallelHistory = true } = {}) {
   const db = new PGlite();
@@ -57,9 +57,10 @@ test('mobile sync preserves owner, conflicting revisions, confirmed receipts, an
   const key = randomUUID();
   const write = (account, version, snapshot, id = key) => db.query(
     'select cw_mobile_write_draft($1,$2,$3,$4) version', [account.id, id, version, snapshot]);
-  const submit = (account, version, hash = 'a'.repeat(64), media = []) => db.query(
+  const submit = (account, version, hash = 'a'.repeat(64), media = [], observedTo = fields.observed_to) => db.query(
     'select * from cw_mobile_submit_report($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10,$11)',
-    [account.id, key, hash, fields.crop, fields.observed_on, fields.suspected_type, fields.description, details, [], media, version]);
+    [account.id, key, hash, fields.crop, fields.observed_on, fields.suspected_type, fields.description,
+      { ...details, observed_to: observedTo }, [], media, version]);
   await service(async () => {
     assert.equal((await write(farmer, 0, draft)).rows[0].version, 1);
     assert.equal((await write(farmer, 0, draft)).rows[0].version, 1);
@@ -69,10 +70,13 @@ test('mobile sync preserves owner, conflicting revisions, confirmed receipts, an
     assert.equal((await db.query('select * from cw_mobile_drafts($1)', [other.id])).rows.length, 0);
     await assert.rejects(submit(other, 2), { code: 'CW409' });
     await assert.rejects(submit(farmer, 1), { code: 'CW409' });
+    await assert.rejects(submit(farmer, 2, 'a'.repeat(64), [], '2025-12-31'), { code: '22023' });
     await assert.rejects(submit(farmer, 2, 'a'.repeat(64), [randomUUID()]), { code: 'CW409' });
     assert.equal((await db.query('select * from cw_mobile_drafts($1)', [farmer.id])).rows[0].version, 2);
     const report = (await submit(farmer, 2)).rows[0];
     assert.match(report.reference_number, /^CW-/);
+    const observation = await db.query('select observed_on::text, observed_to::text from incidents where id=$1', [report.id]);
+    assert.deepEqual(observation.rows[0], { observed_on: fields.observed_on, observed_to: fields.observed_to });
     assert.equal((await submit(farmer, 2)).rows[0].id, report.id);
     await assert.rejects(submit(farmer, 2, 'b'.repeat(64)), { code: 'CW409' });
     await assert.rejects(write(farmer, 2, changed), { code: 'CW409' });

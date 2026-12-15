@@ -100,7 +100,7 @@ export async function renderCase(main, profile, id) {
           <section class="panel padded">
             <h2>Report details</h2>
             <dl class="detail-facts">
-              <div><dt>Date observed</dt><dd>${dateMarkup(incident.observed_on)}</dd></div>
+              <div><dt>Date observed</dt><dd>${dateMarkup(incident.observed_on)}${incident.observed_to && incident.observed_to !== incident.observed_on ? ' – ' + dateMarkup(incident.observed_to) : ''}</dd></div>
               <div><dt>Submitted</dt><dd>${dateMarkup(incident.created_at, true)}</dd></div>
               ${incident.verified_at ? `<div><dt>Verified</dt><dd>${dateMarkup(incident.verified_at, true)}</dd></div>` : ''}
               <div><dt>Reported by</dt><dd>${personLink(reportingPerson, reporter || 'Reporting farmer')}</dd></div>

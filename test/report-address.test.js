@@ -20,6 +20,20 @@ const input = {
   description: 'Observed some marks on the sample leaves.',
 };
 
+test('observation end dates are optional and must fall between the start date and today', () => {
+  const report = { ...input, barangay_name: 'Ampayon' };
+  const singleDate = validateReport(report);
+  assert.equal(Object.hasOwn(singleDate, 'observed_to'), false);
+  assert.deepEqual(validateReport({ ...report, observed_to: '' }), singleDate);
+  for (const date of ['2025-02-28', '2025-03-02']) {
+    assert.equal(validateReport({ ...report, observed_to: date }).observed_to, date);
+  }
+  for (const date of ['2025-02-27', '2025-02-30', '9999-12-31', ['2025-03-02']]) {
+    assert.throws(() => validateReport({ ...report, observed_to: date }), error =>
+      error.status === 422 && Boolean(error.fields.observed_to));
+  }
+});
+
 test('barangay selection matches within the municipality and keeps valid unmatched names for review', () => {
   const local = directory.filter(item => item.municipalityCode === butuan);
   const amp = inspectBarangay(local, '  Brgy.   ampayon  ');
@@ -98,9 +112,12 @@ test('the report API rejects incomplete new addresses while preserving existing 
   assert.equal(conflict.status, 409);
 
   savedReport = null;
-  const pending = await send({ ...input, province_code: '1600200000', municipality_code: buenavista, barangay_name: 'Ampayon' });
+  const pending = await send({
+    ...input, province_code: '1600200000', municipality_code: buenavista, barangay_name: 'Ampayon', observed_to: '2025-03-02',
+  });
   assert.equal(pending.status, 201);
   assert.equal(submitted.p_details.municipality_code, buenavista);
   assert.equal(submitted.p_details.barangay_code, null);
   assert.equal(submitted.p_details.barangay_name, 'Ampayon');
+  assert.equal(submitted.p_details.observed_to, '2025-03-02');
 });

@@ -39,6 +39,13 @@ export function validateReport(body = {}) {
       || input.observed_on > today) {
     fields.observed_on = 'Enter a valid date on or before today.';
   }
+  const observedTo = trim(body.observed_to);
+  if ((body.observed_to != null && typeof body.observed_to !== 'string')
+      || (observedTo && (!isCalendarDate(observedTo) || observedTo < input.observed_on || observedTo > today))) {
+    fields.observed_to = 'Choose an end date between the start date and today.';
+  } else if (observedTo) {
+    input.observed_to = observedTo;
+  }
   if (!suspectedTypes.includes(input.suspected_type)) fields.suspected_type = 'Choose the closest option, or select Not sure.';
   if (input.suspected_type === 'Others' && length(input.suspected_issue || '') < 2) input.suspected_type = 'Not sure';
   if (length(input.description) < 10 || length(input.description) > 2000) fields.description = 'Describe what you observed in 10 to 2,000 characters.';
