@@ -1,4 +1,3 @@
-/* CropWatch usability refinements. Typography and agricultural palette stay shared. */
 :root { --line: #c8d3c1; --glass: linear-gradient(145deg, #fffffb, #f2f5eaf5); }
 .panel, .metric, .account-card, .landing-tile, .resource-card, .crop-directory-card {
   border-color: #c7d2bf;

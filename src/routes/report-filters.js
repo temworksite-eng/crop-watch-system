@@ -9,7 +9,6 @@ const sortOptions = {
   oldest: ['created_at', true], crop: ['crop', true],
 };
 
-// Keep these categories aligned with the counts in cw_dashboard_summary.
 const categoryFilters = {
   awaiting: query => query.in('status', ['Submitted', 'Under Review']),
   queued: query => query.eq('status', 'Assigned'),
