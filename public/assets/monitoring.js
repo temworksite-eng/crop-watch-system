@@ -20,10 +20,7 @@ function caseLinks(incidents) {
 export async function renderMonitoring(main, profile) {
   document.title = 'Monitoring Map | CropWatch';
   main.innerHTML = `<div class="work-heading"><div><p class="eyebrow">Caraga · Staff monitoring</p><h1>Agricultural Monitoring Map</h1>
-    <p>See the barangay locations of the reports you can access. Each marker represents a barangay area.</p>
-    <p id="map-export-hint">The CSV includes reporting area totals for your applied filters.</p></div>
-    <button class="button primary" id="map-export" type="button" aria-describedby="map-export-hint">Download CSV</button></div>
-    <p id="map-export-feedback" class="notice" role="status" hidden></p>
+    <p>See the barangay locations of the reports you can access. Each marker represents a barangay area.</p></div></div>
     <section class="panel padded regional-monitoring">
       <form class="filters monitoring-filters">
         <div class="field"><label for="map-province">Province or independent city</label><select id="map-province" name="province"><option value="">All areas</option></select></div>
@@ -33,8 +30,11 @@ export async function renderMonitoring(main, profile) {
         <div class="field"><label for="map-status">Case status</label><select id="map-status" name="status"><option value="">All statuses</option>
           ${statuses.map((status) => '<option>' + status + '</option>').join('')}</select></div>
         <div class="filter-buttons"><button class="button primary" type="submit">Apply filters</button>
-          <button class="button quiet" id="map-clear" type="button">Clear</button></div>
+          <button class="button quiet" id="map-clear" type="button">Clear</button>
+          <button class="button outline" id="map-export" type="button" aria-describedby="map-export-hint">Download CSV</button></div>
       </form>
+      <p id="map-export-hint" class="hint">The CSV includes reporting area totals for your applied filters.</p>
+      <p id="map-export-feedback" class="notice" role="status" hidden></p>
       <p id="map-feedback" class="notice" role="status" hidden></p>
       <div class="map-layout">
         <div class="map-column">
@@ -55,7 +55,7 @@ export async function renderMonitoring(main, profile) {
 
   const form = main.querySelector('form');
   const submit = form.querySelector('button[type=submit]');
-  const exportButton = main.querySelector('#map-export');
+  const exportButton = form.querySelector('#map-export');
   const exportFeedback = main.querySelector('#map-export-feedback');
   const feedback = main.querySelector('#map-feedback');
   const tileFeedback = main.querySelector('#map-tiles-feedback');
