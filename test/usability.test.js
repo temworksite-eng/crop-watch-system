@@ -121,6 +121,26 @@ test('work queues use role-specific actions, bounded follow-up rules, and exact 
   assert.equal(nextAction('Needs More Information', 'farmer'), 'Reply to MAO');
 });
 
+test('dashboard report categories match their summary counts', () => {
+  const expectedFilters = {
+    awaiting: ['in', 'status', ['Submitted', 'Under Review']],
+    queued: ['eq', 'status', 'Assigned'],
+    more_info: ['eq', 'status', 'Needs More Information'],
+    verified: ['not', 'verified_at', 'is', null],
+    closed: ['in', 'status', ['Rejected', 'Resolved', 'Closed']],
+  };
+  const calls = [];
+  const query = new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, ...args]); return query; } });
+  for (const [category, expected] of Object.entries(expectedFilters)) {
+    calls.length = 0;
+    filteredReports(query, reportFilters({ category, crop: 'Rice' }), 'administrator');
+    assert.deepEqual(calls.slice(0, 2), [expected, ['ilike', 'crop', '%Rice%']]);
+  }
+  for (const category of ['unknown', 'toString', ['awaiting', 'closed']]) {
+    assert.throws(() => reportFilters({ category }), { status: 422 });
+  }
+});
+
 test('only verified catalog barangays can receive monitoring pins', () => {
   const point = { match: 'catalog', latitude: 8.96, longitude: 125.52 };
   assert.equal(verifiedBarangayPoint(point), true);

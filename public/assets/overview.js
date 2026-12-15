@@ -1,5 +1,5 @@
 import { mountGuide } from './support.js';
-import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, retryView, statuses, statusBadge, pagerMarkup } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, retryView, rolePaths, statuses, statusBadge, pagerMarkup } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
 import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
@@ -8,28 +8,40 @@ const roleView = {
   farmer: {
     label: 'Farmer workspace', headline: 'Field dashboard', description: 'Report a suspected crop incident and follow the agriculture office’s response.',
     action: ['/farmer/report', 'Report an incident'], list: 'Recently updated reports',
-    metrics: [['total', 'Submitted reports'], ['awaiting', 'Awaiting review'], ['more_info', 'Needs information'], ['closed', 'Completed cases']],
+    totalLabel: 'Submitted reports', categories: ['awaiting', 'more_info', 'closed'],
   },
   technician: {
     label: 'Municipal Agriculture Office', headline: 'Monitoring dashboard', description: 'Review your assigned cases, request details, and record investigation and verification outcomes.',
     action: ['/technician/reports', 'Review reports'], list: 'Assigned report activity',
-    metrics: [['total', 'Assigned reports'], ['queued', 'Awaiting investigation'], ['more_info', 'Needs information'], ['verified', 'Verified incidents']],
+    totalLabel: 'Assigned reports', categories: ['queued', 'more_info', 'verified'],
   },
   administrator: {
     label: 'Administration', headline: 'System overview', description: 'Manage account access and monitor case triage, assignments, and verification activity.',
     action: ['/administrator/users', 'Manage users'], list: 'Incoming and recent reports',
-    metrics: [['total', 'Submitted reports'], ['awaiting', 'Awaiting review'], ['more_info', 'Needs information'], ['verified', 'Verified incidents']],
+    totalLabel: 'Submitted reports', categories: ['awaiting', 'more_info', 'verified'],
   },
 };
 
-const filterFields = ['q', 'crop', 'status', 'barangay', 'from', 'to', 'sort', 'work'];
+const categoryLabels = {
+  awaiting: 'Awaiting review',
+  queued: 'Awaiting investigation',
+  more_info: 'Needs information',
+  verified: 'Verified incidents',
+  closed: 'Completed cases',
+};
+const filterFields = ['q', 'crop', 'status', 'category', 'barangay', 'from', 'to', 'sort', 'work'];
 const areaFields = ['province', 'municipality', 'manual'];
 const requestAdminSummary = () => api('/api/admin/summary');
 
-function metricCards(metrics, summary) {
+function metricCards(view, summary, role) {
   const symbols = ['reports', 'clock', 'queue', 'check'];
-  return metrics.map(([key, label], index) => `<article class="metric"><span class="panel-icon">${icon(symbols[index % symbols.length])}</span>
-    <div><strong>${escapeHtml(summary[key])}</strong><p>${label}</p></div></article>`).join('');
+  const reports = rolePaths[role] + '/reports';
+  const metrics = [['total', view.totalLabel], ...view.categories.map(key => [key, categoryLabels[key]])];
+  return metrics.map(([key, label], index) => {
+    const href = key === 'total' ? reports : reports + '?category=' + key;
+    return `<a class="metric" href="${href}"><span class="panel-icon">${icon(symbols[index])}</span>
+      <div><strong>${escapeHtml(summary[key])}</strong><p>${label}</p></div></a>`;
+  }).join('');
 }
 
 function chart(title, values, empty, monthly = false) {
@@ -48,7 +60,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
   metrics.innerHTML = loading('Loading case totals…', 'tiles');
   try {
     const summary = await api('/api/overview');
-    metrics.innerHTML = metricCards(view.metrics, summary);
+    metrics.innerHTML = metricCards(view, summary, profile.role);
     if (farmer) {
       insight.innerHTML = `<article class="panel padded"><h2>Recent notifications</h2><div id="dashboard-notifications">${loading()}</div>
         <a class="text-link" href="/notifications">View all notifications</a></article>
@@ -147,10 +159,13 @@ async function workAttention(main, role, loadAdminSummary = requestAdminSummary)
 export function renderOverview(main, profile, reportsOnly = false) {
   const view = roleView[profile.role];
   const farmer = profile.role === 'farmer';
-  const heading = reportsOnly ? farmer ? 'My Reports' : 'Review Reports' : view.headline;
+  const defaultHeading = reportsOnly ? farmer ? 'My Reports' : 'Review Reports' : view.headline;
+  const initial = new URLSearchParams(location.search);
+  const categoryHeading = (category) => reportsOnly && Object.hasOwn(categoryLabels, category) ? categoryLabels[category] : defaultHeading;
+  const heading = categoryHeading(initial.get('category'));
   document.title = heading + ' | CropWatch';
   main.innerHTML = `
-    ${reportsOnly ? `<div class="work-heading"><div><p class="eyebrow">${view.label}</p><h1>${heading}</h1>
+    ${reportsOnly ? `<div class="work-heading"><div><p class="eyebrow">${view.label}</p><h1 id="reports-heading">${heading}</h1>
       <p>Search by crop, reference number, status, or reporting area.</p></div>
       ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
     : `<section class="dashboard-hero"><div class="dashboard-summary"><p class="eyebrow">${view.label}</p>
@@ -172,6 +187,8 @@ export function renderOverview(main, profile, reportsOnly = false) {
         <div class="field"><label for="crop-filter">Crop</label><input id="crop-filter" name="crop" maxlength="60" placeholder="e.g. rice"></div>
         <div class="field"><label for="status">Case status</label><select id="status" name="status"><option value="">All statuses</option>
           ${statuses.map((status) => '<option>' + status + '</option>').join('')}</select></div>
+        <div class="field"><label for="report-category">Category</label><select id="report-category" name="category"><option value="">All categories</option>
+          ${Object.entries(categoryLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></div>
         <div class="field"><label for="barangay-filter">Barangay</label><select id="barangay-filter" name="barangay"><option value="">All areas</option></select></div>
         <div class="field"><label for="sort-filter">Sort by</label><select id="sort-filter" name="sort"><option value="updated">Recently updated</option>
           <option value="newest">Newest submitted</option><option value="oldest">Oldest submitted</option><option value="crop">Crop name</option></select></div>
@@ -206,7 +223,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
   const pager = main.querySelector('#pager');
   const areaFilter = main.querySelector('#case-area-filter');
   const legacyFilter = form.elements.barangay.closest('.field');
-  const initial = new URLSearchParams(location.search);
+  const reportHeading = main.querySelector('#reports-heading');
   if (!farmer && !initial.size) initial.set('sort', 'newest');
   let filters = new URLSearchParams([...initial].filter(([name]) => filterFields.includes(name) || areaFields.includes(name)));
   let page = /^[1-9]\d{0,5}$/.test(initial.get('page')) ? Number(initial.get('page')) : 1;
@@ -238,7 +255,16 @@ export function renderOverview(main, profile, reportsOnly = false) {
   showAreaFilter();
 
   function updateUrl() {
-    for (const button of main.querySelectorAll('[data-work]')) button.setAttribute('aria-pressed', String((filters.get('work') || '') === button.dataset.work));
+    const work = filters.get('work') || '';
+    const category = filters.get('category');
+    for (const button of main.querySelectorAll('[data-work]')) {
+      button.setAttribute('aria-pressed', String(work === button.dataset.work && Boolean(work || !category)));
+    }
+    const title = categoryHeading(category);
+    if (reportHeading && reportHeading.textContent !== title) {
+      reportHeading.textContent = title;
+      document.title = title + ' | CropWatch';
+    }
     const applied = [...filters].filter(([key]) => !['work', 'sort'].includes(key)).length;
     main.querySelector('#filter-count').textContent = applied ? '(' + applied + ' applied)' : '';
     const params = new URLSearchParams(filters);
@@ -330,6 +356,8 @@ export function renderOverview(main, profile, reportsOnly = false) {
     const button = event.target.closest('[data-work]');
     if (!button) return;
     if (button.dataset.work) filters.set('work', button.dataset.work); else filters.delete('work');
+    filters.delete('category');
+    form.elements.category.value = '';
     page = 1;
     updateUrl();
     load();

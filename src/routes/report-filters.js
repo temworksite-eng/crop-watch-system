@@ -9,15 +9,25 @@ const sortOptions = {
   oldest: ['created_at', true], crop: ['crop', true],
 };
 
+// Keep these categories aligned with the counts in cw_dashboard_summary.
+const categoryFilters = {
+  awaiting: query => query.in('status', ['Submitted', 'Under Review']),
+  queued: query => query.eq('status', 'Assigned'),
+  more_info: query => query.eq('status', 'Needs More Information'),
+  verified: query => query.not('verified_at', 'is', null),
+  closed: query => query.in('status', ['Rejected', 'Resolved', 'Closed']),
+};
+
 export function reportFilters(query) {
-  const { q = '', crop = '', status = '', suspected = '', barangay = '', province = '', municipality = '',
+  const { q = '', crop = '', status = '', category = '', suspected = '', barangay = '', province = '', municipality = '',
     manual = '', from = '', to = '', sort = 'updated', work = '', page = '1' } = query;
-  const strings = [q, crop, status, suspected, barangay, province, municipality, manual, from, to, sort, work, page];
+  const strings = [q, crop, status, category, suspected, barangay, province, municipality, manual, from, to, sort, work, page];
   const legacy = /^[1-9]\d{0,4}$/.test(barangay) && +barangay <= 32767;
   const city = municipalities.get(municipality);
   const place = barangays.get(barangay);
   if (!strings.every((value) => typeof value === 'string')
       || !termPattern.test(q) || !termPattern.test(crop) || (status && !statuses.includes(status))
+      || (category && !Object.hasOwn(categoryFilters, category))
       || (suspected && !suspectedTypes.includes(suspected)) || (barangay && !legacy && !place)
       || (province && !validRegionGroup(province))
       || (municipality && (!city || (province && (city.provinceCode ?? city.code) !== province)))
@@ -28,11 +38,12 @@ export function reportFilters(query) {
       || !Object.hasOwn(sortOptions, sort) || !/^[1-9]\d{0,5}$/.test(page)) {
     throw new HttpError(422, 'Check the search text, filters, and date range.');
   }
-  return { q: q.trim(), crop: crop.trim(), status, suspected, barangay, province, municipality, manual, from, to, sort, work, page: Number(page) };
+  return { q: q.trim(), crop: crop.trim(), status, category, suspected, barangay, province, municipality, manual, from, to, sort, work, page: Number(page) };
 }
 
 export function filteredReports(query, filters, role) {
-  const { q, crop, status, suspected, barangay, province, municipality, manual, from, to, sort, work } = filters;
+  const { q, crop, status, category, suspected, barangay, province, municipality, manual, from, to, sort, work } = filters;
+  if (category) query = categoryFilters[category](query);
   if (work === 'needs-info') query = query.eq('status', 'Needs More Information');
   if (work === 'unassigned') query = query.in('status', ['Submitted', 'Under Review']);
   if (work === 'unmatched') query = query.is('barangay_code', null);
