@@ -811,6 +811,8 @@ export const interfaceTranslations = [
     "Susihon ang mga pananom ug mga serbisyong pang-uma sa publiko nga gi-refer sa mga materyales sa rehiyon sa DA Caraga.",
   ],
   ["Export CSV", "I-export ang CSV", "I-export ang CSV"],
+  ["Download CSV", "I-download ang CSV", "I-download ang CSV"],
+  ["The CSV includes reporting area totals for your applied filters.", "Kasama sa CSV ang bilang ng mga ulat sa bawat lugar ayon sa mga filter na inilapat mo.", "Ang CSV adunay ihap sa mga report sa matag lugar sumala sa mga filter nga imong gi-apply."],
   ["Exporting…", "Ini-export…", "Gi-eksport…"],
   [
     "Facebook could not be connected. Check that the account isn’t already in use.",
