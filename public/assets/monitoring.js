@@ -33,7 +33,7 @@ export async function renderMonitoring(main, profile) {
           <button class="button quiet" id="map-clear" type="button">Clear</button>
           <button class="button outline" id="map-export" type="button" aria-describedby="map-export-hint">Download CSV</button></div>
       </form>
-      <p id="map-export-hint" class="hint">The CSV includes reporting area totals for your applied filters.</p>
+      <p id="map-export-hint" class="hint">The CSV includes one row per report matching your applied filters.</p>
       <p id="map-export-feedback" class="notice" role="status" hidden></p>
       <p id="map-feedback" class="notice" role="status" hidden></p>
       <div class="map-layout">
@@ -225,7 +225,7 @@ export async function renderMonitoring(main, profile) {
         throw new Error(body.error || 'The reports could not be exported.');
       }
       const url = URL.createObjectURL(await response.blob());
-      Object.assign(document.createElement('a'), { href: url, download: 'cropwatch-monitoring-areas.csv' }).click();
+      Object.assign(document.createElement('a'), { href: url, download: 'cropwatch-monitoring-reports.csv' }).click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       notice(exportFeedback, error.message, 'error');

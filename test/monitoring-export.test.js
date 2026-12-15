@@ -11,11 +11,18 @@ test('map downloads use the same filters and authorized scope as the map', async
     administrator: [{ name: 'Ampayon', municipality_code: '1630400000', barangay_code: '1630400007', report_count: 4 }],
     technician: [{ name: '=2+2', municipality_code: '1630400000', report_count: 1 }],
   };
-  const reports = Object.fromEntries(['administrator', 'technician', 'farmer'].map(role => [role,
-    Array.from({ length: 54 }, (_, index) => ({
-      reference_number: role + '-' + (index + 1), crop: 'Rice', status: 'Verified',
-      municipality_code: '1630400000', barangay_name: 'Ampayon', created_at: '2026-11-25T00:00:00Z',
-    })).concat({ reference_number: 'Different status', status: 'Submitted' })]));
+  const reports = Object.fromEntries(['administrator', 'technician', 'farmer'].map(role => {
+    const area = areas[role]?.[0] ?? areas.administrator[0];
+    const butuan = { barangay_name: area.name, barangay_code: area.barangay_code, municipality_code: area.municipality_code };
+    const rice = Array.from({ length: 53 }, (_, index) => ({
+      ...(index < area.report_count ? butuan : { municipality_code: '1600201000', province_code: '1600200000', barangay_name: 'Sample barangay' }),
+      reference_number: role + '-' + (index + 1), crop: 'Rice', status: 'Verified', created_at: '2026-11-25T00:00:00Z',
+    }));
+    return [role, [...rice,
+      { ...butuan, reference_number: role + '-54', crop: 'Corn', status: 'Verified' },
+      { ...butuan, reference_number: 'Different status', crop: 'Rice', status: 'Submitted' },
+    ]];
+  }));
   const monitoringCalls = [];
   const requireSession = (req, res, next) => {
     const role = req.get('X-Test-Role');
@@ -25,7 +32,7 @@ test('map downloads use the same filters and authorized scope as the map', async
       rpc(name, filters) {
         assert.equal(name, 'cw_monitoring');
         monitoringCalls.push({ role, filters });
-        const rows = filters.p_crop === 'large' ? Array(2001).fill(areas[role][0]) : areas[role];
+        const rows = areas[role];
         return { range: async (from, to) => ({ data: rows.slice(from, to + 1) }) };
       },
       from(table) {
@@ -35,6 +42,10 @@ test('map downloads use the same filters and authorized scope as the map', async
           select() { return query; },
           order() { return query; },
           eq(field, value) { rows = rows.filter(row => row[field] === value); return query; },
+          ilike(field, value) {
+            rows = rows.filter(row => row[field]?.toLowerCase().includes(value.slice(1, -1).toLowerCase()));
+            return query;
+          },
           range: async (from, to) => ({ data: rows.slice(from, to + 1), count: rows.length }),
           limit: async max => ({ data: rows.slice(0, max), count: rows.length }),
         };
@@ -61,17 +72,26 @@ test('map downloads use the same filters and authorized scope as the map', async
     assert.equal(onMap[0].report_count, areas[role][0].report_count);
     const response = await request('/api/monitoring/export' + filters, role);
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get('Content-Disposition').replaceAll('"', ''), 'attachment; filename=cropwatch-monitoring-areas.csv');
+    assert.equal(response.headers.get('Content-Disposition').replaceAll('"', ''), 'attachment; filename=cropwatch-monitoring-reports.csv');
     assert.match(response.headers.get('Content-Type'), /^text\/csv/);
     const csv = await response.text();
-    assert.equal(csv.split('\r\n').length, 2);
-    assert.match(csv, /"Barangay","Location match","Report count"/);
-    assert.ok(csv.endsWith('"' + onMap[0].report_count + '"'));
-    assert.ok(csv.includes(role === 'technician' ? "\"'=2+2\",\"Needs location verification\"" : '"Ampayon","PSGC barangay"'));
+    assert.equal(csv.split('\r\n').length, onMap[0].report_count + 1);
+    assert.match(csv, /^"Reference","Crop","Barangay".*"Location match".*"Case status".*"Submitted timestamp"/);
+    assert.ok(csv.includes('"' + role + '-1","Rice"'));
+    assert.ok(csv.includes(role === 'technician' ? "\"'=2+2\"" : '"Ampayon"'));
+    assert.ok(csv.includes(role === 'technician' ? '"Needs location verification"' : '"PSGC barangay"'));
+    assert.match(csv, /"Verified","","2026-11-25T00:00:00Z"/);
+    assert.doesNotMatch(csv, /Different status|Corn|Sample barangay/);
+    const otherRole = role === 'administrator' ? 'technician' : 'administrator';
+    assert.ok(!csv.includes(otherRole + '-'));
   }
   assert.deepEqual(monitoringCalls.map(call => call.filters),
-    Array(4).fill({ p_crop: 'Rice', p_status: 'Verified', p_province: '1630400000', p_municipality: '1630400000' }));
-  assert.equal((await request('/api/monitoring/export?crop=large', 'administrator')).status, 422);
+    Array(2).fill({ p_crop: 'Rice', p_status: 'Verified', p_province: '1630400000', p_municipality: '1630400000' }));
+  const provinceCsv = await (await request('/api/monitoring/export?province=1600200000&crop=rice', 'administrator')).text();
+  assert.match(provinceCsv, /"administrator-5","Rice","Sample barangay"/);
+  assert.doesNotMatch(provinceCsv, /"administrator-1"|Ampayon|Corn/);
+  const standardCsv = await request('/api/incidents/export?status=Verified', 'administrator');
+  assert.equal((await standardCsv.bytes())[0], '"'.charCodeAt(0));
   assert.equal((await request('/api/monitoring/export?status=invalid', 'administrator')).status, 422);
 
   for (const role of Object.keys(reports)) {
@@ -86,6 +106,8 @@ test('map downloads use the same filters and authorized scope as the map', async
     assert.ok(Object.keys(reports).filter(other => other !== role).every(other => !csv.includes(other + '-')));
   }
   assert.equal((await request('/api/mobile/map-reports/export')).status, 401);
+  reports.administrator = Array(501).fill(reports.administrator[0]);
+  assert.equal((await request('/api/monitoring/export', 'administrator')).status, 422);
   reports.farmer = Array(501).fill(reports.farmer[0]);
   assert.equal((await request('/api/mobile/map-reports/export', 'farmer')).status, 422);
 });

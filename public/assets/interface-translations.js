@@ -816,7 +816,7 @@ export const interfaceTranslations = [
   ],
   ["Export CSV", "I-export ang CSV", "I-export ang CSV"],
   ["Download CSV", "I-download ang CSV", "I-download ang CSV"],
-  ["The CSV includes reporting area totals for your applied filters.", "Kasama sa CSV ang bilang ng mga ulat sa bawat lugar ayon sa mga filter na inilapat mo.", "Ang CSV adunay ihap sa mga report sa matag lugar sumala sa mga filter nga imong gi-apply."],
+  ["The CSV includes one row per report matching your applied filters.", "May isang hilera sa CSV para sa bawat ulat na tumutugma sa mga inilapat mong filter.", "Adunay usa ka laray sa CSV alang sa matag taho nga motakdo sa mga filter nga imong gi-apply."],
   ["Exporting…", "Ini-export…", "Gi-eksport…"],
   [
     "Facebook could not be connected. Check that the account isn’t already in use.",
@@ -1076,7 +1076,6 @@ export const interfaceTranslations = [
   ["Name", "Pangalan", "Ngalan"],
   ["Name the plant and the affected part", "Pangalanan ang halaman at ang apektadong bahagi", "Ngalan ang tanom ug ang apektadong bahin"],
   ["Narrow the filters to export 500 or fewer reports.", "Paliitin ang mga filter upang mag-export ng 500 o mas kaunting ulat.", "Limitahan ang mga filter aron ma-export ang 500 o mas gamay nga mga taho."],
-  ["Narrow the filters to export 2,000 or fewer reporting areas.", "Paliitin ang mga filter upang mag-export ng hanggang 2,000 lugar na may ulat.", "Limitahi ang mga filter aron maka-export og hangtod 2,000 ka lugar nga adunay taho."],
   ["Nearby affected plants", "Mga kalapit na apektadong halaman", "Duol nga apektado nga mga tanom"],
   ["Needs location verification", "Nangangailangan ng pag-verify ng lokasyon", "Nagkinahanglan og pag-verify sa lokasyon"],
   ["New accounts", "Mga bagong account", "Mga bag-ong account"],

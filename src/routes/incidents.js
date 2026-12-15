@@ -8,7 +8,7 @@ import { PHOTO_BUCKET } from '../supabase.js';
 import { requireContact } from '../contact.js';
 import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
-import { csvRows, filteredReports, reportCsv, reportFilters } from './report-filters.js';
+import { filteredReports, reportCsv, reportFilters } from './report-filters.js';
 import { reportLocation } from '../geography.js';
 import { barangayNameRequired, isUnmatchedBarangayName } from '../../public/assets/location-data.js';
 
@@ -34,6 +34,14 @@ async function monitoringAreas(req) {
   return { areas: areas.slice(0, maxAreas).map(area => ({
     id: area.id, report_count: area.report_count, ...reportLocation(area),
   })), truncated: areas.length > maxAreas };
+}
+
+async function loadReportCsv(req, filters) {
+  const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), filters, req.actor.role);
+  const result = await query.limit(500);
+  const reports = dataOf(result);
+  if (result.count > 500) throw new HttpError(422, 'Narrow the filters to export 500 or fewer reports.');
+  return reportCsv(reports);
 }
 
 export async function readCase(req, id) {
@@ -106,22 +114,14 @@ export function incidentRoutes(clients, requireSession, notify) {
   });
 
   router.get('/monitoring/export', requireSession, monitoringRoles, async (req, res) => {
-    const { areas, truncated } = await monitoringAreas(req);
-    if (truncated) throw new HttpError(422, 'Narrow the filters to export 2,000 or fewer reporting areas.');
-    const locationLabels = { catalog: 'PSGC barangay', pending: 'Needs location verification', legacy: 'Earlier reporting area' };
-    const csv = csvRows([
-      ['Province', 'City or municipality', 'Barangay', 'Location match', 'Report count'],
-      ...areas.map(area => [area.province, area.municipality, area.barangay, locationLabels[area.match], area.report_count]),
-    ]);
-    res.attachment('cropwatch-monitoring-areas.csv').type('text/csv; charset=utf-8').send('\uFEFF' + csv);
+    const { crop, status, province, municipality } = reportFilters(req.query);
+    const csv = await loadReportCsv(req, { crop, status, province, municipality, sort: 'newest' });
+    res.attachment('cropwatch-monitoring-reports.csv').type('text/csv; charset=utf-8').send('\uFEFF' + csv);
   });
 
-  router.get('/incidents/export', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {
-    const query = filteredReports(req.db.from('incidents').select(summaryFields, { count: 'exact' }), reportFilters(req.query), req.actor.role);
-    const result = await query.limit(500);
-    const incidents = dataOf(result);
-    if (result.count > 500) throw new HttpError(422, 'Narrow the filters to export 500 or fewer reports.');
-    res.attachment('cropwatch-reports.csv').type('text/csv').send(reportCsv(incidents));
+  router.get('/incidents/export', requireSession, monitoringRoles, async (req, res) => {
+    const csv = await loadReportCsv(req, reportFilters(req.query));
+    res.attachment('cropwatch-reports.csv').type('text/csv').send(csv);
   });
 
   router.get('/incidents', requireSession, async (req, res) => {
