@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
+import { Directory } from 'expo-file-system';
 import { Text } from './Typography';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { CopyLanguage, useCopy } from './copy';
-import { api, origin } from './api';
+import { api, ApiError, origin } from './api';
 import { mapDocument } from './map-document';
 import type { Incident, Profile } from './contracts';
 import { ReportRow } from './Home';
@@ -19,16 +20,49 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
   const language = useContext(CopyLanguage);
   const [status,setStatus]=useState(''),[page,setPage]=useState(1),[selected,setSelected]=useState('');
   const [listOnly,setListOnly]=useState(false),[ready,setReady]=useState(false),[mapError,setMapError]=useState(''),[revision,setRevision]=useState(0),[touching,setTouching]=useState(false);
+  const [exporting,setExporting]=useState(false);
+  const [exportMessage,setExportMessage]=useState<{text:string;error?:boolean}>();
+  const exportRequest=useRef<AbortController | null>(null);
   const {height}=useWindowDimensions();
   const mapTimer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const document=useMemo(()=>({html:mapDocument(origin, language, t),baseUrl:origin+'/'}),[language,t]);
   const result=useResource(signal=>online?api<{items:Incident[];pages:number}>(profile.id,'/map-reports?'+new URLSearchParams({status,page:String(page)}),{signal}):Promise.resolve(undefined),[profile.id,online,page,status,refreshVersion]);
   const items=result.data?.items??[],report=items.find(item=>item.id===selected);
+  useEffect(() => () => exportRequest.current?.abort(), []);
   useEffect(()=>{setReady(false);setMapError('');if(!online||listOnly)return;mapTimer.current=setTimeout(()=>setMapError('Street map could not load. Use the reports list or retry.'),18000);return()=>clearTimeout(mapTimer.current);},[online,listOnly,revision,language]);
   useEffect(()=>{
     if(!ready||!online)return;
     web.current?.postMessage(JSON.stringify({type:'markers',openLabel:t('View report'),items:items.filter(canPin).map(item=>({id:item.id,reference:item.reference_number,crop:item.crop,status:item.status,statusLabel:t(item.status),latitude:item.location.latitude,longitude:item.location.longitude}))}));
   },[ready,online,result.data,t]);
+
+  async function exportCsv() {
+    if (!online || exportRequest.current) return;
+    const request = new AbortController();
+    exportRequest.current = request;
+    setExporting(true);
+    setExportMessage(undefined);
+    try {
+      const directory = await Directory.pickDirectoryAsync();
+      if (request.signal.aborted) return;
+      const { csv } = await api<{ csv: string }>(profile.id, '/map-reports/export?' + new URLSearchParams({ status }), { signal: request.signal });
+      if (request.signal.aborted) return;
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const file = directory.createFile('cropwatch-map-reports-' + timestamp + '.csv', 'text/csv');
+      try { file.write(csv); }
+      catch (error) {
+        try { file.delete(); } catch { /* Keep the original write error. */ }
+        throw error;
+      }
+      setExportMessage({ text: 'CSV saved to the selected folder.' });
+    } catch (error) {
+      if (request.signal.aborted || (error as { code?: string } | undefined)?.code === 'ERR_PICKER_CANCELLED') return;
+      setExportMessage({ error: true, text: error instanceof ApiError ? error.message : 'Could not save the CSV. Choose another folder and try again.' });
+    } finally {
+      exportRequest.current = null;
+      if (!request.signal.aborted) setExporting(false);
+    }
+  }
+
   return <Page scrollEnabled={!touching}>
     <Title title="Monitoring map" subtitle="Pins mark approximate barangay locations for reports you can access."/>
     <ActionGrid>
@@ -36,6 +70,8 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
       <Button label="Refresh" tone="secondary" icon="map" disabled={!online} onPress={result.refresh}/>
     </ActionGrid>
     <Select label="Case status" options={[{value:'',label:'All reports'},...caseStatuses.map(value=>({value,label:value}))]} value={status} onChange={value=>{setStatus(value);setPage(1);setSelected('');}}/>
+    <Button label={exporting ? 'Exporting…' : 'Export CSV'} tone="secondary" icon="reports" disabled={!online || exporting} onPress={() => void exportCsv()}/>
+    <Message text={exportMessage?.text} error={exportMessage?.error}/>
     {!listOnly&&online&&<>
       <View style={{height:Math.max(340,Math.min(height*.55,500)),borderRadius:20,borderCurve:'continuous',overflow:'hidden',backgroundColor:colors.sage,borderWidth:1,borderColor:colors.line}}
         onTouchStart={()=>setTouching(true)} onTouchEnd={()=>setTouching(false)} onTouchCancel={()=>setTouching(false)}>

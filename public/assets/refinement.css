@@ -63,6 +63,8 @@
  .work-main { padding-top: .75rem; }
  .button-row,.filter-buttons,.form-footer,.inbox-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap: .5rem; }
  .button-row > *,.filter-buttons > *,.form-footer > * { width: 100%; min-width: 0; min-height: 44px; white-space: normal; line-height: 1.35; text-align: center; justify-content: center; }
+ .monitoring-filters .filter-buttons { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .monitoring-filters .filter-buttons button[type=submit] { grid-column: 1 / -1; }
  .list-heading { flex-wrap: wrap; gap: .6rem; }
  .list-heading .inbox-actions { width: 100%; margin: 0; }
  .queue-tabs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); }

@@ -8,7 +8,7 @@ import { PHOTO_BUCKET } from '../supabase.js';
 import { requireContact } from '../contact.js';
 import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
-import { filteredReports, reportCsv, reportFilters } from './report-filters.js';
+import { csvRows, filteredReports, reportCsv, reportFilters } from './report-filters.js';
 import { reportLocation } from '../geography.js';
 import { barangayNameRequired, isUnmatchedBarangayName } from '../../public/assets/location-data.js';
 
@@ -16,6 +16,25 @@ const PAGE_SIZE = 15;
 const summaryFields = 'id, reference_number, crop, status, observed_on, suspected_type, suspected_issue, verified_at, created_at, updated_at, province_code, municipality_code, barangay_code, barangay_name, barangay:barangays(name)';
 const receiptFields = 'id, reference_number, created_at';
 const unavailable = () => new HttpError(404, 'This report is unavailable or you do not have access to it.');
+const monitoringRoles = roleRequired('administrator', 'technician');
+
+async function monitoringAreas(req) {
+  const { crop, status, province, municipality } = reportFilters(req.query);
+  const args = { p_crop: crop || null, p_status: status || null, p_province: province || null, p_municipality: municipality || null };
+  const batchSize = 500;
+  const maxAreas = 2000;
+  const areas = [];
+  for (let offset = 0; offset <= maxAreas; offset += batchSize) {
+    const result = await req.db.rpc('cw_monitoring', args).range(offset, offset + batchSize - 1);
+    if (offset && result.error?.code === 'PGRST103') break;
+    const rows = dataOf(result);
+    areas.push(...rows);
+    if (rows.length < batchSize) break;
+  }
+  return { areas: areas.slice(0, maxAreas).map(area => ({
+    id: area.id, report_count: area.report_count, ...reportLocation(area),
+  })), truncated: areas.length > maxAreas };
+}
 
 export async function readCase(req, id) {
   if (!isUuid(id)) throw unavailable();
@@ -82,23 +101,19 @@ export function incidentRoutes(clients, requireSession, notify) {
     res.json({ areas });
   });
 
-  router.get('/monitoring', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {
-    const { crop, status, province, municipality } = reportFilters(req.query);
-    const batchSize = 500;
-    const maxAreas = 2000;
-    const areas = [];
-    for (let offset = 0; offset <= maxAreas; offset += batchSize) {
-      const result = await req.db.rpc('cw_monitoring', {
-        p_crop: crop || null, p_status: status || null, p_province: province || null, p_municipality: municipality || null,
-      }).range(offset, offset + batchSize - 1);
-      if (offset && result.error?.code === 'PGRST103') break;
-      const rows = dataOf(result);
-      areas.push(...rows);
-      if (rows.length < batchSize) break;
-    }
-    res.json({ areas: areas.slice(0, maxAreas).map((area) => ({
-      id: area.id, report_count: area.report_count, ...reportLocation(area),
-    })), truncated: areas.length > maxAreas });
+  router.get('/monitoring', requireSession, monitoringRoles, async (req, res) => {
+    res.json(await monitoringAreas(req));
+  });
+
+  router.get('/monitoring/export', requireSession, monitoringRoles, async (req, res) => {
+    const { areas, truncated } = await monitoringAreas(req);
+    if (truncated) throw new HttpError(422, 'Narrow the filters to export 2,000 or fewer reporting areas.');
+    const locationLabels = { catalog: 'PSGC barangay', pending: 'Needs location verification', legacy: 'Earlier reporting area' };
+    const csv = csvRows([
+      ['Province', 'City or municipality', 'Barangay', 'Location match', 'Report count'],
+      ...areas.map(area => [area.province, area.municipality, area.barangay, locationLabels[area.match], area.report_count]),
+    ]);
+    res.attachment('cropwatch-monitoring-areas.csv').type('text/csv; charset=utf-8').send('\uFEFF' + csv);
   });
 
   router.get('/incidents/export', requireSession, roleRequired('administrator', 'technician'), async (req, res) => {

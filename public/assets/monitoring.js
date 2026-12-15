@@ -30,8 +30,11 @@ export async function renderMonitoring(main, profile) {
         <div class="field"><label for="map-status">Case status</label><select id="map-status" name="status"><option value="">All statuses</option>
           ${statuses.map((status) => '<option>' + status + '</option>').join('')}</select></div>
         <div class="filter-buttons"><button class="button primary" type="submit">Apply filters</button>
-          <button class="button quiet" id="map-clear" type="button">Clear</button></div>
+          <button class="button quiet" id="map-clear" type="button">Clear</button>
+          <button class="button outline" id="map-export" type="button" aria-describedby="map-export-hint">Download CSV</button></div>
       </form>
+      <p id="map-export-hint" class="hint">The CSV includes reporting area totals for your applied filters.</p>
+      <p id="map-export-feedback" class="notice" role="status" hidden></p>
       <p id="map-feedback" class="notice" role="status" hidden></p>
       <div class="map-layout">
         <div class="map-column">
@@ -52,6 +55,8 @@ export async function renderMonitoring(main, profile) {
 
   const form = main.querySelector('form');
   const submit = form.querySelector('button[type=submit]');
+  const exportButton = form.querySelector('#map-export');
+  const exportFeedback = main.querySelector('#map-export-feedback');
   const feedback = main.querySelector('#map-feedback');
   const tileFeedback = main.querySelector('#map-tiles-feedback');
   const stage = main.querySelector('#map-stage');
@@ -207,6 +212,26 @@ export async function renderMonitoring(main, profile) {
     filters = new URLSearchParams();
     mapView?.focus();
     load();
+  });
+  exportButton.addEventListener('click', async () => {
+    busy(exportButton, true, 'Exporting…');
+    notice(exportFeedback);
+    try {
+      const response = await fetch('/api/monitoring/export?' + filters, {
+        credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'The reports could not be exported.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      Object.assign(document.createElement('a'), { href: url, download: 'cropwatch-monitoring-areas.csv' }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      notice(exportFeedback, error.message, 'error');
+    } finally {
+      busy(exportButton, false);
+    }
   });
   reset.addEventListener('click', () => mapView?.focus());
 

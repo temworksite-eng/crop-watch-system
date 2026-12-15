@@ -77,7 +77,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
     }
 
     insight.innerHTML =
-      chart('Reports by status', summary.by_status, 'Statuses appear as reports are received.')
+      (admin ? '' : chart('Reports by status', summary.by_status, 'Statuses appear as reports are received.'))
       + chart('Reports submitted per month', summary.by_month, 'No reports were submitted in the last six months.', true)
       + chart('Reports by crop', summary.by_crop, 'No crop reports in your current scope.')
       + `<article class="panel padded"><p class="eyebrow">Geographic monitoring</p><h2>Monitoring Map</h2>

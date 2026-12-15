@@ -17,6 +17,11 @@ const fieldLimit = () => rateLimit({
 const staff = roleRequired('technician', 'administrator');
 const admin = roleRequired('administrator');
 const tech = roleRequired('technician');
+const mapReportFields = 'id,reference_number,crop,status,created_at,province_code,municipality_code,barangay_code,barangay_name,barangay:barangays(name)';
+
+function mapReportsQuery(req, filters) {
+  return filteredReports(req.db.from('incidents').select(mapReportFields, { count: 'exact' }), filters, req.actor.role);
+}
 
 export function analyticsCsv(result) {
   const rows = [['Metric', 'Group', 'Value']];
@@ -69,13 +74,26 @@ export function fieldRoutes(config, requireSession, clients) {
     const filters = reportFilters({ status: req.query.status ?? '', page: req.query.page ?? '1' });
     const pageSize = 50;
     const start = (filters.page - 1) * pageSize;
-    const result = await filteredReports(req.db.from('incidents').select(
-      'id,reference_number,crop,status,created_at,province_code,municipality_code,barangay_code,barangay_name,barangay:barangays(name)',
-      { count: 'exact' }), filters, req.actor.role).range(start, start + pageSize - 1);
+    const result = await mapReportsQuery(req, filters).range(start, start + pageSize - 1);
     if (result.error?.code === 'PGRST103' && filters.page > 1) return res.json({ items: [], pages: 1 });
     const items = dataOf(result).map(({ id, reference_number, crop, status, created_at, ...area }) =>
       ({ id, reference_number, crop, status, created_at, location: reportLocation(area) }));
     res.json({ items, pages: Math.max(1, Math.ceil(result.count / pageSize)) });
+  });
+
+  router.get('/map-reports/export', requireSession, writeLimit, async (req, res) => {
+    const filters = reportFilters({ status: req.query.status ?? '' });
+    const result = await mapReportsQuery(req, filters).limit(500);
+    const reports = dataOf(result);
+    if (result.count > 500) throw new HttpError(422, 'Narrow the filters to export 500 or fewer reports.');
+    const csv = csvRows([
+      ['Reference', 'Crop', 'Case status', 'Province', 'City or municipality', 'Barangay', 'Submitted timestamp'],
+      ...reports.map(report => {
+        const area = reportLocation(report);
+        return [report.reference_number, report.crop, report.status, area.province, area.municipality, area.barangay, report.created_at];
+      }),
+    ]);
+    res.json({ csv: '\uFEFF' + csv });
   });
 
   router.get('/incidents/:id/verified-finding', requireSession, async (req, res) => {
