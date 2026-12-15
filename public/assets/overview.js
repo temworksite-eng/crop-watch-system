@@ -44,6 +44,21 @@ function metricCards(view, summary, role) {
   }).join('');
 }
 
+function reportStatusTotals(summary) {
+  const counts = new Map(summary.by_status.map(({ label, count }) => [label, count]));
+  const reports = rolePaths.administrator + '/reports';
+  return `<section class="panel padded report-status-summary" aria-labelledby="report-status-title">
+    <div class="report-status-header">
+      <h2 id="report-status-title">Reports by status</h2>
+      <a class="button outline" href="${reports}">All reports <strong>${escapeHtml(summary.total)}</strong> ${icon('arrow')}</a>
+    </div>
+    <ul class="report-status-list" role="list">${statuses.map(status => `<li>
+      <a href="${reports}?status=${encodeURIComponent(status)}">${statusBadge(status)}
+        <strong>${escapeHtml(counts.get(status) ?? 0)}</strong>${icon('arrow')}</a>
+    </li>`).join('')}</ul>
+  </section>`;
+}
+
 function chart(title, values, empty, monthly = false) {
   const max = Math.max(1, ...values.map((row) => Number(row.count)));
   return `<article class="panel padded"><h2>${title}</h2>${values.some((row) => row.count) ?
@@ -54,6 +69,7 @@ function chart(title, values, empty, monthly = false) {
 
 async function renderInsights(main, profile, view, loadAdminSummary = requestAdminSummary) {
   const metrics = main.querySelector('#metrics');
+  const statusSummary = main.querySelector('#report-status-summary');
   const insight = main.querySelector('#reporting-insights');
   const farmer = profile.role === 'farmer';
   const admin = profile.role === 'administrator';
@@ -61,6 +77,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
   try {
     const summary = await api('/api/overview');
     metrics.innerHTML = metricCards(view, summary, profile.role);
+    if (statusSummary) statusSummary.innerHTML = reportStatusTotals(summary);
     if (farmer) {
       insight.innerHTML = `<article class="panel padded"><h2>Recent notifications</h2><div id="dashboard-notifications">${loading()}</div>
         <a class="text-link" href="/notifications">View all notifications</a></article>
@@ -77,7 +94,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
     }
 
     insight.innerHTML =
-      chart('Reports by status', summary.by_status, 'Statuses appear as reports are received.')
+      (admin ? '' : chart('Reports by status', summary.by_status, 'Statuses appear as reports are received.'))
       + chart('Reports submitted per month', summary.by_month, 'No reports were submitted in the last six months.', true)
       + chart('Reports by crop', summary.by_crop, 'No crop reports in your current scope.')
       + `<article class="panel padded"><p class="eyebrow">Geographic monitoring</p><h2>Monitoring Map</h2>
@@ -112,6 +129,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
       void loadActivity();
     }
   } catch (error) {
+    statusSummary?.replaceChildren();
     insight.replaceChildren();
     retryView(metrics, error, () => renderInsights(main, profile, view), 'Retry totals');
   }
@@ -173,6 +191,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <div class="button-row"><a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a>
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
+      ${profile.role === 'administrator' ? '<div id="report-status-summary" aria-live="polite"></div>' : ''}
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
