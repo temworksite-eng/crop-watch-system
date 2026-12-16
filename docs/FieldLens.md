@@ -13,7 +13,7 @@
 
 ### Activation and rollback
 
-Apply [the additive review migration](../supabase/migrations/20261216040118_cropwatch_fieldlens_review.sql) after the existing CropWatch migrations in the target Supabase project. Deploy the matching web/API code with `CROPWATCH_FIELDLENS_REVIEW=1` on the server and distribute a new Android build from the same revision. Keep service credentials on the server. The Android app reads the capability from the case response. No mobile environment flag is required. The previous APK can still use ordinary case actions.
+Apply [the additive review migration](../supabase/migrations/20261216042408_cropwatch_fieldlens_review.sql) after the existing CropWatch migrations in the target Supabase project. Deploy the matching web/API code with `CROPWATCH_FIELDLENS_REVIEW=1` on the server and distribute a new Android build from the same revision. Keep service credentials on the server. The Android app reads the capability from the case response. No mobile environment flag is required. The previous APK can still use ordinary case actions.
 
 The application flag defaults to off. Setting it to `0` and restarting the server removes the new API write route and optional case and analytics data. Phase 1 remains available. The flag does not remove stored reviews or database grants. If a database-level write freeze is needed, revoke execute on both `public.cw_record_fieldlens(uuid,text,text[])` and `cropwatch_private.record_fieldlens(uuid,text,text[])` from `authenticated`. Preserve the evidence and audit history.
 

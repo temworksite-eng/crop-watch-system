@@ -107,7 +107,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.11', androidBuild: 26 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.12', androidBuild: 27 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(workerScript);
   });
