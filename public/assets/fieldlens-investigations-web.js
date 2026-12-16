@@ -19,7 +19,7 @@ const describe=item=>fields.map(name=>label(checkOptions[name][item[name]])).joi
 const option=(value,text,chosen)=>`<option value="${safe(value)}" ${value===chosen?'selected':''}>${safe(text)}</option>`;
 const sample=item=>sampleLabel(item)?`<p>${label(f.ratio)} · <strong>${safe(sampleLabel(item))}</strong></p>`:'';
 
-export function mountInvestigation(root,data,owner) {
+export function mountInvestigation(root,data,owner,onRecorded) {
   const id=data.incident.id;
   const path='/api/incidents/'+encodeURIComponent(id)+'/investigations';
   const key='investigation:'+id;
@@ -233,7 +233,7 @@ export function mountInvestigation(root,data,owner) {
             const next=await api(path,{method:'POST',body:checkPayload(entry)});
             appointment=undefined;
             await reportVault(owner).then(db=>db.remove(key)).catch(()=>{});
-            if (root.isConnected) draw(next,null,c.saved);
+            if (root.isConnected) { draw(next,null,c.saved);onRecorded?.(next); }
           }
         } catch (error) {
           if (action==='record' && (!error.status || error.status>=500)) {

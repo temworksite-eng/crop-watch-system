@@ -1,3 +1,4 @@
+import { mountRecovery } from './fieldlens-recovery-web.js';
 import { personLink, phoneLinks } from './profiles.js';
 import { newKey } from './ids.js';
 import { api, busy, confirmAction, dateMarkup, dateText, escapeHtml, fieldErrors, icon, loading, notice, roleLabels, rolePaths, statusBadge } from './ui.js';
@@ -133,6 +134,7 @@ export async function renderCase(main, profile, id) {
         <div class="detail-stack">
           ${assignment ? assignmentCard(assignment, people) : ''}
           ${!farmer && data.fieldlens?.investigations ? '<div id="case-investigation"></div>' : ''}
+          ${data.fieldlens?.recovery ? '<div id="case-recovery"></div>' : ''}
           ${data.fieldlens?.visits ? '<div id="case-visit"></div>' : ''}
           <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
           ${actions(data, profile, assessments.length > 0)}
@@ -148,9 +150,11 @@ export async function renderCase(main, profile, id) {
     const consentRoot = main.querySelector('#case-comparison-permission');
     if (consentRoot) mountPermission(consentRoot, incident.id);
     const investigationRoot = main.querySelector('#case-investigation');
-    const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id);
+    const planRoot = main.querySelector('#case-recovery');
+    const plan = planRoot && mountRecovery(planRoot, data, profile);
+    const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id, plan?.recorded);
     if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit);
-    if (reviewRoot) mountReview(reviewRoot, data, profile, log?.comparison);
+    if (reviewRoot) mountReview(reviewRoot, data, profile, sign => { log?.comparison?.(sign); plan?.comparison(sign); });
     if (investigationRoot && location.hash==='#case-investigation') investigationRoot.scrollIntoView({block:'start'});
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);
     const feedback = main.querySelector('#case-feedback');

@@ -7,6 +7,7 @@ import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
+import { registerRecovery } from './fieldlens-recovery.js';
 import { registerInvestigations } from './fieldlens-investigations.js';
 import { registerVisits } from './fieldlens-visits.js';
 import { mediaIds } from './media.js';
@@ -64,7 +65,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -78,6 +79,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Wait before recording another case update.' },
   });
 
+  if (fieldLensRecovery) registerRecovery(router, requireSession, clients.service, limitActions, notify);
   if (fieldLensInvestigations) registerInvestigations(router, requireSession, clients.service, limitActions);
   if (fieldLensVisits) registerVisits(router, requireSession, limitActions, notify);
 
@@ -143,6 +145,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     }
     const incidents = dataOf(result);
     res.json({ ...(fieldLensVisits ? {fieldlensVisits:true} : {}),
+      ...(fieldLensRecovery ? {fieldlensRecovery:true} : {}),
       ...(fieldLensInvestigations && req.actor.role!=='farmer' ? {fieldlensInvestigations:true} : {}),
       incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
       page, pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
@@ -257,6 +260,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     const fieldlens = fieldLensReview ? { enabled: true } : undefined;
     if (fieldlens && fieldLensInvestigations && staff) fieldlens.investigations = true;
     if (fieldlens?.investigations && fieldLensKnowledge) fieldlens.knowledge = true;
+    if (fieldlens && fieldLensRecovery) fieldlens.recovery = true;
     if (fieldlens && fieldLensVisits) fieldlens.visits = true;
     if (fieldlens && fieldLensComparison && (!staff || (req.actor.role === 'technician'
         && assignment?.technician_id === req.actor.id

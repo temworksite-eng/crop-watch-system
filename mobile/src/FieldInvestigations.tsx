@@ -28,7 +28,7 @@ const keyFor=(id:string)=>'investigation:'+id;
 type Editor={owner:string;id:string;draft:Draft};
 export type FieldEditor=Editor | null;
 type Props={owner:string;id:string;editing:FieldEditor;edit:(next:FieldEditor)=>void};
-type OnlineProps=Props & {data:Case;match?:string;visit?:Visit|null;resetVisit:()=>void};
+type OnlineProps=Props & {data:Case;match?:string;visit?:Visit|null;resetVisit:()=>void;onRecorded?:(log:Log)=>void};
 const block={gap:6,padding:12,backgroundColor:colors.sage,borderRadius:12};
 const statusOf=(error:unknown)=>error instanceof Error && 'status' in error ? Number(error.status) : 0;
 const failure=(error:unknown)=>[401,403,404,409,422].includes(statusOf(error))?c.stale:c.unavailable;
@@ -106,7 +106,7 @@ function Summary({item}:{item:Item}) {
   </>;
 }
 
-function LogPanel({owner,id,data,match,visit,resetVisit,editing,edit,initial,local,path,refresh}:OnlineProps & {
+function LogPanel({owner,id,data,match,visit,resetVisit,onRecorded,editing,edit,initial,local,path,refresh}:OnlineProps & {
   initial:Log;local?:Draft;path:string;refresh:()=>void;
 }) {
   const t=useCopy(), date=useDates(), language=useContext(CopyLanguage);
@@ -147,7 +147,7 @@ function LogPanel({owner,id,data,match,visit,resetVisit,editing,edit,initial,loc
         if (!validCheck(draft,log)) return;
         const next=await api<Log>(owner,path,{method:'POST',body:checkPayload(draft)});
         await clearCache(owner,keyFor(id)).catch(()=>{});
-        resetVisit();reset(next);tell(c.saved);
+        resetVisit();reset(next);tell(c.saved);onRecorded?.(next);
       }
     } catch (error) {
       if(action==='submit' && (!statusOf(error) || statusOf(error)>=500)) {

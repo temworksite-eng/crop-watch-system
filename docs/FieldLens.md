@@ -1,5 +1,32 @@
 # FieldLens
 
+## Phase 11 · Field action plans and recovery tracking
+
+### Follow a report from task to review
+
+1. **Assigned technician** — Open an assigned report and find **FieldLens · Recovery plan**. Expand **Before sharing a task** to check the farmer’s observations, photo review, open work, advisory responses and any comparison question. Review the visit, area conditions and guide when relevant. The latest field check for this assignment can suggest a task. Saving another check updates the context while preserving a task already being written.
+2. Choose **Create recovery plan**. Ask the farmer to compare the same plants, check nearby plants, take another photo from the same angle or count affected plants. Pick a due date from today through the next 30 days in Philippine time. Write instructions in 3–400 characters. Review and confirm. Keep names, contact details and internal findings out of shared messages.
+3. **Farmer** — Open the report from **My reports** or the inbox. Choose **Send field update**. Select **Looks better**, **No visible change**, **Looks worse**, **Hard to tell** or **I need help**. Describe the change and optionally provide both counts. Inspect 1–10,000 plants and enter the number affected, including zero. Review and confirm. The update records text and counts. Use the existing report or conversation tools to share a photo. Contact the technician directly for urgent help.
+4. **Assigned technician** — Review the reply and any previous farmer sample from this plan. Compare percentages only when the same plants and method were used. Send the next task or choose **Complete plan** with a review for the farmer. **Withdraw plan** requires a reason and is available before or after a reply. Earlier entries stay in the shared history. Completing a plan leaves the incident, visit and investigation follow-ups unchanged. It does not establish a diagnosis or certify recovery.
+
+### Find work and protect case information
+
+Open **FieldLens · Recovery follow-up** above the report list on the web or in **My reports**, **Assignments** or **Case records** on Android. The list shows 15 accessible reports per page. It prioritizes requests for help and worsening conditions, then past-due farmer updates, then due date. Filters use the latest plan state for each report. A new plan on that report keeps earlier shared entries in its history. A completed or withdrawn plan and a change of assignment each start a new sample comparison history.
+
+Only the reporting farmer can reply. Only the assigned technician can share, withdraw or complete a task. Administrators can read shared history. A report must have an active farmer and technician and be Assigned, Under Investigation, Needs More Information or Verified. After a transfer, the previous open task becomes inactive. The incoming technician can start a new plan. Other case states make the plan read-only. The technician’s private check notes, comparison identities and staff-only context are excluded from shared entries.
+
+Each change creates one inbox notice for the other participant and an audit entry. Push delivery follows existing settings and uses fixed preview text. Past-due indicators are calculated on refresh. There is no scheduled reminder service. The screens support English, Filipino and Cebuano and leave user text unchanged.
+
+Connect to read and update a plan. Existing offline report and investigation drafts remain separate. A failed save can be retried while the editor stays open. Repeating the same latest change does not create another entry or notification. If another person edited the plan, copy any unsent text before choosing **Refresh plan** and review the current task before resubmitting.
+
+### Deploy and verify
+
+1. Apply [the recovery migration](../supabase/migrations/20261216155123_cropwatch_fieldlens_recovery.sql) after Phase 10. It adds a private event table and a service-only RPC. The database checks session, current role, report access, assignment and revision. Existing reports need no conversion.
+2. Deploy the matching server and web assets. Keep the existing FieldLens switches, including knowledge, in place. Enable `CROPWATCH_FIELDLENS_RECOVERY=1` with `CROPWATCH_FIELDLENS_REVIEW=1`, `CROPWATCH_FIELDLENS_VISITS=1` and `CROPWATCH_FIELDLENS_INVESTIGATIONS=1`. Restart the server. The new switch defaults to off. To disable access, set it to `0` and restart. Preserve the table and its history.
+3. Build and sign an updated Android client with a new version code. Build 35 predates these screens. Both clients use `GET /fieldlens/recovery` and `GET` or `PUT /incidents/:id/recovery` under `/api` and `/api/mobile` respectively.
+4. Run `node --test --test-concurrency=2 test/*.test.js`, `python pilots/qa/fieldlens-recovery-check.py` and the Android component pilot under **Verify Phase 3**. The recovery browser pilot uses Chromium, synthetic sessions, a local database and the real investigation and recovery routes. From `mobile`, run `npm run check` and `CI=1 npm run bundle:android`.
+5. Before release, test with separate accounts on a staging server and a physical Android device. Start from a field check, share a task on the web, respond on Android, open the notification, review a second sample and finish. Check a device reconnect, a reassignment, administrator read-only access and an older client. Verify the report status and visit history remain unchanged.
+
 ## Phase 10 · Agricultural Knowledge Intelligence
 
 CropWatch 2.1.20, Android Build 35, includes Phase 10. It builds on the Phase 9 release at `229ffaa` (2.1.19, Build 34).

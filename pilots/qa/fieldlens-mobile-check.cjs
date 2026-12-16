@@ -408,9 +408,9 @@ async function exercise() {
   await unmount();
   {
     modules['../../public/assets/fieldlens-investigations.js']=require('../../public/assets/fieldlens-investigations.js');
-    let draft, editing, log={assignment:'current',today:visit.day,earliest:visit.day,items:[]};
+    let recorded, draft, editing, log={assignment:'current',today:visit.day,earliest:visit.day,items:[]};
     let retry=true;
-    const investigator={owner:'tech',id:'report',editing:null,edit:next=>{editing=next;},match:'holes',visit,resetVisit:()=>{appointment=undefined;},
+    const investigator={owner:'tech',id:'report',onRecorded:next=>{recorded=next;},editing:null,edit:next=>{editing=next;},match:'holes',visit,resetVisit:()=>{appointment=undefined;},
       data:{incident:{crop:'Rice',description:'Leaf spots.\nWhere on the leaf do you see the marks? On the edges.',location:{municipalityCode:'1630400000'}},
         actions:[{id:'a',action_type:'work_request',target_id:'tech',message:'Inspect the west row.'}],
         fieldlens:{knowledge:true,review:{sign:'spots'},advisories:[{title:'Check rice',observation:'seen'}]}}};
@@ -493,11 +493,13 @@ async function exercise() {
     assert.ok(!button('Confirm').disabled);
     await press('Confirm');
     assert.equal(log.items.length,0);
+    assert.equal(recorded,undefined);
     assert.equal(draft.affected,'3');
     assert.ok(items('message').some(item=>item.props.text.includes('Your draft is saved')));
     await press('Confirm');
     assert.equal(draft,undefined);
     assert.equal(log.items.length,1);
+    assert.equal(recorded,log);
     assert.equal(visit.state,'completed');
     assert.equal(appointment,undefined);
     assert.ok(textIncludes('Due today'));
@@ -578,6 +580,83 @@ async function exercise() {
   assert.ok(!button('Useful match'));
   assert.ok(button('Compare selected photos'));
   await unmount();
+  {
+    modules['../../public/assets/fieldlens-recovery.js']=require('../../public/assets/fieldlens-recovery.js');
+    const {RecoveryPlan,RecoveryQueue}=screen('field-recovery');
+    const data={incident:{id:'report',crop:'Rice'},fieldlens:{review:{sign:'spots'}},actions:[]};
+    const props=role=>({data,profile:{role,id:role}});
+    let plan={active:true,today:'2026-12-16',assignment:'fixture',revision:0,state:null,items:[],
+      baseline:{sign:'spots',inspected:25,affected:4,day:'2026-12-15',visit:true}};
+    let saved,tries=0,refreshes=0;
+    const change=(label,value)=>act(()=>find('field',label).onChangeText(value));
+    const texts=()=>items('text').flatMap(x=>x.children).join(' ');
+    modules['./ui'].useResource=()=>({data:plan,refresh:()=>{refreshes++;}});
+    modules['./api'].api=async(owner,path,{method,body})=>{
+      assert.equal(path,'/incidents/report/recovery');assert.equal(method,'PUT');
+      assert.equal(owner,body.action==='update'?'farmer':'technician');
+      assert.equal(body.revision,plan.revision);
+      if(++tries===1) throw Error('Offline');
+      if(tries===3) throw Object.assign(Error('Conflict'),{status:409});
+      saved=body;
+      plan={...plan,state:{share:'waiting',update:'review',finish:'finished'}[body.action],
+        revision:plan.revision+1,items:[{...body,revision:plan.revision+1,recorded:'2026-12-16'},...plan.items]};
+      return plan;
+    };
+    await mount(RecoveryPlan,props('technician'));
+    await press('Before sharing a task · Staff only');
+    assert.match(texts(),/4 \/ 25/);
+    await press('Create recovery plan');
+    assert.equal(find('select','Observation task').value,'count');
+    await select('Farmer update due','2026-12-17');
+    await change('Instructions for the farmer','Compare the same plants.');
+    const check={assignment:'fixture',baseline:{sign:'holes',visit:true,day:'2026-12-16',inspected:25,affected:6,evidence:'different'}};
+    await act(()=>instance.update(React.createElement(RecoveryPlan,{...props('technician'),check})));
+    assert.match(texts(),/6 \/ 25/);
+    assert.equal(find('select','Observation task').value,'count');
+    assert.equal(find('field','Instructions for the farmer').value,'Compare the same plants.');
+    await press('Review and share'); await press('Share task');
+    assert.ok(items('message').some(x=>x.props.text==='Offline'));
+    assert.equal(find('field','Instructions for the farmer').value,'Compare the same plants.');
+    await press('Review and share'); await press('Share task');
+    assert.equal(saved.task,'count');assert.equal(saved.due,'2026-12-17');
+    assert.ok(!('baseline' in saved));assert.ok(!button('Complete plan'));
+    await unmount();
+    plan={...plan,baseline:null};
+    await mount(RecoveryPlan,props('farmer'));
+    assert.ok(!button('Before sharing a task · Staff only'));
+    assert.ok(!button('Withdraw plan'));
+    await press('Send field update'); await select('What changed since the last check?','help');
+    await change('What did you notice?','Please check this again.');
+    await change('Plants inspected','10');await change('Plants affected','11');
+    await press('Review and share');
+    assert.ok(items('message').some(x=>x.props.text?.includes('1–10,000')));
+    await change('Plants affected','8');
+    assert.ok(!items('message').some(x=>x.props.text?.includes('1–10,000')));
+    await press('Review and share');await press('Send field update');
+    assert.ok(button('Refresh plan'));assert.ok(!button('Review and share'));
+    await press('Refresh plan');assert.equal(refreshes,1);
+    await unmount();await mount(RecoveryPlan,props('farmer'));
+    await press('Send field update'); await select('What changed since the last check?','help');
+    await change('What did you notice?','Please check this again.');
+    await change('Plants inspected','10');await change('Plants affected','8');
+    await press('Review and share');await press('Send field update');
+    assert.equal(saved.change,'help');assert.equal(saved.affected,8);assert.equal(saved.inspected,10);
+    assert.match(texts(),/8 \/ 10/);await unmount();
+    await mount(RecoveryPlan,props('administrator'));
+    assert.ok(!button('Complete plan')&&!button('Share task')&&!button('Withdraw plan'));
+    await unmount();await mount(RecoveryPlan,props('technician'));
+    await press('Complete plan');await change('Review for the farmer','Reviewed during the visit.');
+    await press('Review and share');await press('Complete plan');
+    assert.equal(saved.action,'finish');await press('Earlier shared entries (2)');
+    assert.match(texts(),/Please check this again/);await unmount();
+    let opened;
+    modules['./ui'].useResource=(_load,deps)=>({data:{items:deps[1]==='urgent'?[{id:'report',ref:'CW-QA',crop:'Rice',
+      state:'review',progress:'help',due:'2026-12-17'}]:[],total:1,counts:{urgent:1}}});
+    await mount(RecoveryQueue,{owner:'technician',open:id=>{opened=id;}});
+    await press('FieldLens · Recovery follow-up');await select('Filter recovery plans','urgent');
+    await press('CW-QA · Rice');assert.equal(opened,'report');await unmount();
+    console.log('Android recovery tasks, retry, stale revisions, sample validation, roles, history and queue passed.');
+  }
   modules['./ui'].useResource=resource;
   modules['./api'].api=originalApi;
   const fields={province_code:'1630400000',municipality_code:'1630400000',barangay_name:'Ampayon',

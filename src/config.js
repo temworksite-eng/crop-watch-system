@@ -87,6 +87,8 @@ export function readConfig(env = process.env) {
     messenger.ai = bantayAi;
   }
   const fieldLensReview = env.CROPWATCH_FIELDLENS_REVIEW === '1';
+  const fieldLensInvestigations = fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' &&
+    env.CROPWATCH_FIELDLENS_INVESTIGATIONS === '1';
   const fieldLensPatterns = fieldLensReview && env.CROPWATCH_FIELDLENS_PATTERNS === '1';
   const fieldLensAdvisories = fieldLensPatterns && env.CROPWATCH_FIELDLENS_ADVISORIES === '1';
   return {
@@ -99,7 +101,8 @@ export function readConfig(env = process.env) {
     fieldLensReview, fieldLensPatterns, fieldLensAdvisories,
     fieldLensFollowups: fieldLensAdvisories && env.CROPWATCH_FIELDLENS_FOLLOWUPS === '1',
     fieldLensComparison: fieldLensReview && env.CROPWATCH_FIELDLENS_COMPARISON === '1',
-    fieldLensInvestigations: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' && env.CROPWATCH_FIELDLENS_INVESTIGATIONS === '1',
+    fieldLensInvestigations,
+    fieldLensRecovery: fieldLensInvestigations && env.CROPWATCH_FIELDLENS_RECOVERY === '1',
     fieldLensVisits: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1',
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),

@@ -851,3 +851,120 @@ test('Phase 10 restricts source decisions, keeps audit history and exposes only 
   await db.query('delete from auth.sessions where id=$1',[peer.session]);
   await assert.rejects(rpc(peer,'desk'),noAccess);
 });
+
+test('Phase 11 recovery plans use one protected case history across web, mobile, notifications and transfers',async t=>{
+  const {db,identity,as}=await database(t),q=db.query.bind(db);
+  const users={};
+  for (const [key,role] of Object.entries({farm:'farmer',other:'farmer',tech:'technician',next:'technician',admin:'administrator'}))
+    users[key]={...await identity(role,'Recovery '+key),role};
+  const id=randomUUID(),{farm,tech,admin}=users;
+  await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+    submission_hash,municipality_code,barangay_code,barangay_name)
+    values($1,$2,'Rice',current_date-2,'Possible disease','Small spots','Under Investigation',$3,$4,'1630400000',$5,'Ampayon')`,
+    [id,farm.id,randomUUID(),'c'.repeat(64),area]);
+  await q("insert into assignments(incident_id,technician_id,assigned_by,assigned_at) values ($1,$2,$3,now()-interval '2 days')",
+    [id,tech.id,admin.id]);
+  await q(`insert into cropwatch_private.fieldlens_investigations(incident_id,technician_id,assigned_at,
+    observed_on,sign,extent,evidence,followup,notes,inspected,affected)
+    select incident_id,technician_id,assigned_at,current_date-1,'spots','patch','consistent','monitor','CONFIDENTIAL',25,4
+    from assignments where incident_id=$1`,[id]);
+  const rpc='select cw_fieldlens_recovery($1,$2,$3,$4) value';
+  for(const role of ['anon','authenticated']){
+    await as(role,farm,async()=>{
+      await assert.rejects(q('select * from cropwatch_private.recovery_events'),{code:'42501'});
+      await assert.rejects(q(rpc,[farm.id,farm.session,id,null]),{code:'42501'});
+    });
+  }
+  const service={async rpc(name,{p_actor,p_session,p_case,a}){
+    assert.equal(name,'cw_fieldlens_recovery');
+    return as('service_role',null,async()=>{
+      try{return {data:(await q(rpc,[p_actor,p_session,p_case,a])).rows[0].value};}
+      catch(error){return {error};}
+    });
+  }};
+  function auth(req,res,next){
+    const user=users[req.get('who')];
+    if(!user) return res.sendStatus(401);
+    req.actor=user;
+    req.authSession={token:'x.'+Buffer.from(JSON.stringify({session_id:user.session})).toString('base64url')+'.x'};
+    req.db={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{phone:'+639123456789'}})})})})};
+    next();
+  }
+  const app=express();app.use(express.json());
+  for(const prefix of ['/api/mobile','/api','/off'])
+    app.use(prefix,incidentRoutes({service},auth,null,true,true,true,true,true,true,prefix!=='/off'));
+  app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
+  const server=app.listen(0,'127.0.0.1'); t.after(()=>server.close());
+  if(!server.listening) await new Promise(resolve=>server.once('listening',resolve));
+  const path='/incidents/'+id+'/recovery',list='/fieldlens/recovery';
+  async function request(who,body,status=200,route=path,base='/api'){
+    const res=await fetch('http://127.0.0.1:'+server.address().port+base+route,
+      {method:body?'PUT':'GET',headers:{who,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+    const text=await res.text();
+    assert.equal(res.status,status,text.slice(0,270));
+    if(status===200) assert.equal(res.headers.get('cache-control'),'private, no-store');
+    return status===404?null:JSON.parse(text);
+  }
+  const android='/api/mobile';
+  await request('tech',null,404,path,'/off');await request('farm',null,404,list,'/off');
+  await request('other',null,403);await request('next',null,403);
+  const first=await request('tech'), {today,assignment}=first;
+  assert.equal(first.baseline.affected,4);assert.equal(first.state,null);
+  assert.equal((await request('farm')).baseline,null);
+  const share={action:'share',revision:0,assignment,task:'count',message:'Check the same plants.',due:today};
+  for(const who of ['farm','admin']) await request(who,share,403);
+  for(const diff of [{task:'fake'},{revision:-1},{message:'  '},{message:'x'.repeat(401)},{due:'2027-02-31'},{due:'2100-01-01'}])
+    await request('tech',{...share,...diff},422);
+  await request('tech',{...share,assignment:'stale'},409);
+  const sent=await request('tech',{...share,notes:'PRIVATE',staffId:admin.id},200,path,android);
+  assert.equal(sent.state,'waiting');assert.deepEqual(await request('tech',share),sent);
+  await request('tech',{...share,message:'Different'},409);
+  await request('tech',{...share,revision:1},409);
+  const visible=await request('farm');
+  assert.doesNotMatch(JSON.stringify(visible),/PRIVATE|CONFIDENTIAL|spots|inspected":25/);
+  assert.equal(visible.items[0].message,share.message);
+  for(const who of ['other','next'])assert.equal((await request(who,null,200,list)).total,0);
+  for(const query of ['?page=0','?page=1000001','?filter=x','?filter=open&filter=all'])
+    await request('farm',null,422,list+query);
+  assert.equal((await request('farm',null,200,list+'?filter=waiting',android)).total,1);
+  const update={action:'update',assignment,revision:1,message:'More marks after rain',change:'worse',inspected:25,affected:7};
+  for(const diff of [{affected:26},{inspected:0},{inspected:null},{affected:'3'},{change:'fake'}])
+    await request('farm',{...update,...diff},422);
+  await request('tech',update,403);
+  const responded=await request('farm',update,200,path,android);
+  assert.deepEqual(await request('farm',update),responded);
+  assert.equal(responded.state,'review');
+  await request('farm',{...update,affected:5},409);
+  const queue=await request('admin',null,200,list+'?filter=urgent');
+  assert.equal(queue.counts.urgent,1);assert.equal(queue.items[0].id,id);
+  assert.doesNotMatch(JSON.stringify(queue),/rain|CONFIDENTIAL|farmer_id|message/);
+  await request('tech',{...share,revision:2,task:'compare'});
+  await request('farm',{...update,revision:3,change:'better',affected:2});
+  const finish={action:'finish',revision:4,assignment,message:'Keep watching for new marks.'};
+  const done=await request('tech',finish,200,path,android);
+  assert.equal(done.state,'finished');assert.equal(done.items.length,5);
+  assert.deepEqual(await request('tech',finish),done);
+  assert.equal((await request('admin',null,200,list)).total,0);
+  assert.equal((await request('farm',null,200,list+'?filter=finished')).total,1);
+  assert.equal((await q("select count(*)::int n from notifications where event_type='field_recovery'")).rows[0].n,5);
+  assert.equal((await q("select count(*)::int n from audit_events where action='fieldlens_recovery'")).rows[0].n,5);
+  assert.equal((await q('select status from incidents where id=$1',[id])).rows[0].status,'Under Investigation');
+  await request('tech',{...share,revision:5});
+  await q("update cropwatch_private.recovery_events set due=due-1 where revision=6");
+  assert.equal((await request('tech',null,200,list+'?filter=overdue')).total,1);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[users.next.id,id]);
+  await request('tech',null,403);await request('farm',{...update,revision:6},409);
+  const transferred=await request('next');
+  assert.equal(transferred.state,'inactive');assert.equal(transferred.baseline,null);
+  assert.ok(transferred.items.every(row=>row.current===false));
+  await request('next',{...share,revision:6},409);
+  const fresh=await request('next',{...share,revision:6,assignment:transferred.assignment});
+  assert.equal(fresh.items[0].current,true);assert.equal(fresh.items[1].current,false);
+  const withdrawn=await request('next',{action:'withdraw',message:'New visit needed',revision:7,assignment:transferred.assignment});
+  assert.equal(withdrawn.state,'withdrawn');
+  await q("update incidents set status='Resolved' where id=$1",[id]);
+  assert.equal((await request('farm')).active,false);
+  await request('next',{...share,revision:8,assignment:transferred.assignment},409);
+  await q('delete from auth.sessions where id=$1',[farm.session]);
+  await request('farm',null,403);await request('farm',null,403,list);
+});

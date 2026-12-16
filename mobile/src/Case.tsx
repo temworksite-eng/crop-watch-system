@@ -1,3 +1,5 @@
+import { recoveryCheck } from '../../public/assets/fieldlens-recovery.js';
+import { RecoveryPlan, RecoveryQueue } from './field-recovery';
 import { Text } from './Typography';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
@@ -70,7 +72,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   const result = useResource(async signal => {
     if (!online) return;
     try {
-      const value = await api<{ incidents: Incident[]; pages: number; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
+      const value = await api<{ incidents: Incident[]; pages: number; fieldlensRecovery?: boolean; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
         '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
@@ -83,6 +85,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+    {online && result.data?.fieldlensRecovery && <RecoveryQueue key={profile.id} owner={profile.id} open={open} />}
     {online && result.data?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
     {online && result.data?.fieldlensInvestigations && profile.role!=='farmer' &&
       <InvestigationQueue owner={profile.id} open={open} />}
@@ -191,10 +194,11 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const [success, setSuccess] = useState('');
   const [editing,edit] = useState<FieldEditor>(null);
   const [match,setMatch]=useState<string>();
+  const [check,setCheck]=useState<ReturnType<typeof recoveryCheck>>();
   const [visit,setVisit]=useState<Visit|null>();
   const [review,setReview]=useState<PhotoReview>();
   const editor = {id,owner:profile.id,editing,edit};
-  useEffect(()=>{setMatch(undefined);setVisit(undefined);setReview(undefined);},[profile.id,id,online,refreshVersion,detail.loading]);
+  useEffect(()=>{setCheck(undefined);setMatch(undefined);setVisit(undefined);setReview(undefined);},[profile.id,profile.role,id,online,refreshVersion,detail.loading]);
   useEffect(()=>{edit(null);},[id,profile.id,profile.role]);
   const data = online ? detail.data : undefined;
   if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." />
@@ -222,7 +226,10 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
     {data.fieldlens?.investigations && profile.role!=='farmer' && <FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
-      data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)} />}
+      data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)}
+      onRecorded={data.fieldlens.recovery ? log=>setCheck(recoveryCheck(log)) : undefined} />}
+    {data.fieldlens?.recovery && !detail.loading && <RecoveryPlan key={'recovery:'+profile.id+id}
+      data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} profile={profile} match={match} check={check} />}
     {data.fieldlens?.visits && <FieldVisit onVisit={data.fieldlens.investigations?setVisit:undefined} key={'visit:'+profile.id+id} profile={profile} id={id} />}
     <Card title="Farmer’s observation">
       <Text style={s.label}>{incident.location.label}</Text>
