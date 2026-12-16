@@ -11,25 +11,43 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const mobile = createRequire(path.resolve(__dirname, '../../mobile/package.json'));
 const babel = id => mobile('@babel/' + id);
 const origin = 'https://fieldlens.example';
-const group = {key:'a'.repeat(32),crop:'Rice',area:'Butuan',sign:'spots',previous:5,current:10,flagged:true,
+const group = {key:'a'.repeat(32),crop:'Rice',area:'Butuan',areaCode:'1630400000',sign:'spots',previous:5,current:10,flagged:true,
   earlier:'2026-10',recent:'2026-11',choice:null,revision:0,cases:[]};
 const record = {counts:{total:4,waiting:1,verified_cases:1,has_area:1,has_observed_date:3},
   timing:{first_average:null,first_median:null,resolution_average:null,resolution_median:null},reassignments:0,
-  groups:[],geography:[],fieldlens:[],fieldlensPatterns:[group,{...group,crop:'Corn',key:'b'.repeat(32),current:6,flagged:false}]};
+  groups:[],geography:[],fieldlens:[],fieldlensPatterns:[group,{...group,crop:'Corn',area:'Bayugan',areaCode:'1600301000',key:'b'.repeat(32),current:6,flagged:false}]};
+const contexts = [];
 let target, chosen, sentPlan, refreshed=false, attempts=0;
 const modules = {
   'react':React, 'react/jsx-runtime':require('react/jsx-runtime'),
-  'react-native':{View:'view',Linking:{openURL:async url=>{target=url;}}},
+  'expo-image':{Image:'photo'},
+  './VoiceNote':{VoiceNote:'voice'},
+  './Files':{Files:'files'},
+  '../../public/assets/location-data.js':require('../../public/assets/location-data.js'),
+  'react-native':{Pressable:'pressable',View:'view',Image:'image',Linking:{openURL:async url=>{target=url;}}},
   './copy':{useCopy:()=>x=>x,useDates:()=>x=>x,CopyLanguage:React.createContext('en')},
   './Typography':{Text:'text'},
+  '../assets/caraga.json':mobile('./assets/caraga.json'),
+  '../../public/assets/fieldlens-environment.js':require('../../public/assets/fieldlens-environment.js'),
   '../assets/content.json':mobile('./assets/content.json'),
   '../../public/assets/fieldlens-review.js':require('../../public/assets/fieldlens-review.js'),
   '../../public/assets/fieldlens-plans.js':require('../../public/assets/fieldlens-plans.js'),
   '../../public/assets/fieldlens.js':require('../../public/assets/fieldlens.js'),
-  './ui':{Button:'button',Card:'card',Select:'select',Message:'message',Badge:'badge',Title:'title',
+  './ui':{Busy:'busy',Button:'button',Card:'card',Select:'select',Message:'message',Badge:'badge',Title:'title',
     Page:'page',Skeleton:'skeleton',Field:'field',colors:{},s:{},errorText:e=>e.message,
     useResource:()=>({data:record,refresh:()=>{refreshed=true;}})},
-  './api':{origin, api:async(owner,url,options)=>{
+  './api':{origin,apiUrl:x=>origin+x, api:async(owner,url,options)=>{
+    if (url.startsWith('/fieldlens/context/')) {
+      contexts.push({owner,url});
+      if (contexts.length===1) throw Error('Temporary failure');
+      const code=url.split('/').at(-1);
+      return {code,area:code==='1630400000'?'Butuan':'Bayugan', weather:owner==='farmer'?{
+        area:'Caraga',forecast:'Showers',wind:'Light',lowland:'20–32',upland:'18–24',humidity:'42–85',
+        wetness:'0–3',issued:new Date().toISOString(),expires:new Date(Date.now()+3600000).toISOString()}:null,
+        vegetation:{ observations:['2026-10','2026-11'].map(month=>({month,mean:0.7,coverage:92,image:'data:image/png;base64,YQ=='})),
+          outlook:{month:'2027-01',months:33,baseline:0.019,...(owner==='farmer'
+            ?{value:0.75,error:0.015}:{reason:'accuracy',error:0.024})} }};
+    }
     attempts++;
     if (attempts===1) throw Error('retry');
     if (attempts===3) throw Object.assign(Error('stale'),{status:409});
@@ -47,8 +65,12 @@ function screen(name) {
   new Function('require','exports',result.code)(id=>{assert.ok(modules[id],id);return modules[id];},exports);
   return exports;
 }
+modules['./FieldContext']=screen('FieldContext');
 const {Analytics}=screen('Analytics');
-const {FieldLens,FieldGuide}=screen('FieldLens');
+modules['./FieldLens']=screen('FieldLens');
+const {FieldLens,FieldGuide}=modules['./FieldLens'];
+const {Report}=screen('Report');
+const {FieldLensReview}=screen('FieldLensReview');
 async function exercise() {
   let instance;
   const mount=async (Component,props)=>act(()=>{instance=Test.create(React.createElement(Component,props));});
@@ -56,13 +78,27 @@ async function exercise() {
   const items=name=>instance.root.findAllByType(name);
   const find=(name,label)=>items(name).find(e=>e.props.label===label)?.props;
   const button=label=>find('button',label);
-  const select=(label,value)=>act(()=>find('select',label).onChange(value));
+  const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
   const props={owner:'admin',online:true,admin:true,openCase:id=>{chosen=id;}};
   await mount(Analytics,props);
   assert.equal(items('badge')[0].props.warm,true);
+  assert.equal(contexts.length,0);
+  await press('FieldLens · Area conditions');
+  assert.ok(items('message').some(e=>e.props.text.includes('continue without')));
+  await press('Refresh conditions');
+  assert.deepEqual(contexts.at(-1),{owner:'admin',url:'/fieldlens/context/1630400000'});
+  assert.equal(items('image').length,2);
+  assert.ok(items('text').some(e=>String(e.props.children).includes('did not beat')));
+  await press('Check PAGASA');
+  assert.equal(target,'https://www.pagasa.dost.gov.ph/agri-weather#farm-weather-forecast');
   await select('Review group','1');
   assert.equal(items('badge')[0].props.warm,false);
+  assert.equal(items('image').length,0);
+  await press('FieldLens · Area conditions');
+  assert.equal(contexts.at(-1).url,'/fieldlens/context/1600301000');
+  await select('City or municipality','1630400000');
+  assert.equal(contexts.at(-1).url,'/fieldlens/context/1630400000');
   await select('Review group','0');
   assert.ok(button('Save follow-up').disabled);
   await select('Office follow-up','visit');
@@ -85,6 +121,34 @@ async function exercise() {
     assert.equal(button('Save follow-up'),undefined);
     await unmount();
   }
+  const fields={province_code:'1630400000',municipality_code:'1630400000',barangay_name:'Ampayon',
+    crop:'Rice',description:'Small brown spots on rice leaves.',observed_on:'2024-01-01'};
+  const draft={fields,status:'saved',files:[],version:0};
+  let submitted;
+  await mount(Report,{owner:'farmer',online:false,draft});
+  assert.equal(button('FieldLens · Area conditions'),undefined);
+  await unmount();
+  await mount(Report,{owner:'farmer',online:true,draft,queue:async d=>{submitted=d;}});
+  await press('FieldLens · Area conditions');
+  assert.deepEqual(contexts.at(-1),{owner:'farmer',url:'/fieldlens/context/1630400000'});
+  assert.ok(items('text').some(e=>e.props.children==='Showers'));
+  assert.ok(items('text').some(e=>e.props.children==='0.750'));
+  await press('Continue');
+  await press('Continue');
+  await press('Submit report');
+  assert.deepEqual(submitted,draft);
+  await unmount();
+  await mount(FieldLensReview,{online:true,profile:{role:'technician',id:'tech'},data:{
+    incident:{id:'report',crop:'Rice',location:{municipalityCode:'1630400000'},status:'Under Investigation'},
+    fieldlens:{views:[{ref:'photos/report',reply:false}]},assignment:{technician_id:'tech'},actions:[]}});
+  await select('Visible sign','spots');
+  await press('FieldLens · Area conditions');
+  assert.deepEqual(contexts.at(-1),{owner:'tech',url:'/fieldlens/context/1630400000'});
+  assert.equal(find('select','Visible sign').value,'spots');
+  assert.equal(items('photo').length,1);
+  assert.equal(items('image').length,2);
+  assert.ok(button('Record photo review').disabled);
+  await unmount();
   await mount(FieldLens,{crop:'Rice',description:'Small brown spots on rice leaves.',change:()=>{}});
   await press('FieldLens · Field guide');
   assert.ok(items('text').some(x=>x.props.children==='Document rice leaf symptoms'));
@@ -94,6 +158,6 @@ async function exercise() {
   await press('CropWatch · Reporting workflow and checklist');
   assert.equal(target,origin+'/#reporting-guide');
   await unmount();
-  console.log('Android component checks passed for thresholds, retry, save, case opening, conflicts, role access, offline state and guide links.');
+  console.log('Android component checks passed for municipality changes, satellite maps, forecast withholding, thresholds, retry, save, case opening, conflicts, role access, offline state and guide links.');
 }
 exercise().catch(error=>{console.error(error);process.exitCode=1;});

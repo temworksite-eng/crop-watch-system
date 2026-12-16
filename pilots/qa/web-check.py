@@ -94,7 +94,7 @@ def browser_checks(directory):
         assert not dialog.is_visible()
         assert screen.locator(".media-selected").count() == 1
         assert screen.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-        screen.locator("#suspected_type").select_option("Possible disease")
+        assert screen.locator("#suspected_type").count() == 0
         screen.locator("#description").fill("Isolated field photo for the browser acceptance check.")
         screen.locator("#save-draft").click()
         screen.get_by_text("Draft saved on this device.", exact=True).wait_for()

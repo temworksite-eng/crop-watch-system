@@ -1,4 +1,4 @@
-"""Run the Phase 2 and 3 handoffs in a browser with a disposable shared report and synthetic API responses."""
+"""Run the Phase 2, 3 and 4 handoffs in a browser with a disposable shared report and synthetic API responses."""
 import os
 from pathlib import Path
 import runpy
@@ -18,7 +18,7 @@ STATE.update(assigned=True, status='Under Investigation', request=None, reply=No
 tech = ACTORS['technician']
 errors = []
 WORK = '00000000-0000-4000-8000-000000000037'
-GROUP = dict(key='a'*32, area='Butuan', crop='Rice', sign='spots', previous=5, current=10,
+GROUP = dict(key='a'*32, area='Butuan', areaCode='1630400000', crop='Rice', sign='spots', previous=5, current=10,
              earlier='2026-10', recent='2026-11', flagged=True, choice=None, revision=0, cases=[])
 STATE.update(work=None, response=None, retry=True, comparisons=True)
 
@@ -26,12 +26,18 @@ STATE.update(work=None, response=None, retry=True, comparisons=True)
 def handle(route, role):
     req = route.request
     path = urlsplit(req.url).path
+    if path.startswith('/api/fieldlens/context/'):
+        code = path.split('/')[-1]
+        assert req.method == 'GET' and role != 'farmer'
+        return route.fulfill(json=dict(code=code,area={'1630400000':'Butuan','1600301000':'Bayugan'}[code],
+                                       weather=None,vegetation=None))
     if path == BASE:
         case = QA['case_record'](role)
         case['assignment'] = dict(technician_id=tech['id'], technician_name=tech['full_name'],
                                   assigned_by=ACTORS['administrator']['id'], administrator_name='Office', assigned_at=STAMP)
         case['incident']['description'] = 'Brown marks on rice.\nWhere on the leaf do you see the marks? Along the edge.'
         case['incident']['crop'] = 'Rice'
+        case['incident']['location']['municipalityCode'] = '1630400000'
         case['fieldlens'] = {'enabled': True}
         views = [dict(ref='photos/'+PHOTO, reply=False, created_at=STAMP)]
         if STATE['status'] == 'Needs More Information':
@@ -89,7 +95,7 @@ def handle(route, role):
     if path == '/api/analytics' and role == 'administrator':
         return route.fulfill(json=dict(counts={}, timing={}, groups=[], geography=[], reassignments=0,
             fieldlens=[dict(month='2026-11',area='Butuan',crop='Rice',sign='spots',total=10)],
-            fieldlensPatterns=[GROUP,dict(GROUP,key='b'*32,crop='Corn <test>',current=6,flagged=False,
+            fieldlensPatterns=[GROUP,dict(GROUP,key='b'*32,crop='Corn <test>',area='Bayugan',areaCode='1600301000',current=6,flagged=False,
                                           choice=None,revision=0,cases=[])] if STATE['comparisons'] else []))
     return QA['handle'](route, ACTORS[role])
 
@@ -137,6 +143,11 @@ def exercise(browser):
     panel.locator('[data-article] summary').click()
     expect(panel.locator('[data-article] h3')).to_have_text('Document rice leaf symptoms')
     panel.locator('[data-article] summary').click()
+    area = panel.locator('[data-area-panel]')
+    area.locator('summary').click()
+    expect(area).to_contain_text('Butuan')
+    expect(area).to_contain_text('Satellite data unavailable.')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
     expect(panel.locator('img')).to_have_count(2)
     expect(panel.locator('figcaption').last).to_contain_text('Another view')
     expect(panel.locator('test')).to_have_count(0)
@@ -169,7 +180,13 @@ def exercise(browser):
     expect(patterns).to_contain_text('Review rise')
     expect(patterns.locator('meter')).to_have_count(2)
     selector = patterns.locator('[data-group]')
+    area = page.locator('[data-area-panel]')
+    area.locator('summary').click()
+    expect(area.locator('[data-conditions]')).to_contain_text('Butuan')
     selector.select_option('1')
+    area.locator('summary').click()
+    expect(area.locator('[data-conditions]')).to_contain_text('Bayugan')
+    expect(area.locator('[data-conditions]')).not_to_contain_text('Butuan')
     expect(patterns.locator('[data-counts]')).to_contain_text('Below doubling threshold')
     expect(patterns.locator('test')).to_have_count(0)
     selector.select_option('0')
@@ -202,6 +219,9 @@ def exercise(browser):
     STATE.update(comparisons=False)
     page.goto(HOST+'/analytics')
     expect(patterns).to_contain_text('No comparable groups yet.')
+    area.locator('summary').click()
+    area.locator('select').select_option('1630400000')
+    expect(area.locator('[data-conditions]')).to_contain_text('Butuan')
     expect(patterns.locator('form')).to_have_count(0)
     page.context.close()
 

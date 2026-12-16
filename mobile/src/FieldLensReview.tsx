@@ -1,3 +1,4 @@
+import { FieldContext } from './FieldContext';
 import { useState } from 'react';
 import { Alert, Modal, Pressable, SafeAreaView, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -52,6 +53,7 @@ export function FieldLensReview({ data, profile, online }: { data: Case; profile
       <Text style={s.text}>{answer.answer}</Text>
     </View>}
     <FieldGuide slug={guideSlug(data.incident.crop, answer?.question, review?.sign)} />
+    <FieldContext owner={profile.id} code={data.incident.location?.municipalityCode} online={online} />
     {unavailable && <Message text="Photo review is temporarily unavailable." />}
     {review && <View style={{ backgroundColor:colors.sage, borderRadius:12, padding:12 }}>
       <Text style={s.label}>{t('Review recorded')} · {t(signs[review.sign])}</Text>

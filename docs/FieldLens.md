@@ -1,5 +1,60 @@
 # FieldLens
 
+## Phase 4 · Area conditions
+
+### Open the panel
+
+- On the web, choose a city or municipality in a report and continue to **Observations and evidence**. On Android, choose the location in **Incident details**. Open **FieldLens · Area conditions** under the field guide. The location comes from the report. An old draft with only a legacy area needs a current location to show this panel.
+- Technicians and administrators can open the same panel during staff photo review. The maps stay separate from evidence and never count as report photos. The weather is the current forecast, even on a case reported earlier.
+- In **Report analytics**, a Phase 3 review group selects its city or municipality. Opening a different group resets the panel. Staff can also browse all 73 public areas without needing an eligible review group. Changing this picker leaves the comparison and office decision alone.
+- **Refresh conditions** reloads the panel. English, Filipino and Cebuano controls surround the original PAGASA text. Reporting, guides, photo selection, review and follow-up work independently of the data sources. The panel requires a connection. It never adds fields to a draft, submission or review.
+
+### Read the sources
+
+[The PAGASA Farm Weather Forecast](https://www.pagasa.dost.gov.ph/agri-weather#farm-weather-forecast) shows the forecast area and validity in Philippine time. A row can cover much of the country. The server looks for a matching city, province, Caraga, Mindanao or national row in that order. It withholds expired, unrecognized or ambiguous bulletins. Check PAGASA directly for current official warnings. Cloud cover, rain and wind across a forecast area can differ from conditions at one farm.
+
+The two maps cover the same full Philippine calendar months used in Phase 3. They estimate the Normalized Difference Vegetation Index (NDVI) from the NASA EOSDIS [Global Imagery Browse Services](https://nasa-gibs.github.io/gibs-api-docs/) Terra MODIS monthly layer `MODIS_Terra_L3_NDVI_Monthly`. Each month links to NASA Worldview. Darker greens indicate more green vegetation. Grey cells lack usable data. Colours change at 0.40, 0.60 and 0.75. These are display intervals. Forest, crop growth, cloud, harvest and changes in coverage can all affect the difference between months. Verify field conditions in person. The panel cannot identify a disease, estimate yield or establish that a weather event caused damage.
+
+The calculation uses a fixed regional WMS grid with 256 by 384 cells from 124.75° to 126.75° E and 7.75° to 10.75° N. The code clips cell centres to CropWatch's [indicative boundaries](../public/assets/geography/SOURCES.txt) from NAMRIA and PSA via OCHA and James Faeldon, licensed [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/legalcode). The [NASA colour table](https://gibs.earthdata.nasa.gov/colormaps/v1.3/MODIS_L3_NDVI.xml) provides bin midpoints stored in ten-thousandths in `src/fieldlens/data/ndvi-legend.json`. The values are estimates from rendered imagery. The source hides nonpositive or missing values. Coverage is the fraction of cells with opaque, recognized colours. A mean and map require at least eight usable cells and 65% coverage. If a monthly composite is missing or still unpublished, its month stays in place with no value.
+
+### How the outlook is tested
+
+Each municipality has a separate experimental greenness model. It predicts next calendar month using satellite history through the most recently completed month. For example, in December it uses observations through November to predict January. It does not use private reports or estimate pest outbreaks.
+
+The model starts at the historical median for the target month. A one-variable ridge regression learns how much recent deviation from local monthly medians persists. It needs the latest observation, at least two usable deviations across three months, at least three earlier years for each seasonal estimate and at least 48 training examples. No missing month is interpolated.
+
+For each of the last 36 target months the model trains only on information through two months before that target. It needs 24 comparable historical predictions and lower mean absolute error than each of three alternatives on those same months. The alternatives are the latest known observation, the same month last year and the historical average for that month. The displayed error uses NDVI units. Individual forecasts can miss by more. The comparisons measure retrospective performance on satellite imagery. Independent farm observations and agronomist validation would be needed for crop-specific use.
+
+The bundled archive runs from January 2014 to November 2026. April 2025 is missing. For the January 2027 outlook, 48 of 73 areas qualified across 33 comparable months. The other 25 failed the accuracy check. Replaying the entire eligibility decision at each earlier forecast date from December 2025 through November 2026 produced 451 comparable predictions in 54 areas.
+
+| Method | Mean absolute error in the replay |
+| --- | ---: |
+| Local model | 0.02119 |
+| Latest observation | 0.02262 |
+| Same month last year | 0.02541 |
+| Historical monthly average | 0.02352 |
+
+The replay gives each eligible area and month equal weight. It uses the current archive, so it cannot account for publication delays or later data revisions. The figures describe this snapshot only. Rerun the validation when the archive changes.
+
+### Operation and rollback
+
+The read-only route is available at `GET /api/fieldlens/context/:code` and `GET /api/mobile/fieldlens/context/:code` for signed-in farmers, technicians and administrators. It validates the ten-digit municipality code against CropWatch's directory. There is no database migration, new permission, API key or scheduled job. Phase 2 and Phase 3 still use their existing migrations and flags. Phase 4 defaults to enabled. Set `CROPWATCH_FIELDLENS_CONTEXT=0` and restart the API to stop this route and its upstream requests. An older or disabled API leaves the optional panel unavailable.
+
+Only opening or refreshing the panel requests context. The server downloads a single public PAGASA page and fixed regional NASA images. Neither source receives the selected code, the user's account, farm coordinates, photographs or report contents. Opening a source link separately contacts that site. The server shares requests, bounds provider downloads to one megabyte and six seconds, and caches public inputs in memory for up to 30 minutes for weather or six hours for imagery. Failed requests retry on demand after two minutes. The web worker caches the display code and excludes the responses.
+
+The packaged history and two associated PNG files are in `src/fieldlens/data`. After a month rolls over, the API checks NASA on demand for up to six newer completed months. Refresh the packaged archive at least every six months to retain uninterrupted validation history. Longer gaps can suppress the outlook. Run the following from the repository root, replacing the month with the latest published full month. The optional second argument is a directory of original regional PNGs named YYYY-MM-01.png. Without it the script downloads the monthly archive from GIBS.
+
+```sh
+node scripts/build-fieldlens-history.js 2026-11
+node scripts/validate-fieldlens-outlook.js
+node --test --test-concurrency=2 test/*.test.js
+python pilots/qa/fieldlens-check.py /tmp/cropwatch-fieldlens
+python pilots/qa/fieldlens-review-check.py
+(cd mobile && npm run check && npm run bundle:android)
+```
+
+Review gaps and scores before committing updated data. Ship the API, web assets and worker together. Use the Android component check described in Phase 3. A new Android build is needed for phone testing.
+
 ## Phase 3 · Monthly comparisons and field visits
 
 ### How the office uses the comparison

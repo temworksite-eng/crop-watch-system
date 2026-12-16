@@ -1,3 +1,4 @@
+import { mountContext } from './fieldlens-context.js';
 import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice } from './ui.js';
 import { tr } from './i18n.js';
 import { mountPatterns } from './fieldlens-analytics.js';
@@ -57,6 +58,7 @@ export function renderAnalytics(main, profile) {
       const { counts, timing } = data;
       const patterns = admin ? data.fieldlensPatterns : undefined;
       output.innerHTML = `${patterns === undefined ? '' : '<section class="panel padded lens-patterns" data-patterns></section>'}
+      <div data-area-panel></div>
       <div class="field-tool-grid">
         ${metricPanel('Submission summary', [
           { label: 'Reports submitted', total: counts.total }, { label: 'Awaiting Farmer information', total: counts.waiting },
@@ -85,7 +87,10 @@ export function renderAnalytics(main, profile) {
             measures(data.fieldlens.map(row => ({ total: row.total, label: [row.month,row.area,row.crop,tr(signs[row.sign])].join(' · ') })))}
         </section>` : ''}
       </div>`;
-      if (patterns !== undefined) translatePatterns = mountPatterns(output.querySelector('[data-patterns]'), patterns, draw);
+      const panel = output.querySelector('[data-area-panel]');
+      const area = code => mountContext(panel, code, true);
+      area(patterns?.[0]?.areaCode);
+      if (patterns !== undefined) translatePatterns = mountPatterns(output.querySelector('[data-patterns]'), patterns, draw, area);
     } catch (error) {
       if (current === version) output.innerHTML = `<p class="notice error" role="status">${safe(error.message)}</p>`;
     }

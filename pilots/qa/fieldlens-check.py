@@ -74,12 +74,25 @@ def web(browser, captures):
     p.locator('#step-next').click()
     p.locator('[data-fieldlens] strong').wait_for()
     assert 'marks' in p.locator('[data-fieldlens] strong').inner_text()
+    conditions = p.locator('[data-area-panel]')
+    conditions.locator('summary').click()
+    conditions.get_by_text('Isolated showers <test>', exact=True).wait_for()
+    assert conditions.locator('test').count() == 0
+    assert conditions.locator('img').count() == 2
+    assert '2027-01' in conditions.inner_text() and '0.778' in conditions.inner_text()
+    p.evaluate("async () => (await import('/assets/i18n.js')).setLanguage('fil')")
+    assert 'taya ng NDVI' in conditions.inner_text() and 'Isolated showers <test>' in conditions.inner_text()
+    p.evaluate("async () => (await import('/assets/i18n.js')).setLanguage('en')")
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    conditions.screenshot(path=str(captures/'area.png'))
+    conditions.locator('summary').click()
     guide = p.locator('[data-lens-guide] details')
     guide.locator('summary').click()
     assert guide.locator('h3').inner_text() == 'Document rice leaf symptoms'
     p.evaluate("async () => (await import('/assets/i18n.js')).setLanguage('ceb')")
     assert 'mantsa' in p.locator('[data-fieldlens] strong').inner_text()
     assert 'humay' in guide.locator('h3').inner_text()
+    assert 'Kahimtang' in conditions.locator('summary').inner_text()
     guide.locator('summary').click()
     p.locator('#fieldlens-answer').fill('Sa tunga sa dahon.')
     assert 'Sa tunga' not in p.locator('#description').input_value()
@@ -118,6 +131,10 @@ def web(browser, captures):
     p.locator('#description').wait_for()
     assert p.locator('#description').input_value() == expected
     assert p.locator('[data-photo-hint]').count() == 2
+    conditions.locator('summary').click()
+    conditions.get_by_text('Area conditions are unavailable. You can continue without them.',exact=True).wait_for()
+    assert conditions.locator('img').count() == 0
+    conditions.locator('summary').click()
     guide.locator('summary').click()
     assert guide.locator('h3').inner_text() == 'Document rice leaf symptoms'
     p.locator('#show-camera-guide').click()
@@ -159,7 +176,7 @@ def web(browser, captures):
     p.get_by_text('CW-FIELDLENS-QA',exact=True).wait_for()
     assert len(uploads) == 2 and len(submissions) == 1
     assert submissions[0]['description'] == expected and submissions[0]['media_ids'] == ids
-    assert not {'analysis','fieldlens','answer','quality','marker'}.intersection(submissions[0])
+    assert not {'analysis','fieldlens','answer','quality','marker','weather','vegetation','context'}.intersection(submissions[0])
     assert not errors, errors
     context.close()
 

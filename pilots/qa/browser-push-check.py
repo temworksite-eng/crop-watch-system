@@ -30,6 +30,7 @@ export function notice(n,text){n.textContent=text;n.hidden=false;} export functi
   p.evaluate("""async()=>{const m=await import('/assets/web-push.js');await m.mountWebPush(document.querySelector('#root'),'test-account');}""")
   button=p.locator('[data-enable]')
   if not button.is_disabled():button.click()
+  p.locator('[data-browser-push]').wait_for(state='visible',timeout=5000)
   if name in ['Chrome','Edge','Firefox','Safari','Brave']:
    p.get_by_text('Browser notifications enabled.',exact=True).wait_for();assert p.evaluate('saved')==1
   elif name=='Brave-off':assert 'Use Google services' in p.locator('[data-browser-push]').inner_text()

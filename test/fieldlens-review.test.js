@@ -170,6 +170,7 @@ test('web and mobile follow-ups use active admin routes only, without affecting 
     const group=(await response.json()).fieldlensPatterns[0];
     assert.equal(group.key,key);
     assert.notEqual(group.area,pattern.area);
+    assert.equal(group.areaCode,pattern.area);
     for (const bad of [{}, {choice:'__proto__',revision:0}, {...body,revision:-1},{...body,revision:'0'},{...body,revision:2147483648}]) {
       assert.equal((await call(base+save,'administrator',bad)).status,422);
     }

@@ -41,3 +41,27 @@
 .lens-signal { justify-self: start; border-radius: .5rem; padding: .3rem .6rem; font-size: .9rem; color: #153e2e; background: #eef5ed; }
 .lens-signal.rise { color: #704408; background: #fff0c7; }
 @media print { .lens-patterns :is(label, .button-row, .lens-cases, [role=status], button, .field-form > p) { display: none; } }
+
+.lens-context { border: 1px solid #b9cfc1; border-radius: .85rem; overflow-wrap: anywhere; min-width: 0; }
+.lens-context > summary { cursor: pointer; font-weight: 750; padding: .85rem 1rem; color: #164c36; background: #eef5ed; border-radius: inherit; }
+.lens-body, .lens-conditions, .lens-conditions section, .lens-conditions aside { display: grid; gap: .8rem; align-content: start; min-width: 0; }
+.lens-body { padding: 1rem; grid-template-columns: minmax(0, 1fr); }
+.lens-body > button { justify-self: start; }
+.lens-body select { display: block; width: 100%; min-width: 0; min-height: 44px; border: 1px solid #92a897; border-radius: .65rem; padding: .45rem; text-overflow: ellipsis; }
+.lens-conditions { grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: 1.4rem; margin-top: .7rem; }
+.lens-conditions :is(h3, figure, dl, p, dd) { margin: 0; }
+.lens-conditions h3 { font: inherit; font-size: 1.1rem; font-weight: 750; }
+.lens-period { white-space: nowrap; }
+.lens-conditions dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .5rem; border-bottom: 1px solid #d5e2d9; padding-block: .4rem; }
+.lens-conditions dd { font-weight: 650; }
+.lens-months { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; text-align: center; font-variant-numeric: tabular-nums; }
+.lens-months figure { background: #f4f7f3; color: #153e2e; padding: .55rem .25rem; border-radius: .7rem; font-size: .88rem; }
+.lens-months img { display: block; margin: .35rem auto; width: min(100%, 9rem); aspect-ratio: 1; image-rendering: pixelated; }
+.lens-scale { display: flex; font-size: .76rem; font-weight: 700; text-align: center; }
+.lens-scale span { border-top: .66rem solid #e3ae51; flex: 1; padding-top: .25rem; }
+.lens-scale span:nth-child(2) { border-color: #b6cd70; }
+.lens-scale span:nth-child(3) { border-color: #4c994e; }
+.lens-scale span:nth-child(4) { border-color: #095944; }
+.lens-conditions aside { background: #eef5ed; color: #153e2e; padding: 1rem; border-radius: .7rem; gap: .45rem; }
+.lens-index { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+#analytics-out > [data-area-panel] { margin-block: 1rem; }

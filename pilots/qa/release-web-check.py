@@ -1,4 +1,4 @@
-"""Exercise the shipped Build 9 UI with isolated role, speech and delivery fixtures."""
+"""Exercise the current UI with isolated role, speech and delivery fixtures."""
 from pathlib import Path
 import json
 import os
@@ -17,14 +17,11 @@ out = Path(sys.argv[1])
 out.mkdir(exist_ok=True, parents=True)
 actor = base['ACTORS']['administrator']
 messages = []
-notice = dict(id=base['CASE'], title='Field meeting', message='Farmer field meeting for this reporting area.',
-              priority='normal', audience='farmer', area_code=None, reference_url=None, expires_on=None,
-              created_at=base['STAMP'], archived_at=None, revision=1)
 
 def handle(route):
     path = urlsplit(route.request.url).path
     method = route.request.method
-    if route.request.resource_type == 'document' and path in ('/support', '/advisories', '/farmer/report'):
+    if route.request.resource_type == 'document' and path in ('/support', '/notifications', '/farmer/report'):
         return route.fulfill(response=route.fetch(url=host+'/cropwatch-offline-report'))
     if path == '/api/barangays':
         return route.fulfill(json={'submissionKey':base['CASE'],'barangays':[{'id':1,'name':'Isolated reporting area'}]})
@@ -34,13 +31,6 @@ def handle(route):
             messages.append(dict(**payload, created_at=base['STAMP'], resolved_at=None))
             return route.fulfill(status=201,json={'id':payload['id']})
         return route.fulfill(json={'items':messages})
-    if path == '/api/field-tools/advisories':
-        return route.fulfill(json={'items':[notice], 'city':None, 'village':None})
-    if path == '/api/field-tools/advisories/'+notice['id'] and method == 'PATCH':
-        payload=route.request.post_data_json
-        assert payload['revision']==notice['revision']
-        notice.update(title=payload['title'], revision=notice['revision']+1)
-        return route.fulfill(json={'id':notice['id']})
     return base['handle'](route,actor)
 
 with subprocess.Popen(['node','src/server.js'],cwd=app,env={**os.environ,'PORT':'3092'},stdout=subprocess.DEVNULL) as server:
@@ -58,12 +48,14 @@ with subprocess.Popen(['node','src/server.js'],cwd=app,env={**os.environ,'PORT':
               stop(){this.onresult({results:[{0:{transcript:'brown leaf spots'},isFinal:true}]});this.onend();}
               abort(){this.onend?.();} };""")
             page=ctx.new_page()
-            page.goto(host+'/advisories')
-            page.get_by_text('Edit advisory',exact=True).click()
-            page.get_by_label('Title',exact=True).fill('Updated field meeting')
-            page.get_by_role('button',name='Save changes').click()
-            page.get_by_role('heading',name='Updated field meeting').wait_for()
-            page.screenshot(path=out/'Web_Administrator_Advisories.png')
+            page.set_default_timeout(8500)
+            # The standalone advisory workspace was retired before Phase 4.
+            page.goto(host+'/notifications')
+            page.get_by_role('heading',name='Activity inbox').wait_for()
+            assert page.locator('a[href="/advisories"]').count()==0
+            page.locator('#inbox-scope').select_option('updates')
+            page.locator('#refresh-inbox').click()
+            page.screenshot(path=out/'Web_Administrator_Inbox.png')
             actor=base['ACTORS']['farmer']
             page.goto(host+'/support')
             page.get_by_role('button',name='Next',exact=True).click()
@@ -90,17 +82,16 @@ with subprocess.Popen(['node','src/server.js'],cwd=app,env={**os.environ,'PORT':
             page.locator('#step-next').click()
             desc=page.locator('textarea[name=description]')
             desc.fill('Observed on rice.')
-            page.get_by_text('Dictate description',exact=True).click()
-            page.get_by_role('button',name='Start listening').click()
-            page.get_by_role('button',name='Stop listening').click()
-            review=page.get_by_label('Review dictated words')
-            assert desc.input_value()=='Observed on rice.' and review.input_value()=='brown leaf spots'
-            review.fill('brown spots on two leaves')
+            page.get_by_role('button',name='Dictate observation').click()
+            assert desc.input_value()=='Observed on rice.'
+            page.get_by_role('button',name='Stop dictation').click()
+            page.get_by_text('Review or edit the dictated words before submitting.').wait_for()
+            assert desc.input_value()=='Observed on rice. brown leaf spots'
+            desc.fill('Observed on rice. brown spots on two leaves')
             page.screenshot(path=out/'Web_Farmer_Dictation_Review.png')
-            page.get_by_role('button',name='Add to description').click()
             assert desc.input_value()=='Observed on rice. brown spots on two leaves'
             browser.close()
-            print('Administrator edited a scoped advisory. Farmer skipped and replayed onboarding, submitted feedback, and retained sound preferences.')
+            print('Administrator opened and filtered the inbox. Farmer skipped and replayed onboarding, submitted feedback, and retained sound preferences.')
             print('Public and workspace header widths matched at 320, 360, 390, 740, 820, 1150 and 1600 pixels.')
-            print('Recognition fixture delivered words to editable review. Only the confirmed edit entered the real report form.')
+            print('Recognition fixture delivered words to editable review. The report retained the manual edit.')
     finally: server.terminate()

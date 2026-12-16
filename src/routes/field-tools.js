@@ -7,6 +7,7 @@ import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
 import { registerAdvisoryRoutes } from './advisories.js';
 import { readCase } from './incidents.js';
+import { fieldContext } from '../fieldlens/context.js';
 import { readReview, reviewInput, reviewSummary, readPatterns, savePlan } from '../fieldlens.js';
 import { csvRows, filteredReports, reportFilters } from './report-filters.js';
 
@@ -39,6 +40,13 @@ export function analyticsCsv(result) {
 export function fieldRoutes(config, requireSession, clients) {
   const router = Router();
   const writeLimit = fieldLimit();
+
+  if (config.fieldLensContext) router.get('/fieldlens/context/:code', requireSession,
+    roleRequired('farmer', 'technician', 'administrator'), fieldLimit(), async (req, res) => {
+      const context = await fieldContext(req.params.code);
+      if (!context) throw new HttpError(404, 'Unknown municipality.');
+      res.set('Cache-Control', 'no-store').json(context);
+    });
 
   // Older installed clients may still open their notification settings.
   router.get('/push/quiet-hours', requireSession, (req,res) => res.json({ quiet:null }));

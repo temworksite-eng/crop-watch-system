@@ -68,14 +68,15 @@ test('the downloadable marker really tracks and the overlay drops unknown, dupli
 test('both camera implementations ship the same offline detector and marker', async () => {
   execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build-fieldlens-camera.js', import.meta.url)), '--check']);
   const worker = await readFile(new URL('../public/cropwatch-worker.js', import.meta.url),'utf8');
-  for (const file of ['fieldlens-marker.svg','fieldlens.js','fieldlens-ar.js','fieldlens-report.js','vendor/fieldlens-aruco.js']) {
+  for (const file of ['fieldlens-marker.svg','fieldlens.js','fieldlens-ar.js','fieldlens-report.js','fieldlens-context.js','fieldlens-environment.js','vendor/fieldlens-aruco.js']) {
     assert.ok(worker.includes("'/assets/"+file+"'"),file);
   }
 });
 
 test('FieldLens labels are localized consistently on web and Android', async () => {
   const entries = JSON.parse(await readFile(new URL('../mobile/assets/copy.json',import.meta.url),'utf8'));
-  for (const label of ['FieldLens · Monthly comparisons','Review rise','Below doubling threshold','FieldLens · Field guide',
+  for (const label of ['FieldLens · Area conditions', 'Refresh conditions','Check PAGASA','Experimental NDVI outlook',
+    'PAGASA farm forecast','Satellite greenness','NDVI change','Mean absolute error','FieldLens · Monthly comparisons','Review rise','Below doubling threshold','FieldLens · Field guide',
     'Office follow-up','Request field work','Save follow-up','References',comparisonHelp,noComparisons,planHelp,
     ...Object.values(plans).flatMap(plan=>[plan.label,plan.hint]),'FieldLens · AR framing','FieldLens · Optional question','Add to observation','Little detail visible. Check focus or move closer.','Marker aligned.']) {
     const entry=entries.find(([key])=>key===label);

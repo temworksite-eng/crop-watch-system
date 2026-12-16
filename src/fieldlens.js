@@ -47,7 +47,7 @@ export async function reviewSummary(db) {
 }
 
 function namedPattern(row) {
-  return { ...row, area: municipalities.get(row.area)?.name || row.area };
+  return { ...row, areaCode: row.area, area: municipalities.get(row.area)?.name || row.area };
 }
 
 export async function readPatterns(db) {

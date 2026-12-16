@@ -1,3 +1,4 @@
+import { FieldContext } from './FieldContext';
 import { Text } from './Typography';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -194,6 +195,7 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
             <Message text={verificationNote} />
             <VoiceNote description={fields.description || ''} change={set('description')} />
             <FieldLens crop={fields.crop || ''} description={fields.description || ''} change={set('description')} />
+            <FieldContext owner={owner} code={fields.municipality_code} online={online} />
           </>}
           {step === 1 && <>
             <Files owner={owner} files={draft.files} change={changeFiles} fieldLens disabled={working} onBusyChange={setPreparingFile} />

@@ -7,7 +7,7 @@ const label = text => safe(tr(text));
 const groupName = item => [item.area, tr(item.crop), tr(signs[item.sign])].join(' · ');
 const optionText = item => groupName(item) + (item.flagged ? ' · ' + tr('Review rise') : '');
 
-export function mountPatterns(root, groups, refresh) {
+export function mountPatterns(root, groups, refresh, area) {
   root.innerHTML = `<h2>${label('FieldLens · Monthly comparisons')}</h2>
     <p class="muted">${label(comparisonHelp)}</p>
     ${groups?.length ? `<div class="lens-pattern-grid">
@@ -69,7 +69,7 @@ export function mountPatterns(root, groups, refresh) {
           : label('No matching cases are currently open and assigned.')}</div>` : ''}` : '';
     check();
   }
-  selector.onchange = show;
+  selector.onchange = () => { show(); area(current().areaCode); };
   choice.onchange = () => { feedback.hidden = true; check(); };
   form.onsubmit = async event => {
     event.preventDefault();

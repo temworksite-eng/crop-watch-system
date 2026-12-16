@@ -1,3 +1,4 @@
+import { mountContext } from './fieldlens-context.js';
 import { api, busy, confirmAction, escapeHtml, fieldErrors, icon, loading, notice } from './ui.js';
 import { loadCaraga } from './location-data.js';
 import { bindLocationPicker, locationFields } from './location-picker.js';
@@ -216,6 +217,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
             <button type="button" class="button outline" disabled>Add to observation</button>
           </div>
           <div data-lens-guide></div>
+          <div data-area-panel></div>
           <details class="report-photo-guidance"><summary>Crop photography guide</summary>
             <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
             <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>
@@ -281,6 +283,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
 
   function showStep(next, focus = true) {
     if (next !== 1) cancelDictation();
+    if (next === 1 && step !== 1) mountContext(form.querySelector('[data-area-panel]'), picker.values().municipality_code);
     step = next;
     sections.forEach((section, index) => { section.hidden = index !== next; });
     main.querySelectorAll('.report-steps li').forEach((item, index) => {

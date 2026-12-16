@@ -1,3 +1,4 @@
+import { createContext } from '../../src/fieldlens/context.js';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
@@ -18,6 +19,13 @@ app.get('/farmer/report', (req,res) => res.set('Cache-Control','no-store').sendF
 app.get('/api/context', (req,res) => res.set('Cache-Control','no-store').json({ profile, language:'en' }));
 app.get('/api/barangays', (req,res) => res.json({ barangays:[], submissionKey:'00000000-0000-4000-8000-000000000012' }));
 app.get('/api/photo-suggestions', (req,res) => res.json({ crops:['Rice'],available:false }));
+const conditions = createContext(async () => null, () => new Date('2026-12-16'));
+app.get('/api/fieldlens/context/1630400000', async (req, res) => {
+  const data = await conditions('1630400000');
+  data.weather = { area:'Caraga', forecast:'Isolated showers <test>', wind:'Light', lowland:'22–33', upland:'20–30',
+    humidity:'45–96', wetness:'0–4', issued:new Date(), expires:new Date(Date.now() + 3600000) };
+  res.json(data);
+});
 app.get('/api/session', (req,res) => res.json({ profile }));
 app.get('/api/media/stage', (req,res) => {
   if (req.query.scope !== draftKey) return res.status(404).end();

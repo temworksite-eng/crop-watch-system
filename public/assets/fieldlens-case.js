@@ -1,3 +1,4 @@
+import { mountContext } from './fieldlens-context.js';
 import { api, confirmAction, dateMarkup, escapeHtml as safe, notice } from './ui.js';
 import { tr } from './i18n.js';
 import { defaultViews, photoRequest, signs } from './fieldlens-review.js';
@@ -25,6 +26,7 @@ export function mountReview(root, data, profile) {
     ${answer ? `<div class="lens-answer" data-user-content><strong>${safe(answer.question)}</strong>
       <p class="long-text">${safe(answer.answer)}</p></div>` : ''}
     ${fieldGuide(guideSlug(incident.crop, answer?.question, review?.sign))}
+    <div data-area-panel></div>
     ${unavailable ? `<p role="status">${label('Photo review is temporarily unavailable.')}</p>` : ''}
     ${!views.length ? `<p class="muted">${label('No farmer photos are available yet.')}</p>` : ''}
     ${review ? `<div role="status"><strong>${label('Review recorded')} · ${label(signs[review.sign])}</strong>
@@ -41,6 +43,7 @@ export function mountReview(root, data, profile) {
       <button type="submit" class="button primary" disabled>${label('Record photo review')}</button>
       <p role="status" class="notice" hidden></p></form>` : ''}
     </section>`;
+  mountContext(root.querySelector('[data-area-panel]'), incident.location?.municipalityCode);
   root.querySelector('[data-ask-view]')?.addEventListener('click', () => {
     const field = request.elements.message;
     request.closest('details').open = true;

@@ -1,3 +1,4 @@
+import { FieldContext } from './FieldContext';
 import { Text } from './Typography';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -10,7 +11,7 @@ import { Badge, Button, Card, errorText, Message, Page, Select, Skeleton, Title,
 type Row = { label: string; total: number };
 type Choice = keyof typeof plans;
 type Pattern = {
-  key: string; area: string; crop: string; sign: keyof typeof signs; earlier: string; recent: string;
+  key: string; area: string; areaCode?: string; crop: string; sign: keyof typeof signs; earlier: string; recent: string;
   previous: number; current: number; flagged: boolean; revision: number; choice: Choice | null; decided_at?: string;
   cases: { id: string; reference_number: string; status: string }[];
 };
@@ -74,7 +75,7 @@ function Comparisons({ owner, openCase, groups, refresh }: Pick<AnalyticsProps, 
       setConflict(problem instanceof Error && 'status' in problem && problem.status === 409);
     } finally { setBusy(false); }
   }
-  return <Card title="FieldLens · Monthly comparisons">
+  return <><Card title="FieldLens · Monthly comparisons">
     <Text style={s.muted}>{t(comparisonHelp)}</Text>
     {!items || !item ? <Message text={items ? noComparisons : 'Monthly comparisons are temporarily unavailable.'} /> : <>
       <Select label="Review group" value={String(index)} disabled={busy} onChange={select} search={items.length > 5}
@@ -104,7 +105,9 @@ function Comparisons({ owner, openCase, groups, refresh }: Pick<AnalyticsProps, 
       {!!error && <Message text={error} error />}
     </>}
     {(!item || !!error) && <Button label="Refresh analytics" tone="secondary" onPress={refresh} />}
-  </Card>;
+  </Card>
+    <FieldContext owner={owner} code={item?.areaCode} online picker />
+  </>;
 }
 
 export function Analytics({ owner, online, admin, openCase }: AnalyticsProps) {
@@ -127,6 +130,7 @@ export function Analytics({ owner, online, admin, openCase }: AnalyticsProps) {
     {record && <>
       {online && admin && record.fieldlensPatterns !== undefined &&
         <Comparisons key={owner} owner={owner} openCase={openCase} groups={record.fieldlensPatterns} refresh={result.refresh} />}
+      {online && (!admin || record.fieldlensPatterns === undefined) && <FieldContext owner={owner} online picker />}
       <Card title="Submission summary">
         <MetricBars rows={[
           { label: 'Reports submitted', total: record.counts.total },
