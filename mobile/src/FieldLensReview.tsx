@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { defaultViews, signs } from '../../public/assets/fieldlens-review.js';
 import { FieldGuide } from './FieldLens';
 import { guideSlug, reportedAnswer } from '../../public/assets/fieldlens.js';
+import { observations } from '../../public/assets/fieldlens-followups.js';
 import { api, apiUrl, getAccess } from './api';
 import type { Case, PhotoReview, Profile, ReviewPhoto } from './contracts';
 import { useCopy, useDates } from './copy';
@@ -48,6 +49,11 @@ export function FieldLensReview({ data, profile, online }: { data: Case; profile
   }
   return <Card title="FieldLens · Photo review">
     <Text style={s.muted}>{t('Staff only')} · {t('Record only what is visible. Diagnosis and case verification stay separate.')}</Text>
+    {data.fieldlens?.advisories?.map((row,index)=><View key={index} style={{backgroundColor:colors.sage,padding:12,borderRadius:12,gap:6}}>
+      <Text style={s.label}>{t('Farmer’s advisory response')}</Text>
+      <Text style={s.text}>{row.title}</Text>
+      <Text style={s.muted}>{t(observations[row.observation])}</Text>
+    </View>)}
     {answer && <View style={{ backgroundColor:colors.sage, borderRadius:12, padding:12, gap:4 }}>
       <Text style={s.label}>{answer.question}</Text>
       <Text style={s.text}>{answer.answer}</Text>

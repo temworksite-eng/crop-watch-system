@@ -59,6 +59,10 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
     },
     rpc(name,args) {
       if (name==='cw_case_assignment') return { data:[{technician_id:tech,assigned_by:admin}] };
+      if (name==='cw_fieldlens_followups') {
+        assert.deepEqual(args,{op:'case',a:{id:incident.id}});
+        return offline ? {error:{code:'PGRST202'}} : {data:[{title:'Local notice',observation:'seen'}]};
+      }
       if (name==='cw_profile_card') return { data:profiles.filter(person=>person.id===args.p_target) };
       if (name==='cw_record_fieldlens') {
         assert.deepEqual(args,{p_case:incident.id,p_sign:'spots',p_views:expected});
@@ -76,10 +80,12 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
     const role=req.headers['x-test-role'];
     req.actor={id:{farmer,technician:tech,administrator:admin}[role],role}; req.db=db; next();
   };
-  for (const prefix of ['/api/mobile','/api','/off']) {
-    const config=readConfig({ CROPWATCH_FIELDLENS_REVIEW:prefix==='/off'?'0':'1' });
+  for (const prefix of ['/api/mobile','/api','/off','/linked']) {
+    const config=readConfig({ CROPWATCH_FIELDLENS_REVIEW:prefix==='/off'?'0':'1',
+      CROPWATCH_FIELDLENS_PATTERNS:prefix==='/linked'?'1':'0',CROPWATCH_FIELDLENS_ADVISORIES:prefix==='/linked'?'1':'0',
+      CROPWATCH_FIELDLENS_FOLLOWUPS:prefix==='/linked'?'1':'0' });
     const clients={service:db};
-    app.use(prefix,incidentRoutes(clients,session,()=>{},config.fieldLensReview),fieldRoutes(config,session,clients));
+    app.use(prefix,incidentRoutes(clients,session,()=>{},config.fieldLensReview,config.fieldLensFollowups),fieldRoutes(config,session,clients));
   }
   app.use((error,req,res,next)=>res.status(error.status || 500).json({error:error.message}));
   const server=app.listen(0,'127.0.0.1');
@@ -91,6 +97,9 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
   assert.equal((await call('/off'+path).then(r=>r.json())).fieldlens,undefined);
   assert.equal((await call('/off'+path+'/fieldlens','technician',body)).status,404);
   const before=await call('/api'+path).then(r=>r.json());
+  assert.equal(before.fieldlens.advisories,undefined);
+  assert.deepEqual((await call('/linked'+path).then(r=>r.json())).fieldlens.advisories,[{title:'Local notice',observation:'seen'}]);
+  assert.equal((await call('/linked'+path,'farmer').then(r=>r.json())).fieldlens.advisories,undefined);
   assert.deepEqual(defaultViews(before.fieldlens.views),expected);
   for (const role of ['farmer','administrator']) assert.equal((await call('/api'+path+'/fieldlens',role,body)).status,403);
   assert.equal((await call('/api/mobile'+path+'/fieldlens','technician',{...body,sign:'virus'})).status,422);

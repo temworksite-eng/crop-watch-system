@@ -64,7 +64,7 @@ export function fieldRoutes(config, requireSession, clients) {
     if(!isUuid(req.params.id)) throw new HttpError(422,'Invalid support reference.');
     mutationData(await req.db.rpc('cw_support',{op:'resolve',a:{id:req.params.id}})); res.status(204).end();
   });
-  registerAdvisoryRoutes(router, requireSession, writeLimit, clients, config.fieldLensAdvisories);
+  registerAdvisoryRoutes(router, requireSession, writeLimit, clients, config.fieldLensAdvisories, config.fieldLensFollowups);
   if (config.fieldLensAdvisories) router.post('/analytics/fieldlens/:key/advisory', requireSession, admin,
     requireContact, writeLimit, async (req, res) => {
       const { key } = req.params;

@@ -86,16 +86,17 @@ export function readConfig(env = process.env) {
     messenger.assisted = env.CROPWATCH_ASSISTED_MESSENGER === '1';
     messenger.ai = bantayAi;
   }
+  const fieldLensReview = env.CROPWATCH_FIELDLENS_REVIEW === '1';
+  const fieldLensPatterns = fieldLensReview && env.CROPWATCH_FIELDLENS_PATTERNS === '1';
+  const fieldLensAdvisories = fieldLensPatterns && env.CROPWATCH_FIELDLENS_ADVISORIES === '1';
   return {
     port, origin: origin.origin, secure, trustedProxyHops, ready, supabaseUrl, publishableKey, secretKey, facebook,
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
     messenger,
     messengerUrl: messengerContact(env.CROPWATCH_MESSENGER_PAGE),
     fieldLensContext: env.CROPWATCH_FIELDLENS_CONTEXT !== '0',
-    fieldLensReview: env.CROPWATCH_FIELDLENS_REVIEW === '1',
-    fieldLensPatterns: env.CROPWATCH_FIELDLENS_REVIEW === '1' && env.CROPWATCH_FIELDLENS_PATTERNS === '1',
-    fieldLensAdvisories: env.CROPWATCH_FIELDLENS_REVIEW === '1' && env.CROPWATCH_FIELDLENS_PATTERNS === '1'
-      && env.CROPWATCH_FIELDLENS_ADVISORIES === '1',
+    fieldLensReview, fieldLensPatterns, fieldLensAdvisories,
+    fieldLensFollowups: fieldLensAdvisories && env.CROPWATCH_FIELDLENS_FOLLOWUPS === '1',
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
     browserPush: browserPushConfig(env),

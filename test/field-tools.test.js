@@ -338,7 +338,7 @@ test('FieldLens patterns pair only eligible months and protect audited office de
   await actor(admin,()=>assert.rejects(write(group.key,'monitor',1),{code:'CW409'}));
   assert.equal((await q("select * from audit_events where action='fieldlens_plan'")).rows.length,2);
   assert.equal((await q('select * from case_actions')).rows.length,0);
-  await t.test('FieldLens requests stay scoped and reuse independent approval, delivery and audit', async () => {
+  await t.test('FieldLens requests stay scoped and reuse independent approval, delivery and audit', async t => {
     const reviewer=await identity('technician','Independent reviewer');
     const rpc=(user,op,a={},name='cw_fieldlens_advisories')=>actor(user,async()=>
       (await q('select '+name+'($1,$2) result',[op,a])).rows[0].result);
@@ -393,6 +393,62 @@ test('FieldLens patterns pair only eligible months and protect audited office de
     assert.deepEqual((await q('select recipient_id from notifications where advisory_id=$1',[draft.id])).rows,
       [{recipient_id:farmers[0].id}]);
     assert.equal((await q("select * from audit_events where action like 'fieldlens_advisory_%'")).rows.length,2);
+    await t.test('FieldLens responses protect private observations, assignment changes, retries and closed notices',async()=>{
+      const id=draft.id;
+      const follow=(user,op,a={id})=>rpc(user,op,a,'cw_fieldlens_followups');
+      const observe=(user,revision,observation='seen',report=null)=>follow(user,'save',{id,revision,observation,report});
+      const mine=()=>follow(farmers[0],'mine');
+      const stats=async()=> (await follow(admin,'outcomes',{}))[0];
+      await actor(farmers[0],()=>assert.rejects(q('select * from cropwatch_private.fieldlens_followups'),{code:'42501'}));
+      for(const user of [tech,admin,null,farmers[1]]) await assert.rejects(observe(user,0),{code:'42501'});
+      await assert.rejects(follow(farmers[0],'outcomes',{}),{code:'42501'});
+      assert.equal(await follow(farmers[1],'mine'),null);
+      const matching=await review(0,0);
+      const another=await review(1,0);
+      const wrong=await review(0,0,'holes','Corn');
+      const previous=await review(0,0);
+      await q("update incidents set observed_on=current_date-2 where id=$1",[previous]);
+      const outside=await review(0,0);
+      await q("update incidents set observed_on=(now() at time zone 'Asia/Manila')::date where id=any($1::uuid[])",
+        [[matching,another,wrong,outside]]);
+      await q("update incidents set province_code='1600300000',municipality_code='1600301000',barangay_code='1600301001' where id=$1",[outside]);
+      assert.deepEqual((await mine()).reports.map(x=>x.id),[matching]);
+      for(const invalid of [another,wrong,previous,outside]) await assert.rejects(observe(farmers[0],0,'seen',invalid),{code:'CW409'});
+      await assert.rejects(observe(farmers[0],0,'clear',matching),{code:'22023'});
+      const first=await observe(farmers[0],0,'seen',matching);
+      assert.equal(first.revision,1);
+      assert.deepEqual(await observe(farmers[0],0,'seen',matching),first);
+      await assert.rejects(observe(farmers[0],0,'unsure'),{code:'CW409'});
+      assert.equal((await stats()).responses,null);
+      assert.equal((await stats()).cases[0].reviewed,true);
+      const assigned=(await follow(tech,'outcomes',{}))[0];
+      assert.equal(assigned.cases[0].id,matching);
+      assert.equal(assigned.responses,undefined);
+      assert.deepEqual(await follow(reviewer,'outcomes',{}),[]);
+      await assert.rejects(follow(reviewer,'case',{id:matching}),{code:'42501'});
+      await q('update assignments set technician_id=$1 where incident_id=$2',[reviewer.id,matching]);
+      assert.deepEqual(await follow(tech,'outcomes',{}),[]);
+      await assert.rejects(follow(tech,'case',{id:matching}),{code:'42501'});
+      assert.equal((await follow(reviewer,'case',{id:matching}))[0].observation,'seen');
+      await observe(farmers[0],1,'unsure');
+      assert.equal((await mine()).report,null);
+      assert.deepEqual(await follow(reviewer,'case',{id:matching}),[]);
+      for(let n=1;n<10;n++){
+        await board(farmers[n],'subscribe',{city:group.area});
+        await observe(farmers[n],0,n<5?'unsure':'clear');
+        if(n===3) assert.equal((await stats()).responses,null);
+      }
+      assert.equal((await stats()).responses,10);
+      assert.equal((await stats()).breakdown,null);
+      await q("update cropwatch_private.mao_advisories set expires_on=current_date-1 where id=$1",[id]);
+      await assert.rejects(observe(farmers[0],2),{code:'CW409'});
+      await q("update cropwatch_private.mao_advisories set expires_on=null where id=$1",[id]);
+      await board(admin,'archive',{id});
+      assert.equal((await mine()).closed,true);
+      await assert.rejects(observe(farmers[0],2),{code:'CW409'});
+      assert.deepEqual((await stats()).breakdown,{seen:0,unsure:5,clear:5});
+      assert.equal((await q('select count(*)::int as total from notifications where advisory_id=$1',[id])).rows[0].total,1);
+    });
   });
   await review(10,1);
   await actor(admin,async () => {

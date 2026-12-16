@@ -25,6 +25,7 @@ const modules = {
   'react':React, 'react/jsx-runtime':require('react/jsx-runtime'),
   'expo-crypto':{randomUUID:()=> 'fixed-draft'},
   '../../public/assets/fieldlens-advisories.js':require('../../public/assets/fieldlens-advisories.js'),
+  '../../public/assets/fieldlens-followups.js':require('../../public/assets/fieldlens-followups.js'),
   'expo-image':{Image:'photo'},
   './VoiceNote':{VoiceNote:'voice'},
   './Files':{Files:'files'},
@@ -77,6 +78,7 @@ function screen(name) {
   return exports;
 }
 modules['./FieldContext']=screen('FieldContext');
+modules['./FieldFollowups']=screen('FieldFollowups');
 const {FieldAdvisories}=screen('FieldAdvisories');
 const {Analytics}=screen('Analytics');
 modules['./FieldLens']=screen('FieldLens');
@@ -167,7 +169,17 @@ async function exercise() {
   modules['react-native'].Alert={alert:(title,message,buttons)=>buttons[1].onPress()};
   const {BulletinBoard}=screen('Bulletins');
   const originalApi=modules['./api'].api;
+  let submittedCheck,seed,openedCase,retries=0;
+  const check={closed:false,revision:0,observation:null,report:null,reports:[{id:'case-1',reference_number:'CW-6',observed_on:'2026-12-16'}]};
   modules['./api'].api=async(owner,url,options)=>{
+    if(url==='/field-tools/advisories/fixed-draft/follow-up'){
+      assert.equal(owner,'farmer');
+      assert.equal(options.method,'PUT');
+      if (++retries===1) throw Error('Temporary error');
+      if (retries===3) throw Object.assign(Error('Conflict'),{status:409});
+      submittedCheck=options.body;
+      return {followup:{...check,...submittedCheck,revision:1,updatedAt:'fixture'}};
+    }
     if(url==='/field-tools/advisories/fixed-draft/approve'){
       assert.equal(owner,'independent');
       assert.deepEqual(options.body,{revision:2,confirmed:true});
@@ -179,9 +191,9 @@ async function exercise() {
   for(const [owner,role,state] of [['author','technician','draft'],['independent','technician','review'],['farmer','farmer','published']]){
     const item={...localDrafts[0].options.body,id:'fixed-draft',area_code:brief.area,state,revision:2,
       editable:state==='draft',reviewable:state==='review',authority:'Fixture staff'};
-    modules['./ui'].useResource=(_load,deps)=>({data:deps.length===2?{item}:
+    modules['./ui'].useResource=(_load,deps)=>({data:deps.length===2?{item,followup:role==='farmer'?check:undefined}:
       {items:[item],categories:['Crop health'],fieldlens:role==='farmer'?undefined:[{...brief,state,advisoryId:item.id}]},refresh:()=>{}});
-    await mount(BulletinBoard,{owner,role,id:item.id,changeId:()=>{}});
+    await mount(BulletinBoard,{owner,role,id:item.id,changeId:()=>{},startReport:fields=>{seed=fields;},openCase:id=>{openedCase=id;}});
     assert.equal(!!button('Submit for review'),owner==='author');
     assert.equal(!!button('Approve publication'),owner==='independent');
     assert.equal(!!button('Bookmark'),owner==='farmer');
@@ -189,9 +201,39 @@ async function exercise() {
     if(owner==='independent') await press('Approve publication');
     if(owner==='farmer') {
       assert.ok(approved);
+      assert.ok(button('Save field check').disabled);
+      await press('I did not see the sign');
+      assert.equal(button('Open report form'),undefined);
+      await press('I saw the sign');
+      await press('Open report form');
+      assert.deepEqual(seed,{crop:'Rice',province_code:brief.area,municipality_code:brief.area});
+      await select('Link a report (optional)','case-1');
+      await press('Save field check');
+      assert.ok(items('message').some(e=>e.props.text==='Temporary error'));
+      await press('Save field check');
+      assert.deepEqual(submittedCheck,{observation:'seen',report:'case-1',revision:0});
+      assert.ok(button('Save field check').disabled);
+      await press('View linked report');
+      assert.equal(openedCase,'case-1');
+      await press('I am unsure');
+      await press('Save field check');
+      assert.ok(button('Save field check').disabled);
+      assert.ok(items('message').some(e=>e.props.text==='Conflict'));
       await press('FieldLens · Area conditions');
       assert.deepEqual(contexts.at(-1),{owner,url:'/fieldlens/context/1630400000'});
     }
+    await unmount();
+  }
+  for(const admin of [false,true]){
+    const row={title:'Check your crop',area:brief.area,crop:'Rice',publishedAt:'fixture',closed:true,
+      cases:[{id:'case-6',reference:'CW-6',status:'Resolved',reviewed:true}],
+      responses:10,breakdown:{seen:5,clear:5,unsure:0}};
+    modules['./ui'].useResource=(_load,deps)=>({data:deps.length===2?undefined:{items:[],categories:[],permissions:[],followups:[row]},refresh:()=>{}});
+    await mount(BulletinBoard,{owner:'staff',role:admin?'administrator':'technician',changeId:()=>{},openCase:id=>{openedCase=id;}});
+    await press(admin?'FieldLens · Advisory outcomes':'FieldLens · Assigned follow-ups');
+    assert.equal(items('text').some(x=>String(x.props.children).includes('Farmers who responded')),admin);
+    await press('CW-6 · Resolved · Photo reviewed');
+    assert.equal(openedCase,'case-6');
     await unmount();
   }
   modules['./ui'].useResource=resource;
@@ -233,6 +275,6 @@ async function exercise() {
   await press('CropWatch · Reporting workflow and checklist');
   assert.equal(target,origin+'/#reporting-guide');
   await unmount();
-  console.log('Android component checks passed for area conditions, local requests, draft retry, independent review, farmer view, thresholds, cases, conflicts, offline state and guide links.');
+  console.log('Android checks passed for conditions, advisories, approval, response retry, report prefill, case links, role-specific outcomes, conflicts, offline state and guides.');
 }
 exercise().catch(error=>{console.error(error);process.exitCode=1;});

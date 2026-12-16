@@ -9,7 +9,9 @@ import { api } from './api';
 import { Icon } from './Icons';
 import { FieldAdvisories, type Brief } from './FieldAdvisories';
 import { FieldContext } from './FieldContext';
-import type { Profile } from './contracts';
+import { FieldCheck, FieldOutcomes, type FieldCheckData, type Outcome } from './FieldFollowups';
+import { reportDefaults } from '../../public/assets/fieldlens-followups.js';
+import type { Fields, Profile } from './contracts';
 import { Button, Card, Field, Message, Select, Skeleton, errorText, s, useResource } from './ui';
 
 type Role = Profile['role'];
@@ -22,7 +24,8 @@ type Bulletin = {
   editable:boolean; reviewable:boolean; archivable:boolean; bookmarked:boolean;
 };
 type Technician = {value:string;label:string};
-type Board = {staff?:Technician[];city:string|null;village:string|null;categories:string[];permissions:Permission[];items:Bulletin[];fieldlens?:Brief[]|null};
+type Board = {staff?:Technician[];city:string|null;village:string|null;categories:string[];permissions:Permission[];items:Bulletin[];
+  fieldlens?:Brief[]|null;followups?:Outcome[]|null};
 const endpoint = '/field-tools/advisories';
 const cities = [{label:'All Caraga',value:''},...geo.municipalities.map(x=>({value:x.code,label:x.name}))];
 const areas = [...geo.provinces,...geo.municipalities,...geo.barangays].map(x=>({value:x.code,
@@ -128,10 +131,12 @@ function Oversight({ owner, permissions, staff, refresh }: {owner:string;permiss
   </Card>;
 }
 
-export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;id?:string;changeId:(id?:string)=>void}) {
+export function BulletinBoard({owner,role,id,changeId,openCase,startReport}: {
+  owner:string;role:Role;id?:string;changeId:(id?:string)=>void;openCase:(id:string)=>void;startReport:(fields:Fields)=>void;
+}) {
   const t = useCopy();
   const board = useResource(signal=>api<Board>(owner,endpoint,{signal}),[owner],true);
-  const details = useResource(signal=>id?api<{item:Bulletin}>(owner,endpoint+'/'+id,{signal}):Promise.resolve(undefined),[owner,id]);
+  const details = useResource(signal=>id?api<{item:Bulletin;followup?:FieldCheckData}>(owner,endpoint+'/'+id,{signal}):Promise.resolve(undefined),[owner,id]);
   const [area,setArea] = useState<Area>();
   const [filters,setFilters] = useState({q:'',crop:'',category:'',area:'',date:'',view:'active'});
   const [filterOpen,setFilterOpen] = useState(false), [locationOpen,setLocationOpen] = useState(false);
@@ -164,6 +169,9 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
       <Card title={item.title} literal>
         <Metadata item={item} />
         <Text style={s.text}>{item.message}</Text>
+        {role==='farmer' && details.data?.followup && <FieldCheck owner={owner} id={item.id} data={details.data.followup}
+          openCase={openCase} refresh={details.refresh} start={()=>startReport(reportDefaults(
+            geo.municipalities.find(city=>city.code===item.area_code),item.crop))} />}
         {linked && <FieldAdvisories owner={owner} author={false} detail entries={[linked]} categories={[]}
           names={names} open={open} refresh={board.refresh} />}
         {role==='farmer' && item.state==='published' && item.area_code && geo.municipalities.some(c=>c.code===item.area_code)
@@ -211,6 +219,8 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
     {editing && data ? <DraftEditor owner={owner} categories={data.categories || []}
       saved={next=>{open(next);board.refresh();}} close={()=>setEditing(false)} /> : <>
       {!!data?.permissions?.length && role==='technician' && <Button label="Create advisory" onPress={()=>setEditing(true)} />}
+      {role!=='farmer' && data?.followups!==undefined && <FieldOutcomes owner={owner} rows={data.followups}
+        names={names} admin={role==='administrator'} openCase={openCase} refresh={board.refresh} />}
       {role!=='farmer' && data?.fieldlens!==undefined && <FieldAdvisories key={owner} owner={owner}
         author={role==='technician'} entries={data.fieldlens} categories={data.categories} names={names} open={open} refresh={board.refresh} />}
       {role==='administrator' && data && <Oversight owner={owner} permissions={data.permissions || []} staff={data.staff || []} refresh={board.refresh} />}

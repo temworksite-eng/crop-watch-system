@@ -5,7 +5,7 @@ import { dataOf, HttpError, mutationData } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
-import { farmerViews, readReview } from '../fieldlens.js';
+import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
 import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
@@ -62,7 +62,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -205,7 +205,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
   router.get('/incidents/:id', requireSession, async (req, res) => {
     const incident = await readCase(req, req.params.id);
     const staff = req.actor.role !== 'farmer';
-    const [photoResult, historyResult, findingResult, assignmentResult, noteResult, actionResult, attachmentResult, contactResult, visual] = await Promise.all([
+    const [photoResult, historyResult, findingResult, assignmentResult, noteResult, actionResult, attachmentResult, contactResult, visual, advisories] = await Promise.all([
       req.db.from('incident_photos').select('id, created_at').eq('incident_id', incident.id).order('created_at').order('id'),
       req.db.from('status_history').select('from_status, to_status, rejection_reason, remarks, actor_role, changed_by, created_at, case_action_id')
         .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
@@ -218,6 +218,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       req.db.from('case_attachments').select('id,action_id,uploaded_by,original_name,content_type,size_bytes,duration_seconds,created_at').eq('incident_id', incident.id).order('created_at').order('id'),
       req.db.rpc('cw_case_contacts', { p_incident: incident.id }),
       fieldLensReview && staff ? readReview(req.db, incident.id).then(review => ({ review }), () => ({ unavailable: true })) : null,
+      fieldLensFollowups && staff ? followUps(req.db,'case',{id:incident.id}).catch(()=>null) : null,
     ]);
     const history = dataOf(historyResult);
     const notes = dataOf(noteResult);
@@ -249,6 +250,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     const fieldlens = fieldLensReview ? { enabled: true } : undefined;
     if (visual) {
       Object.assign(fieldlens, visual, { views: farmerViews(incident, photos, attachments, actions) });
+      if (advisories?.length) fieldlens.advisories = advisories;
       if (visual.review) visual.review.reviewer = actionNames.get(visual.review.reviewer_id) ||
         people.find(person => person.id === visual.review.reviewer_id)?.full_name;
     }

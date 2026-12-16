@@ -4,6 +4,7 @@ import { tr } from './i18n.js';
 import { defaultViews, photoRequest, signs } from './fieldlens-review.js';
 import { fieldGuide } from './fieldlens-report.js';
 import { guideSlug, reportedAnswer } from './fieldlens.js';
+import { observations } from './fieldlens-followups.js';
 
 const label = text => safe(tr(text));
 
@@ -23,6 +24,10 @@ export function mountReview(root, data, profile) {
   root.innerHTML = `<section class="panel padded lens-review">
     <div><p class="eyebrow">${label('Staff only')}</p><h2>${label('FieldLens · Photo review')}</h2>
     <p class="hint">${label('Record only what is visible. Diagnosis and case verification stay separate.')}</p></div>
+    ${(data.fieldlens.advisories || []).map(x=>`<div class="lens-answer">
+      <strong>${label('Farmer’s advisory response')}</strong>
+      <span data-user-content>${safe(x.title)}</span><span>${label(observations[x.observation])}</span>
+    </div>`).join('')}
     ${answer ? `<div class="lens-answer" data-user-content><strong>${safe(answer.question)}</strong>
       <p class="long-text">${safe(answer.answer)}</p></div>` : ''}
     ${fieldGuide(guideSlug(incident.crop, answer?.question, review?.sign))}

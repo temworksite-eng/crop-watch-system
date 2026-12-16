@@ -3,6 +3,7 @@ import multer from 'multer';
 import { encodePhoto } from '../photos.js';
 import { barangays, municipalities, provinces } from '../geography.js';
 import { HttpError, mutationData } from '../errors.js';
+import { followUps } from '../fieldlens.js';
 import { isCalendarDate, isUuid } from '../validation.js';
 
 const base = '/field-tools/advisories';
@@ -32,7 +33,7 @@ function validateDraft(body, id) {
     expires, publish, reference: official, attachment };
 }
 
-export function registerAdvisoryRoutes(router, requireSession, limit, clients, fieldLens = false) {
+export function registerAdvisoryRoutes(router, requireSession, limit, clients, fieldLens = false, followups = false) {
   router.get(base, requireSession, async (req, res) => {
     const board = await call(req, 'list');
     if (fieldLens && (req.actor.role === 'administrator' || (req.actor.role === 'technician' && board.permissions?.length))) {
@@ -40,6 +41,9 @@ export function registerAdvisoryRoutes(router, requireSession, limit, clients, f
       try {
         board.fieldlens = mutationData(await req.db.rpc('cw_fieldlens_advisories', { op:'list', a:{} }));
       } catch { board.fieldlens = null; }
+    }
+    if (followups && ['technician','administrator'].includes(req.actor.role)) {
+      board.followups = await followUps(req.db,'outcomes').catch(()=>null);
     }
     res.set('Cache-Control', 'no-store').json(board);
   });
@@ -68,7 +72,24 @@ export function registerAdvisoryRoutes(router, requireSession, limit, clients, f
   router.get(base + '/:id', requireSession, async (req, res) => {
     const result = await call(req, 'detail', { id: requireId(req.params.id) });
     if (!result.items.length) throw new HttpError(404, 'Advisory unavailable.');
-    res.set('Cache-Control', 'no-store').json({ item: result.items[0] });
+    const item = result.items[0];
+    const payload = { item };
+    if (followups && req.actor.role==='farmer' && item.state==='published') {
+      const own = await followUps(req.db,'mine',{id:item.id}).catch(()=>({unavailable:true}));
+      if (own) payload.followup = own;
+    }
+    res.set('Cache-Control', 'no-store').json(payload);
+  });
+  if (followups) router.put(base + '/:id/follow-up', requireSession, limit, async (req,res) => {
+    if (req.actor.role !== 'farmer') throw new HttpError(403,'Only farmers can respond to advisories.');
+    const id = requireId(req.params.id);
+    const { observation, report = null, revision } = req.body || {};
+    if (!['seen','clear','unsure'].includes(observation) || (report !== null && (!isUuid(report) || observation==='clear'))
+        || !Number.isInteger(revision) || revision < 0 || revision > 2147483646) {
+      throw new HttpError(422,'Choose an observation and a matching report.');
+    }
+    const followup = await followUps(req.db,'save',{id,observation,report,revision});
+    res.set('Cache-Control','no-store').json({followup});
   });
   router.post(base, requireSession, limit, async (req, res) => {
     const id = requireId(req.body?.id);

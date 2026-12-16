@@ -3,6 +3,7 @@ import { loadCaraga } from './location-data.js';
 import { newKey } from './ids.js';
 import { mountBriefs } from './fieldlens-bulletins.js';
 import { mountContext } from './fieldlens-context.js';
+import { mountFieldCheck, mountOutcomes } from './fieldlens-followups-web.js';
 
 export const areaFields = '<div class="field"><label>Municipality or city<select data-city><option value="">All Caraga</option></select></label></div><div class="field"><label>Barangay<select data-village disabled><option value="">All barangays</option></select></label></div>';
 export function bindArea(root, geo, city = '', village = '') {
@@ -84,7 +85,8 @@ export async function renderBulletins(main, profile) {
     const labels = new Map(areas);
     const query = new URLSearchParams(location.search);
     const id = query.get('id');
-    const item = id ? (await api(endpoint+'/'+encodeURIComponent(id))).item : null;
+    const detail = id ? await api(endpoint+'/'+encodeURIComponent(id)) : null;
+    const item = detail?.item;
     const noticeId = query.get('notice');
     if (item && noticeId) {
       void api('/api/notifications/read',{method:'POST',body:{id:noticeId,advisoryId:item.id}})
@@ -105,6 +107,7 @@ export async function renderBulletins(main, profile) {
     const details = x => `<a class="back-link" href="/advisories">← All advisories</a>
       <article class="panel padded field-panel"><h1 data-user-content>${escapeHtml(x.title)}</h1>${heading(x,labels)}
       <p class="long-text" data-user-content>${escapeHtml(x.message)}</p>
+      <div data-field-check></div>
       <div data-briefs></div>
       ${x.reference_url ? '<a href="'+escapeHtml(x.reference_url)+'" rel="noopener noreferrer">Official reference</a>' : ''}
       ${x.attachment_url ? '<a href="'+escapeHtml(x.attachment_url)+'" rel="noopener noreferrer">Supporting image or document</a>' : ''}
@@ -119,6 +122,7 @@ export async function renderBulletins(main, profile) {
         <p>Choose an area to receive relevant notices in your inbox.</p>
         <div class="two-fields">${areaFields}</div><button class="button outline" data-save>Save area</button></details>
       ${profile.role==='technician' && data.permissions?.length ? draftForm(categories,areas) : ''}
+      <div data-outcomes></div>
       <div data-briefs></div>
       ${profile.role==='administrator' ? oversight(data,areas) : ''}
       <details class="panel padded field-panel" open><summary>Search and filters</summary>
@@ -133,6 +137,8 @@ export async function renderBulletins(main, profile) {
       <div class="advisory-grid" data-advisory-results aria-live="polite"></div>`);
 
     const briefRoot = main.querySelector('[data-briefs]');
+    if (farmer && item) mountFieldCheck(main.querySelector('[data-field-check]'),item,detail.followup);
+    if (!farmer && !item) mountOutcomes(main.querySelector('[data-outcomes]'),data.followups,labels,profile.role==='administrator');
     if (farmer && item?.state === 'published' && geo.municipalities.some(city=>city.code===item.area_code)) {
       mountContext(briefRoot,item.area_code);
     } else if (!farmer) {

@@ -29,6 +29,26 @@
 .field-form :is(select, input, textarea) { max-width: 100%; }
 
 .lens-patterns { margin-block: 1rem; overflow-wrap: anywhere; }
+.lens-check, .lens-outcomes [data-results], .lens-check [data-evidence]:not([hidden]) {
+  display: grid; min-width: 0; gap: .85rem; overflow-wrap: anywhere;
+}
+.lens-check { padding: 1rem; border: 1px solid #b9cfc1; border-radius: 1rem; margin-block: .6rem; }
+.lens-check :is(h2,p), .lens-outcomes :is(h3,p) { margin: 0; }
+.lens-choices { display: flex; gap: .5rem; flex-wrap: wrap; border: none; margin: 0; padding: 0; min-width: 0; }
+.lens-choices legend { font-weight: 700; margin-bottom: .5rem; }
+.lens-check .lens-choices label { display: flex; align-items: center; gap: .55rem; padding: .65rem .85rem; border: 1px solid #a9bdad; border-radius: .8rem; }
+.lens-choices label:has(:checked), .lens-result, .lens-counts > div { background: #e9f4eb; color: #164c36; }
+.lens-check .lens-choices input[type=radio] { min-height: 0; margin: 0; width: 1.1rem; height: 1.1rem; accent-color: #226249; }
+.lens-result, .lens-counts > div { border-radius: .7rem; padding: .75rem; }
+.lens-result a { display: block; }
+.lens-outcomes { margin-block: 1rem; }
+.lens-outcomes > summary { cursor: pointer; font-weight: 700; }
+.lens-outcomes > [data-results] { margin-block: 1rem; }
+.lens-outcomes > label[hidden] { display: none; }
+.lens-outcomes select, .lens-check select { min-width: 0; width: 100%; max-width: 100%; min-height: 44px; }
+.lens-counts { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
+.lens-counts strong { display: block; font-size: 1.45rem; }
+.lens-counts span { font-size: .9rem; }
 .lens-brief, .lens-brief [data-source], .lens-pattern-grid [data-local-request]:not([hidden]) {
   display: grid; min-width: 0; gap: .8rem; align-content: start; overflow-wrap: anywhere;
 }

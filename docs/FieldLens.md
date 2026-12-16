@@ -1,5 +1,29 @@
 # FieldLens
 
+## Phase 6 · Advisory follow-up
+
+### Farmers
+
+Open a published Phase 5 message in **Agricultural advisories**. In **FieldLens · Field check**, choose **I saw the sign**, **I did not see the sign** or **I am unsure**, then select **Save field check**. A check is optional. It records a response to this advisory without submitting a report, changing case status or sending a notification. One farmer has one response per advisory. Reopen it to see or revise the answer until the advisory closes.
+
+If you saw the sign or are unsure, you can choose an existing report. Saving a link shares your answer with the staff who have access to that case. Select **No linked report** and save to remove the link. Choosing **I did not see the sign** also removes a previous link when saved. Neither change deletes your report.
+
+If you need a new report, save your answer first and choose **Open report form**. A new form starts with the advisory's crop and municipality. A saved web draft takes priority and keeps its own values. Check the address and date, add your own observation, and use the usual Phase 1 prompts, camera tools and offline queue. Once the report has synced, return to the advisory, refresh, select its reference and save again. Linking always requires your choice. The picker includes only your submitted, non-rejected reports for the same municipality and crop, ignoring case and surrounding spaces. Submission must be at or after publication. The observation period must include or follow the Philippine publication date.
+
+### Technicians and administrators
+
+- Open **Agricultural advisories**. Technicians can expand **FieldLens · Assigned follow-ups** even without permission to publish. Only currently assigned linked cases appear. Open a reference to view the farmer's answer in the Phase 2 photo review panel. Reassignment changes who can open this context. Use the normal evidence request, photo review and verification actions.
+- Administrators can expand **FieldLens · Advisory outcomes** and choose a published advisory. The panel shows how many linked cases have a photo review and how many are resolved or closed. Staff can inspect Phase 4 area conditions for the selected municipality. Phase 3 comparisons continue to count eligible technician reviews only. A farmer response alone cannot increase a comparison or verify a finding.
+- The total number of responding farmers appears for administrators at five distinct respondents. A breakdown appears after expiry or archiving only when every nonempty answer category has at least five farmers. A withheld value is unknown to the viewer. Individual unlinked responses never appear in staff results. Linked cases are separately visible through existing case permissions. The counts describe participation and case handling. They cannot establish crop prevalence or the effect of an advisory.
+
+### Operation and verification
+
+Apply [the follow-up migration](../supabase/migrations/20261216083941_cropwatch_fieldlens_followups.sql) after Phase 5. Enable `CROPWATCH_FIELDLENS_FOLLOWUPS=1` alongside review, patterns and advisories. Leave context enabled for live area conditions. Deploy the worker with the web assets and build Android from the same revision. The flag defaults to off. A missing follow-up RPC leaves the earlier advisory board and reporting flows available. Disabling the flag hides the new data and removes the API write route after restart. It preserves existing links, cases, publications and the database grants. To block direct RPC access as well, revoke execute from authenticated on both follow-up functions.
+
+The web and mobile API prefixes share `GET /field-tools/advisories`, `GET /field-tools/advisories/:id` and `PUT /field-tools/advisories/:id/follow-up`. The write accepts an observation, optional report UUID and the last saved revision. A repeated identical request after a lost receipt returns the existing response. A conflicting edit returns HTTP 409. Refresh the check before deciding whether to overwrite a newer answer. Field checks need a connection. Offline reports retain their previous behavior.
+
+Run the full Node test suite, the browser pilots below and the Android component pilot. Before releasing, test the new Android build with a farmer and two technicians on a staging project. Exercise a report submitted offline, a change of assignment, an expired advisory and a second device editing the same answer. Avoid publishing test advisories to actual subscribers.
+
 ## Phase 5 · Reviewed local advisories
 
 ### From observations to an approved message

@@ -227,7 +227,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   const draftReturn = useRef<Screen>({ name: 'drafts' });
   const show = (next: Screen) => { setMessage(''); setScreen(next); };
   const openCase = (id: string) => {
-    caseReturn.current = ['home', 'inbox', 'map', 'drafts', 'conversation', 'analytics'].includes(screen.name) ? screen : { name: 'cases' };
+    caseReturn.current = ['home', 'inbox', 'map', 'drafts', 'conversation', 'analytics', 'advisories'].includes(screen.name) ? screen : { name: 'cases' };
     show({ name: 'case', id });
   };
   function backScreen() {
@@ -494,9 +494,13 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     await signOut();
   }
   function createDraft() {
+    startReport({}, { name:'drafts' });
+  }
+  function startReport(fields:Draft['fields'],back:Screen) {
     if (draftsLoading || draftsError) { show({ name: 'drafts' }); return; }
-    draftReturn.current = { name: 'drafts' };
+    draftReturn.current = back;
     const initial = newDraft();
+    Object.assign(initial.fields, fields);
     initial.fields.observed_on = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
     void persist(initial).then(() => show({ name: 'draft', id: initial.id })).catch(error => setMessage(errorText(error)));
   }
@@ -549,6 +553,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     {screen.name === 'advisories' && <Page>
       <Title title="Agricultural advisories" />
       {online && profile.fieldlensAdvisories ? <BulletinBoard owner={owner} role={profile.role} id={screen.id}
+        openCase={openCase} startReport={fields=>startReport(fields,screen)}
         changeId={id=>show({name:'advisories',id})} /> : <Message text={online ? 'Advisory requests are temporarily unavailable.' : 'Connect to load advisories.'} />}
     </Page>}
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&

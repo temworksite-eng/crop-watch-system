@@ -54,6 +54,10 @@ export async function readPatterns(db) {
   return mutationData(await db.rpc('cw_fieldlens_patterns')).map(namedPattern);
 }
 
+export async function followUps(db, op, a = {}) {
+  return mutationData(await db.rpc('cw_fieldlens_followups', {op,a}));
+}
+
 export async function savePlan(db, key, body) {
   const { choice, revision } = body || {};
   if (!/^[a-f0-9]{32}$/.test(key) || typeof choice !== 'string' || !Object.hasOwn(plans, choice)

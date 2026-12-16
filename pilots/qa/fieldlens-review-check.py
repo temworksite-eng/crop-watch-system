@@ -1,4 +1,4 @@
-"""Run the Phase 2–5 handoffs in a browser with a disposable shared report and synthetic API responses."""
+"""Run the Phase 2–6 handoffs in a browser with a disposable shared report and synthetic API responses."""
 import os
 from pathlib import Path
 import runpy
@@ -25,6 +25,8 @@ BOARD = '/api/field-tools/advisories'
 BRIEF = dict(id='00000000-0000-4000-8000-000000000046',area=GROUP['areaCode'],crop='Rice',sign='spots',
              earlier=GROUP['earlier'],recent=GROUP['recent'],requestedAt=STAMP,state='requested',advisoryId=None)
 STATE.update(local=False,localDraft=None,reviewer=False)
+CHECK = dict(revision=0,observation=None,report=None,closed=False,updatedAt=None,
+             reports=[dict(id=CASE,reference_number=QA['REFERENCE'],observed_on='2026-12-16')])
 
 
 def handle(route, role):
@@ -55,9 +57,25 @@ def handle(route, role):
         result=dict(items=[],permissions=[],categories=['Crop health'])
         if role!='farmer':
             result.update(permissions=[dict(scope=BRIEF['area'],profile_id=tech['id'])],fieldlens=[BRIEF] if STATE['local'] else [])
+            if CHECK['report']:
+                row=dict(id=BRIEF['advisoryId'],title=STATE['localDraft']['title'],area=BRIEF['area'],crop='Rice',
+                         publishedAt=STAMP,closed=False,cases=[dict(id=CASE,reference=QA['REFERENCE'],status=STATE['status'],reviewed=True)])
+                if role=='administrator':
+                    row.update(responses=None,breakdown=None)
+                result.update(followups=[row])
+            if role=='administrator':
+                result.update(staff=[dict(value=tech['id'],label='Test tech')])
         return route.fulfill(json=result)
     if STATE['localDraft'] and path.startswith(BOARD+'/'+BRIEF['advisoryId']):
         draft=STATE['localDraft']
+        if path.endswith('/follow-up'):
+            assert role=='farmer' and req.method=='PUT'
+            assert req.post_data_json==dict(observation='seen',report=CASE,revision=0)
+            if not STATE.get('retriedCheck'):
+                STATE['retriedCheck']=True
+                return route.fulfill(status=503,json={'error':'Retry field check'})
+            CHECK.update(observation='seen',report=CASE,revision=1,updatedAt=STAMP)
+            return route.fulfill(json=dict(followup=CHECK))
         if req.method=='POST':
             assert role=='technician' and req.post_data_json==dict(confirmed=True,revision=draft['revision'])
             if path.endswith('/review'):
@@ -70,6 +88,7 @@ def handle(route, role):
             return route.fulfill(json={'id':draft['id']})
         if role=='farmer':
             assert draft['state']=='published'
+            return route.fulfill(json=dict(item=draft,followup=CHECK))
         return route.fulfill(json={'item':dict(draft,editable=role=='technician' and not STATE['reviewer'] and draft['state']=='draft',
             reviewable=role=='technician' and STATE['reviewer'] and draft['state']=='review')})
     if path == BASE:
@@ -91,6 +110,8 @@ def handle(route, role):
             views.append(dict(ref='media/'+MEDIA, reply=True, created_at=STAMP, actionId=ACTION))
         if role != 'farmer':
             case['fieldlens'].update(views=views, review=STATE['review'])
+            if CHECK['report']:
+                case['fieldlens'].update(advisories=[dict(title=STATE['localDraft']['title'],observation='seen',publishedAt=STAMP)])
             if STATE['work']:
                 case['actions'].append(dict(id=WORK, action_type='work_request', message=STATE['work'],
                     created_at=STAMP, actor_name='Office', visibility='staff', target_id=tech['id']))
@@ -331,7 +352,56 @@ def exercise(browser):
     expect(page.locator('.lens-brief')).to_have_count(0)
     page.locator('.lens-context summary').click()
     expect(page.locator('.lens-context')).to_contain_text('Butuan')
+    check=page.locator('.lens-check')
+    expect(check.locator('[type=submit]')).to_be_disabled()
+    check.locator('[value=clear]').check()
+    expect(check.locator('[data-evidence]')).to_be_hidden()
+    check.locator('[value=seen]').check()
+    check.get_by_role('link',name='Open report form').click()
+    expect(page.locator('[name=crop]')).to_have_value('Rice')
+    expect(page.locator('[name=municipality_search]')).to_have_value('City of Butuan')
+    page.get_by_role('link',name='Return to advisory').click()
+    check.locator('[value=seen]').check()
+    check.locator('[name=report]').select_option(CASE)
+    check.locator('[type=submit]').click()
+    expect(check).to_contain_text('Retry field check')
+    expect(check.locator('[name=report]')).to_have_value(CASE)
+    check.locator('[type=submit]').click()
+    expect(check).to_contain_text('Field check saved.')
+    page.reload()
+    expect(check.locator('[value=seen]')).to_be_checked()
+    expect(check.locator('[name=report]')).to_have_value(CASE)
+    expect(check.locator('[type=submit]')).to_be_disabled()
+    if os.getenv('CROPWATCH_CHECK_CAPTURE'):
+        page.set_viewport_size({'width':430,'height':1500})
+        check.evaluate("el => el.scrollIntoView({block:'center'})")
+        check.screenshot(path=os.environ['CROPWATCH_CHECK_CAPTURE'])
+    check.get_by_role('link',name='View linked report').click()
+    expect(page.locator('#case-fieldlens')).to_have_count(0)
     page.context.close()
+    for role in ['technician','administrator']:
+        page=open_case(role,390)
+        expect(page.locator('#case-fieldlens')).to_contain_text('Farmer’s advisory response')
+        page.goto(HOST+'/advisories')
+        outcomes=page.locator('.lens-outcomes')
+        outcomes.locator(':scope > summary').click()
+        expect(outcomes).to_contain_text('Reports with photo reviews')
+        if role=='administrator':
+            expect(outcomes).to_contain_text('Withheld')
+        else:
+            expect(outcomes).not_to_contain_text('Farmers who responded')
+        for width in [1280,390,320]:
+            page.set_viewport_size({'width':width,'height':960})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), (role,width)
+        if os.getenv('CROPWATCH_OUTCOME_CAPTURE') and role=='administrator':
+            page.set_viewport_size({'width':1100,'height':1500})
+            outcomes.evaluate("el => el.scrollIntoView({block:'center'})")
+            outcomes.screenshot(path=os.environ['CROPWATCH_OUTCOME_CAPTURE'])
+        outcomes.locator('.lens-context summary').click()
+        expect(outcomes).to_contain_text('Satellite data unavailable.')
+        outcomes.locator('a[href^="/incidents/"]').click()
+        expect(page.locator('#case-fieldlens')).to_contain_text('I saw the sign')
+        page.context.close()
     assert not errors, errors
 
 
@@ -350,4 +420,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('FieldLens photo request, farmer reply, review, comparisons, follow-up, visit, local draft, review, approval and farmer view passed.')
+    print('FieldLens photo request, reply, comparison, visit, local draft, approval, farmer check, retry, case link and staff outcomes passed.')

@@ -4,6 +4,7 @@ import { loadCaraga } from './location-data.js';
 import { bindLocationPicker, locationFields } from './location-picker.js';
 import { mountCamera } from './camera.js';
 import { mountFieldLens } from './fieldlens-report.js';
+import { reportDefaults } from './fieldlens-followups.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
 import { resourceCrops } from './resource-catalog.js';
 import { newKey } from './ids.js';
@@ -70,6 +71,8 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   document.title = 'Report a suspected incident | CropWatch';
   main.innerHTML = loading('Getting the report form ready…');
   const requestedDraft = new URLSearchParams(location.search).get('draft');
+  const advisory = new URLSearchParams(location.search).get('advisory');
+  const returnLink = advisory ? `<a class="text-link" href="/advisories?id=${encodeURIComponent(advisory)}">Return to advisory</a>` : '';
   const record = requestedDraft ? 'report:' + requestedDraft : 'report';
   const key = 'cropwatch:draft:' + profile.id;
   function clearLegacy() {
@@ -137,6 +140,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       <div class="reference-slip"><span>Reference number</span><strong>${escapeHtml(report.reference_number)}</strong></div>
       <div class="button-row"><a class="button primary" href="/incidents/${encodeURIComponent(report.id)}">View report ${icon('arrow')}</a>
         <a class="button outline" href="/farmer/reports">My Reports</a>
+        ${returnLink}
         <button type="button" class="button quiet" id="another-report">Report another incident</button></div></section>`;
     main.querySelector('h1').focus();
     const another = main.querySelector('#another-report');
@@ -179,6 +183,14 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       }), loadCaraga(),
     ]);
     catalog = geography;
+    // Seed only a fresh form. A restored or queued draft always takes precedence.
+    if (!draft && advisory && !offline && navigator.onLine) {
+      const source = await api('/api/field-tools/advisories/'+encodeURIComponent(advisory), { redirectOnAuth:false }).catch(()=>null);
+      if (source?.followup?.closed === false && source.item?.state==='published') {
+        const city = catalog.municipalities.find(row=>row.code===source.item.area_code);
+        draft = { id:result?.submissionKey || newKey(), values:reportDefaults(city,source.item.crop) };
+      }
+    }
     draft ??= { id: result?.submissionKey || newKey(), values: {} };
     legacyArea = result?.barangays.find((area) => String(area.id) === draft.values.barangay_id && !draft.values.municipality_code);
   } catch (error) {
@@ -189,6 +201,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   }
 
   main.innerHTML = `<div class="work-heading"><div><a class="back-link" href="/farmer">← Dashboard</a>
+      ${returnLink}
       <p class="eyebrow">Farmer reporting</p><h1>Report a suspected incident</h1><p>Tell the agriculture office what you observed.</p></div></div>
     <div class="form-layout"><section class="panel form-panel">
       <ol class="report-steps" aria-label="Form progress"><li>1 · Crop &amp; area</li><li>2 · Observations</li><li>3 · Review</li></ol>
