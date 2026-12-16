@@ -968,3 +968,46 @@ test('Phase 11 recovery plans use one protected case history across web, mobile,
   await q('delete from auth.sessions where id=$1',[farm.session]);
   await request('farm',null,403);await request('farm',null,403,list);
 });
+
+test('FieldLens case alerts reach only opted-in Android and web sessions that still have access',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db),admin=await identity('administrator','Office');
+  const farmer=await identity('farmer','Owner'),tech=await identity('technician','Assigned technician');
+  const other=await identity('farmer','Unrelated farmer'),id=randomUUID();
+  const service=fn=>as('service_role',null,fn);
+  await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+    submission_hash,municipality_code,barangay_code,barangay_name)
+    values($1,$2,'Rice',current_date,'Not sure','Test observations','Assigned',$3,$4,'1630400000',$5,'Ampayon')`,
+    [id,farmer.id,randomUUID(),'a'.repeat(64),area]);
+  await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,tech.id,admin.id]);
+  for(const user of [farmer,tech,other]) {
+    await service(()=>q('select cw_mobile_push_register($1,$2,$3,$4,$5)',
+      [user.id,user.session,randomUUID(),'ExpoPushToken[fixture_'+user.id+']','a'.repeat(64)]));
+    await service(()=>q('select cw_web_push_register($1,$2,$3,$4,$5)',
+      [user.id,user.session,'https://example.invalid/'+user.id,'A'.repeat(87),'b'.repeat(22)]));
+  }
+  const notify=(user,type)=>q('insert into notifications(recipient_id,incident_id,title,message,event_type) values($1,$2,$3,$4,$5)',
+    [user.id,id,'Private title','Private field notes',type]);
+  await q("update account_preferences set language='ceb', case_updates=false where profile_id=$1",[farmer.id]);
+  await notify(farmer,'field_recovery');
+  await q("update account_preferences set case_updates=true where profile_id=$1",[farmer.id]);
+  await notify(other,'field_recovery');
+  await notify(tech,'field_recovery');
+  await notify(farmer,'field_recovery');
+  await notify(farmer,'field_visit');
+  await notify(farmer,'unknown_kind');
+  for (const table of ['mobile_deliveries','web_push_deliveries']) {
+    const counted=await q('select count(*)::int n from cropwatch_private.'+table);
+    assert.equal(counted.rows[0].n,3,table);
+  }
+  await q('delete from assignments where incident_id=$1',[id]);
+  for(const kind of ['mobile','web']){
+    const claimed=await service(()=>q('select * from cw_'+kind+'_push_preview_claim(10)'));
+    assert.deepEqual(claimed.rows.map(x=>x.preview_type).sort(),['field_recovery','field_visit']);
+    for (const job of claimed.rows){
+      assert.equal(job.locale,'ceb');
+      assert.ok((job.endpoint || job.push_token).includes(farmer.id));
+      assert.doesNotMatch(JSON.stringify(job),/Private/);
+    }
+  }
+});

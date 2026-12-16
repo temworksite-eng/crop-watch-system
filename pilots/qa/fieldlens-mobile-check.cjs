@@ -105,6 +105,66 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if (process.argv[2]==='--recovery-local') {
+    // Share the disposable recovery-fixture database with the browser pilot.
+    const [port,id,step]=process.argv.slice(3);
+    assert.match(port,/^\d{1,5}$/);
+    assert.match(id,/^[a-f0-9-]{36}$/);
+    assert.ok(['worse','better','finished'].includes(step));
+    modules['../../public/assets/fieldlens-investigations.js']=require('../../public/assets/fieldlens-investigations.js');
+    modules['../../public/assets/fieldlens-recovery.js']=require('../../public/assets/fieldlens-recovery.js');
+    const {RecoveryPlan}=screen('field-recovery');
+    const path='/incidents/'+id+'/recovery';
+    const api=async(owner,url,{method='GET',body}={})=>{
+      assert.equal(owner,'farmer');
+      assert.equal(url,path);
+      const response=await fetch('http://127.0.0.1:'+port+'/api/mobile'+url,{
+        method,headers:{'X-QA-Role':owner,'Content-Type':'application/json'},body:JSON.stringify(body),
+        signal:AbortSignal.timeout(10000),redirect:'error',
+      });
+      assert.equal(response.status,200);
+      const data=await response.json();
+      assert.ok(!data.baseline && !JSON.stringify(data).includes('PRIVATE CHECK'));
+      return data;
+    };
+    let pending;
+    modules['./api'].api=(...args)=>(pending=api(...args));
+    const plan=await api('farmer',path);
+    modules['./ui'].useResource=()=>({data:plan});
+    await mount(RecoveryPlan,{profile:{id:'farmer',role:'farmer'},data:{incident:{id,crop:'Rice'},actions:[]}});
+    const texts=()=>items('text').flatMap(x=>x.children).join(' ');
+    assert.ok(!button('Withdraw plan') && !button('Before sharing a task · Staff only'));
+    if(step==='finished'){
+      assert.equal(plan.state,'finished');
+      assert.match(texts(),/Reviewed with the farmer during the visit/);
+      assert.ok(!button('Send field update'));
+      await press('Earlier shared entries (4)');
+      assert.match(texts(),/More leaves have spots/);
+    } else {
+      const first=step==='worse',affected=first?'8':'3';
+      assert.match(texts(),first?/Count the same plants/:/Count those same plants again/);
+      const change=(label,value)=>act(()=>find('field',label).onChangeText(value));
+      await press('Send field update');
+      await select('What changed since the last check?',step);
+      await change('What did you notice?',first?'More leaves have spots.':'Fewer plants have new spots.');
+      await change('Plants inspected','25');
+      await change('Plants affected',affected);
+      await press('Review and share');
+      await act(async()=>{
+        button('Send field update').onPress();
+        assert.ok(pending);
+        await pending;
+      });
+      assert.ok(texts().includes(affected+' / 25'));
+      if(!first) assert.match(texts(),/Previous farmer sample/);
+      const current=await api('farmer',path);
+      assert.equal(current.revision,plan.revision+1);
+      assert.equal(current.items[0].change,step);
+    }
+    await unmount();
+    console.log('Android farmer screen and mobile API passed:',step);
+    return;
+  }
   {
     const guide=modules['../assets/content.json'].resources.find(row=>row.slug==='corn-fall-armyworm');
     await mount(ContentPage,{type:'resources',online:false});

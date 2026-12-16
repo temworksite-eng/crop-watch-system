@@ -25,6 +25,13 @@ begin
   perform public.cw_case_action(admin,report,gen_random_uuid(),repeat('b',64),'review',null,null,null,null,'{}'::uuid[]);
   perform public.cw_case_action(admin,report,gen_random_uuid(),repeat('c',64),'assign',tech,null,null,null,'{}'::uuid[]);
   perform public.cw_case_action(tech,report,gen_random_uuid(),repeat('d',64),'investigate',null,null,null,null,'{}'::uuid[]);
+  -- Isolated placeholder registrations never leave this transaction. Do not claim live jobs.
+  foreach person in array array[farmer,tech,outsider] loop
+    perform public.cw_mobile_push_register(person,case person when farmer then fs when tech then ts else osid end,
+      gen_random_uuid(),'ExpoPushToken[fixture_'||gen_random_uuid()::text||']',repeat('a',64));
+    perform public.cw_web_push_register(person,case person when farmer then fs when tech then ts else osid end,
+      'https://example.invalid/'||gen_random_uuid()::text,repeat('A',87),repeat('b',22));
+  end loop;
   initial:=public.cw_fieldlens_recovery(tech,ts,report,null);
   perform public.cw_fieldlens_investigations(tech,ts,report,jsonb_build_object(
     'assignment',initial->>'assignment','day',initial->>'today','sign','spots','extent','patch','evidence','consistent',
@@ -64,9 +71,18 @@ begin
     or details#>>'{items,1,affected}' is distinct from '3' or details#>>'{items,3,affected}' is distinct from '8'
     then raise exception 'Incomplete history'; end if;
   reset role;
+  if (select count(*) from cropwatch_private.mobile_deliveries d join public.notifications n on n.id=d.notification_id
+      where n.incident_id=report and n.event_type='field_recovery')<>5 then raise exception 'Incorrect Android push count'; end if;
+  if (select count(*) from cropwatch_private.web_push_deliveries d join public.notifications n on n.id=d.notification_id
+      where n.incident_id=report and n.event_type='field_recovery')<>5 then raise exception 'Incorrect browser push count'; end if;
+  if exists(select 1 from public.notifications n where n.incident_id=report and n.event_type='field_recovery' and
+      (not exists(select from cropwatch_private.mobile_deliveries d join cropwatch_private.mobile_devices m on m.id=d.device_id
+          where d.notification_id=n.id and m.profile_id=n.recipient_id)
+      or not exists(select from cropwatch_private.web_push_deliveries d join cropwatch_private.web_push_subscriptions s on s.id=d.subscription_id
+          where d.notification_id=n.id and s.profile_id=n.recipient_id))) then raise exception 'Wrong push recipient'; end if;
   if (select status from public.incidents where id=report) is distinct from 'Under Investigation' then raise exception 'Case changed'; end if;
   if (select count(*) from public.notifications where incident_id=report and event_type='field_recovery')<>5 then raise exception 'Incorrect notices'; end if;
 end;
 $qa$;
 rollback;
-select 'Field check, two tasks, two updates, privacy, urgent queue, retries, stale edits, notices and completion passed. Rolled back.' as verification;
+select 'Field check, two tasks, two updates, privacy, urgent queue, retries, stale edits, notices, Android and browser queues and completion passed. Rolled back.' as verification;

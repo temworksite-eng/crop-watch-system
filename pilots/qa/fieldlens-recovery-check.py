@@ -30,6 +30,11 @@ def exercise(browser,host):
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(host+url)
         return page
+    def android(step):
+        subprocess.run(['node','pilots/qa/fieldlens-mobile-check.cjs','--recovery-local',
+                        str(urlsplit(host).port),qa['CASE'],step],cwd=qa['APP'],check=True,timeout=30)
+        if step!='finished':
+            fp.locator('[data-recovery=reload]').click()
     def save(page):
         page.locator('#case-recovery [type=submit]').click()
         page.locator('dialog [value=confirm]').click()
@@ -71,19 +76,22 @@ def exercise(browser,host):
     expect(fp).not_to_contain_text('PRIVATE CHECK')
     expect(fp.locator('.recovery-context')).to_have_count(0)
     expect(fp.locator('[data-recovery=share]')).to_have_count(0)
-    fp.locator('[data-recovery=update]').click()
-    fp.locator('[name=change]').select_option('worse')
-    fp.locator('[name=inspected]').fill('25')
-    fp.locator('[name=affected]').fill('26')
-    fp.locator('textarea').fill('More leaves have spots.')
-    fp.locator('[type=submit]').click()
-    expect(fp.locator('[role=alert]')).to_be_visible()
-    fp.locator('[name=affected]').fill('8')
-    expect(fp.locator('[role=alert]')).to_be_hidden()
-    fits(farmer)
-    if os.getenv('CROPWATCH_RECOVERY_CAPTURE'):
-        fp.screenshot(path=os.environ['CROPWATCH_RECOVERY_CAPTURE'])
-    save(farmer)
+    if os.getenv('CROPWATCH_RECOVERY_ANDROID')=='1':
+        android('worse')
+    else:
+        fp.locator('[data-recovery=update]').click()
+        fp.locator('[name=change]').select_option('worse')
+        fp.locator('[name=inspected]').fill('25')
+        fp.locator('[name=affected]').fill('26')
+        fp.locator('textarea').fill('More leaves have spots.')
+        fp.locator('[type=submit]').click()
+        expect(fp.locator('[role=alert]')).to_be_visible()
+        fp.locator('[name=affected]').fill('8')
+        expect(fp.locator('[role=alert]')).to_be_hidden()
+        fits(farmer)
+        if os.getenv('CROPWATCH_RECOVERY_CAPTURE'):
+            fp.screenshot(path=os.environ['CROPWATCH_RECOVERY_CAPTURE'])
+        save(farmer)
     expect(fp).to_contain_text('8 / 25 (32.0%)')
     root.locator('[data-recovery=withdraw]').click()
     root.locator('textarea').fill('This is a stale change.')
@@ -104,12 +112,15 @@ def exercise(browser,host):
     save(technician)
     expect(root).to_contain_text('Waiting for farmer update')
     fp.locator('[data-recovery=reload]').click()
-    fp.locator('[data-recovery=update]').click()
-    fp.locator('[name=change]').select_option('better')
-    fp.locator('[name=inspected]').fill('25')
-    fp.locator('[name=affected]').fill('3')
-    fp.locator('textarea').fill('Fewer plants have new spots.')
-    save(farmer)
+    if os.getenv('CROPWATCH_RECOVERY_ANDROID')=='1':
+        android('better')
+    else:
+        fp.locator('[data-recovery=update]').click()
+        fp.locator('[name=change]').select_option('better')
+        fp.locator('[name=inspected]').fill('25')
+        fp.locator('[name=affected]').fill('3')
+        fp.locator('textarea').fill('Fewer plants have new spots.')
+        save(farmer)
     expect(fp).to_contain_text('3 / 25 (12.0%)')
     expect(fp).to_contain_text('Previous farmer sample')
     root.locator('[data-recovery=reload]').click()
@@ -126,6 +137,8 @@ def exercise(browser,host):
     save(technician)
     expect(technician.locator('.mobile-work-actions')).to_be_visible()
     expect(root).to_contain_text('Plan completed')
+    if os.getenv('CROPWATCH_RECOVERY_ANDROID')=='1':
+        android('finished')
     fp.locator('[data-recovery=reload]').click()
     expect(fp).to_contain_text('Reviewed with the farmer during the visit.')
     fp.locator('details').filter(has_text='Earlier shared entries').locator('summary').click()

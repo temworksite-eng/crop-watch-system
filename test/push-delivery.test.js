@@ -12,7 +12,7 @@ const secrets = { CROPWATCH_DB_SECRET_KEY: 'fictional-db', EXPO_PUSH_ACCESS_TOKE
 const jobs = Array.from({ length: 10 }, (_, i) => ({ notification_id: 'notice-' + i, device_id: 'device-' + i,
   lease: 'lease-' + i, push_token: 'ExpoPushToken[fixture-' + i + ']', attempts: i === 4 ? 10 : 1,
   ticket: i >= 6 ? 'receipt-' + i : null, locale: 'ceb',
-  preview_type: i === 0 ? 'case_assigned' : '__proto__', message: 'private report content' }));
+  preview_type: ['case_assigned', '__proto__', 'field_recovery', 'field_visit'][i] ?? '__proto__', message: 'private report content' }));
 const good = { send: [{ status: 'ok', id: 'new-ticket' }, { status: 'ok' },
   { status: 'error', details: { error: 'DeviceNotRegistered' } },
   { status: 'error', details: { error: 'MessageTooBig' } }, { status: 'error' }, null],
@@ -95,6 +95,8 @@ for (const [name, results, work, outcomes] of [
         data: { notificationId: work[0].notification_id }, channelId: 'case-updates', priority: 'high', ttl: 3600,
         collapseId: work[0].notification_id, tag: work[0].notification_id });
       assert.equal(payload[1].body, 'Open CropWatch to see an update.');
+      assert.equal(payload[2].body, 'Gi-update ang plano sa pagbangon');
+      assert.equal(payload[3].body, 'Balita sa pagbisita sa uma');
       assert.deepEqual(node.requests[1][1].ids, work.slice(6).map(job => job.ticket));
     }
   });
