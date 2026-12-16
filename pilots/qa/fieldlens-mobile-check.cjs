@@ -138,6 +138,11 @@ async function exercise() {
       assert.equal(plan.state,'finished');
       assert.match(texts(),/Reviewed with the farmer during the visit/);
       assert.ok(!button('Send field update'));
+      await press('Recovery summary');
+      assert.match(texts(),/The technician completed this plan/);
+      assert.match(texts(),/-5 \/ 25/);
+      assert.match(texts(),/8 \/ 25/);
+      assert.doesNotMatch(texts(),/PRIVATE CHECK/);
       await press('Earlier shared entries (4)');
       assert.match(texts(),/More leaves have spots/);
     } else {
@@ -157,6 +162,8 @@ async function exercise() {
       });
       assert.ok(texts().includes(affected+' / 25'));
       if(!first) assert.match(texts(),/Previous farmer sample/);
+      await press('Recovery summary');
+      assert.match(texts(),first?/should review this update promptly/:/-5 \/ 25/);
       const current=await api('farmer',path);
       assert.equal(current.revision,plan.revision+1);
       assert.equal(current.items[0].change,step);

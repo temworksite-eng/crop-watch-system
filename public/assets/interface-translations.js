@@ -1,5 +1,18 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Recovery summary", "Buod ng pagbangon", "Katingbanan sa pagbangon"],
+  ["Farmer updates", "Mga balita mula sa magsasaka", "Mga balita gikan sa mag-uuma"],
+  ["Latest five updates", "Limang pinakahuling balita", "Lima ka pinakabag-ong balita"],
+  ["Change in the last two counts", "Pagbabago sa huling dalawang bilang", "Kausaban sa kataposang duha ka ihap"],
+  ["No sample count", "Walang bilang ng sampol", "Walay ihap sa sampol"],
+  ["Compare counts only if you checked the same plants in the same way.", "Ihambing lang ang bilang kung parehong mga halaman ang sinuri sa parehong paraan.", "Itandi lang ang ihap kon mao ra ang mga tanom nga gisusi sa samang paagi."],
+  ["The sample sizes differ. Review each count separately.", "Magkaiba ang laki ng mga sampol. Suriin ang bawat bilang nang hiwalay.", "Lahi ang gidak-on sa mga sampol. Susihon ang matag ihap nga bulag."],
+  ["The farmer can send the first update after checking the plants.", "Maaaring magpadala ang magsasaka ng unang balita matapos suriin ang mga halaman.", "Makapadala ang mag-uuma sa unang balita human masusi ang mga tanom."],
+  ["The farmer checks the plants and sends an update.", "Susuriin ng magsasaka ang mga halaman at magpapadala ng balita.", "Susihon sa mag-uuma ang mga tanom ug magpadala og balita."],
+  ["The technician reviews the update and decides whether another check is needed.", "Susuriin ng tekniko ang balita at magpapasya kung kailangan pang magsuri muli.", "Susihon sa teknisyan ang balita ug modesisyon kon gikinahanglan pa ang laing pagsusi."],
+  ["The technician should review this update promptly. Contact the agriculture office for urgent help.", "Dapat itong suriin agad ng tekniko. Makipag-ugnayan sa tanggapan ng agrikultura para sa agarang tulong.", "Angay kining susihon dayon sa teknisyan. Kontaka ang opisina sa agrikultura alang sa dinaliang tabang."],
+  ["The technician completed this plan. The report status is separate.", "Tinapos ng tekniko ang planong ito. Hiwalay ang katayuan ng ulat.", "Gihuman sa teknisyan kini nga plano. Lahi ang kahimtang sa taho."],
+  ["This task was withdrawn. No farmer update is due.", "Binawi ang gawaing ito. Walang kailangang ipadala ang magsasaka.", "Gibawi kini nga buluhaton. Walay kinahanglang ipadala ang mag-uuma."],
   ["Share task", "Ibahagi ang gawain", "Ipaambit ang buluhaton"],
   ["Send field update", "Ipadala ang balita sa bukid", "Ipadala ang balita sa uma"],
   ["Complete plan", "Tapusin ang plano", "Humanon ang plano"],

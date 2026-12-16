@@ -1,5 +1,16 @@
 # FieldLens
 
+## Phase 12 · Recovery summary
+
+CropWatch 2.1.22 and Android Build 37 add **Recovery summary** to the Phase 11 plan. Open **My reports**, **Assignments** or **Case records**, choose a report and expand the summary. The same information is available in English, Filipino and Cebuano.
+
+- **Next step** identifies who needs to act and shows the due date while the farmer owes an update. A request for help or worsening conditions calls for prompt review. Closing a plan leaves the case status unchanged.
+- **Farmer updates** shows the total in the current plan and its five most recent observations, oldest first. Each bar represents the fraction affected in that sample, from zero to 100%. An omitted count is labeled. Zero is a valid count. Earlier shared entries remain in the full history.
+- **Change in the last two counts** appears only when the two latest updates answer count tasks with equal sample sizes. For example, 8 affected out of 25 followed by 3 out of 25 produces −5 out of 25. Compare only observations of the same plants made the same way. Counts cannot confirm recovery or identify a cause.
+- Finishing, withdrawing or changing the assignment separates plans. A finished or withdrawn plan can still be reviewed on the same assignment. A new task after closure starts a fresh summary. The summary excludes private checks, contact details and free-text instructions.
+
+This is a read-only view of the existing authorized Phase 11 response. It requires no new migration, flag, permission or notification. Keep the existing recovery prerequisites enabled. Deploy the web assets and service worker together. Build 36 retains the original plan screens. The Phase 11 browser and Android pilots below now also check the summary, samples, translations and completion.
+
 ## Phase 11 · Field action plans and recovery tracking
 
 CropWatch 2.1.21, Android Build 36, includes Phase 11. It builds on Phase 10 at `6233af7` (2.1.20, Build 35).

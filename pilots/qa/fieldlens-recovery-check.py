@@ -99,6 +99,9 @@ def exercise(browser,host):
     expect(root).to_contain_text('The plan or assignment changed')
     root.locator('[data-recovery=reload]').click()
     expect(root).to_contain_text('Looks worse')
+    root.locator('.recovery-summary > summary').click()
+    expect(root.locator('.recovery-summary')).to_contain_text('should review this update promptly')
+    expect(root.locator('.recovery-summary')).not_to_contain_text('PRIVATE CHECK')
     admin=open_page('administrator',1280,'/administrator/reports')
     aq=admin.locator('#recovery-queue')
     aq.locator('summary').click()
@@ -107,6 +110,7 @@ def exercise(browser,host):
     expect(admin.locator('#case-recovery')).to_contain_text('More leaves have spots.')
     expect(admin.locator('#case-recovery [data-plan-buttons] button')).to_have_count(0)
     root.locator('[data-recovery=share]').click()
+    root.locator('[name=task]').select_option('count')
     root.locator('[name=due]').select_option(index=3)
     root.locator('textarea').fill('Count those same plants again tomorrow.')
     save(technician)
@@ -141,6 +145,17 @@ def exercise(browser,host):
         android('finished')
     fp.locator('[data-recovery=reload]').click()
     expect(fp).to_contain_text('Reviewed with the farmer during the visit.')
+    summary=fp.locator('.recovery-summary')
+    summary.locator('summary').click()
+    expect(summary).to_contain_text('The technician completed this plan')
+    expect(summary.locator('.recovery-delta')).to_contain_text('-5 / 25')
+    expect(summary.locator('meter')).to_have_count(2)
+    assert summary.locator('meter').evaluate_all('bars=>bars.map(bar=>bar.value)')==[32,12]
+    expect(summary).not_to_contain_text('More leaves have spots.')
+    fits(farmer)
+    if os.getenv('CROPWATCH_SUMMARY_CAPTURE'):
+        summary.evaluate("el=>el.scrollIntoView({block:'start',behavior:'instant'})")
+        summary.screenshot(path=os.environ['CROPWATCH_SUMMARY_CAPTURE'])
     fp.locator('details').filter(has_text='Earlier shared entries').locator('summary').click()
     expect(fp).to_contain_text('More leaves have spots.')
     fits(farmer)
@@ -148,6 +163,7 @@ def exercise(browser,host):
     for language,title in [('fil','Plano sa pagbangon ng pananim'),('ceb','Plano sa pagbangon sa tanom')]:
         switch(farmer,language)
         expect(fp.locator('h2')).to_contain_text(title)
+        expect(fp.locator('.recovery-summary summary')).to_contain_text('Buod ng pagbangon' if language=='fil' else 'Katingbanan sa pagbangon')
         expect(fp).to_contain_text('Fewer plants have new spots.')
         fits(farmer)
     assert not errors,errors

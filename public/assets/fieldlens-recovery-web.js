@@ -5,7 +5,7 @@ import { guideSlug, reportedAnswer } from './fieldlens.js';
 import { fieldGuide } from './fieldlens-report.js';
 import { signs } from './fieldlens-review.js';
 import { actions, entries, filters, latestBaseline, recoveryCheck, planCopy as c, planHighlights, progress, recovery as r, recoveryBody,
-  recoveryControls, recoveryDates, recoverySample, sampleInput, states, suggestTask, tasks } from './fieldlens-recovery.js';
+  recoveryControls, recoveryDates, recoverySample, recoverySummary, summaryCopy as h, sampleInput, states, suggestTask, tasks } from './fieldlens-recovery.js';
 
 const label=key=>safe(tr(key));
 const button=(key,caption,style='outline')=>
@@ -19,6 +19,29 @@ const entry=row=>`<article class="recovery-entry"><strong>${label(entries[row.ac
   ${row.action==='share'?`<p>${label(tasks[row.task])} · ${label(r.due)} ${dateMarkup(row.due)}</p>`:''}
   ${row.change?`<p><b>${label(progress[row.change])}</b></p>`:''}
   <p class="long-text" data-user-content>${safe(row.message)}</p>${sample(row)}</article>`;
+
+function summary(plan) {
+  const model=recoverySummary(plan);
+  if(!model) return '';
+  const {count,next,due,rows,delta,different}=model;
+  return `<details class="recovery-summary">
+    <summary>${label(h.title)}</summary>
+    <div class="recovery-next">
+      <strong>${label('Next step')}</strong><p>${label(next)}</p>
+      ${due?`<b>${label(r.due)} · ${dateMarkup(due)}</b>`:''}
+    </div>
+    <h3>${label(h.updates)} · ${count}</h3>
+    ${count>rows.length?`<small>${label(h.latest)}</small>`:''}
+    ${rows.length?`<ol>${rows.map(row=>`<li>
+      <div><b>${label(progress[row.change])}</b><small>${dateMarkup(row.recorded,true)}</small></div>
+      ${row.sample?`<div>${label(f.ratio)} <strong>${safe(row.sample)}</strong></div>
+        <meter aria-hidden="true" min="0" max="100" value="${row.percent}"></meter>`:`<small>${label(h.missing)}</small>`}
+    </li>`).join('')}</ol>`:''}
+    ${delta?`<p class="recovery-delta">${label(h.affected)} <b>${safe(delta)}</b></p>`:''}
+    ${different?`<p>${label(h.different)}</p>`:''}
+    ${rows.length>1?`<p class="hint">${label(h.caution)}</p>`:''}
+  </details>`;
+}
 
 function context(plan,data,owner,match) {
   const check=plan.baseline;
@@ -95,6 +118,7 @@ export function mountRecovery(root,data,profile) {
       ${previous?`<p>${label(c.previous)} · ${dateMarkup(previous.recorded)} · ${recoverySample(previous)}</p>
         <small>${label(f.sampleHelp)}</small>`:''}
       ${latest?.change?`<small>${label(c.hint)}</small>`:''}
+      ${summary(plan)}
       ${plan.active && profile.role==='technician'?'<div data-plan-context></div>':''}
       ${controls.finish?`<p class="hint">${label(caption)}</p>`:''}
       <div data-plan-guide>${guide(plan)}</div>

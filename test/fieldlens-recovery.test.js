@@ -86,3 +86,43 @@ test('Recovery copy and private notification previews match across both apps in 
   }
   for(const lang of ['en','fil','ceb']) assert.equal(pushPreview('field_recovery',lang),tr('Recovery plan updated',lang));
 });
+
+test('Recovery summary stays within one plan and excludes staff and personal fields',()=>{
+  const update=(revision,affected=8,extra={})=>({action:'update',task:'count',current:true,revision,
+    recorded:'2026-12-16',change:'same',inspected:25,affected,message:'PRIVATE',actor:'PRIVATE',...extra});
+  const plan={state:'finished',baseline:{notes:'PRIVATE'},items:[
+    {current:true,action:'finish',message:'PRIVATE'},update(4,3),{current:true,action:'share'},update(2)]};
+  const summary=shared.recoverySummary(plan);
+  assert.deepEqual(summary.rows.map(row=>row.sample),['8 / 25 (32.0%)','3 / 25 (12.0%)']);
+  assert.equal(summary.delta,'-5 / 25');
+  assert.equal(summary.next,shared.summaryCopy.finished);
+  assert.doesNotMatch(JSON.stringify(summary),/PRIVATE/);
+  for(const boundary of [{action:'finish',current:true},{action:'withdraw',current:true},{action:'share',current:false}]){
+    const {count,delta}=shared.recoverySummary({...plan,items:[...plan.items,boundary,update(1,0)]});
+    assert.equal(count,2);
+    assert.equal(delta,'-5 / 25');
+  }
+  for (const items of [[],[update(1,3,{current:false})]]) assert.equal(shared.recoverySummary({...plan,items}),null);
+  assert.equal(shared.recoverySummary({...plan,state:'inactive'}),null);
+  const many=shared.recoverySummary({...plan,items:Array.from({length:9},(_,n)=>update(9-n))});
+  assert.equal(many.count,9);
+  assert.deepEqual(many.rows.map(r=>r.revision),[5,6,7,8,9]);
+});
+
+test('Recovery summary handles urgency, zero, missing and mismatched samples without inferring recovery',()=>{
+  const {recoverySummary,summaryCopy}=shared;
+  const older={current:true,task:'count',action:'update',change:'same',inspected:25,affected:0};
+  const next=extra=>recoverySummary({state:'review',items:[{...older,...extra},older]});
+  assert.equal(next({}).delta,'0 / 25');
+  assert.equal(next({affected:7}).delta,'+7 / 25');
+  assert.equal(next({inspected:35}).different,true);
+  assert.equal(next({task:'compare'}).delta,'');
+  for(const inspected of [35,null,0,10001]) assert.equal(next({inspected}).delta,'');
+  for(const affected of [-1,26,null,1.5]) assert.equal(next({affected}).rows.at(-1).sample,'');
+  for(const change of ['help','worse']) assert.equal(next({change}).next,summaryCopy.urgent);
+  assert.equal(next({change:'better'}).next,summaryCopy.review);
+  const waiting={state:'waiting',due:'2027-03-01',items:[{current:true,action:'share'}]};
+  assert.equal(recoverySummary(waiting).next,summaryCopy.first);
+  assert.equal(recoverySummary(waiting).due,waiting.due);
+  assert.equal(recoverySummary({...waiting,state:'withdrawn'}).due,null);
+});

@@ -4,7 +4,7 @@ import { fieldBrief, fieldCopy as f, investigation } from '../../public/assets/f
 import { guideSlug, reportedAnswer } from '../../public/assets/fieldlens.js';
 import { signs } from '../../public/assets/fieldlens-review.js';
 import { actions, entries, filters, latestBaseline, type recoveryCheck, planCopy as c, planHighlights, progress, recovery as r,
-  recoveryBody, recoveryControls, recoveryDates, recoverySample, sampleInput, states, suggestTask,
+  recoveryBody, recoveryControls, recoveryDates, recoverySample, recoverySummary, summaryCopy as h, sampleInput, states, suggestTask,
   tasks } from '../../public/assets/fieldlens-recovery.js';
 import { api } from './api';
 import { CopyLanguage, useCopy, useDates } from './copy';
@@ -32,6 +32,37 @@ type Queue={total:number;items:{id:string;ref:string;crop:string;state:State;pro
   counts:Record<string,number>};
 const options=(values:Record<string,string>)=>Object.entries(values).map(([value,label])=>({value,label}));
 const panel={gap:6,padding:12,borderRadius:12,backgroundColor:colors.sage};
+
+function RecoverySummary({plan}:{plan:Plan}) {
+  const t=useCopy(),date=useDates();
+  const [expanded,setExpanded]=useState(false);
+  const model=recoverySummary(plan);
+  if(!model) return null;
+  const {count,next,due,rows,delta,different}=model;
+  return <View style={{gap:8}}>
+    <Button label={h.title} tone="secondary" selected={expanded} onPress={()=>setExpanded(!expanded)} />
+    {expanded && <View style={{...panel,gap:12}}>
+      <View style={{gap:4}}>
+        <Text style={s.label}>{t('Next step')}</Text>
+        <Text style={s.text}>{t(next)}</Text>
+        {due && <Text style={s.label}>{t(r.due)} · {date(due)}</Text>}
+      </View>
+      <Text style={s.label}>{t(h.updates)} · {count}</Text>
+      {count>rows.length && <Text style={s.muted}>{t(h.latest)}</Text>}
+      {rows.map(row=><View key={row.revision} style={{padding:10,borderRadius:10,backgroundColor:colors.white,gap:5}}>
+        <Text style={s.label}>{t(progress[row.change as Update])}</Text>
+        <Text style={s.muted}>{date(row.recorded,'both')}</Text>
+        {row.sample?<><Text style={s.text}>{t(f.ratio)} · {row.sample}</Text>
+          <View accessible={false} style={{height:7,borderRadius:4,backgroundColor:colors.line,overflow:'hidden'}}>
+            <View style={{height:7,width:`${row.percent}%`,backgroundColor:colors.pine}} />
+          </View></>:<Text style={s.muted}>{t(h.missing)}</Text>}
+      </View>)}
+      {!!delta && <Text style={s.label}>{t(h.affected)} · {delta}</Text>}
+      {different && <Text style={s.text}>{t(h.different)}</Text>}
+      {rows.length>1 && <Text style={s.muted}>{t(h.caution)}</Text>}
+    </View>}
+  </View>;
+}
 
 function SharedEntry({row}:{row:Entry}) {
   const t=useCopy(),date=useDates();
@@ -99,6 +130,7 @@ function RecoveryDetail(props:Props & {initial:Plan;path:string;refresh:()=>void
       <Text style={s.muted}>{t(f.sampleHelp)}</Text>
     </>}
     {latest?.change && <Text style={s.muted}>{t(c.hint)}</Text>}
+    <RecoverySummary plan={plan} />
     {profile.role==='technician' && plan.active && <StaffContext {...props} plan={plan} />}
     {controls.finish && <Text style={s.muted}>{t(r.next)}</Text>}
     <FieldGuide slug={slug} key={slug} />
