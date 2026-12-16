@@ -1,6 +1,8 @@
 import { tr } from './i18n.js';
+import { checkPhoto } from './fieldlens-report.js';
 
 export function mountCamera(button, add, fallback) {
+  let dismiss;
   button.addEventListener('click', async () => {
     const dialog = document.createElement('dialog');
     dialog.className = 'app-dialog camera-capture';
@@ -16,9 +18,15 @@ export function mountCamera(button, add, fallback) {
           <option value="scale">${tr('Size reference')}</option>
         </select><p class="hint" data-subject-tip></p>
       </div>
-      <div class="camera-viewport" hidden><video autoplay muted playsinline aria-hidden="true"></video></div>
+      <details data-guide>
+        <summary>${tr('FieldLens · AR framing')}</summary>
+        <p class="hint">${tr('Place marker 23 to the left of the subject at the same depth. The grid guides framing only. You can take a photo without a marker.')}</p>
+        <a class="text-link" href="/assets/fieldlens-marker.svg" download="CropWatch-Marker-23.svg">${tr('Download marker 23')}</a>
+        <p class="hint" role="status" data-tracking></p>
+      </details>
+      <div class="camera-viewport" hidden><video autoplay muted playsinline aria-hidden="true"></video><canvas aria-hidden="true"></canvas></div>
       <img data-photo alt="${tr('Captured crop photo')}" hidden>
-      <p role="status" aria-live="polite">${tr('Opening camera…')}</p>
+      <p role="status" data-camera-status aria-live="polite">${tr('Opening camera…')}</p>
       <div class="button-row">
         <button class="button primary" data-capture disabled>${tr('Take photo')}</button>
         <button class="button outline" data-retry-camera type="button" hidden>${tr('Try camera again')}</button>
@@ -31,7 +39,32 @@ export function mountCamera(button, add, fallback) {
     const video = dialog.querySelector('video'), viewport = dialog.querySelector('.camera-viewport');
     const capture = dialog.querySelector('[data-capture]'), keep = dialog.querySelector('[data-keep]');
     const retake = dialog.querySelector('[data-retake]'), photo = dialog.querySelector('[data-photo]');
-    const status = dialog.querySelector('[role=status]');
+    const status = dialog.querySelector('[data-camera-status]');
+    const guide = dialog.querySelector('[data-guide]');
+    const tracking = dialog.querySelector('[data-tracking]');
+    let stopGuide, revision = 0;
+    function clearGuide() {
+      revision++;
+      stopGuide?.();
+      stopGuide = undefined;
+      tracking.textContent = '';
+    }
+    async function updateGuide() {
+      clearGuide();
+      if (!guide.open || viewport.hidden || closed) return;
+      const current = revision;
+      const messages = { aligned: 'Marker aligned.', searching: 'Fit one marker and the grid in view.',
+        unavailable: 'Guide unavailable. You can still take a photo.' };
+      function describe(state) {
+        const text = tr(messages[state]);
+        if (tracking.textContent !== text) tracking.textContent = text;
+      }
+      try {
+        const { trackMarker } = await import('./fieldlens-ar.js');
+        if (current === revision) stopGuide = trackMarker(video, viewport.querySelector('canvas'), describe);
+      } catch { if (current === revision) describe('unavailable'); }
+    }
+    guide.addEventListener('toggle', updateGuide);
     const retry = dialog.querySelector('[data-retry-camera]');
     const subject = dialog.querySelector('#camera-subject'), tip = dialog.querySelector('[data-subject-tip]');
     let stream, photoFile, photoUrl, closed = false;
@@ -49,8 +82,9 @@ export function mountCamera(button, add, fallback) {
     showTip();
 
     function say(text) { if (status.textContent !== text) status.textContent = text; }
-    function stop() { stream?.getTracks().forEach(track => track.stop()); video.srcObject = null; }
+    function stop() { clearGuide(); stream?.getTracks().forEach(track => track.stop()); video.srcObject = null; }
     function close() { if (dialog.open) dialog.close(); }
+    dismiss = close;
     function onHidden() { if (document.hidden) close(); }
     function clearPhoto() {
       if (photoUrl) URL.revokeObjectURL(photoUrl);
@@ -76,9 +110,9 @@ export function mountCamera(button, add, fallback) {
         if (!blob) { say(tr('Could not keep this photo. Try again or choose a file.')); capture.disabled = false; return; }
         photoFile = new File([blob], 'Crop photo ' + Date.now() + '.jpg', { type: 'image/jpeg' });
         photoUrl = URL.createObjectURL(photoFile); photo.src = photoUrl;
-        video.pause(); viewport.hidden = true; photo.hidden = false;
+        clearGuide(); video.pause(); viewport.hidden = true; photo.hidden = false; guide.hidden = true;
         capture.hidden = true; keep.hidden = false; retake.hidden = false;
-        say(tr('Check the photo for clear symptoms.'));
+        say(checkPhoto(output) || tr('Check the photo for clear symptoms.'));
         keep.focus();
       }, 'image/jpeg', 0.91);
     };
@@ -90,7 +124,8 @@ export function mountCamera(button, add, fallback) {
     };
     retake.onclick = () => {
       clearPhoto(); photo.hidden = true; viewport.hidden = false; keep.hidden = true; retake.hidden = true;
-      capture.hidden = false; capture.disabled = false; void video.play().catch(close); capture.focus();
+      guide.hidden = false;
+      capture.hidden = false; capture.disabled = false; void video.play().then(updateGuide).catch(close); capture.focus();
     };
     dialog.showModal();
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
@@ -108,6 +143,7 @@ export function mountCamera(button, add, fallback) {
         await video.play();
         if (closed) return;
         viewport.hidden = false; capture.disabled = false;
+        void updateGuide();
         say(tr('Ready to take a photo.'));
       } catch {
         stop();
@@ -117,4 +153,5 @@ export function mountCamera(button, add, fallback) {
     retry.onclick = () => { void start(); };
     await start();
   });
+  return () => dismiss?.();
 }

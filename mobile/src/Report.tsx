@@ -6,6 +6,7 @@ import { barangayNameRequired, barangayVerificationNote, inspectBarangay } from 
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
 import { useDates, useCopy } from './copy';
 import { VoiceNote } from './VoiceNote';
+import { FieldLens } from './FieldLens';
 import { Files } from './Files';
 import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, errorText, s } from './ui';
 
@@ -192,9 +193,10 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
             <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
             <Message text={verificationNote} />
             <VoiceNote description={fields.description || ''} change={set('description')} />
+            <FieldLens description={fields.description || ''} change={set('description')} />
           </>}
           {step === 1 && <>
-            <Files owner={owner} files={draft.files} change={changeFiles} disabled={working} onBusyChange={setPreparingFile} />
+            <Files owner={owner} files={draft.files} change={changeFiles} fieldLens disabled={working} onBusyChange={setPreparingFile} />
           </>}
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {dateText(fields.observed_on)}</Text>

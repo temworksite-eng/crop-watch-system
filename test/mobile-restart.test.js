@@ -30,7 +30,7 @@ function openDevice(root, upload) {
     create() { writeFileSync(this.uri, '', { flag: 'wx' }); }
     delete() { rmSync(this.uri); }
     bytes() { return readFile(this.uri); }
-    write(bytes) { return writeFile(this.uri, bytes); }
+    write(bytes, options) { return writeFile(this.uri, bytes, options); }
     async move(destination) { await rename(this.uri, destination.uri); this.uri = destination.uri; }
     createUploadTask(_url, options) {
       return { uploadAsync: async () => upload(await this.bytes(), options.parameters.scope_key) };
@@ -39,7 +39,7 @@ function openDevice(root, upload) {
   const secretFile = name => join(root, 'secure-store', name);
   return {
     close: () => db.close(),
-    ...vm.runInNewContext(deviceCode + '\n({ authStorage, holdFile, storeDraft, loadDrafts, withPlainFile, eraseFile, recoverAttachment })', {
+    ...vm.runInNewContext(deviceCode + '\n({ authStorage, holdFile, storeDraft, loadDrafts, withPlainFile, withCameraPhoto, eraseFile, recoverAttachment })', {
       TextEncoder, TextDecoder, URL, randomUUID, File, Directory,
       Paths: { document: join(root, 'documents'), cache: join(root, 'cache'), availableDiskSpace: 10 ** 8 },
       Constants: { expoConfig: { extra: { apiOrigin: 'https://cropwatch.example' } } },
@@ -90,6 +90,30 @@ test('encrypted Android session can be read after restart when decryption return
 
   device = openDevice(root);
   assert.deepEqual(JSON.parse(await device.authStorage.getItem('session')), session);
+});
+
+test('FieldLens capture goes through encrypted storage and clears plaintext even if attachment saving fails', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'cropwatch-fieldlens-'));
+  mkdirSync(join(root, 'secure-store'));
+  const device = openDevice(root);
+  t.after(() => {
+    device.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const bytes = Buffer.from('fixture camera bytes');
+  const owner = randomUUID();
+  let scratch, saved;
+  await device.withCameraPhoto(bytes.toString('base64'), async file => {
+    scratch = file.uri;
+    saved = await device.holdFile(owner, { uri: scratch, name: 'crop.jpg', type: 'image/jpeg', size: bytes.length });
+  });
+  assert.equal(existsSync(scratch), false);
+  assert.deepEqual(await device.withPlainFile(owner, saved, file => file.bytes()), bytes);
+  await assert.rejects(device.withCameraPhoto(bytes.toString('base64'), async file => {
+    scratch = file.uri;
+    throw new Error('write failed');
+  }), /write failed/);
+  assert.equal(existsSync(scratch), false);
 });
 
 test('disk-backed encrypted draft keeps its offline photo through reopening and a lost receipt', async t => {

@@ -138,6 +138,21 @@ export async function eraseDraft(owner: string, draft: Draft) {
   await db.runAsync('delete from encrypted_drafts where owner=? and id=?', [owner, draft.id]);
   for (const item of draft.files) eraseFile(owner, item);
 }
+// Keep the camera bridge's short-lived plaintext under the same crash cleanup
+// policy as upload previews. holdFile encrypts the chosen photo before returning.
+export async function withCameraPhoto(base64: string, work: (file: File) => Promise<void>) {
+  const dir = new Directory(tempDir, randomUUID());
+  dir.create({ intermediates: true });
+  try {
+    const photo = new File(dir, 'capture.jpg');
+    photo.create();
+    await photo.write(base64, { encoding: 'base64' });
+    await work(photo);
+  } finally {
+    if (dir.exists) dir.delete();
+  }
+}
+
 export async function withPlainFile<T>(owner: string, item: LocalFile, work: (file: File) => Promise<T>) {
   const encrypted = encryptedMedia(owner, item.id);
   if (!encrypted.exists) throw new Error(missingAttachment);

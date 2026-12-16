@@ -1,0 +1,64 @@
+import { getLanguage, tr } from './i18n.js';
+import { suggestQuestion, withAnswer, photoEdge, photoHint } from './fieldlens.js';
+
+export function mountFieldLens(form) {
+  const note = form.elements.description;
+  const box = form.querySelector('[data-fieldlens]');
+  const prompt = box.querySelector('strong');
+  const answer = box.querySelector('input');
+  const add = box.querySelector('button');
+  const error = box.querySelector('[role=alert]');
+  let question;
+  function refresh() {
+    const next = suggestQuestion(note.value, getLanguage());
+    if (next !== question) answer.value = '';
+    question = next;
+    box.hidden = !question;
+    prompt.textContent = question || '';
+    checkLength();
+  }
+  function checkLength() {
+    add.disabled = !withAnswer(note.value, question, answer.value);
+    error.hidden = !answer.value.trim() || !add.disabled;
+  }
+  note.addEventListener('input', refresh);
+  answer.addEventListener('input', event => {
+    // This scratch answer is not a draft field until the farmer adds it.
+    event.stopPropagation();
+    checkLength();
+  });
+  answer.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      if (!add.disabled) add.click();
+    }
+  });
+  add.onclick = () => {
+    const next = withAnswer(note.value, question, answer.value);
+    if (!next) return;
+    note.value = next;
+    note.dispatchEvent(new Event('input', { bubbles: true }));
+    note.focus();
+    note.setSelectionRange(next.length, next.length);
+  };
+  window.addEventListener('cropwatch:language', refresh);
+  refresh();
+  return () => window.removeEventListener('cropwatch:language', refresh);
+}
+
+export function checkPhoto(image) {
+  try {
+    const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+    const ratio = Math.min(1, photoEdge / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * ratio));
+    canvas.height = Math.max(1, Math.round(height * ratio));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const message = photoHint(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    return message && tr(message);
+  } catch {
+    // Unsupported or unreadable previews never prevent a normal upload.
+    return '';
+  }
+}

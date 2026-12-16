@@ -9,8 +9,9 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import type { LocalFile } from './contracts';
 import { useCopy } from './copy';
-import { eraseFile, holdFile, withPlainFile } from './device';
-import { cleanTemp, preparePhoto } from './PhotoTools';
+import { eraseFile, holdFile, withCameraPhoto, withPlainFile } from './device';
+import { checkLocalPhoto, cleanTemp, preparePhoto } from './PhotoTools';
+import { GuidedCamera } from './GuidedCamera';
 import { Badge, Button, Message, Page, Title, colors, errorText, s } from './ui';
 
 const limits: Record<string, number> = {
@@ -29,10 +30,12 @@ function PreviewVideo({ uri }: { uri: string }) {
   return <VideoView player={player} nativeControls style={{ height: 260, backgroundColor: colors.dark }} />;
 }
 
-export function Files({ owner, files, change, disabled, progress, onBusyChange }: {
+export function Files({ owner, files, change, disabled, progress, onBusyChange, fieldLens = false }: {
   owner: string; files: LocalFile[]; change: (files: LocalFile[]) => Promise<void>;
-  disabled?: boolean; progress?: string; onBusyChange?: (busy: boolean) => void;
+  disabled?: boolean; progress?: string; onBusyChange?: (busy: boolean) => void; fieldLens?: boolean;
 }) {
+  const [guided, setGuided] = useState(false);
+  const [hints, setHints] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const t = useCopy();
   const [message, setMessage] = useState('');
@@ -79,7 +82,12 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
             warnings.push('You can attach up to six files with a combined size of 40 MB.');
             continue;
           }
-          added.push(await holdFile(owner, { uri: file.uri, name: safeName(name), type, size }));
+          const item = await holdFile(owner, { uri: file.uri, name: safeName(name), type, size });
+          added.push(item);
+          if (fieldLens && type.startsWith('image/')) {
+            const hint = await checkLocalPhoto(file.uri);
+            if (hint) setHints(current => ({ ...current, [item.id]: hint }));
+          }
           total += size;
         } finally { if (copy) cleanTemp(copy); if (temp(asset.uri)) cleanTemp(original); }
       }
@@ -116,12 +124,25 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
       ...asset, name: asset.fileName || (video ? 'Crop video.mp4' : 'Crop photo.jpg'),
     })));
   });
+  const guide = () => run(async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) throw new Error('Camera access is off. Allow it in Android settings or choose a file from your gallery.');
+    setGuided(true);
+  });
+  function saveGuidedPhoto(base64: string) {
+    setGuided(false);
+    void run(() => withCameraPhoto(base64, photo =>
+      hold([{ uri: photo.uri, name: 'Crop photo.jpg', mimeType: 'image/jpeg' }])));
+  }
   function closePreview() {
     setPreview(undefined); release.current();
   }
   async function openPreview(item: LocalFile) {
     await run(() => withPlainFile(owner, item, file => new Promise<void>(resolve => {
       release.current = resolve; setPreview({ uri: file.uri, file: item });
+      if (fieldLens && item.type.startsWith('image/') && !hints[item.id]) {
+        void checkLocalPhoto(file.uri).then(hint => setHints(current => ({ ...current, [item.id]: hint })));
+      }
     })));
   }
   return <View style={{ gap: 8 }}>
@@ -129,6 +150,7 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
     <Text style={s.muted}>{t("Images up to 5 MB. Videos up to 20 MB and 3 minutes. Up to 40 MB total.")}</Text>
     {files.map(item => <View key={item.id} style={{ gap: 5, paddingVertical: 6 }}>
       <Text style={s.text}>{item.name} · {sizeLabel(item.size)}</Text>
+      {!!hints[item.id] && <Text style={s.muted}>FieldLens · {t(hints[item.id])}</Text>}
       <Badge warm={Boolean(item.error || (!item.stageId && !item.local))}>
         {t(item.error && !item.local && !item.stageId ? 'Attachment unavailable' : item.local ? 'On this device' : item.stageId ? 'Uploaded for this draft' : 'No local copy')}
       </Badge>
@@ -154,13 +176,18 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange }
       <Button label={busy && !preview ? 'Preparing attachments…' : 'Add photos or videos'} icon="photo" tone="secondary"
         onPress={() => { void pick(); }} disabled={busy || (!replacement && files.length >= 6)} />
       <Button label="Take a photo" tone="secondary" onPress={() => { void camera(); }} disabled={busy || (!replacement && files.length >= 6)} />
+      {fieldLens && <Button label="FieldLens · AR framing" tone="secondary" onPress={() => { void guide(); }}
+        disabled={busy || (!replacement && files.length >= 6)} />}
       <Button label="Record a video" tone="secondary" onPress={() => { void camera(true); }} disabled={busy || (!replacement && files.length >= 6)} />
     </>}
+    {guided && !disabled && <GuidedCamera close={() => setGuided(false)} save={saveGuidedPhoto}
+      fail={() => { setGuided(false); setMessage('Guided camera unavailable. Use Take a photo or choose a file.'); }} />}
     {preview && <Modal visible animationType="slide" onRequestClose={closePreview}><SafeAreaView style={s.safe}>
       <Page><Title title={preview.file.name} />
         {preview.file.type.startsWith('video/') ? <PreviewVideo uri={preview.uri} /> :
           <Image source={{ uri: preview.uri }} cachePolicy="none" contentFit="contain" accessibilityLabel={preview.file.name}
             style={{ height: 320, width: '100%', backgroundColor: colors.sage, borderRadius: 14 }} />}
+        {!!hints[preview.file.id] && <Text style={s.muted}>FieldLens · {t(hints[preview.file.id])}</Text>}
         <Button label="Close preview" onPress={closePreview} />
       </Page>
     </SafeAreaView></Modal>}

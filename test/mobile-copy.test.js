@@ -32,7 +32,7 @@ test('Android interface strings and bundled guidance have Filipino and Cebuano t
 
 test('localized dates use Manila time and translated templates preserve original names and counts', async () => {
   // The test runs the pure functions without initializing React Native or the device store.
-  const source = (await read('src/copy.tsx')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = (await read('src/copy.tsx')).replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
   const runtime = stripTypeScriptTypes(source) + '\n({ translate, formatDate })';
   const { translate, formatDate } = vm.runInNewContext(runtime, { entries, createContext: () => null });
   assert.equal(translate('Step {current} of {total}', 'fil', { current: 2, total: 3 }), 'Hakbang 2 sa 3');

@@ -2,6 +2,7 @@ import { api, busy, confirmAction, escapeHtml, fieldErrors, icon, loading, notic
 import { loadCaraga } from './location-data.js';
 import { bindLocationPicker, locationFields } from './location-picker.js';
 import { mountCamera } from './camera.js';
+import { mountFieldLens } from './fieldlens-report.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
 import { resourceCrops } from './resource-catalog.js';
 import { newKey } from './ids.js';
@@ -206,6 +207,14 @@ export async function renderReport(main, profile, { offline = false } = {}) {
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Observations and evidence</legend>
           ${textArea('description', 'maxlength="2000" minlength="10" required placeholder="Describe what you noticed in your crops or farm."')}
+          <div class="field fieldlens-note" data-fieldlens hidden>
+            <span>FieldLens · Optional question</span>
+            <label for="fieldlens-answer"><strong aria-live="polite" translate="no"></strong></label>
+            <input type="text" id="fieldlens-answer" maxlength="300" autocomplete="off" placeholder="Your answer">
+            <p class="hint">Add your answer to include it in the report. You can edit it before submitting.</p>
+            <p role="alert" class="field-error" hidden>Shorten your answer or observation to fit 2,000 characters.</p>
+            <button type="button" class="button outline" disabled>Add to observation</button>
+          </div>
           <details class="report-photo-guidance"><summary>Crop photography guide</summary>
             <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
             <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>
@@ -236,7 +245,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   const mediaPicker = mountMediaPicker(main.querySelector('[data-picker]'), { scopeKey: draft.id, restored: draft.media || [],
     recover: Boolean(draft.attempted), versioned: true,
     onChange: items => { draft.media = items; return save(); } });
-  mountCamera(form.querySelector('#show-camera-guide'), mediaPicker.add, mediaPicker.choose);
+  const closeCamera = mountCamera(form.querySelector('#show-camera-guide'), mediaPicker.add, mediaPicker.choose);
   const button = form.querySelector('#step-next');
   const discard = form.querySelector('#discard-draft');
   const unqueue = main.querySelector('#unqueue-report');
@@ -250,6 +259,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   startDate.max = endDate.max = today;
   startDate.value = today;
   for (const name of Object.keys(fields)) if (typeof draft.values[name] === 'string') form.elements[name].value = draft.values[name];
+  const disposeLens = mountFieldLens(form);
   const updateEndMinimum = () => { endDate.min = startDate.value || startDate.min; };
   updateEndMinimum();
   startDate.addEventListener('input', updateEndMinimum);
@@ -266,7 +276,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     return save();
   }
 
-  function revokePreviews() { cancelDictation(); mediaPicker.dispose(); removeEventListener('online', resumeQueued); }
+  function revokePreviews() { cancelDictation(); closeCamera(); disposeLens(); mediaPicker.dispose(); removeEventListener('online', resumeQueued); }
 
   function showStep(next, focus = true) {
     if (next !== 1) cancelDictation();
