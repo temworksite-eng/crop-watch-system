@@ -7,6 +7,7 @@ import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
+import { registerVisits } from './fieldlens-visits.js';
 import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
 import { csvRows, filteredReports, reportCsv, reportFilters } from './report-filters.js';
@@ -62,7 +63,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -75,6 +76,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     windowMs: 60_000, limit: 30, keyGenerator: req => req.actor.id,
     standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Wait before recording another case update.' },
   });
+
+  if (fieldLensVisits) registerVisits(router, requireSession, limitActions, notify);
 
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {
     const barangays = dataOf(await req.db.from('barangays').select('id, name').eq('active', true).order('name'));
@@ -137,7 +140,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       return res.json({ incidents: [], page, pages: 1, total: 0 });
     }
     const incidents = dataOf(result);
-    res.json({ incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
+    res.json({ ...(fieldLensVisits ? {fieldlensVisits:true} : {}),
+      incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
       page, pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
   });
 
@@ -248,6 +252,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     if (assignment) { assignment.technician_name = people.find(p=>p.id===assignment.technician_id)?.full_name || 'Technician unavailable'; assignment.administrator_name = people.find(p=>p.id===assignment.assigned_by)?.full_name || 'Administrator unavailable'; }
     const photos = dataOf(photoResult), attachments = dataOf(attachmentResult);
     const fieldlens = fieldLensReview ? { enabled: true } : undefined;
+    if (fieldlens && fieldLensVisits) fieldlens.visits = true;
     if (visual) {
       Object.assign(fieldlens, visual, { views: farmerViews(incident, photos, attachments, actions) });
       if (advisories?.length) fieldlens.advisories = advisories;

@@ -1,4 +1,5 @@
 import { mountGuide } from './support.js';
+import { mountVisitSchedule } from './fieldlens-visits-web.js';
 import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, retryView, rolePaths, statuses, statusBadge, pagerMarkup } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
@@ -174,6 +175,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
+    <div id="visit-schedule" hidden></div>
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
         <p class="muted">Open an authorized case to see the timeline and available actions.</p></div></div>
@@ -282,6 +284,11 @@ export function renderOverview(main, profile, reportsOnly = false) {
     try {
       const result = await api('/api/incidents?' + query);
       if (request !== requestNumber) return;
+      const schedule = main.querySelector('#visit-schedule');
+      if (schedule && result.fieldlensVisits) {
+        schedule.hidden=false;
+        mountVisitSchedule(schedule);
+      }
       if (!result.incidents.length && page > 1) { page = 1; updateUrl(); return load(); }
       if (!result.incidents.length) {
         list.innerHTML = `<div class="empty-state"><span class="panel-icon">${icon('reports')}</span>

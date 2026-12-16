@@ -1,4 +1,4 @@
-"""Run the Phase 2–6 handoffs in a browser with a disposable shared report and synthetic API responses."""
+"""Run the Phase 2–7 handoffs in a browser with a disposable shared report and synthetic API responses."""
 import os
 from pathlib import Path
 import runpy
@@ -27,13 +27,43 @@ BRIEF = dict(id='00000000-0000-4000-8000-000000000046',area=GROUP['areaCode'],cr
 STATE.update(local=False,localDraft=None,reviewer=False)
 CHECK = dict(revision=0,observation=None,report=None,closed=False,updatedAt=None,
              reports=[dict(id=CASE,reference_number=QA['REFERENCE'],observed_on='2026-12-16')])
+VISIT = dict(active=True,revision=0,state=None,day=None,preferred=None,today='2026-12-16')
 
 
 def handle(route, role):
     req = route.request
     path = urlsplit(req.url).path
-    if req.resource_type=='document' and path=='/advisories':
+    if req.resource_type=='document' and path in ('/advisories','/administrator/reports'):
         return route.fulfill(response=route.fetch(url=HOST+'/cropwatch-offline-report'))
+    if path == BASE+'/visit':
+        if req.method=='PUT':
+            data=req.post_data_json
+            assert data['revision']==VISIT['revision']
+            if not STATE.get('retryVisit'):
+                STATE['retryVisit']=True
+                return route.fulfill(status=503,json={'error':'Try the visit again'})
+            action=data['action']
+            assert role==('farmer' if action in ('reschedule','confirm') else 'technician')
+            if action=='propose':
+                VISIT.update(day=data['day'],preferred=None,state='proposed')
+            elif action=='reschedule':
+                VISIT.update(preferred=data['day'],state='requested')
+            elif action=='confirm':
+                VISIT.update(state='confirmed')
+            elif action=='complete':
+                VISIT.update(state='completed')
+            else:
+                raise AssertionError(action)
+            VISIT.update(revision=VISIT['revision']+1)
+        return route.fulfill(json={'visit':VISIT})
+    if path=='/api/incidents':
+        return route.fulfill(json=dict(incidents=[QA['case_record'](role)['incident']],fieldlensVisits=True,page=1,pages=1,total=1))
+    if path=='/api/fieldlens/visits':
+        from urllib.parse import parse_qs
+        selected=parse_qs(urlsplit(req.url).query)['filter'][0]
+        counts={s:int(s in ('all',VISIT['state'])) for s in ('all','proposed','confirmed','requested','overdue','cancelled','inactive','completed')}
+        items=[dict(id=CASE,ref=QA['REFERENCE'],crop='Rice',day=VISIT['day'],state=VISIT['state'],overdue=False)] if counts[selected] else []
+        return route.fulfill(json=dict(items=items,page=1,total=len(items),counts=counts))
     if path=='/api/context':
         return route.fulfill(json=dict(profile=ACTORS[role],language='en',contactRequired=False,fieldlensAdvisories=True))
     if path.startswith('/api/fieldlens/context/'):
@@ -98,7 +128,7 @@ def handle(route, role):
         case['incident']['description'] = 'Brown marks on rice.\nWhere on the leaf do you see the marks? Along the edge.'
         case['incident']['crop'] = 'Rice'
         case['incident']['location']['municipalityCode'] = '1630400000'
-        case['fieldlens'] = {'enabled': True}
+        case['fieldlens'] = {'enabled': True,'visits':True}
         views = [dict(ref='photos/'+PHOTO, reply=False, created_at=STAMP)]
         if STATE['status'] == 'Needs More Information':
             case['history'][-1]['remarks'] = STATE['request']
@@ -175,6 +205,53 @@ def exercise(browser):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         return page
 
+    def visit(page,action):
+        page.locator('[data-visit-action="'+action+'"]').click()
+    page = open_case('technician', 390)
+    proposal=page.locator('#case-visit select')
+    proposal.select_option('2026-12-17')
+    visit(page,'propose')
+    expect(page.locator('#case-visit')).to_contain_text('Try the visit again')
+    expect(proposal).to_have_value('2026-12-17')
+    visit(page,'propose')
+    expect(page.locator('#case-visit')).to_contain_text('Awaiting farmer confirmation')
+    page.context.close()
+    page=open_case('farmer',390)
+    if os.getenv('CROPWATCH_VISIT_CAPTURE'):
+        page.locator('#case-visit').evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+        page.locator('#case-visit').screenshot(path=os.environ['CROPWATCH_VISIT_CAPTURE'])
+    page.locator('#case-visit select').select_option('2026-12-16')
+    expect(page.locator('[data-visit-action="confirm"]')).to_be_disabled()
+    visit(page,'reschedule')
+    expect(page.locator('#case-visit')).to_contain_text('New date requested')
+    page.context.close()
+    page=open_case('technician',390)
+    expect(page.locator('#case-visit select')).to_have_value('2026-12-16')
+    visit(page,'propose')
+    expect(page.locator('#case-visit')).to_contain_text('Awaiting farmer confirmation')
+    page.context.close()
+    page=open_case('farmer',390)
+    visit(page,'confirm')
+    expect(page.locator('#case-visit')).to_contain_text('Visit confirmed')
+    page.context.close()
+    page=open_case('administrator',1100)
+    expect(page.locator('#case-visit')).to_contain_text('Visit confirmed')
+    expect(page.locator('[data-visit-action]')).to_have_count(0)
+    page.goto(HOST+'/administrator/reports')
+    schedule=page.locator('#visit-schedule')
+    schedule.locator('summary').click()
+    expect(schedule.locator('.visit-row')).to_contain_text(QA['REFERENCE'])
+    schedule.locator('[data-filter="completed"]').click()
+    expect(schedule).to_contain_text('No visits match this view.')
+    schedule.locator('select').select_option('confirmed')
+    expect(schedule.locator('.visit-row')).to_have_count(1)
+    if os.getenv('CROPWATCH_SCHEDULE_CAPTURE'):
+        schedule.screenshot(path=os.environ['CROPWATCH_SCHEDULE_CAPTURE'])
+    page.set_viewport_size({'width':320,'height':860})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    schedule.locator('.visit-row').click()
+    expect(page.locator('#case-visit')).to_contain_text('Visit confirmed')
+    page.context.close()
     page = open_case('technician', 390)
     page.locator('[data-ask-view]').click()
     field = page.locator('#request_info-message')
@@ -401,6 +478,10 @@ def exercise(browser):
         expect(outcomes).to_contain_text('Satellite data unavailable.')
         outcomes.locator('a[href^="/incidents/"]').click()
         expect(page.locator('#case-fieldlens')).to_contain_text('I saw the sign')
+        if role=='technician':
+            visit(page,'complete')
+            page.locator('dialog [value="confirm"]').click()
+            expect(page.locator('#case-visit')).to_contain_text('Visit completed')
         page.context.close()
     assert not errors, errors
 
@@ -420,4 +501,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('FieldLens photo request, reply, comparison, visit, local draft, approval, farmer check, retry, case link and staff outcomes passed.')
+    print('Visit scheduling, retry, date change, confirmation, schedule filters, completion and FieldLens phases 2-6 passed.')

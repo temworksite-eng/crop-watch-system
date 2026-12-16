@@ -5,6 +5,7 @@ import { api, busy, confirmAction, dateMarkup, dateText, escapeHtml, fieldErrors
 import { mediaPickerMarkup, mountMediaPicker, mediaCards, bindMediaViewers } from './media-picker.js';
 import { farmerGuidance } from './report-guidance.js';
 import { mountReview } from './fieldlens-case.js';
+import { mountVisit } from './fieldlens-visits-web.js';
 import { mountCamera } from './camera.js';
 import { tr } from './i18n.js';
 
@@ -128,6 +129,7 @@ export async function renderCase(main, profile, id) {
         </div>
         <div class="detail-stack">
           ${assignment ? assignmentCard(assignment, people) : ''}
+          ${data.fieldlens?.visits ? '<div id="case-visit"></div>' : ''}
           <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
           ${actions(data, profile, assessments.length > 0)}
           <section class="panel padded"><h2>Case timeline</h2>
@@ -138,6 +140,8 @@ export async function renderCase(main, profile, id) {
 
     const fieldToolsRoot = main.querySelector('#case-field-tools');
     const reviewRoot = main.querySelector('#case-fieldlens');
+    const visitRoot = main.querySelector('#case-visit');
+    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role);
     if (reviewRoot) mountReview(reviewRoot, data, profile);
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);
     const feedback = main.querySelector('#case-feedback');

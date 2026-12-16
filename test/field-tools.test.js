@@ -37,6 +37,72 @@ async function database(t) {
   return { db, identity, as };
 }
 
+test('FieldLens visits follow case access, scheduling rules and notification replay without an advisory', async t => {
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const [farmer,other,tech,next,admin]=await Promise.all(['farmer','farmer','technician','technician','administrator']
+    .map((role,i)=>identity(role,'Visit participant '+i)));
+  const {today,later,late}= (await q(`select d::text today,(d+1)::text later,(d+31)::text late
+    from (select (now() at time zone 'Asia/Manila')::date d) x`)).rows[0];
+  const id=randomUUID();
+  await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+    submission_hash,municipality_code,barangay_code,barangay_name)
+    values($1,$2,'Rice',current_date,'Possible disease','Leaf marks on rice plants.','Assigned',$3,$4,'1630400000',$5,'Ampayon')`,
+    [id,farmer.id,randomUUID(),'a'.repeat(64),area]);
+  const call=(user,op='case',revision,day)=>as('authenticated',user,async()=>
+    (await q('select cw_fieldlens_visits($1,$2) as value',[op,{id,revision,day}])).rows[0].value);
+  const list=user=>call(user,'list');
+  assert.equal(await call(farmer),null);
+  await as('anon',null,()=>assert.rejects(q("select cw_fieldlens_visits('list','{}')"),{code:'42501'}));
+  await as('authenticated',admin,()=>assert.rejects(q('select * from cropwatch_private.fieldlens_visits'),{code:'42501'}));
+  await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,tech.id,admin.id]);
+  assert.equal((await call(tech)).revision,0);
+  for (const user of [null,admin,next,other,farmer]) await assert.rejects(call(user,'propose',0,today),{code:'42501'});
+  await assert.rejects(call(tech,'propose',0,late),{code:'CW409'});
+  await assert.rejects(call(tech,'propose',0,'2026-02-31'),{code:'22023'});
+  const first=await call(tech,'propose',0,later);
+  assert.equal(first.state,'proposed');
+  assert.deepEqual(await call(tech,'propose',0,later),first);
+  assert.equal((await list(admin)).counts.proposed,1);
+  for(const user of [next,other]) assert.equal((await list(user)).total,0);
+  assert.equal((await list(farmer)).items[0].day,later);
+  await assert.rejects(call(other,'confirm',1),{code:'42501'});
+  await assert.rejects(call(tech,'confirm',1),{code:'42501'});
+  await assert.rejects(call(tech,'complete',1),{code:'CW409'});
+  assert.equal((await call(farmer,'confirm',1)).state,'confirmed');
+  await assert.rejects(call(tech,'complete',2),{code:'CW409'});
+  await assert.rejects(call(farmer,'reschedule',2,later),{code:'CW409'});
+  assert.equal((await call(farmer,'reschedule',2,today)).preferred,today);
+  await assert.rejects(call(tech,'cancel',2),{code:'CW409'});
+  assert.equal((await call(tech,'propose',3,today)).preferred,null);
+  await call(farmer,'confirm',4);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[next.id,id]);
+  assert.equal((await list(tech)).total,0);
+  assert.equal((await call(farmer)).state,'inactive');
+  await assert.rejects(call(tech,'complete',5),{code:'42501'});
+  await assert.rejects(call(next,'complete',5),{code:'CW409'});
+  await call(next,'propose',5,today);
+  await call(next,'cancel',6);
+  await assert.rejects(call(farmer,'confirm',7),{code:'CW409'});
+  await call(next,'propose',7,today);
+  await q("update incidents set status='Resolved' where id=$1",[id]);
+  assert.equal((await list(admin)).counts.inactive,1);
+  await assert.rejects(call(farmer,'confirm',8),{code:'CW409'});
+  await q("update incidents set status='Assigned' where id=$1",[id]);
+  await call(farmer,'confirm',8);
+  await q("update cropwatch_private.fieldlens_visits set visit_day=visit_day-1 where incident_id=$1",[id]);
+  assert.equal((await list(admin)).counts.overdue,1);
+  assert.equal((await call(next,'complete',9)).state,'completed');
+  assert.equal((await list(admin)).counts.completed,1);
+  await assert.rejects(call(farmer,'reschedule',10),{code:'CW409'});
+  assert.equal((await q("select * from notifications where event_type='field_visit'")).rows.length,10);
+  assert.equal((await q("select * from audit_events where action='fieldlens_visit'")).rows.length,10);
+  assert.equal((await q('select status from incidents where id=$1',[id])).rows[0].status,'Assigned');
+  assert.equal((await q('select * from case_actions')).rows.length,0);
+  await q('delete from auth.sessions where id=$1',[admin.session]);
+  await assert.rejects(list(admin),{code:'42501'});
+});
+
 test('case analytics and verified findings follow current assignments and protect small areas', async t => {
   const { db, identity, as } = await database(t);
   const q = db.query.bind(db);

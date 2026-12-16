@@ -1,5 +1,32 @@
 # FieldLens
 
+## Phase 7 · Field visits
+
+### Arrange a visit
+
+1. **Technician** — Open an assigned report, find **FieldLens · Field visit**, choose a day and tap **Propose date**. Choose today or one of the next 30 days in Philippine time. The farmer receives a case notification. Schedule the time and meeting point separately through report conversations.
+2. **Farmer** — Open the report from the inbox or **My reports**. Choose **Confirm visit** to accept the proposed day. To request a change, optionally select a different preferred date and choose **Request another date**. A preference is a suggestion. Select **No preference** to enable confirmation of the original date again before sending a request.
+3. **Technician** — Review any preferred date and propose a different day. The farmer must confirm every new proposal. Use **Cancel visit** to withdraw a pending or confirmed visit. You can propose again after cancellation.
+4. **After the visit** — On or after the confirmed day, the assigned technician chooses **Mark visit completed** and confirms the action. Record assessments, evidence, verification and completion of any office work request through the existing case actions. The schedule tracks one visit per report and retains its completed state.
+
+### Track visits
+
+Open **FieldLens · Visit schedule** on the web report list or the Android report, assignment or case list. Select a count or choose **Visit status**. Each row opens the original report. The schedule uses its own filters. **Past due** includes outstanding visits whose planned day has passed and overlaps the individual status counts. A past proposal needs a new date before confirmation.
+
+Administrators have a read-only view across reports. Farmers see their own visits. Technicians see visits for their current assignments. A transfer or ending the case makes a pending agreement inactive. A replacement technician needs a new proposal and confirmation. Refresh the schedule or visit to see changes made elsewhere. A conflicting save requires a refresh. If the network drops, retry the same choice to recover a lost receipt without sending a second notification.
+
+Visits work on assigned reports before an advisory exists. Phase 1 reports and synced offline submissions enter this workflow after assignment. Staff can check Phase 2 photo reviews and Phase 4 conditions in the same case. A Phase 3 comparison or field work request can lead staff to that case. Phase 5 advisories with Phase 6 linked follow-ups open the same reports. Scheduling has no effect on reviews, monthly counts, approvals, advisory responses or report status.
+
+### Operation and verification
+
+Apply [the visit migration](../supabase/migrations/20261216092540_cropwatch_fieldlens_visits.sql) after the current migrations. Enable `CROPWATCH_FIELDLENS_VISITS=1` with `CROPWATCH_FIELDLENS_REVIEW=1`. The visits flag defaults to off. A web deployment and Android build from this revision are needed to display the controls. Visit reads and updates require a connection. The existing offline reporting queue remains separate.
+
+Both API prefixes support `GET /fieldlens/visits?filter=all&page=1` and `GET` or `PUT /incidents/:id/visit`. The list returns up to 15 reports at a time. A write takes an action, the displayed revision and a date when applicable. Access, assignment, status, dates and revision are checked again inside the database. Each successful change records an audit event and one case inbox notice. External previews contain no visit date, address or farmer details.
+
+Disable the flag and restart to hide the UI and remove the routes while preserving data. This leaves authenticated database RPC permissions intact. Revoking execute on both visit RPC functions also disables direct RPC calls. A missing RPC produces a visit-specific retry message while case actions remain available.
+
+Verify with `node --test test/fieldlens-visits.test.js test/field-tools.test.js` and the Android and browser pilots below. In a test environment, try proposing before publication, requesting a new day, confirming, transferring the case, and completing the visit after a fresh confirmation. Check the admin schedule and the original report status after each change.
+
 ## Phase 6 · Advisory follow-up
 
 ### Farmers

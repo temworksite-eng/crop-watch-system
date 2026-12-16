@@ -85,7 +85,7 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
       CROPWATCH_FIELDLENS_PATTERNS:prefix==='/linked'?'1':'0',CROPWATCH_FIELDLENS_ADVISORIES:prefix==='/linked'?'1':'0',
       CROPWATCH_FIELDLENS_FOLLOWUPS:prefix==='/linked'?'1':'0' });
     const clients={service:db};
-    app.use(prefix,incidentRoutes(clients,session,()=>{},config.fieldLensReview,config.fieldLensFollowups),fieldRoutes(config,session,clients));
+    app.use(prefix,incidentRoutes(clients,session,()=>{},config.fieldLensReview,config.fieldLensFollowups,prefix==='/linked'),fieldRoutes(config,session,clients));
   }
   app.use((error,req,res,next)=>res.status(error.status || 500).json({error:error.message}));
   const server=app.listen(0,'127.0.0.1');
@@ -98,6 +98,8 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
   assert.equal((await call('/off'+path+'/fieldlens','technician',body)).status,404);
   const before=await call('/api'+path).then(r=>r.json());
   assert.equal(before.fieldlens.advisories,undefined);
+  assert.equal(before.fieldlens.visits,undefined);
+  assert.equal((await call('/linked'+path,'farmer').then(r=>r.json())).fieldlens.visits,true);
   assert.deepEqual((await call('/linked'+path).then(r=>r.json())).fieldlens.advisories,[{title:'Local notice',observation:'seen'}]);
   assert.equal((await call('/linked'+path,'farmer').then(r=>r.json())).fieldlens.advisories,undefined);
   assert.deepEqual(defaultViews(before.fieldlens.views),expected);

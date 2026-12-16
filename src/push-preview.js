@@ -1,5 +1,6 @@
 // Only this fixed wording can appear outside the app. Inbox text can contain private details.
 const previews = {
+  field_visit: ['Field visit update', 'Balita sa pagbisita sa bukid', 'Balita sa pagbisita sa uma'],
   report_submitted: ['Crop report submitted', 'Naisumite ang ulat sa pananim', 'Nasumite ang taho sa tanom'],
   case_assigned: ['Case assigned to a technician', 'Naitalaga ang kaso sa tekniko', 'Gitugyan ang kaso sa teknisyan'],
   case_reassigned: ['Case reassigned to a different technician', 'Naitalaga ang kaso sa ibang tekniko', 'Gitugyan ang kaso sa laing teknisyan'],

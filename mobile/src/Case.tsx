@@ -9,6 +9,7 @@ import { clearCache,eraseFile,loadCache,storeCache } from './device';
 import { useDates, useCopy } from './copy';
 import { CaseFields } from './CaseFields';
 import { FieldLensReview } from './FieldLensReview';
+import { FieldVisit, VisitSchedule } from './FieldVisits';
 import { photoRequest } from '../../public/assets/fieldlens-review.js';
 import { ReportRow } from './Home';
 import { caseStatuses } from './Map';
@@ -67,7 +68,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   const result = useResource(async signal => {
     if (!online) return;
     try {
-      const value = await api<{ incidents: Incident[]; pages: number }>(profile.id,
+      const value = await api<{ incidents: Incident[]; pages: number; fieldlensVisits?: boolean }>(profile.id,
         '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
@@ -80,6 +81,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+    {online && result.data?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
     {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
     {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
       : 'Connect to load reports. Saved drafts remain available on this device.'} />}
@@ -207,6 +209,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
+    {data.fieldlens?.visits && <FieldVisit key={profile.id+id} profile={profile} id={id} />}
     <Card title="Farmer’s observation">
       <Text style={s.label}>{incident.location.label}</Text>
       <Text style={s.muted}>{t("Observed")} {dateText(incident.observed_on)}</Text>

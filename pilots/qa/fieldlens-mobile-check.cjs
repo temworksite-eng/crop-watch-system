@@ -26,6 +26,7 @@ const modules = {
   'expo-crypto':{randomUUID:()=> 'fixed-draft'},
   '../../public/assets/fieldlens-advisories.js':require('../../public/assets/fieldlens-advisories.js'),
   '../../public/assets/fieldlens-followups.js':require('../../public/assets/fieldlens-followups.js'),
+  '../../public/assets/fieldlens-visits.js':require('../../public/assets/fieldlens-visits.js'),
   'expo-image':{Image:'photo'},
   './VoiceNote':{VoiceNote:'voice'},
   './Files':{Files:'files'},
@@ -236,6 +237,63 @@ async function exercise() {
     assert.equal(openedCase,'case-6');
     await unmount();
   }
+  const {FieldVisit,VisitSchedule}=screen('FieldVisits');
+  let visit={active:true,today:'2026-12-16',revision:0,state:null,day:null,preferred:null};
+  let attempt=0;
+  modules['./ui'].useResource=()=>({data:{visit},refresh:()=>{}});
+  modules['./api'].api=async(owner,url,{body,method})=>{
+    assert.equal(url,'/incidents/report/visit');
+    assert.equal(method,'PUT');
+    assert.equal(body.revision,visit.revision);
+    const {action,day}=body;
+    assert.equal(owner,['confirm','reschedule'].includes(action)?'farmer':'technician');
+    if (++attempt===1) throw Error('Connection lost');
+    const state={propose:'proposed',reschedule:'requested',confirm:'confirmed',complete:'completed'}[action];
+    visit={...visit,state,day:action==='propose'?day:visit.day,preferred:action==='reschedule'?day:null,
+      revision:visit.revision+1};
+    return {visit};
+  };
+  const showVisit=role=>mount(FieldVisit,{id:'report',profile:{id:role,role}});
+  await showVisit('technician');
+  assert.ok(button('Propose date').disabled);
+  await select('Visit date','2026-12-17');
+  await press('Propose date');
+  assert.equal(find('select','Visit date').value,'2026-12-17');
+  assert.ok(items('message').some(e=>e.props.text==='Connection lost'));
+  await press('Propose date');
+  assert.equal(visit.revision,1);
+  await unmount();
+  await showVisit('farmer');
+  assert.ok(!button('Propose date'));
+  await select('Preferred date (optional)','2026-12-16');
+  assert.ok(button('Confirm visit').disabled);
+  await press('Request another date');
+  assert.equal(visit.state,'requested');
+  await unmount();
+  await showVisit('technician');
+  assert.equal(find('select','Visit date').value,'2026-12-16');
+  await press('Propose date');
+  await unmount();
+  await showVisit('farmer');
+  await press('Confirm visit');
+  assert.equal(visit.state,'confirmed');
+  await unmount();
+  await showVisit('administrator');
+  assert.deepEqual(items('button').map(b=>b.props.label),['Refresh visit']);
+  await unmount();
+  await showVisit('technician');
+  await press('Mark visit completed');
+  assert.equal(visit.state,'completed');
+  await unmount();
+  modules['./ui'].useResource=(_load,deps)=>({data:{counts:{completed:1},items:deps[1]==='overdue'?[]:
+    [{day:visit.day,state:'completed',ref:'CW-7',id:'case-7',crop:'Rice'}],total:1},refresh:()=>{}});
+  await mount(VisitSchedule,{owner:'administrator',open:id=>{openedCase=id;}});
+  await press('FieldLens · Visit schedule');
+  await press('2026-12-16 · CW-7 · Rice · Visit completed');
+  assert.equal(openedCase,'case-7');
+  await select('Visit status','overdue');
+  assert.ok(items('message').some(x=>x.props.text==='No visits match this view.'));
+  await unmount();
   modules['./ui'].useResource=resource;
   modules['./api'].api=originalApi;
   const fields={province_code:'1630400000',municipality_code:'1630400000',barangay_name:'Ampayon',
@@ -275,6 +333,6 @@ async function exercise() {
   await press('CropWatch · Reporting workflow and checklist');
   assert.equal(target,origin+'/#reporting-guide');
   await unmount();
-  console.log('Android checks passed for conditions, advisories, approval, response retry, report prefill, case links, role-specific outcomes, conflicts, offline state and guides.');
+  console.log('Android visits, schedule filters, retries, rescheduling, confirmation, completion, conditions, advisories, approval, case links, outcomes, conflicts, offline state and guides passed.');
 }
 exercise().catch(error=>{console.error(error);process.exitCode=1;});
