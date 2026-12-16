@@ -104,3 +104,21 @@ export function photoHint({ width, height, data }) {
   if (detail / count < 6) return 'Little detail visible. Check focus or move closer.';
   return 'Check that the affected area is in focus.';
 }
+
+// Resolve a bundled Knowledge Center article, never a diagnosis. A saved review
+// takes precedence over the optional question. Unknown crops get general guidance.
+export function guideSlug(crop = '', question = '', sign = '') {
+  const name = crop.trim().toLowerCase().normalize('NFC');
+  if (/^(rice|palay|humay|bigas)$/.test(name)) {
+    const leaf = sign ? ['spots','yellow'].includes(sign)
+      : questions.spots.includes(question) || questions.yellow.includes(question);
+    return leaf ? 'rice-leaf-symptoms' : 'rice-field-scouting';
+  }
+  if (/^(corn|maize|mais|maize corn)$/.test(name)) return 'corn-fall-armyworm';
+  if (/^(banana|saging)$/.test(name)) return 'banana-plant-symptoms';
+  if (/^(coconut|niyog|lubi)$/.test(name)) return 'coconut-palm-observations';
+  if (/^(cacao|cocoa|kakaw)$/.test(name)) return 'cacao-pod-changes';
+  if (/^(vegetables?|gulay|utan|eggplant|talong|tomato|kamatis|okra|ampalaya|pechay)$/.test(name)) return 'vegetable-crop-symptoms';
+  if (/^(sweet[ -]?potato|kamote|camote)$/.test(name)) return 'sweetpotato-feeding-signs';
+  return 'prepare-a-field-report';
+}

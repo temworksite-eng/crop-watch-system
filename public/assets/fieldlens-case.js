@@ -1,7 +1,8 @@
 import { api, confirmAction, dateMarkup, escapeHtml as safe, notice } from './ui.js';
 import { tr } from './i18n.js';
 import { defaultViews, photoRequest, signs } from './fieldlens-review.js';
-import { reportedAnswer } from './fieldlens.js';
+import { fieldGuide } from './fieldlens-report.js';
+import { guideSlug, reportedAnswer } from './fieldlens.js';
 
 const label = text => safe(tr(text));
 
@@ -23,6 +24,7 @@ export function mountReview(root, data, profile) {
     <p class="hint">${label('Record only what is visible. Diagnosis and case verification stay separate.')}</p></div>
     ${answer ? `<div class="lens-answer" data-user-content><strong>${safe(answer.question)}</strong>
       <p class="long-text">${safe(answer.answer)}</p></div>` : ''}
+    ${fieldGuide(guideSlug(incident.crop, answer?.question, review?.sign))}
     ${unavailable ? `<p role="status">${label('Photo review is temporarily unavailable.')}</p>` : ''}
     ${!views.length ? `<p class="muted">${label('No farmer photos are available yet.')}</p>` : ''}
     ${review ? `<div role="status"><strong>${label('Review recorded')} · ${label(signs[review.sign])}</strong>

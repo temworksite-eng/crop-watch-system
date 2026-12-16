@@ -1,5 +1,21 @@
 import { getLanguage, tr } from './i18n.js';
-import { suggestQuestion, withAnswer, photoEdge, photoHint } from './fieldlens.js';
+import { resources } from './resource-catalog.js';
+import { escapeHtml as safe } from './ui.js';
+import { guideSlug, reportedAnswer, suggestQuestion, withAnswer, photoEdge, photoHint } from './fieldlens.js';
+
+// All text and links are from the bundled catalog. Keep reports and drafts on the page.
+export function fieldGuide(slug) {
+  const resource = resources.find(item => item.slug === slug);
+  if (!resource) return '';
+  const label = text => safe(tr(text));
+  return `<details class="report-photo-guidance" data-article="${safe(slug)}">
+    <summary>${label('FieldLens · Field guide')}</summary>
+    <h3>${label(resource.title)}</h3>
+    ${resource.sections.map(([title,text]) => `<h4>${label(title)}</h4><p>${label(text)}</p>`).join('')}
+    <h4>${label('References')}</h4>
+    ${resource.sources.map(([title,url]) => `<p><a class="text-link" href="${safe(url)}" target="_blank" rel="noopener noreferrer">${label(title)}</a></p>`).join('')}
+  </details>`;
+}
 
 export function mountFieldLens(form) {
   const note = form.elements.description;
@@ -8,11 +24,18 @@ export function mountFieldLens(form) {
   const answer = box.querySelector('input');
   const add = box.querySelector('button');
   const error = box.querySelector('[role=alert]');
+  const guide = form.querySelector('[data-lens-guide]');
   let question;
+  function refreshGuide() {
+    const slug = guideSlug(form.elements.crop.value, question || reportedAnswer(note.value)?.question);
+    if (guide.firstElementChild?.dataset.article !== slug) guide.innerHTML = fieldGuide(slug);
+  }
+  form.elements.crop.addEventListener('input', refreshGuide);
   function refresh() {
     const next = suggestQuestion(note.value, getLanguage());
     if (next !== question) answer.value = '';
     question = next;
+    refreshGuide();
     box.hidden = !question;
     prompt.textContent = question || '';
     checkLength();
@@ -43,7 +66,10 @@ export function mountFieldLens(form) {
   };
   window.addEventListener('cropwatch:language', refresh);
   refresh();
-  return () => window.removeEventListener('cropwatch:language', refresh);
+  return () => {
+    form.elements.crop.removeEventListener('input', refreshGuide);
+    window.removeEventListener('cropwatch:language', refresh);
+  };
 }
 
 export function checkPhoto(image) {

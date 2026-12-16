@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { suggestQuestion, withAnswer, photoHint } from '../public/assets/fieldlens.js';
+import { resources } from '../public/assets/resource-catalog.js';
+import { plans, comparisonHelp, noComparisons, planHelp } from '../public/assets/fieldlens-plans.js';
+import { guideSlug, suggestQuestion, withAnswer, photoHint } from '../public/assets/fieldlens.js';
 import { guideLines } from '../public/assets/fieldlens-ar.js';
 import { AR } from '../public/assets/vendor/fieldlens-aruco.js';
 import { tr } from '../public/assets/i18n.js';
@@ -73,8 +75,31 @@ test('both camera implementations ship the same offline detector and marker', as
 
 test('FieldLens labels are localized consistently on web and Android', async () => {
   const entries = JSON.parse(await readFile(new URL('../mobile/assets/copy.json',import.meta.url),'utf8'));
-  for (const label of ['FieldLens · AR framing','FieldLens · Optional question','Add to observation','Little detail visible. Check focus or move closer.','Marker aligned.']) {
+  for (const label of ['FieldLens · Monthly comparisons','Review rise','Below doubling threshold','FieldLens · Field guide',
+    'Office follow-up','Request field work','Save follow-up','References',comparisonHelp,noComparisons,planHelp,
+    ...Object.values(plans).flatMap(plan=>[plan.label,plan.hint]),'FieldLens · AR framing','FieldLens · Optional question','Add to observation','Little detail visible. Check focus or move closer.','Marker aligned.']) {
     const entry=entries.find(([key])=>key===label);
     for (const [index,lang] of ['en','fil','ceb'].entries()) assert.equal(tr(label,lang),entry[index]);
+  }
+});
+
+test('FieldLens guides match the offline Knowledge Center across languages and give technician reviews priority', async () => {
+  const mobile=JSON.parse(await readFile(new URL('../mobile/assets/content.json',import.meta.url),'utf8'));
+  for (const lang of ['en','fil','ceb']) {
+    const question=suggestQuestion('Brown spots on the leaf',lang);
+    assert.equal(guideSlug(' Humay ',question),'rice-leaf-symptoms');
+    assert.equal(guideSlug('Palay',question,'holes'),'rice-field-scouting');
+    assert.equal(guideSlug('Rice',undefined,'yellow'),'rice-leaf-symptoms');
+  }
+  for (const [name,slug] of [['Mais','corn-fall-armyworm'],['Saging','banana-plant-symptoms'],
+    ['Niyog','coconut-palm-observations'],['Kakaw','cacao-pod-changes'],['Talong','vegetable-crop-symptoms'],
+    ['Kamote','sweetpotato-feeding-signs'],['Root crops','prepare-a-field-report'],['<script>rice','prepare-a-field-report']]) {
+    assert.equal(guideSlug(name),slug);
+  }
+  for (const row of resources) {
+    const twin=mobile.resources.find(item=>item.slug===row.slug);
+    assert.deepEqual(twin.sections,row.sections);
+    assert.deepEqual(twin.sources,row.sources);
+    for (const [,url] of row.sources) assert.match(url,/^(https:\/\/|\/#reporting-guide$)/);
   }
 });

@@ -107,3 +107,81 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
   assert.equal((await call('/api'+path).then(r=>r.json())).fieldlens.unavailable,true);
   assert.deepEqual(await analytics('administrator'),{geography:[],fieldlens:null});
 });
+
+test('web and mobile follow-ups use active admin routes only, without affecting Phase 2, exports or staff reports', async t => {
+  const app=express();
+  app.use(express.json());
+  const key='a'.repeat(32);
+  const pattern={key,area:'1630400000',crop:'Rice',sign:'spots',earlier:'2026-10',recent:'2026-11',
+    previous:5,current:10,flagged:true,revision:0,choice:null,cases:[]};
+  let saving=0, reads=0, offline=false;
+  const db={
+    from(name) {
+      assert.equal(name,'account_preferences');
+      const query={select:()=>query,eq:()=>query,maybeSingle:()=>({data:{phone:'+639123456789'}})};
+      return query;
+    },
+    rpc(name,args) {
+      if (name==='cw_case_analytics') return {data:{counts:{},timing:{},groups:[],geography:[],days:args.p_days}};
+      if (name==='cw_fieldlens_summary') return {data:[]};
+      if (name==='cw_fieldlens_patterns') {
+        reads++;
+        return offline ? {error:{code:'503'}} : {data:[pattern]};
+      }
+      assert.equal(name,'cw_save_fieldlens_plan');
+      saving++;
+      if (args.p_revision===1) return {error:{code:'CW409',message:'The follow-up has changed. Refresh analytics.'}};
+      assert.deepEqual(args,{p_key:key,p_choice:'visit',p_revision:0});
+      return {data:{...pattern,choice:args.p_choice,revision:1}};
+    },
+  };
+  const session=(req,res,next)=>{
+    const role=req.headers['x-test-role'];
+    req.actor={id:{farmer,technician:tech,administrator:admin}[role],role}; req.db=db; next();
+  };
+  for (const prefix of ['/api/mobile','/api','/off','/review']) {
+    const config=readConfig({CROPWATCH_FIELDLENS_REVIEW:prefix==='/off'?'0':'1',CROPWATCH_FIELDLENS_PATTERNS:prefix==='/review'?'0':'1'});
+    app.use(prefix,fieldRoutes(config,session,{service:db}));
+  }
+  app.use((error,req,res,next)=>res.status(error.status || 500).json({error:error.message}));
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  await once(server,'listening');
+  const call=(path,role='administrator',body)=>fetch('http://127.0.0.1:'+server.address().port+path,{
+    headers:{'x-test-role':role,'Content-Type':'application/json'},method:body?'PUT':'GET',body:JSON.stringify(body)});
+  const save='/analytics/fieldlens/'+key, body={choice:'visit',revision:0};
+  for (const base of ['/off','/review']) {
+    assert.equal((await call(base+save,'administrator',body)).status,404);
+    const summary=await call(base+'/analytics').then(r=>r.json());
+    assert.equal(summary.fieldlensPatterns,undefined);
+    assert.deepEqual(summary.fieldlens,base==='/off'?undefined:[]);
+  }
+  for (const base of ['/api','/api/mobile']) {
+    const initial=reads;
+    for (const role of ['farmer','technician']) assert.equal((await call(base+save,role,body)).status,403);
+    assert.equal((await call(base+'/analytics','farmer')).status,403);
+    assert.equal((await call(base+'/analytics','technician').then(r=>r.json())).fieldlensPatterns,undefined);
+    const csv=await call(base+'/analytics/export');
+    assert.equal(csv.status,200);
+    assert.ok(!(await csv.text()).includes(key));
+    assert.equal(reads,initial);
+    const response=await call(base+'/analytics?days=30');
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    const group=(await response.json()).fieldlensPatterns[0];
+    assert.equal(group.key,key);
+    assert.notEqual(group.area,pattern.area);
+    for (const bad of [{}, {choice:'__proto__',revision:0}, {...body,revision:-1},{...body,revision:'0'},{...body,revision:2147483648}]) {
+      assert.equal((await call(base+save,'administrator',bad)).status,422);
+    }
+    assert.equal((await call(base+save+'f','administrator',body)).status,422);
+    const saved=await call(base+save,'administrator',{...body,area:'forged',cases:['bad']});
+    assert.equal(saved.status,200);
+    assert.deepEqual((await saved.json()).pattern,{...group,choice:'visit',revision:1});
+    assert.equal((await call(base+save,'administrator',{...body,revision:1})).status,409);
+  }
+  assert.equal(saving,4);
+  offline=true;
+  const result=await call('/api/analytics').then(r=>r.json());
+  assert.equal(result.fieldlensPatterns,null);
+  assert.deepEqual(result.fieldlens,[]);
+});

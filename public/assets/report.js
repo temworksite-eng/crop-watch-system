@@ -215,6 +215,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
             <p role="alert" class="field-error" hidden>Shorten your answer or observation to fit 2,000 characters.</p>
             <button type="button" class="button outline" disabled>Add to observation</button>
           </div>
+          <div data-lens-guide></div>
           <details class="report-photo-guidance"><summary>Crop photography guide</summary>
             <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
             <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>

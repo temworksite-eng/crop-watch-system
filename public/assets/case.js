@@ -333,7 +333,11 @@ function actions(data, profile, assessed) {
     }
     if (['Under Review', 'Needs More Information'].includes(status)) staff.push(actionDetails('Add internal review note',
       actionForm('review_note', 'Save note', textField('review_note', 'Staff-only note', 2000))));
-    if (data.assignment && openAssignment(status)) staff.push(actionDetails('Reassign this case', technicianDirectory(data, 'transfer')));
+    if (data.assignment && openAssignment(status)) {
+      staff.push(actionDetails('Request field work',
+        actionForm('work_request', 'Send work request', textField('work_request', 'Work request for the assigned technician', 2000))));
+      staff.push(actionDetails('Reassign this case', technicianDirectory(data, 'transfer')));
+    }
     if (status === 'Resolved') {
       featured = actionDetails('Close resolved case',
         actionForm('close', 'Close case', textField('close', 'Reason for closure', 2000)), shared);
@@ -376,10 +380,9 @@ function actions(data, profile, assessed) {
     const messages = (data.actions || []).filter(event => ['staff_message','work_request','work_complete'].includes(event.action_type));
     const related = messages.length ? `<div class="field"><label for="case-message-related">Reply to (optional)</label><select id="case-message-related" name="related_action_id"><option value="">New message</option>${messages.map(event=>`<option value="${escapeHtml(event.id)}" data-user-content>${escapeHtml(event.actor_name)} · ${dateText(event.created_at,true)}</option>`).join('')}</select></div>` : '';
     staff.push(actionDetails('Message case staff', actionForm('staff_message', 'Send message', related + textField('staff_message', 'Message about this report', 2000))));
-    // Older work requests remain actionable without restoring the removed communication panel.
     for (const item of messages.filter(event => event.action_type === 'work_request' && event.target_id === profile.id)) {
       if (messages.some(event => event.action_type === 'work_complete' && event.related_action_id === item.id)) continue;
-      staff.push(actionDetails('Respond to an earlier work request',
+      staff.push(actionDetails('Respond to a work request',
         `<a class="text-link" href="#action-${escapeHtml(item.id)}">Read the request in the timeline</a>`
         + actionForm('work_complete', 'Mark work complete', textField('work_complete-' + item.id, 'Work response', 2000), 'primary', item.id)));
     }

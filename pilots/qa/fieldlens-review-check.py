@@ -1,4 +1,4 @@
-"""Run the Phase 2 handoff in a browser with a disposable shared report and synthetic API responses."""
+"""Run the Phase 2 and 3 handoffs in a browser with a disposable shared report and synthetic API responses."""
 import os
 from pathlib import Path
 import runpy
@@ -17,6 +17,10 @@ BASE = '/api/incidents/' + CASE
 STATE.update(assigned=True, status='Under Investigation', request=None, reply=None, review=None)
 tech = ACTORS['technician']
 errors = []
+WORK = '00000000-0000-4000-8000-000000000037'
+GROUP = dict(key='a'*32, area='Butuan', crop='Rice', sign='spots', previous=5, current=10,
+             earlier='2026-10', recent='2026-11', flagged=True, choice=None, revision=0, cases=[])
+STATE.update(work=None, response=None, retry=True, comparisons=True)
 
 
 def handle(route, role):
@@ -27,6 +31,7 @@ def handle(route, role):
         case['assignment'] = dict(technician_id=tech['id'], technician_name=tech['full_name'],
                                   assigned_by=ACTORS['administrator']['id'], administrator_name='Office', assigned_at=STAMP)
         case['incident']['description'] = 'Brown marks on rice.\nWhere on the leaf do you see the marks? Along the edge.'
+        case['incident']['crop'] = 'Rice'
         case['fieldlens'] = {'enabled': True}
         views = [dict(ref='photos/'+PHOTO, reply=False, created_at=STAMP)]
         if STATE['status'] == 'Needs More Information':
@@ -39,6 +44,12 @@ def handle(route, role):
             views.append(dict(ref='media/'+MEDIA, reply=True, created_at=STAMP, actionId=ACTION))
         if role != 'farmer':
             case['fieldlens'].update(views=views, review=STATE['review'])
+            if STATE['work']:
+                case['actions'].append(dict(id=WORK, action_type='work_request', message=STATE['work'],
+                    created_at=STAMP, actor_name='Office', visibility='staff', target_id=tech['id']))
+            if STATE['response']:
+                case['actions'].append(dict(id='00000000-0000-4000-8000-000000000038', action_type='work_complete',
+                    message=STATE['response'], created_at=STAMP, actor_name='Test tech', visibility='staff', related_action_id=WORK))
         return route.fulfill(json=case)
     if path == '/api/media/stage' and req.method == 'POST':
         assert role == 'farmer'
@@ -47,7 +58,13 @@ def handle(route, role):
         return route.fulfill(path=str(APP/'public/assets/davao-rice-small.webp'), content_type='image/webp')
     if path == BASE+'/actions':
         body = req.post_data_json
-        if role == 'technician':
+        if body['action'] == 'work_request':
+            assert role == 'administrator' and GROUP['choice'] == 'visit'
+            STATE.update(work=body['message'])
+        elif body['action'] == 'work_complete':
+            assert role == 'technician' and body['related_action_id'] == WORK
+            STATE.update(response=body['message'])
+        elif role == 'technician':
             assert body['action'] == 'request_info' and body['message'].endswith('both sides.')
             STATE.update(status='Needs More Information', request=body['message'])
         else:
@@ -60,9 +77,20 @@ def handle(route, role):
         assert body == {'sign':'spots','views':['photos/'+PHOTO, 'media/'+MEDIA]}
         STATE.update(review={**body, 'created_at':STAMP,'reviewer':tech['full_name'],'reviewer_id':tech['id']})
         return route.fulfill(json={'review':STATE['review']})
+    if path == '/api/analytics/fieldlens/'+GROUP['key']:
+        assert role == 'administrator' and req.method == 'PUT'
+        assert req.post_data_json == dict(choice='visit',revision=0)
+        if STATE['retry']:
+            STATE.update(retry=False)
+            return route.fulfill(status=503,json={'error':'Temporary network failure'})
+        GROUP.update(choice='visit',revision=1,decided_at='2026-12-02T01:15:00Z',
+                     cases=[dict(id=CASE,reference_number=QA['REFERENCE'],status=STATE['status'])])
+        return route.fulfill(json={'pattern':GROUP})
     if path == '/api/analytics' and role == 'administrator':
         return route.fulfill(json=dict(counts={}, timing={}, groups=[], geography=[], reassignments=0,
-            fieldlens=[dict(month='2026-11',area='Butuan',crop='Rice',sign='spots',total=5)]))
+            fieldlens=[dict(month='2026-11',area='Butuan',crop='Rice',sign='spots',total=10)],
+            fieldlensPatterns=[GROUP,dict(GROUP,key='b'*32,crop='Corn <test>',current=6,flagged=False,
+                                          choice=None,revision=0,cases=[])] if STATE['comparisons'] else []))
     return QA['handle'](route, ACTORS[role])
 
 
@@ -106,6 +134,9 @@ def exercise(browser):
     page = open_case('technician', 320)
     panel = page.locator('#case-fieldlens')
     expect(panel.locator('.lens-answer')).to_contain_text('Along the edge.')
+    panel.locator('[data-article] summary').click()
+    expect(panel.locator('[data-article] h3')).to_have_text('Document rice leaf symptoms')
+    panel.locator('[data-article] summary').click()
     expect(panel.locator('img')).to_have_count(2)
     expect(panel.locator('figcaption').last).to_contain_text('Another view')
     expect(panel.locator('test')).to_have_count(0)
@@ -134,10 +165,62 @@ def exercise(browser):
     expect(page.locator('#case-fieldlens form')).to_have_count(0)
     page.goto(HOST+'/analytics')
     expect(page.locator('#analytics-out')).to_contain_text('Butuan · Rice · Leaf marks')
+    patterns = page.locator('[data-patterns]')
+    expect(patterns).to_contain_text('Review rise')
+    expect(patterns.locator('meter')).to_have_count(2)
+    selector = patterns.locator('[data-group]')
+    selector.select_option('1')
+    expect(patterns.locator('[data-counts]')).to_contain_text('Below doubling threshold')
+    expect(patterns.locator('test')).to_have_count(0)
+    selector.select_option('0')
+    save = patterns.locator('[type=submit]')
+    expect(save).to_be_disabled()
+    patterns.locator('[name=choice]').select_option('visit')
+    page.evaluate("async () => (await import('/assets/i18n.js')).setLanguage('fil')")
+    expect(patterns.locator('[data-group-title]')).to_contain_text('Mga marka sa dahon')
+    expect(patterns.locator('[name=choice]')).to_have_value('visit')
+    page.evaluate("async () => (await import('/assets/i18n.js')).setLanguage('en')")
+    save.click()
+    expect(patterns).to_contain_text('Temporary network failure')
+    save.click()
+    expect(patterns).to_contain_text('Follow-up saved.')
+    expect(save).to_be_disabled()
+    assert not STATE['work']
+    page.reload()
+    expect(patterns).to_contain_text('Saved follow-up')
+    if os.getenv('CROPWATCH_PATTERN_CAPTURE'):
+        patterns.screenshot(path=os.environ['CROPWATCH_PATTERN_CAPTURE'])
+    for width in [768, 390, 320]:
+        page.set_viewport_size({'width':width,'height':850})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), width
+    page.set_viewport_size({'width':390,'height':850})
+    patterns.get_by_role('link',name=QA['REFERENCE']).click()
+    page.get_by_text('Request field work',exact=True).click()
+    page.locator('#work_request-message').fill('Check conditions on the next visit.')
+    page.locator('[data-action=work_request] [type=submit]').click()
+    expect(page.locator('#case-feedback')).to_contain_text('work request was sent')
+    STATE.update(comparisons=False)
+    page.goto(HOST+'/analytics')
+    expect(patterns).to_contain_text('No comparable groups yet.')
+    expect(patterns.locator('form')).to_have_count(0)
+    page.context.close()
+
+    page = open_case('technician', 390)
+    page.get_by_text('Respond to a work request',exact=True).click()
+    page.locator('[data-action=work_complete] textarea').fill('Recorded the follow-up observations.')
+    page.locator('[data-action=work_complete] [type=submit]').click()
+    expect(page.locator('#case-feedback')).to_contain_text('work response was saved')
+    expect(page.locator('[data-action=work_complete]')).to_have_count(0)
+    page.goto(HOST+'/analytics')
+    expect(page.locator('#analytics-out')).to_contain_text('Submission summary')
+    expect(page.locator('[data-patterns]')).to_have_count(0)
     page.context.close()
     page = open_case('farmer', 390)
     expect(page.locator('#case-fieldlens')).to_have_count(0)
     assert 'Review recorded' not in page.locator('main').inner_text()
+    assert STATE['work'] and STATE['response'] and STATE['status']=='Under Investigation'
+    for note in [STATE['work'], STATE['response']]:
+        assert note not in page.locator('main').inner_text()
     page.context.close()
     assert not errors, errors
 
@@ -157,4 +240,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('FieldLens photo request, farmer reply, comparison, staff review, admin counts and farmer isolation passed.')
+    print('FieldLens photo request, farmer reply, comparison, staff review, admin counts, follow-up retry, visit request, response and farmer isolation passed.')

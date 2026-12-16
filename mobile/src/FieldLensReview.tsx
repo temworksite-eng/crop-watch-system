@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Alert, Modal, Pressable, SafeAreaView, View } from 'react-native';
 import { Image } from 'expo-image';
 import { defaultViews, signs } from '../../public/assets/fieldlens-review.js';
-import { reportedAnswer } from '../../public/assets/fieldlens.js';
+import { FieldGuide } from './FieldLens';
+import { guideSlug, reportedAnswer } from '../../public/assets/fieldlens.js';
 import { api, apiUrl, getAccess } from './api';
 import type { Case, PhotoReview, Profile, ReviewPhoto } from './contracts';
 import { useCopy, useDates } from './copy';
@@ -50,6 +51,7 @@ export function FieldLensReview({ data, profile, online }: { data: Case; profile
       <Text style={s.label}>{answer.question}</Text>
       <Text style={s.text}>{answer.answer}</Text>
     </View>}
+    <FieldGuide slug={guideSlug(data.incident.crop, answer?.question, review?.sign)} />
     {unavailable && <Message text="Photo review is temporarily unavailable." />}
     {review && <View style={{ backgroundColor:colors.sage, borderRadius:12, padding:12 }}>
       <Text style={s.label}>{t('Review recorded')} · {t(signs[review.sign])}</Text>

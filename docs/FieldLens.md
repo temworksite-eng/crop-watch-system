@@ -1,5 +1,43 @@
 # FieldLens
 
+## Phase 3 · Monthly comparisons and field visits
+
+### How the office uses the comparison
+
+1. An administrator opens **Report analytics → FieldLens · Monthly comparisons** on the web or Android. The panel compares the two most recent complete calendar months in Philippine time, independent of the 30, 90 or 365 day report filter. Select a municipality, crop and visible sign under **Review group**.
+2. The counts come from the Phase 2 technician reviews. Each farmer counts once per group per review month. Both months must have at least five distinct farmers. A missing group can reflect too few reviews. Never interpret it as zero cases. The calculation excludes rejected cases, missing municipalities, mixed or inconclusive signs and the current partial month.
+3. **Review rise** appears when the recent count is at least double the earlier count. A change from five to ten qualifies. A change from four to ten stays hidden. This rule measures reporting activity. Changes in outreach, access and review delays can affect it. It cannot establish prevalence, predict an outbreak or diagnose a crop.
+4. Choose **Check reporting coverage**, **Prepare a field visit** or **Keep monitoring**, then **Save follow-up**. The decision belongs to the office. The database records its author, time and revision. Saving leaves case status, assignments, notifications and advisories unchanged.
+5. A saved visit shows up to five recently reviewed, open, assigned cases from the newer month. Open a case and inspect the report, Phase 1 answer and Phase 2 evidence. Use **Request field work** in case actions to send a separate staff request. The assigned technician can reply using the existing work completion action. Closed, resolved and unassigned cases do not appear in the visit list.
+6. Farmers and staff can open **FieldLens · Field guide** while composing a report or reviewing photos. Both apps use the bundled Knowledge Center in English, Filipino or Cebuano. For rice, a recorded sign takes priority over the prompt when choosing a guide. Unrecognized crop names get the general report checklist. Reading a guide does not edit the report. External references need a connection.
+
+### Enable or roll back
+
+Apply [the comparison migration](../supabase/migrations/20261216045515_cropwatch_fieldlens_patterns.sql) after the Phase 2 review migration in the intended Supabase environment. Set both server variables below and restart the matching API. Deploy the web assets and service worker together. Android needs a build containing the new screens. Existing clients can ignore the additional analytics field.
+
+```dotenv
+CROPWATCH_FIELDLENS_REVIEW=1
+CROPWATCH_FIELDLENS_PATTERNS=1
+```
+
+The new flag defaults to off. Setting it to `0` removes the monthly comparison data and write route after restart. The previous review feature, bundled guides, standard staff work requests and stored decisions remain available independently. A missing comparison RPC leaves the other analytics panels usable. The API flag does not revoke database privileges. To freeze direct writes as well, revoke execute on `public.cw_save_fieldlens_plan(text,text,integer)` and `cropwatch_private.save_fieldlens_plan(text,text,integer)` from `authenticated`. Preserve review and audit history.
+
+### Access and conflicts
+
+Only active administrators get `fieldlensPatterns` in the web and mobile analytics responses. It is excluded from the CSV. The server accepts a choice and revision at `PUT /analytics/fieldlens/:key` under either API prefix. The database recomputes the comparison using both months, the area, the normalized crop, the sign and both counts. The key identifies that snapshot. Changed counts require a fresh decision. Prior decisions stay in the audit trail. Case links use the usual access checks and are refreshed from current assignments. A lost response can be retried with the same choice and revision by the same administrator. Conflicting edits return HTTP 409. Choose **Refresh analytics** before deciding again.
+
+### Verify Phase 3
+
+Run the Phase 1 and Phase 2 checks below. The review browser pilot also covers Phase 3, including error recovery, language switching, the case handoff and staff privacy. Use the following optional component pilot from the repository root after installing the mobile dependencies. Its renderer and React run in a temporary directory outside the app.
+
+```sh
+qa_dir=$(mktemp -d)
+npm install --prefix "$qa_dir" --no-audit --no-fund react@19.3.0 react-test-renderer@19.3.0
+NODE_PATH="$qa_dir/node_modules" node pilots/qa/fieldlens-mobile-check.cjs
+```
+
+The component pilot substitutes device services and API responses. Before a release, exercise the migration and both clients on staging with separate accounts. Check camera permissions, notification delivery, account switching, opening a visit from the analytics screen, return navigation and reconnecting on a physical Android device.
+
 ## Phase 2 · Staff photo review
 
 ### Use the review workflow

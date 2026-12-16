@@ -1,3 +1,4 @@
+import { plans } from '../public/assets/fieldlens-plans.js';
 import { signs } from '../public/assets/fieldlens-review.js';
 import { HttpError, mutationData } from './errors.js';
 import { municipalities } from './geography.js';
@@ -43,4 +44,23 @@ export async function readReview(db, id) {
 export async function reviewSummary(db) {
   const rows = mutationData(await db.rpc('cw_fieldlens_summary'));
   return rows.map(row => ({ ...row, area: municipalities.get(row.area)?.name || row.area }));
+}
+
+function namedPattern(row) {
+  return { ...row, area: municipalities.get(row.area)?.name || row.area };
+}
+
+export async function readPatterns(db) {
+  return mutationData(await db.rpc('cw_fieldlens_patterns')).map(namedPattern);
+}
+
+export async function savePlan(db, key, body) {
+  const { choice, revision } = body || {};
+  if (!/^[a-f0-9]{32}$/.test(key) || typeof choice !== 'string' || !Object.hasOwn(plans, choice)
+      || !Number.isInteger(revision) || revision < 0 || revision > 2147483646) {
+    throw new HttpError(422, 'Choose a follow-up for this comparison.');
+  }
+  return namedPattern(mutationData(await db.rpc('cw_save_fieldlens_plan', {
+    p_key: key, p_choice: choice, p_revision: revision,
+  })));
 }

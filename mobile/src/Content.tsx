@@ -14,7 +14,7 @@ export function ContentPage({ type, back, profile, online }: { profile?: Profile
   const [crop,setCrop]=useState(''), [topic,setTopic]=useState('');
   const [selected, setSelected] = useState('');
   const [failed, setFailed] = useState(false);
-  const open = (url: string) => { void Linking.openURL(url).catch(() => setFailed(true)); };
+  const open = (url: string) => { void Linking.openURL(new URL(url, origin).href).catch(() => setFailed(true)); };
   if (type !== 'resources') {
     const heading = type === 'privacy' ? 'Privacy policy' : 'Terms of use';
     return <Page><Title title={heading} />

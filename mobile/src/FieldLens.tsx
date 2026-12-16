@@ -1,14 +1,45 @@
 import { useContext, useMemo, useState } from 'react';
-import { View } from 'react-native';
-import { suggestQuestion, withAnswer } from '../../public/assets/fieldlens.js';
+import { Linking, View } from 'react-native';
+import { guideSlug, reportedAnswer, suggestQuestion, withAnswer } from '../../public/assets/fieldlens.js';
 import { CopyLanguage, useCopy } from './copy';
 import { Text } from './Typography';
-import { Button, colors, Field, s } from './ui';
+import content from '../assets/content.json';
+import { origin } from './api';
+import { Button, colors, Field, Message, s } from './ui';
 
-export function FieldLens({ description, change }: { description: string; change: (text: string) => void }) {
+export function FieldLens({ crop, description, change }: { crop: string; description: string; change: (text: string) => void }) {
   const language = useContext(CopyLanguage);
   const question = useMemo(() => suggestQuestion(description, language), [description, language]);
-  return question ? <Answer key={question} question={question} description={description} change={change} /> : null;
+  const slug = guideSlug(crop, question || reportedAnswer(description)?.question);
+  return <>
+    {question && <Answer key={question} question={question} description={description} change={change} />}
+    <FieldGuide key={slug} slug={slug} />
+  </>;
+}
+
+export function FieldGuide({ slug }: { slug: string }) {
+  const t = useCopy();
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const guide = content.resources.find(row => row.slug === slug);
+  if (!guide) return null;
+  async function follow(url: string) {
+    setFailed(false);
+    try { await Linking.openURL(new URL(url, origin).href); }
+    catch { setFailed(true); }
+  }
+  return <View style={{ gap:10 }}>
+    <Button label={open ? 'Close field guide' : 'FieldLens · Field guide'} tone="secondary" onPress={() => setOpen(!open)} />
+    {open && <>
+      <Text style={s.subhead}>{t(guide.title)}</Text>
+      {guide.sections.map(([title,text]) => <View key={title} style={{gap:4}}>
+        <Text style={s.label}>{t(title)}</Text><Text style={s.text}>{t(text)}</Text>
+      </View>)}
+      <Text style={s.label}>{t('References')}</Text>
+      {guide.sources.map(([label,url]) => <Button key={url} label={label} tone="quiet" onPress={() => follow(url)} />)}
+      {failed && <Message text="Could not open this reference." error />}
+    </>}
+  </View>;
 }
 
 function Answer({ question, description, change }: {

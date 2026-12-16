@@ -226,7 +226,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   const draftReturn = useRef<Screen>({ name: 'drafts' });
   const show = (next: Screen) => { setMessage(''); setScreen(next); };
   const openCase = (id: string) => {
-    caseReturn.current = ['home', 'inbox', 'map', 'drafts', 'conversation'].includes(screen.name) ? screen : { name: 'cases' };
+    caseReturn.current = ['home', 'inbox', 'map', 'drafts', 'conversation', 'analytics'].includes(screen.name) ? screen : { name: 'cases' };
     show({ name: 'case', id });
   };
   function backScreen() {
@@ -540,7 +540,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
       refreshVersion={accessVersion} />}
-    {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics owner={owner} online={online} admin={profile.role === 'administrator'} />}
+    {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics openCase={openCase} owner={owner} online={online} admin={profile.role === 'administrator'} />}
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
       <ContentPage profile={profile} online={online} key={screen.name} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion + ':' + (screen.work || screen.status || '')}

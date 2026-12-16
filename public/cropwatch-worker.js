@@ -4,7 +4,7 @@ const genericCopy = new Set([
   'Buksan ang inbox para makita ang bagong abiso.',
   'Ablihi ang inbox aron makita ang bag-ong pahibalo.',
 ]);
-const reportCache = 'cropwatch-report-fieldlens-v1';
+const reportCache = 'cropwatch-report-fieldlens-v2';
 const workShell = '/cropwatch-offline-report';
 const safeAssets = new Set([
   '/assets/fieldlens-marker.svg', '/assets/vendor/fieldlens-aruco.js',

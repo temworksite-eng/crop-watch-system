@@ -7,7 +7,7 @@ import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
 import { registerAdvisoryRoutes } from './advisories.js';
 import { readCase } from './incidents.js';
-import { readReview, reviewInput, reviewSummary } from '../fieldlens.js';
+import { readReview, reviewInput, reviewSummary, readPatterns, savePlan } from '../fieldlens.js';
 import { csvRows, filteredReports, reportFilters } from './report-filters.js';
 
 const diagnosisCategories = ['Pest', 'Disease', 'Abiotic stress', 'Other', 'Inconclusive'];
@@ -64,12 +64,19 @@ export function fieldRoutes(config, requireSession, clients) {
     const result = mutationData(await req.db.rpc('cw_case_analytics',args));
     if (config.fieldLensReview && req.actor.role === 'administrator' && req.path === '/analytics') {
       result.fieldlens = await reviewSummary(req.db).catch(() => null);
+      if (config.fieldLensPatterns) result.fieldlensPatterns = await readPatterns(req.db).catch(() => null);
     }
     // Older installed apps still read historical metrics. Current screens and exports omit them.
     result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));
     return result;
   }
-  router.get('/analytics', requireSession, staff, writeLimit, async (req, res) => res.json(await analytics(req)));
+  router.get('/analytics', requireSession, staff, writeLimit, async (req, res) => {
+    res.set('Cache-Control','no-store').json(await analytics(req));
+  });
+  if (config.fieldLensPatterns) router.put('/analytics/fieldlens/:key', requireSession, admin, requireContact, writeLimit, async (req, res) => {
+    const pattern = await savePlan(req.db, req.params.key, req.body);
+    res.set('Cache-Control','no-store').json({ pattern });
+  });
   router.get('/analytics/export', requireSession, staff, writeLimit, async (req, res) => {
     res.attachment('cropwatch-report-analytics.csv').type('text/csv; charset=utf-8').send(analyticsCsv(await analytics(req)));
   });

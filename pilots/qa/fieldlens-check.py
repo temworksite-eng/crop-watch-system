@@ -52,6 +52,15 @@ if (location.origin === 'http://127.0.0.1:3091' && !sessionStorage.getItem('init
 """
 
 
+def wait_for_state(page, predicate):
+    # The cached offline document forbids the eval used by wait_for_function.
+    for _ in range(120):
+        if page.evaluate(predicate):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError(predicate)
+
+
 def web(browser, captures):
     context = browser.new_context(viewport={'width': 390, 'height': 850})
     p = context.new_page()
@@ -65,8 +74,13 @@ def web(browser, captures):
     p.locator('#step-next').click()
     p.locator('[data-fieldlens] strong').wait_for()
     assert 'marks' in p.locator('[data-fieldlens] strong').inner_text()
+    guide = p.locator('[data-lens-guide] details')
+    guide.locator('summary').click()
+    assert guide.locator('h3').inner_text() == 'Document rice leaf symptoms'
     p.evaluate("async () => (await import('/assets/i18n.js')).setLanguage('ceb')")
     assert 'mantsa' in p.locator('[data-fieldlens] strong').inner_text()
+    assert 'humay' in guide.locator('h3').inner_text()
+    guide.locator('summary').click()
     p.locator('#fieldlens-answer').fill('Sa tunga sa dahon.')
     assert 'Sa tunga' not in p.locator('#description').input_value()
     p.locator('[data-fieldlens]').screenshot(path=str(captures/'prompt.png'))
@@ -85,7 +99,7 @@ def web(browser, captures):
     p.get_by_text('Marker aligned.', exact=True).wait_for()
     p.locator('[data-capture]').click()
     p.locator('[data-keep]').click()
-    p.wait_for_function('!window.fakeCamera.active')
+    wait_for_state(p, '() => !window.fakeCamera.active')
     p.locator('[data-photo-hint]').first.wait_for(state='visible')
     dark = p.evaluate("""() => {
       const c=document.createElement('canvas');
@@ -104,11 +118,13 @@ def web(browser, captures):
     p.locator('#description').wait_for()
     assert p.locator('#description').input_value() == expected
     assert p.locator('[data-photo-hint]').count() == 2
+    guide.locator('summary').click()
+    assert guide.locator('h3').inner_text() == 'Document rice leaf symptoms'
     p.locator('#show-camera-guide').click()
     p.locator('[data-guide] summary').click()
     p.get_by_text('Marker aligned.',exact=True).wait_for()
     p.locator('[data-close]').click()
-    p.wait_for_function('!window.fakeCamera.active')
+    wait_for_state(p, '() => !window.fakeCamera.active')
     p.evaluate("() => { navigator.mediaDevices.getUserMedia=async()=>{throw Error('denied')}; }")
     p.locator('#show-camera-guide').click()
     p.locator('[data-retry-camera]').wait_for()
@@ -137,7 +153,7 @@ def web(browser, captures):
     p.route(URL+'/api/media/stage*', stage)
     p.route(URL+'/api/incidents', submit)
     context.set_offline(False)
-    p.wait_for_function('navigator.onLine')
+    wait_for_state(p, '() => navigator.onLine')
     p.locator('#step-next').click()
     p.get_by_role('dialog', name='Submit this suspected incident?').locator('[value=confirm]').click()
     p.get_by_text('CW-FIELDLENS-QA',exact=True).wait_for()

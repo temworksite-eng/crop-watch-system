@@ -27,3 +27,17 @@
 .field-form label { display: grid; min-width: 0; gap: .4rem; font-size: .9rem; font-weight: 700; }
 .field-form .two-fields > label { align-content: start; }
 .field-form :is(select, input, textarea) { max-width: 100%; }
+
+.lens-patterns { margin-block: 1rem; overflow-wrap: anywhere; }
+.lens-pattern-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap: 1.5rem; margin-top: 1rem; }
+.lens-pattern-grid > * { min-width: 0; }
+.lens-pattern-grid :is(.field-form, .field-measures, p) { margin: 0; }
+.lens-pattern-grid .field-form { align-content: start; }
+.lens-pattern-grid select { width: 100%; min-width: 0; min-height: 44px; padding: .6rem; border-radius: .65rem; border: 1px solid #92a897; text-overflow: ellipsis; }
+.lens-trend, .lens-trend [data-counts], .lens-cases { display: grid; gap: .7rem; align-content: start; grid-template-columns: minmax(0,1fr); }
+.lens-pattern-grid [data-decision]:empty { display: none; }
+.lens-pattern-grid h3 { margin: 0; font: inherit; font-weight: 750; font-size: 1.1rem; }
+.lens-pattern-grid [data-decision] p, .lens-cases { margin-top: .5rem; }
+.lens-signal { justify-self: start; border-radius: .5rem; padding: .3rem .6rem; font-size: .9rem; color: #153e2e; background: #eef5ed; }
+.lens-signal.rise { color: #704408; background: #fff0c7; }
+@media print { .lens-patterns :is(label, .button-row, .lens-cases, [role=status], button, .field-form > p) { display: none; } }

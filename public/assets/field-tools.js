@@ -1,5 +1,6 @@
 import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice } from './ui.js';
 import { tr } from './i18n.js';
+import { mountPatterns } from './fieldlens-analytics.js';
 import { signs } from './fieldlens-review.js';
 
 const number = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
@@ -40,7 +41,10 @@ export function renderAnalytics(main, profile) {
   const exportLink = main.querySelector('#analytics-export');
   const admin = profile.role === 'administrator';
   let version = 0;
+  let translatePatterns;
+  window.addEventListener('cropwatch:language', () => translatePatterns?.());
   async function draw() {
+    translatePatterns = undefined;
     print.disabled=true;
     const current = ++version;
     const days = form.elements.days.value;
@@ -51,7 +55,9 @@ export function renderAnalytics(main, profile) {
       if (current !== version) return;
       print.disabled=false;
       const { counts, timing } = data;
-      output.innerHTML = `<div class="field-tool-grid">
+      const patterns = admin ? data.fieldlensPatterns : undefined;
+      output.innerHTML = `${patterns === undefined ? '' : '<section class="panel padded lens-patterns" data-patterns></section>'}
+      <div class="field-tool-grid">
         ${metricPanel('Submission summary', [
           { label: 'Reports submitted', total: counts.total }, { label: 'Awaiting Farmer information', total: counts.waiting },
           { label: 'Technician verification recorded', total: counts.verified_cases },
@@ -79,6 +85,7 @@ export function renderAnalytics(main, profile) {
             measures(data.fieldlens.map(row => ({ total: row.total, label: [row.month,row.area,row.crop,tr(signs[row.sign])].join(' · ') })))}
         </section>` : ''}
       </div>`;
+      if (patterns !== undefined) translatePatterns = mountPatterns(output.querySelector('[data-patterns]'), patterns, draw);
     } catch (error) {
       if (current === version) output.innerHTML = `<p class="notice error" role="status">${safe(error.message)}</p>`;
     }

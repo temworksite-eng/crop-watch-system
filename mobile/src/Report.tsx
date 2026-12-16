@@ -193,7 +193,7 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
             <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
             <Message text={verificationNote} />
             <VoiceNote description={fields.description || ''} change={set('description')} />
-            <FieldLens description={fields.description || ''} change={set('description')} />
+            <FieldLens crop={fields.crop || ''} description={fields.description || ''} change={set('description')} />
           </>}
           {step === 1 && <>
             <Files owner={owner} files={draft.files} change={changeFiles} fieldLens disabled={working} onBusyChange={setPreparingFile} />

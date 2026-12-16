@@ -1,13 +1,21 @@
 import { Text } from './Typography';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { useCopy } from './copy';
+import { useCopy, useDates } from './copy';
 import { api } from './api';
 import { signs } from '../../public/assets/fieldlens-review.js';
-import { Button, Card, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
+import { plans, comparisonHelp, noComparisons, planHelp } from '../../public/assets/fieldlens-plans.js';
+import { Badge, Button, Card, errorText, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
 
 type Row = { label: string; total: number };
+type Choice = keyof typeof plans;
+type Pattern = {
+  key: string; area: string; crop: string; sign: keyof typeof signs; earlier: string; recent: string;
+  previous: number; current: number; flagged: boolean; revision: number; choice: Choice | null; decided_at?: string;
+  cases: { id: string; reference_number: string; status: string }[];
+};
 type AnalyticsResult = {
+  fieldlensPatterns?: Pattern[] | null;
   counts: { total: number; waiting: number; verified_cases: number; has_area: number; has_symptoms: number; has_observed_date: number };
   timing: { first_count: number; first_average: number | null; first_median: number | null;
     resolution_count: number; resolution_average: number | null; resolution_median: number | null };
@@ -30,7 +38,76 @@ export function MetricBars({ rows }: { rows: Row[] }) {
   </View>)}</>;
 }
 
-export function Analytics({ owner, online, admin }: { owner: string; online: boolean; admin: boolean }) {
+type AnalyticsProps = { owner: string; online: boolean; admin: boolean; openCase: (id: string) => void };
+
+function Comparisons({ owner, openCase, groups, refresh }: Pick<AnalyticsProps, 'owner' | 'openCase'> & {
+  groups: Pattern[] | null; refresh: () => void;
+}) {
+  const t = useCopy();
+  const date = useDates();
+  const [items, setItems] = useState(groups);
+  const [index, setIndex] = useState(0);
+  const [choice, setChoice] = useState<string>(items?.[0]?.choice || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const item = items?.[index];
+  const plan = item?.choice && plans[item.choice];
+  const name = (row: Pattern) => [row.area,t(row.crop),t(signs[row.sign])].join(' · ');
+  function select(value: string) {
+    const next = Number(value);
+    setIndex(next);
+    setChoice(items?.[next]?.choice || '');
+    setSaved(false); setError(''); setConflict(false);
+  }
+  async function save() {
+    if (!item || !choice || choice === item.choice || busy || conflict) return;
+    setBusy(true); setSaved(false); setError('');
+    try {
+      const { pattern } = await api<{ pattern: Pattern }>(owner, '/analytics/fieldlens/' + item.key,
+        { method:'PUT', body:{ choice, revision:item.revision } });
+      setItems(list => list && list.map(group => group.key === item.key ? pattern : group));
+      setSaved(true);
+    } catch (problem) {
+      setError(errorText(problem));
+      setConflict(problem instanceof Error && 'status' in problem && problem.status === 409);
+    } finally { setBusy(false); }
+  }
+  return <Card title="FieldLens · Monthly comparisons">
+    <Text style={s.muted}>{t(comparisonHelp)}</Text>
+    {!items || !item ? <Message text={items ? noComparisons : 'Monthly comparisons are temporarily unavailable.'} /> : <>
+      <Select label="Review group" value={String(index)} disabled={busy} onChange={select} search={items.length > 5}
+        translateOptions={false} options={items.map((row,i) => ({ value:String(i),
+          label:name(row) + (row.flagged ? ' · ' + t('Review rise') : '') }))} />
+      <Text style={s.label}>{name(item)}</Text>
+      <Badge warm={item.flagged}>{t(item.flagged ? 'Review rise' : 'Below doubling threshold')}</Badge>
+      <Text style={s.muted}>{t('Distinct farmers by review month')}</Text>
+      <MetricBars rows={[{label:item.earlier,total:item.previous},{label:item.recent,total:item.current}]} />
+      {plan && <>
+        <Text style={s.label}>{t('Saved follow-up')} · {t(plan.label)}</Text>
+        <Text style={s.muted}>{date(item.decided_at,'both')}</Text>
+        <Text style={s.text}>{t(plan.hint)}</Text>
+        {item.choice === 'visit' && <>
+          <Text style={s.label}>{t('Recent open cases')}</Text>
+          {!item.cases.length && <Text style={s.muted}>{t('No matching cases are currently open and assigned.')}</Text>}
+          {item.cases.map(c => <Button key={c.id} tone="secondary" disabled={busy}
+            label={c.reference_number + ' · ' + t(c.status)} onPress={() => openCase(c.id)} />)}
+        </>}
+      </>}
+      <Select label="Office follow-up" value={choice} disabled={busy || conflict}
+        onChange={value => { setChoice(value); setError(''); setSaved(false); }}
+        options={[{ value:'',label:'Choose a follow-up' },...Object.entries(plans).map(([value,p]) => ({value,label:p.label}))]} />
+      <Text style={s.muted}>{t(planHelp)}</Text>
+      <Button label="Save follow-up" disabled={busy || conflict || !choice || choice === item.choice} onPress={save} />
+      {saved && <Message text="Follow-up saved." />}
+      {!!error && <Message text={error} error />}
+    </>}
+    {(!item || !!error) && <Button label="Refresh analytics" tone="secondary" onPress={refresh} />}
+  </Card>;
+}
+
+export function Analytics({ owner, online, admin, openCase }: AnalyticsProps) {
   const t=useCopy();
   const [days, setDays] = useState('90');
   const result = useResource(signal => online ? api<AnalyticsResult>(owner, '/analytics?days=' + days, { signal }) : Promise.resolve(undefined), [owner, days, online]);
@@ -48,6 +125,8 @@ export function Analytics({ owner, online, admin }: { owner: string; online: boo
     {online && result.loading && <Skeleton label="Loading report analytics…" variant="tiles" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {record && <>
+      {online && admin && record.fieldlensPatterns !== undefined &&
+        <Comparisons key={owner} owner={owner} openCase={openCase} groups={record.fieldlensPatterns} refresh={result.refresh} />}
       <Card title="Submission summary">
         <MetricBars rows={[
           { label: 'Reports submitted', total: record.counts.total },

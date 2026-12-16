@@ -262,3 +262,88 @@ test('stored quiet hours no longer defer Android delivery or change the inbox', 
   assert.deepEqual((await db.query('select event_type,outcome from cropwatch_private.push_operation_events')).rows,
     [{event_type:'mao_advisory',outcome:'ticket'}]);
 });
+
+test('FieldLens patterns pair only eligible months and protect audited office decisions', async t => {
+  const { db, identity, as } = await database(t);
+  const q = db.query.bind(db);
+  const admin = await identity('administrator','First office');
+  const second = await identity('administrator','Second office');
+  const tech = await identity('technician','Reviewer');
+  const farmers = [];
+  for (let i=0; i<11; i++) farmers.push(await identity('farmer','Farmer '+i));
+  async function review(index, months, sign='spots', crop='Rice', status='Under Investigation') {
+    const id=randomUUID(), photo=randomUUID(), owner=farmers[index].id;
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Leaf marks on rice plants.',$4,$5,$6,'1630400000',$7,'Ampayon')`,
+      [id,owner,crop,status,randomUUID(),'a'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values($1,$2,$3)',[id,tech.id,admin.id]);
+    await q("insert into incident_photos(id,incident_id,object_path,content_type,size_bytes) values ($1,$2,$3,'image/webp',42)",
+      [photo,id,owner+'/'+photo+'.webp']);
+    await q(`insert into fieldlens_reviews(incident_id,reviewer_id,photo_id,sign,created_at)
+      values($1,$2,$3,$4,(date_trunc('month',now() at time zone 'Asia/Manila')-
+        make_interval(months=>$5)) at time zone 'Asia/Manila')`,[id,tech.id,photo,sign,months]);
+    return id;
+  }
+  const actor = (user,cb) => as('authenticated',user,cb);
+  const read = async () => (await q('select cw_fieldlens_patterns() as items')).rows[0].items;
+  const write = async (key,choice,revision) =>
+    (await q('select cw_save_fieldlens_plan($1,$2,$3) as item',[key,choice,revision])).rows[0].item;
+  for (const user of [tech,farmers[0],null]) await actor(user,async () => {
+    await assert.rejects(read(),{code:'42501'});
+    await assert.rejects(write('0'.repeat(32),'visit',0),{code:'42501'});
+  });
+  await as('anon',null,()=>assert.rejects(read(),{code:'42501'}));
+  for (let i=0; i<9; i++) await review(i,1);
+  for (let i=0; i<4; i++) await review(i,2);
+  await review(0,2); // Duplicate reports must not push a group over the cutoff.
+  await review(5,2,'mixed');
+  await review(6,2,'spots','Corn');
+  await review(7,2,'spots','Rice','Rejected');
+  await review(9,0);
+  await review(9,3);
+  await actor(admin,async () => assert.deepEqual(await read(),[]));
+  await review(4,2,'spots','RICE');
+  const [before]=await actor(admin,read);
+  assert.deepEqual([before.previous,before.current,before.flagged,before.cases],[5,9,false,[]]);
+  await review(9,1);
+  const [group]=await actor(admin,read);
+  assert.deepEqual([group.previous,group.current,group.flagged,group.choice,group.revision],[5,10,true,null,0]);
+  assert.match(group.key,/^[0-9a-f]{32}$/);
+  await actor(admin,async () => {
+    await assert.rejects(write(before.key,'monitor',0),{code:'CW409'});
+    await assert.rejects(write(group.key,'diagnose',0),{code:'22023'});
+    await assert.rejects(write(group.key,'visit',2),{code:'CW409'});
+    await assert.rejects(q('delete from cropwatch_private.fieldlens_plans'),{code:'42501'});
+    const visit=await write(group.key,'visit',0);
+    assert.equal(visit.cases.length,5);
+    assert.deepEqual(Object.keys(visit.cases[0]).sort(),['id','reference_number','status']);
+    assert.equal(visit.revision,1);
+    assert.deepEqual(await write(group.key,'visit',0),visit);
+    assert.deepEqual(await read(),[visit]);
+  });
+  // A visit plan is a live shortcut. Stale assignments and resolved reports must disappear.
+  const [{cases}]=await actor(admin,read);
+  await q('delete from assignments where incident_id=$1',[cases[0].id]);
+  await q("update incidents set status='Resolved' where id=$1",[cases[1].id]);
+  const [updated]=await actor(admin,read);
+  assert.equal(updated.current,10);
+  assert.ok(!updated.cases.some(c=>c.id===cases[0].id || c.id===cases[1].id));
+  await actor(tech,async () => assert.deepEqual((await q('select * from cropwatch_private.fieldlens_plans')).rows,[]));
+  await actor(second,async () => {
+    await assert.rejects(write(group.key,'visit',0),{code:'CW409'});
+    const changed=await write(group.key,'coverage',1);
+    assert.deepEqual([changed.revision,changed.choice,changed.cases],[2,'coverage',[]]);
+  });
+  await actor(admin,()=>assert.rejects(write(group.key,'monitor',1),{code:'CW409'}));
+  assert.equal((await q("select * from audit_events where action='fieldlens_plan'")).rows.length,2);
+  assert.equal((await q('select * from case_actions')).rows.length,0);
+  await review(10,1);
+  await actor(admin,async () => {
+    await assert.rejects(write(group.key,'monitor',2),{code:'CW409'});
+    const [newGroup]=await read();
+    assert.deepEqual([newGroup.current,newGroup.revision,newGroup.choice],[11,0,null]);
+  });
+  await q('delete from auth.sessions where id=$1',[admin.session]);
+  await actor(admin,()=>assert.rejects(read(),{code:'42501'}));
+});
