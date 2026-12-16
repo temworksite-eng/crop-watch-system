@@ -2,7 +2,7 @@
 
 ## Phase 10 · Agricultural Knowledge Intelligence
 
-Phase 10 builds on the Phase 9 release at `229ffaa`. CropWatch 2.1.19, Android Build 34, contains Phase 9. A new Android release and a server rollout are required to use these changes in production.
+CropWatch 2.1.20, Android Build 35, includes Phase 10. It builds on the Phase 9 release at `229ffaa` (2.1.19, Build 34).
 
 ### Find evidence on the web and Android
 
@@ -29,7 +29,7 @@ Administrators can open **Frequent questions and knowledge gaps**. It shows sign
 
 ### Release and checks
 
-Apply [the additive migration](../supabase/migrations/20261216124012_cropwatch_fieldlens_knowledge.sql) after Phase 9, then set `CROPWATCH_FIELDLENS_KNOWLEDGE=1` on the matching server. Keep existing flags for advisories and investigations. Issue the matching Android build. The new flag defaults to off. Turning it off and restarting disables online office sources, analytics and review routes while retaining audit records and the bundled guides. The RPC is service-only. Staff actions check a current session and active role again in PostgreSQL. The web and Android APIs share routes under `/api/fieldlens/knowledge` and `/api/mobile/fieldlens/knowledge`.
+Apply [the additive migration](../supabase/migrations/20261216151719_cropwatch_fieldlens_knowledge.sql) after Phase 9, then set `CROPWATCH_FIELDLENS_KNOWLEDGE=1` on the matching server. Keep existing flags for advisories and investigations. Issue the matching Android build. The new flag defaults to off. Turning it off and restarting disables online office sources, analytics and review routes while retaining audit records and the bundled guides. The RPC is service-only. Staff actions check a current session and active role again in PostgreSQL. The web and Android APIs share routes under `/api/fieldlens/knowledge` and `/api/mobile/fieldlens/knowledge`.
 
 Run `node --test --test-concurrency=2 test/*.test.js`, `python pilots/qa/fieldlens-knowledge-check.py`, `python pilots/qa/knowledge-desk-check.py` and `python pilots/qa/fieldlens-review-check.py`. The desk pilot uses an isolated database, synthetic sessions and simulated speech. Run the Android component pilot documented below. In `mobile` run `npm run check` and `CI=1 npm run bundle:android`. Before rollout, test microphone permission, recognition in each language, offline guides, authenticated review and links on a phone. Have local agricultural staff review the guidance and translations.
 
