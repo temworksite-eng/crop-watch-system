@@ -1,6 +1,8 @@
 import { api, confirmAction, escapeHtml, icon, loading, notice } from './ui.js';
 import { loadCaraga } from './location-data.js';
 import { newKey } from './ids.js';
+import { mountBriefs } from './fieldlens-bulletins.js';
+import { mountContext } from './fieldlens-context.js';
 
 export const areaFields = '<div class="field"><label>Municipality or city<select data-city><option value="">All Caraga</option></select></label></div><div class="field"><label>Barangay<select data-village disabled><option value="">All barangays</option></select></label></div>';
 export function bindArea(root, geo, city = '', village = '') {
@@ -103,6 +105,7 @@ export async function renderBulletins(main, profile) {
     const details = x => `<a class="back-link" href="/advisories">← All advisories</a>
       <article class="panel padded field-panel"><h1 data-user-content>${escapeHtml(x.title)}</h1>${heading(x,labels)}
       <p class="long-text" data-user-content>${escapeHtml(x.message)}</p>
+      <div data-briefs></div>
       ${x.reference_url ? '<a href="'+escapeHtml(x.reference_url)+'" rel="noopener noreferrer">Official reference</a>' : ''}
       ${x.attachment_url ? '<a href="'+escapeHtml(x.attachment_url)+'" rel="noopener noreferrer">Supporting image or document</a>' : ''}
       ${x.attachment_path ? '<button type="button" class="button outline" data-download>Download '+escapeHtml(x.attachment_name)+'</button>' : ''}
@@ -116,6 +119,7 @@ export async function renderBulletins(main, profile) {
         <p>Choose an area to receive relevant notices in your inbox.</p>
         <div class="two-fields">${areaFields}</div><button class="button outline" data-save>Save area</button></details>
       ${profile.role==='technician' && data.permissions?.length ? draftForm(categories,areas) : ''}
+      <div data-briefs></div>
       ${profile.role==='administrator' ? oversight(data,areas) : ''}
       <details class="panel padded field-panel" open><summary>Search and filters</summary>
         <form class="field-form" data-filters>
@@ -128,6 +132,15 @@ export async function renderBulletins(main, profile) {
         </form></details>
       <div class="advisory-grid" data-advisory-results aria-live="polite"></div>`);
 
+    const briefRoot = main.querySelector('[data-briefs]');
+    if (farmer && item?.state === 'published' && geo.municipalities.some(city=>city.code===item.area_code)) {
+      mountContext(briefRoot,item.area_code);
+    } else if (!farmer) {
+      mountBriefs(briefRoot,data,labels,profile.role,item);
+      if (item && data.fieldlens?.some(b=>b.advisoryId===item.id)) {
+        for (const control of main.querySelectorAll('form[data-draft] :is([name=area],[name=crop])')) control.disabled = true;
+      }
+    }
     function updateResults() {
       const form = main.querySelector('[data-filters]');
       if (!form) return;
@@ -201,6 +214,10 @@ export async function renderBulletins(main, profile) {
       const fields = Object.fromEntries(new FormData(form));
       const management = form.dataset.management;
       const known = form.dataset.draft;
+      if (known && item && data.fieldlens?.some(b=>b.advisoryId===item.id)) {
+        fields.area = item.area_code;
+        fields.crop = item.crop;
+      }
       const id = known || (form.dataset.newId ||= newKey());
       void change(event.submitter, () => management
         ? api(endpoint+'/'+management,{method:'POST',body:management==='permissions'

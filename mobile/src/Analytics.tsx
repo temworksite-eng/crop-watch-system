@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { useCopy, useDates } from './copy';
 import { api } from './api';
 import { signs } from '../../public/assets/fieldlens-review.js';
+import { requestHelp, sent, supportsAdvisory } from '../../public/assets/fieldlens-advisories.js';
 import { plans, comparisonHelp, noComparisons, planHelp } from '../../public/assets/fieldlens-plans.js';
 import { Badge, Button, Card, errorText, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
 
@@ -16,6 +17,7 @@ type Pattern = {
   cases: { id: string; reference_number: string; status: string }[];
 };
 type AnalyticsResult = {
+  fieldlensAdvisories?: boolean;
   fieldlensPatterns?: Pattern[] | null;
   counts: { total: number; waiting: number; verified_cases: number; has_area: number; has_symptoms: number; has_observed_date: number };
   timing: { first_count: number; first_average: number | null; first_median: number | null;
@@ -39,10 +41,10 @@ export function MetricBars({ rows }: { rows: Row[] }) {
   </View>)}</>;
 }
 
-type AnalyticsProps = { owner: string; online: boolean; admin: boolean; openCase: (id: string) => void };
+type AnalyticsProps = { owner: string; online: boolean; admin: boolean; openCase: (id: string) => void; openAdvisories?:()=>void };
 
-function Comparisons({ owner, openCase, groups, refresh }: Pick<AnalyticsProps, 'owner' | 'openCase'> & {
-  groups: Pattern[] | null; refresh: () => void;
+function Comparisons({ owner, openCase, groups, refresh, advisories }: Pick<AnalyticsProps, 'owner' | 'openCase'> & {
+  groups: Pattern[] | null; refresh: () => void; advisories?: boolean;
 }) {
   const t = useCopy();
   const date = useDates();
@@ -53,14 +55,29 @@ function Comparisons({ owner, openCase, groups, refresh }: Pick<AnalyticsProps, 
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [confirming,setConfirming] = useState(false);
+  const [requested,setRequested] = useState<Record<string,number>>({});
   const item = items?.[index];
   const plan = item?.choice && plans[item.choice];
   const name = (row: Pattern) => [row.area,t(row.crop),t(signs[row.sign])].join(' · ');
   function select(value: string) {
+    setConfirming(false);
     const next = Number(value);
     setIndex(next);
     setChoice(items?.[next]?.choice || '');
     setSaved(false); setError(''); setConflict(false);
+  }
+  async function requestAdvisory() {
+    if (!confirming || !item?.choice || choice !== item.choice || busy || conflict) return;
+    setBusy(true); setError(''); setSaved(false);
+    try {
+      await api(owner, '/analytics/fieldlens/' + item.key + '/advisory',
+        {method:'POST',body:{revision:item.revision,confirmed:true}});
+      setRequested(previous=>({...previous,[item.key]:item.revision}));
+    } catch (problem) {
+      setError(errorText(problem));
+      setConflict(problem instanceof Error && 'status' in problem && problem.status === 409);
+    } finally { setConfirming(false); setBusy(false); }
   }
   async function save() {
     if (!item || !choice || choice === item.choice || busy || conflict) return;
@@ -97,11 +114,18 @@ function Comparisons({ owner, openCase, groups, refresh }: Pick<AnalyticsProps, 
         </>}
       </>}
       <Select label="Office follow-up" value={choice} disabled={busy || conflict}
-        onChange={value => { setChoice(value); setError(''); setSaved(false); }}
+        onChange={value => { setChoice(value); setError(''); setSaved(false); setConfirming(false); }}
         options={[{ value:'',label:'Choose a follow-up' },...Object.entries(plans).map(([value,p]) => ({value,label:p.label}))]} />
       <Text style={s.muted}>{t(planHelp)}</Text>
       <Button label="Save follow-up" disabled={busy || conflict || !choice || choice === item.choice} onPress={save} />
       {saved && <Message text="Follow-up saved." />}
+      {advisories && plan && supportsAdvisory(item.crop) && choice === item.choice && (
+        requested[item.key] === item.revision ? <Message text={sent} /> : confirming ? <>
+          <Text style={s.text}>{t(requestHelp)}</Text>
+          <Button label="Confirm request" onPress={requestAdvisory} disabled={busy || conflict} />
+          <Button label="Cancel" tone="quiet" onPress={()=>setConfirming(false)} disabled={busy} />
+        </> : <Button label="Request local advisory" tone="secondary" onPress={()=>setConfirming(true)} disabled={busy || conflict} />
+      )}
       {!!error && <Message text={error} error />}
     </>}
     {(!item || !!error) && <Button label="Refresh analytics" tone="secondary" onPress={refresh} />}
@@ -110,7 +134,7 @@ function Comparisons({ owner, openCase, groups, refresh }: Pick<AnalyticsProps, 
   </>;
 }
 
-export function Analytics({ owner, online, admin, openCase }: AnalyticsProps) {
+export function Analytics({ owner, online, admin, openCase, openAdvisories }: AnalyticsProps) {
   const t=useCopy();
   const [days, setDays] = useState('90');
   const result = useResource(signal => online ? api<AnalyticsResult>(owner, '/analytics?days=' + days, { signal }) : Promise.resolve(undefined), [owner, days, online]);
@@ -123,13 +147,15 @@ export function Analytics({ owner, online, admin, openCase }: AnalyticsProps) {
   const hours = (value: number | null) => value === null ? 'No recorded sample' : t('{count} hours', { count: value.toLocaleString() });
   return <Page>
     <Title title="Report analytics" subtitle="Patterns in submitted CropWatch reports. Values reflect your current case access." />
+    {online && openAdvisories && <Button label="Agricultural advisories" tone="secondary" onPress={openAdvisories} />}
     <Select label="Reporting period" value={days} options={['30','90','365'].map(value => ({ value, label: t('Last {count} days', { count: value }) }))} onChange={setDays} />
     {!online && <Message text="Connect to load current analytics." />}
     {online && result.loading && <Skeleton label="Loading report analytics…" variant="tiles" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {record && <>
       {online && admin && record.fieldlensPatterns !== undefined &&
-        <Comparisons key={owner} owner={owner} openCase={openCase} groups={record.fieldlensPatterns} refresh={result.refresh} />}
+        <Comparisons key={owner} owner={owner} openCase={openCase} groups={record.fieldlensPatterns}
+          advisories={record.fieldlensAdvisories} refresh={result.refresh} />}
       {online && (!admin || record.fieldlensPatterns === undefined) && <FieldContext owner={owner} online picker />}
       <Card title="Submission summary">
         <MetricBars rows={[

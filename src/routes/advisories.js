@@ -32,9 +32,16 @@ function validateDraft(body, id) {
     expires, publish, reference: official, attachment };
 }
 
-export function registerAdvisoryRoutes(router, requireSession, limit, clients) {
+export function registerAdvisoryRoutes(router, requireSession, limit, clients, fieldLens = false) {
   router.get(base, requireSession, async (req, res) => {
-    res.set('Cache-Control', 'no-store').json(await call(req, 'list'));
+    const board = await call(req, 'list');
+    if (fieldLens && (req.actor.role === 'administrator' || (req.actor.role === 'technician' && board.permissions?.length))) {
+      // A missing optional migration must not hide the usual board or approval actions.
+      try {
+        board.fieldlens = mutationData(await req.db.rpc('cw_fieldlens_advisories', { op:'list', a:{} }));
+      } catch { board.fieldlens = null; }
+    }
+    res.set('Cache-Control', 'no-store').json(board);
   });
   router.put(base + '/area', requireSession, limit, async (req, res) => {
     const { city = null, village = null } = req.body || {};
@@ -65,7 +72,15 @@ export function registerAdvisoryRoutes(router, requireSession, limit, clients) {
   });
   router.post(base, requireSession, limit, async (req, res) => {
     const id = requireId(req.body?.id);
-    res.status(201).json({ id: await call(req, 'draft', validateDraft(req.body, id)) });
+    const draft = validateDraft(req.body, id);
+    if (req.body.brief !== undefined) {
+      if (!fieldLens) throw new HttpError(404, 'FieldLens advisory requests are unavailable.');
+      if (req.actor.role !== 'technician') throw new HttpError(403, 'Only an authorized technician can prepare an advisory.');
+      if (!isUuid(req.body.brief)) throw new HttpError(422, 'Choose an advisory request.');
+      const a = { ...draft, priority:'normal', brief:req.body.brief };
+      return res.status(201).json({ id:mutationData(await req.db.rpc('cw_fieldlens_advisories', { op:'draft', a })) });
+    }
+    res.status(201).json({ id: await call(req, 'draft', draft) });
   });
   router.patch(base + '/:id', requireSession, limit, async (req, res) => {
     const id = requireId(req.params.id);

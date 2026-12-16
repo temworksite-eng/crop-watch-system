@@ -17,6 +17,10 @@ const words = text => text.toLowerCase().normalize('NFC').match(/[a-zñ]+/gu) ||
 const stop = new Set(words('small round are is on in of the a my and at to some there has have rice leaf leaves plant plants field crop may na ng sa po itong ko palay tanim halaman mga ang dahon humay akong nga tanom ug kay si usa nakita naay adunay'));
 const negation = new Set(words('no none not without hindi walang wala walay dili di'));
 const prompts = Object.values(questions).flat();
+export function questionForSign(sign, language = 'en') {
+  const topic = Object.hasOwn(questions, sign) ? sign : 'other';
+  return questions[topic][['en', 'fil', 'ceb'].indexOf(language)] || questions[topic][0];
+}
 
 // Binary TF-IDF over words and character n-grams tolerates some spelling variations.
 function features(text) {
@@ -62,8 +66,7 @@ export function suggestQuestion(text, language = 'en') {
   const weak = hits[0].label !== best || hits[0].score < 0.29 || alternative.score > 0.68 * hits[0].score ||
     words(text).some(word => negation.has(word));
   const topic = weak ? 'other' : best;
-  const lang = ['en', 'fil', 'ceb'].indexOf(language);
-  return questions[topic][lang] || questions[topic][0];
+  return questionForSign(topic, language);
 }
 
 export function withAnswer(description, question, answer) {

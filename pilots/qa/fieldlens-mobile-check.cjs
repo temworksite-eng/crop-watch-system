@@ -13,13 +13,18 @@ const babel = id => mobile('@babel/' + id);
 const origin = 'https://fieldlens.example';
 const group = {key:'a'.repeat(32),crop:'Rice',area:'Butuan',areaCode:'1630400000',sign:'spots',previous:5,current:10,flagged:true,
   earlier:'2026-10',recent:'2026-11',choice:null,revision:0,cases:[]};
-const record = {counts:{total:4,waiting:1,verified_cases:1,has_area:1,has_observed_date:3},
+const record = {fieldlensAdvisories:true,counts:{total:4,waiting:1,verified_cases:1,has_area:1,has_observed_date:3},
   timing:{first_average:null,first_median:null,resolution_average:null,resolution_median:null},reassignments:0,
   groups:[],geography:[],fieldlens:[],fieldlensPatterns:[group,{...group,crop:'Corn',area:'Bayugan',areaCode:'1600301000',key:'b'.repeat(32),current:6,flagged:false}]};
 const contexts = [];
+const localRequests = [], localDrafts = [];
+const brief = {id:'fixture-brief',area:group.areaCode,crop:'Rice',sign:'spots',earlier:group.earlier,recent:group.recent,
+  state:'requested',requestedAt:'fixture',advisoryId:null};
 let target, chosen, sentPlan, refreshed=false, attempts=0;
 const modules = {
   'react':React, 'react/jsx-runtime':require('react/jsx-runtime'),
+  'expo-crypto':{randomUUID:()=> 'fixed-draft'},
+  '../../public/assets/fieldlens-advisories.js':require('../../public/assets/fieldlens-advisories.js'),
   'expo-image':{Image:'photo'},
   './VoiceNote':{VoiceNote:'voice'},
   './Files':{Files:'files'},
@@ -48,6 +53,12 @@ const modules = {
           outlook:{month:'2027-01',months:33,baseline:0.019,...(owner==='farmer'
             ?{value:0.75,error:0.015}:{reason:'accuracy',error:0.024})} }};
     }
+    if (url.endsWith('/advisory')) { localRequests.push({owner,url,options}); return; }
+    if (url==='/field-tools/advisories') {
+      localDrafts.push({owner,options});
+      if (localDrafts.length===1) throw Error('retry draft');
+      return {id:options.body.id};
+    }
     attempts++;
     if (attempts===1) throw Error('retry');
     if (attempts===3) throw Object.assign(Error('stale'),{status:409});
@@ -66,6 +77,7 @@ function screen(name) {
   return exports;
 }
 modules['./FieldContext']=screen('FieldContext');
+const {FieldAdvisories}=screen('FieldAdvisories');
 const {Analytics}=screen('Analytics');
 modules['./FieldLens']=screen('FieldLens');
 const {FieldLens,FieldGuide}=modules['./FieldLens'];
@@ -101,6 +113,7 @@ async function exercise() {
   assert.equal(contexts.at(-1).url,'/fieldlens/context/1630400000');
   await select('Review group','0');
   assert.ok(button('Save follow-up').disabled);
+  assert.equal(button('Request local advisory'),undefined);
   await select('Office follow-up','visit');
   assert.ok(!button('Save follow-up').disabled);
   await press('Save follow-up');
@@ -108,6 +121,13 @@ async function exercise() {
   await press('Save follow-up');
   assert.deepEqual(sentPlan,{owner:'admin',url:'/analytics/fieldlens/'+group.key,options:{method:'PUT',body:{choice:'visit',revision:0}}});
   assert.ok(button('Save follow-up').disabled);
+  await press('Request local advisory');
+  await press('Cancel');
+  assert.equal(localRequests.length,0);
+  await press('Request local advisory');
+  await press('Confirm request');
+  assert.deepEqual(localRequests,[{owner:'admin',url:'/analytics/fieldlens/'+group.key+'/advisory',
+    options:{method:'POST',body:{revision:1,confirmed:true}}}]);
   await press('CW-QA · Under Investigation');
   assert.equal(chosen,'test-case');
   await select('Office follow-up','monitor');
@@ -121,6 +141,61 @@ async function exercise() {
     assert.equal(button('Save follow-up'),undefined);
     await unmount();
   }
+  const panel={owner:'tech',entries:[brief],names:new Map([[group.areaCode,'Butuan']]),categories:['Crop health'],
+    open:id=>{chosen=id;},refresh:()=>{}};
+  await mount(FieldAdvisories,{...panel,author:false});
+  assert.equal(button('Save local draft'),undefined);
+  await unmount();
+  await mount(FieldAdvisories,{...panel,author:true});
+  await press('FieldLens · Area conditions');
+  assert.deepEqual(contexts.at(-1),{owner:'tech',url:'/fieldlens/context/1630400000'});
+  await select('Message language','ceb');
+  await press('Save local draft');
+  assert.ok(items('message').some(e=>e.props.text==='retry draft'));
+  await press('Save local draft');
+  assert.equal(chosen,'fixed-draft');
+  assert.deepEqual(localDrafts[0],localDrafts[1]);
+  assert.match(localDrafts[0].options.body.message,/mantsa/);
+  assert.equal(localDrafts[0].options.body.brief,brief.id);
+  await unmount();
+  // Open the actual board as the author, the independent reviewer and a farmer.
+  const resource=modules['./ui'].useResource;
+  modules['./FieldAdvisories']={FieldAdvisories};
+  modules['./Icons']={Icon:'icon'};
+  modules['expo-document-picker']={};
+  let approved=false;
+  modules['react-native'].Alert={alert:(title,message,buttons)=>buttons[1].onPress()};
+  const {BulletinBoard}=screen('Bulletins');
+  const originalApi=modules['./api'].api;
+  modules['./api'].api=async(owner,url,options)=>{
+    if(url==='/field-tools/advisories/fixed-draft/approve'){
+      assert.equal(owner,'independent');
+      assert.deepEqual(options.body,{revision:2,confirmed:true});
+      approved=true;
+      return;
+    }
+    return originalApi(owner,url,options);
+  };
+  for(const [owner,role,state] of [['author','technician','draft'],['independent','technician','review'],['farmer','farmer','published']]){
+    const item={...localDrafts[0].options.body,id:'fixed-draft',area_code:brief.area,state,revision:2,
+      editable:state==='draft',reviewable:state==='review',authority:'Fixture staff'};
+    modules['./ui'].useResource=(_load,deps)=>({data:deps.length===2?{item}:
+      {items:[item],categories:['Crop health'],fieldlens:role==='farmer'?undefined:[{...brief,state,advisoryId:item.id}]},refresh:()=>{}});
+    await mount(BulletinBoard,{owner,role,id:item.id,changeId:()=>{}});
+    assert.equal(!!button('Submit for review'),owner==='author');
+    assert.equal(!!button('Approve publication'),owner==='independent');
+    assert.equal(!!button('Bookmark'),owner==='farmer');
+    assert.equal(items('card').some(c=>c.props.title==='FieldLens · Local advisories'),role!=='farmer');
+    if(owner==='independent') await press('Approve publication');
+    if(owner==='farmer') {
+      assert.ok(approved);
+      await press('FieldLens · Area conditions');
+      assert.deepEqual(contexts.at(-1),{owner,url:'/fieldlens/context/1630400000'});
+    }
+    await unmount();
+  }
+  modules['./ui'].useResource=resource;
+  modules['./api'].api=originalApi;
   const fields={province_code:'1630400000',municipality_code:'1630400000',barangay_name:'Ampayon',
     crop:'Rice',description:'Small brown spots on rice leaves.',observed_on:'2024-01-01'};
   const draft={fields,status:'saved',files:[],version:0};
@@ -158,6 +233,6 @@ async function exercise() {
   await press('CropWatch · Reporting workflow and checklist');
   assert.equal(target,origin+'/#reporting-guide');
   await unmount();
-  console.log('Android component checks passed for municipality changes, satellite maps, forecast withholding, thresholds, retry, save, case opening, conflicts, role access, offline state and guide links.');
+  console.log('Android component checks passed for area conditions, local requests, draft retry, independent review, farmer view, thresholds, cases, conflicts, offline state and guide links.');
 }
 exercise().catch(error=>{console.error(error);process.exitCode=1;});

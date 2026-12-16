@@ -132,7 +132,7 @@ def handle(route, actor):
 
 def exercise():
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+        browser = pw.chromium.launch(executable_path=os.getenv("CROPWATCH_CHROMIUM", "/usr/bin/chromium"), args=["--no-sandbox"])
         for role in ["farmer", "administrator", "technician"]:
             context = browser.new_context(viewport={"width": 390, "height": 850}, reduced_motion="reduce")
             context.add_init_script("""window.cspViolations = [];
@@ -272,10 +272,13 @@ def exercise():
 
 
 if __name__ == "__main__":
-    with subprocess.Popen(["node", "src/server.js"], cwd=APP, env={"PATH": os.environ["PATH"], "PORT": "3092"},
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as server:
+    env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TEMP", "TMP") if key in os.environ}
+    with subprocess.Popen(["node", "src/server.js"], cwd=APP, env={**env, "PORT": "3092"},
+                          stdout=subprocess.DEVNULL) as server:
         try:
             for _ in range(50):
+                if server.poll() is not None:
+                    raise RuntimeError("The local role test server exited before startup.")
                 try:
                     with urlopen(HOST + "/healthz", timeout=1):
                         break

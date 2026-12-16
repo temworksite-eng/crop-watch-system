@@ -64,7 +64,17 @@ export function fieldRoutes(config, requireSession, clients) {
     if(!isUuid(req.params.id)) throw new HttpError(422,'Invalid support reference.');
     mutationData(await req.db.rpc('cw_support',{op:'resolve',a:{id:req.params.id}})); res.status(204).end();
   });
-  registerAdvisoryRoutes(router, requireSession, writeLimit, clients);
+  registerAdvisoryRoutes(router, requireSession, writeLimit, clients, config.fieldLensAdvisories);
+  if (config.fieldLensAdvisories) router.post('/analytics/fieldlens/:key/advisory', requireSession, admin,
+    requireContact, writeLimit, async (req, res) => {
+      const { key } = req.params;
+      const { revision, confirmed } = req.body || {};
+      if (!/^[a-f0-9]{32}$/.test(key) || !Number.isInteger(revision) || revision < 1 || revision > 2147483647 || confirmed !== true) {
+        throw new HttpError(422, 'Confirm the request for the saved follow-up.');
+      }
+      mutationData(await req.db.rpc('cw_fieldlens_advisories', { op:'request', a:{ key, revision } }));
+      res.sendStatus(204);
+    });
   async function analytics(req) {
     const raw = req.query.days ?? '90';
     if (!['30', '90', '365'].includes(raw)) throw new HttpError(422, 'Choose a 30, 90, or 365 day reporting period.');
@@ -73,6 +83,7 @@ export function fieldRoutes(config, requireSession, clients) {
     if (config.fieldLensReview && req.actor.role === 'administrator' && req.path === '/analytics') {
       result.fieldlens = await reviewSummary(req.db).catch(() => null);
       if (config.fieldLensPatterns) result.fieldlensPatterns = await readPatterns(req.db).catch(() => null);
+      if (config.fieldLensAdvisories) result.fieldlensAdvisories = true;
     }
     // Older installed apps still read historical metrics. Current screens and exports omit them.
     result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));

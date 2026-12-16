@@ -209,11 +209,14 @@ export function createApp(config = readConfig()) {
     const target = await noticeTarget(req, config, req.params.id);
     res.redirect(303, target.incident_id ? '/incidents/' + encodeURIComponent(target.incident_id)
       : target.conversation_id ? '/conversations?id=' + encodeURIComponent(target.conversation_id)
+      : config.fieldLensAdvisories && target.advisory_id ? '/advisories?id=' + encodeURIComponent(target.advisory_id)
+        + '&notice=' + encodeURIComponent(req.params.id)
       : '/notifications');
   });
   app.get(['/administrator', '/administrator/reports', '/administrator/users', '/administrator/audit'],
     protectedPage, roleRequired('administrator'), (req, res) => file(res, 'workspace.html'));
-  app.get('/advisories', protectedPage, (_req, res) => res.redirect(303, '/notifications'));
+  app.get('/advisories', protectedPage, (_req, res) => config.fieldLensAdvisories
+    ? file(res, 'workspace.html') : res.redirect(303, '/notifications'));
   app.get('/administrator/settings', protectedPage, roleRequired('administrator'), (_req, res) => res.redirect(303, '/monitoring'));
   app.get(['/analytics'], protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));
   app.get('/monitoring', protectedPage, roleRequired('administrator', 'technician'), (req, res) => file(res, 'workspace.html'));

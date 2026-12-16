@@ -1,4 +1,4 @@
-"""Run the Phase 2, 3 and 4 handoffs in a browser with a disposable shared report and synthetic API responses."""
+"""Run the Phase 2–5 handoffs in a browser with a disposable shared report and synthetic API responses."""
 import os
 from pathlib import Path
 import runpy
@@ -21,16 +21,57 @@ WORK = '00000000-0000-4000-8000-000000000037'
 GROUP = dict(key='a'*32, area='Butuan', areaCode='1630400000', crop='Rice', sign='spots', previous=5, current=10,
              earlier='2026-10', recent='2026-11', flagged=True, choice=None, revision=0, cases=[])
 STATE.update(work=None, response=None, retry=True, comparisons=True)
+BOARD = '/api/field-tools/advisories'
+BRIEF = dict(id='00000000-0000-4000-8000-000000000046',area=GROUP['areaCode'],crop='Rice',sign='spots',
+             earlier=GROUP['earlier'],recent=GROUP['recent'],requestedAt=STAMP,state='requested',advisoryId=None)
+STATE.update(local=False,localDraft=None,reviewer=False)
 
 
 def handle(route, role):
     req = route.request
     path = urlsplit(req.url).path
+    if req.resource_type=='document' and path=='/advisories':
+        return route.fulfill(response=route.fetch(url=HOST+'/cropwatch-offline-report'))
+    if path=='/api/context':
+        return route.fulfill(json=dict(profile=ACTORS[role],language='en',contactRequired=False,fieldlensAdvisories=True))
     if path.startswith('/api/fieldlens/context/'):
         code = path.split('/')[-1]
-        assert req.method == 'GET' and role != 'farmer'
+        assert req.method == 'GET'
         return route.fulfill(json=dict(code=code,area={'1630400000':'Butuan','1600301000':'Bayugan'}[code],
                                        weather=None,vegetation=None))
+    if path == '/api/analytics/fieldlens/'+GROUP['key']+'/advisory':
+        assert role=='administrator' and req.method=='POST' and req.post_data_json==dict(confirmed=True,revision=1)
+        STATE.update(local=True)
+        return route.fulfill(status=204)
+    if path == BOARD and req.method == 'POST':
+        data=req.post_data_json
+        assert role=='technician' and data['brief']==BRIEF['id'] and data['area']==BRIEF['area']
+        assert data['priority']=='normal' and 'mantsa' in data['message'] and 'Along the edge' not in data['message']
+        BRIEF.update(advisoryId=data['id'],state='draft')
+        STATE.update(localDraft=dict(id=data['id'],area_code=data['area'],title=data['title'],message=data['message'],
+            state='draft',priority='normal',crop='Rice',category=data['category'],editable=True,revision=1))
+        return route.fulfill(status=201,json={'id':data['id']})
+    if path == BOARD:
+        result=dict(items=[],permissions=[],categories=['Crop health'])
+        if role!='farmer':
+            result.update(permissions=[dict(scope=BRIEF['area'],profile_id=tech['id'])],fieldlens=[BRIEF] if STATE['local'] else [])
+        return route.fulfill(json=result)
+    if STATE['localDraft'] and path.startswith(BOARD+'/'+BRIEF['advisoryId']):
+        draft=STATE['localDraft']
+        if req.method=='POST':
+            assert role=='technician' and req.post_data_json==dict(confirmed=True,revision=draft['revision'])
+            if path.endswith('/review'):
+                assert not STATE['reviewer'] and draft['state']=='draft'
+                draft.update(state='review',revision=2)
+            else:
+                assert STATE['reviewer'] and path.endswith('/approve') and draft['state']=='review'
+                draft.update(state='published',revision=3,editable=False)
+            BRIEF.update(state=draft['state'])
+            return route.fulfill(json={'id':draft['id']})
+        if role=='farmer':
+            assert draft['state']=='published'
+        return route.fulfill(json={'item':dict(draft,editable=role=='technician' and not STATE['reviewer'] and draft['state']=='draft',
+            reviewable=role=='technician' and STATE['reviewer'] and draft['state']=='review')})
     if path == BASE:
         case = QA['case_record'](role)
         case['assignment'] = dict(technician_id=tech['id'], technician_name=tech['full_name'],
@@ -93,7 +134,7 @@ def handle(route, role):
                      cases=[dict(id=CASE,reference_number=QA['REFERENCE'],status=STATE['status'])])
         return route.fulfill(json={'pattern':GROUP})
     if path == '/api/analytics' and role == 'administrator':
-        return route.fulfill(json=dict(counts={}, timing={}, groups=[], geography=[], reassignments=0,
+        return route.fulfill(json=dict(counts={}, timing={}, groups=[], geography=[], reassignments=0,fieldlensAdvisories=True,
             fieldlens=[dict(month='2026-11',area='Butuan',crop='Rice',sign='spots',total=10)],
             fieldlensPatterns=[GROUP,dict(GROUP,key='b'*32,crop='Corn <test>',area='Bayugan',areaCode='1600301000',current=6,flagged=False,
                                           choice=None,revision=0,cases=[])] if STATE['comparisons'] else []))
@@ -205,6 +246,13 @@ def exercise(browser):
     assert not STATE['work']
     page.reload()
     expect(patterns).to_contain_text('Saved follow-up')
+    patterns.locator('[data-request]').click()
+    page.get_by_role('dialog').get_by_role('button',name='Cancel').click()
+    assert not STATE['local']
+    patterns.locator('[data-request]').click()
+    page.get_by_role('dialog').get_by_role('button',name='Confirm').click()
+    expect(patterns).to_contain_text('Request recorded.')
+    assert STATE['local'] and not STATE['localDraft']
     if os.getenv('CROPWATCH_PATTERN_CAPTURE'):
         patterns.screenshot(path=os.environ['CROPWATCH_PATTERN_CAPTURE'])
     for width in [768, 390, 320]:
@@ -234,6 +282,43 @@ def exercise(browser):
     page.goto(HOST+'/analytics')
     expect(page.locator('#analytics-out')).to_contain_text('Submission summary')
     expect(page.locator('[data-patterns]')).to_have_count(0)
+    page.goto(HOST+'/advisories')
+    brief=page.locator('.lens-brief')
+    expect(brief.locator('[data-preview]')).to_contain_text('Where on the leaf')
+    brief.locator('[data-local-conditions] summary').click()
+    expect(brief).to_contain_text('Satellite data unavailable.')
+    brief.locator('[data-local-conditions] summary').click()
+    brief.locator('[data-language]').select_option('fil')
+    expect(brief.locator('[data-preview]')).to_contain_text('batik')
+    brief.locator('[data-language]').select_option('ceb')
+    expect(brief.locator('[data-preview]')).to_contain_text('mantsa')
+    for width in [1280,390,320]:
+        page.set_viewport_size({'width':width,'height':950})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), width
+    if os.getenv('CROPWATCH_ADVISORY_CAPTURE'):
+        page.set_viewport_size({'width':430,'height':1300})
+        brief.evaluate("el => el.scrollIntoView({block:'center'})")
+        brief.screenshot(path=os.environ['CROPWATCH_ADVISORY_CAPTURE'])
+    brief.locator('[data-create-local]').click()
+    expect(page.locator('[data-action=review]')).to_be_visible()
+    expect(page.locator('[data-draft] [name=area]')).to_be_disabled()
+    expect(page.locator('[data-draft] [name=crop]')).to_be_disabled()
+    assert STATE['localDraft']['state']=='draft'
+    page.locator('[data-action=review]').click()
+    page.get_by_role('dialog').get_by_role('button',name='Confirm').click()
+    expect(page.locator('[data-action=review]')).to_have_count(0)
+    expect(page.locator('[data-action=approve]')).to_have_count(0)
+    assert STATE['localDraft']['state']=='review'
+    page.context.close()
+    STATE['reviewer']=True
+    page = open_case('technician',390)
+    page.goto(HOST+'/advisories?id='+BRIEF['advisoryId'])
+    expect(page.locator('[data-action=return]')).to_be_visible()
+    expect(page.locator('.lens-brief')).to_contain_text('Review months')
+    page.locator('[data-action=approve]').click()
+    page.get_by_role('dialog').get_by_role('button',name='Confirm').click()
+    expect(page.locator('[data-action=approve]')).to_have_count(0)
+    assert STATE['localDraft']['state']=='published'
     page.context.close()
     page = open_case('farmer', 390)
     expect(page.locator('#case-fieldlens')).to_have_count(0)
@@ -241,6 +326,11 @@ def exercise(browser):
     assert STATE['work'] and STATE['response'] and STATE['status']=='Under Investigation'
     for note in [STATE['work'], STATE['response']]:
         assert note not in page.locator('main').inner_text()
+    page.goto(HOST+'/advisories?id='+BRIEF['advisoryId'])
+    expect(page.locator('.long-text')).to_contain_text('mantsa')
+    expect(page.locator('.lens-brief')).to_have_count(0)
+    page.locator('.lens-context summary').click()
+    expect(page.locator('.lens-context')).to_contain_text('Butuan')
     page.context.close()
     assert not errors, errors
 
@@ -260,4 +350,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('FieldLens photo request, farmer reply, comparison, staff review, admin counts, follow-up retry, visit request, response and farmer isolation passed.')
+    print('FieldLens photo request, farmer reply, review, comparisons, follow-up, visit, local draft, review, approval and farmer view passed.')

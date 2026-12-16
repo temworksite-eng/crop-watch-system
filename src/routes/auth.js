@@ -40,6 +40,7 @@ export function authRoutes(config, clients, sessions) {
     if (profile) { const card = dataOf(await req.db.rpc('cw_profile_card', {p_target:profile.id}))[0]; profile.avatar_updated_at = card?.avatar_updated_at || null; }
     const facebook = clients ? await clients.facebookAvailable() : false;
     res.json({ profile, contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)),
+      ...(profile && config.fieldLensAdvisories ? { fieldlensAdvisories:true } : {}),
       language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking),
       ...(profile && config.messengerUrl ? { messengerUrl: config.messengerUrl } : {}),
       ...(config.messenger ? { messengerEnabled: true } : {}) });

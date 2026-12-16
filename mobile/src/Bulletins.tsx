@@ -7,6 +7,8 @@ import { getDocumentAsync } from 'expo-document-picker';
 import geo from '../assets/caraga.json';
 import { api } from './api';
 import { Icon } from './Icons';
+import { FieldAdvisories, type Brief } from './FieldAdvisories';
+import { FieldContext } from './FieldContext';
 import type { Profile } from './contracts';
 import { Button, Card, Field, Message, Select, Skeleton, errorText, s, useResource } from './ui';
 
@@ -20,7 +22,7 @@ type Bulletin = {
   editable:boolean; reviewable:boolean; archivable:boolean; bookmarked:boolean;
 };
 type Technician = {value:string;label:string};
-type Board = {staff?:Technician[];city:string|null;village:string|null;categories:string[];permissions:Permission[];items:Bulletin[]};
+type Board = {staff?:Technician[];city:string|null;village:string|null;categories:string[];permissions:Permission[];items:Bulletin[];fieldlens?:Brief[]|null};
 const endpoint = '/field-tools/advisories';
 const cities = [{label:'All Caraga',value:''},...geo.municipalities.map(x=>({value:x.code,label:x.name}))];
 const areas = [...geo.provinces,...geo.municipalities,...geo.barangays].map(x=>({value:x.code,
@@ -61,8 +63,8 @@ function Metadata({ item }: {item:Bulletin}) {
   </>;
 }
 
-function DraftEditor({ owner, categories, item, saved, close }: {
-  owner:string; categories:string[]; item?:Bulletin; saved:(id:string)=>void; close:()=>void;
+function DraftEditor({ owner, categories, item, saved, close, local }: {
+  owner:string; categories:string[]; item?:Bulletin; saved:(id:string)=>void; close:()=>void; local?:boolean;
 }) {
   const [id] = useState(item?.id || randomUUID);
   const [fields,setFields] = useState({
@@ -83,9 +85,9 @@ function DraftEditor({ owner, categories, item, saved, close }: {
     <Field label="Title" maxLength={100} value={fields.title} onChangeText={set('title')} editable={!busy} />
     <Field label="Announcement" maxLength={1200} multiline value={fields.message} onChangeText={set('message')} editable={!busy} />
     <Select label="Category" value={fields.category} options={choices(categories)} disabled={busy} onChange={set('category')} />
-    <Select label="Crop" value={fields.crop} options={crops} disabled={busy} onChange={set('crop')} />
+    <Select label="Crop" value={fields.crop} options={crops} disabled={busy || local} onChange={set('crop')} />
     <Select label="Priority" value={fields.priority} options={[...priorities]} disabled={busy} onChange={set('priority')} />
-    <Select search label="Target area" value={fields.area} options={[{value:'',label:'Caraga'},...areas]} disabled={busy} onChange={set('area')} />
+    <Select search label="Target area" value={fields.area} options={[{value:'',label:'Caraga'},...areas]} disabled={busy || local} onChange={set('area')} />
     <Field label="Publication date (YYYY-MM-DD)" value={fields.publish} onChangeText={set('publish')} editable={!busy} maxLength={10} />
     <Field label="Expiration date (YYYY-MM-DD)" value={fields.expires} onChangeText={set('expires')} editable={!busy} maxLength={10} />
     <Field label="Official reference" value={fields.reference} onChangeText={set('reference')} editable={!busy} autoCapitalize="none" maxLength={500} />
@@ -137,6 +139,7 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
   const [feedback,setFeedback] = useState(''), [failed,setFailed] = useState(false);
   const data = board.data;
   const item = id === details.data?.item.id ? details.data?.item : undefined;
+  const linked = item && role !== 'farmer' && data?.fieldlens?.find(b=>b.advisoryId===item.id);
   const chosen = area ?? {city:data?.city || '',village:data?.village || ''};
   const update = (key:keyof typeof filters) => (value:string) => setFilters(current=>({...current,[key]:value}));
   function open(next?:string) {setEditing(false);setFeedback('');changeId(next);}
@@ -156,11 +159,15 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
     {details.loading && <Skeleton label="Loading advisory…" />}
     <Message text={details.error || feedback} error={!!details.error || failed} />
     {details.error && <Button label="Retry" tone="secondary" onPress={details.refresh} />}
-    {item && (editing ? <DraftEditor owner={owner} categories={data?.categories || []} item={item}
+    {item && (editing ? <DraftEditor owner={owner} categories={data?.categories || []} item={item} local={!!linked}
       saved={()=>{setEditing(false);details.refresh();board.refresh();}} close={()=>setEditing(false)} /> :
       <Card title={item.title} literal>
         <Metadata item={item} />
         <Text style={s.text}>{item.message}</Text>
+        {linked && <FieldAdvisories owner={owner} author={false} detail entries={[linked]} categories={[]}
+          names={names} open={open} refresh={board.refresh} />}
+        {role==='farmer' && item.state==='published' && item.area_code && geo.municipalities.some(c=>c.code===item.area_code)
+          && <FieldContext owner={owner} online code={item.area_code} />}
         {item.reference_url && <Button label="Open official reference" tone="secondary"
           onPress={()=>void Linking.openURL(item.reference_url!).catch(error=>{setFailed(true);setFeedback(errorText(error));})} />}
         {item.attachment_url && <Button label="Open supporting image or document" tone="secondary"
@@ -204,6 +211,8 @@ export function BulletinBoard({owner,role,id,changeId}: {owner:string;role:Role;
     {editing && data ? <DraftEditor owner={owner} categories={data.categories || []}
       saved={next=>{open(next);board.refresh();}} close={()=>setEditing(false)} /> : <>
       {!!data?.permissions?.length && role==='technician' && <Button label="Create advisory" onPress={()=>setEditing(true)} />}
+      {role!=='farmer' && data?.fieldlens!==undefined && <FieldAdvisories key={owner} owner={owner}
+        author={role==='technician'} entries={data.fieldlens} categories={data.categories} names={names} open={open} refresh={board.refresh} />}
       {role==='administrator' && data && <Oversight owner={owner} permissions={data.permissions || []} staff={data.staff || []} refresh={board.refresh} />}
       <Card>
         <Button label={locationOpen?'Close advisory area':'Your advisory area'} tone="quiet" onPress={()=>setLocationOpen(!locationOpen)} />

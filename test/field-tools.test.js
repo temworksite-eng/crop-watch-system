@@ -338,6 +338,62 @@ test('FieldLens patterns pair only eligible months and protect audited office de
   await actor(admin,()=>assert.rejects(write(group.key,'monitor',1),{code:'CW409'}));
   assert.equal((await q("select * from audit_events where action='fieldlens_plan'")).rows.length,2);
   assert.equal((await q('select * from case_actions')).rows.length,0);
+  await t.test('FieldLens requests stay scoped and reuse independent approval, delivery and audit', async () => {
+    const reviewer=await identity('technician','Independent reviewer');
+    const rpc=(user,op,a={},name='cw_fieldlens_advisories')=>actor(user,async()=>
+      (await q('select '+name+'($1,$2) result',[op,a])).rows[0].result);
+    const board=(user,op,a)=>rpc(user,op,a,'cw_bulletins');
+    const request={key:group.key,revision:2};
+    for(const user of [tech,farmers[0],null]) await assert.rejects(rpc(user,'request',request),{code:'42501'});
+    await assert.rejects(rpc(farmers[0],'list'),{code:'42501'});
+    await assert.rejects(rpc(admin,'request',{...request,revision:1}),{code:'CW409'});
+    await actor(tech,()=>assert.rejects(q('select * from cropwatch_private.fieldlens_briefs'),{code:'42501'}));
+    assert.equal(await rpc(admin,'request',request),true);
+    assert.equal(await rpc(admin,'request',request),true);
+    assert.equal((await rpc(admin,'list'))[0].key,group.key);
+    assert.deepEqual(await rpc(tech,'list'),[]);
+    const grant=(person,scope,enabled=true)=>board(admin,'permission',{profile:person.id,scope,enabled,review:true});
+    await grant(tech,'1600301000');
+    assert.deepEqual(await rpc(tech,'list'),[]);
+    await grant(tech,group.area);
+    const [entry]=await rpc(tech,'list');
+    assert.equal(entry.state,'requested');
+    assert.deepEqual(Object.keys(entry).sort(),['advisoryId','area','crop','earlier','id','recent','requestedAt','sign','state']);
+    const draft={id:randomUUID(),brief:entry.id,area:group.area,crop:entry.crop,category:'Crop health',
+      title:'Check the leaves',message:'Check your rice plants and report any changes.'};
+    await assert.rejects(rpc(tech,'draft',{...draft,area:''}),{code:'CW409'});
+    await assert.rejects(rpc(reviewer,'draft',draft),{code:'42501'});
+    await grant(reviewer,'region');
+    await board(farmers[0],'subscribe',{city:group.area});
+    const change=await review(10,1);
+    assert.deepEqual(await rpc(tech,'list'),[]);
+    await assert.rejects(rpc(tech,'draft',draft),{code:'CW409'});
+    await q("update incidents set status='Rejected' where id=$1",[change]);
+    assert.equal(await rpc(tech,'draft',draft),draft.id);
+    assert.equal(await rpc(tech,'draft',draft),draft.id);
+    await assert.rejects(rpc(reviewer,'draft',{...draft,id:randomUUID()}),{code:'CW409'});
+    assert.deepEqual(await rpc(reviewer,'list'),[]);
+    await assert.rejects(board(tech,'edit',{...draft,revision:1,area:'1600301000'}),{code:'CW409'});
+    await board(tech,'edit',{...draft,revision:1,message:'Check your rice leaves for marks.'});
+    await board(tech,'review',{id:draft.id,revision:2});
+    assert.equal((await rpc(reviewer,'list'))[0].state,'review');
+    await assert.rejects(board(tech,'approve',{id:draft.id,revision:3}),{code:'42501'});
+    await assert.rejects(board(admin,'approve',{id:draft.id,revision:3}),{code:'42501'});
+    assert.deepEqual((await board(farmers[0],'list')).items,[]);
+    await grant(reviewer,'region',false);
+    assert.deepEqual(await rpc(reviewer,'list'),[]);
+    await assert.rejects(board(reviewer,'approve',{id:draft.id,revision:3}),{code:'42501'});
+    await grant(reviewer,'region');
+    await board(reviewer,'approve',{id:draft.id,revision:3});
+    assert.equal((await rpc(admin,'list'))[0].state,'published');
+    const [published]=(await board(farmers[0],'list')).items;
+    assert.equal(published.id,draft.id);
+    assert.ok(!JSON.stringify(published).includes(entry.id));
+    assert.deepEqual((await board(farmers[1],'list')).items,[]);
+    assert.deepEqual((await q('select recipient_id from notifications where advisory_id=$1',[draft.id])).rows,
+      [{recipient_id:farmers[0].id}]);
+    assert.equal((await q("select * from audit_events where action like 'fieldlens_advisory_%'")).rows.length,2);
+  });
   await review(10,1);
   await actor(admin,async () => {
     await assert.rejects(write(group.key,'monitor',2),{code:'CW409'});

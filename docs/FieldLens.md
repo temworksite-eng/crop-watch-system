@@ -1,5 +1,29 @@
 # FieldLens
 
+## Phase 5 · Reviewed local advisories
+
+### From observations to an approved message
+
+1. **Set up staff access.** In **Agricultural advisories → Publishing permissions and categories**, an administrator grants a technician drafting access and another technician review access covering the same municipality. The reviewer can also draft. A person cannot approve their own advisory. Check that an appropriate category such as Crop health is enabled.
+2. **Choose a comparison.** An administrator opens **Report analytics → FieldLens · Monthly comparisons**, inspects the reviewed sign and evidence, and saves an office follow-up. The two complete months must each have five distinct farmers as in Phase 3. The optional request supports Rice, Corn, Coconut, Banana, Cacao, Vegetables and Root crops, ignoring case. This prevents copying free-form farmer input into shared messages. For an unmatched crop or missing comparison, authorized staff can still write an ordinary advisory.
+3. **Request a draft.** Choose **Request local advisory** and confirm. Saving a follow-up alone sends nothing. A technician with a grant covering the municipality can now open **Agricultural advisories → FieldLens · Local advisories**. Use **Refresh requests** to load recent changes. This is a shared staff queue. It does not send an individual technician a notification. The administrator can track progress in the same panel.
+4. **Check the evidence.** The staff panel identifies the municipality, standard crop, Phase 2 reviewed sign, and review months. Open **FieldLens · Area conditions** to compare the current PAGASA forecast and the Phase 4 monthly satellite maps and outlook. These data can change while the office reviews the message. They stay outside the saved text. The visible sign comes from aggregate photo reviews and does not establish a cause or outbreak.
+5. **Prepare the draft.** Choose English, Filipino or Cebuano and a category. The preview uses a fixed observation prompt for the reviewed sign, reusing the Phase 1 question. It asks for a dated photo and links to PAGASA. No external text generator, private report, counts or model predictions enter the draft. Choose **Save local draft**, then **Edit advisory** to check the wording, priority, dates and references. The target municipality and crop stay fixed. Keep case details and personal information out of text and attachments.
+6. **Review and release.** The author selects **Submit for review**. A different authorized technician opens the request, checks the text, attachments, current conditions and dates, then returns it or approves publication. Existing scheduling, archiving and notification rules apply. Only the approved farmer-facing content goes to subscribers. An administrator can manage permissions and archive a message but cannot approve it.
+7. **Read the result.** Farmers choose **Agricultural advisories → Your advisory area** and save their municipality and optional barangay. Approved notices for their area appear in the board and inbox. Open a notice to read it, bookmark it and check current conditions. On Android the board is available from Home. On the web it is in the workspace navigation. The optional conditions panel needs a connection and can fail independently.
+
+### Access and recovery
+
+The new private requests are stored separately from published advisories. The request operation rechecks the saved revision and comparison in the database. A pending request expires at the next Philippine calendar month and disappears if either count or the saved plan changes. Request the new comparison explicitly after saving a new decision. A linked draft keeps its original provenance and uses the normal review lifecycle. If two technicians try to save at once, one draft wins. Refresh to check its status. Repeating the same successful request or retrying the same draft ID does not create another advisory.
+
+The request queue omits farmer identities, photos, report text, case links and counts. Only administrators receive the comparison key. The draft author and an authorized reviewer can see the linked staff context while reviewing. The database rechecks grant coverage and active sessions. Existing audit events record editing, approval and publication. The new request and draft events link the office decision and advisory. Data from these screens are excluded from the offline report cache.
+
+### Release and verification
+
+Apply [the local advisory migration](../supabase/migrations/20261216075620_cropwatch_fieldlens_advisories.sql) after the Phase 2 and Phase 3 migrations. Deploy the API, web client and worker together. Set `CROPWATCH_FIELDLENS_ADVISORIES=1` with review and patterns enabled. Keep `CROPWATCH_FIELDLENS_CONTEXT=1` for area conditions. Refresh the session on a matching Android build. The feature defaults to off. Turning it off and restarting hides the board, requests and advisory inbox entries in the clients. It preserves stored requests, publications, queued schedules and existing database permissions. To suspend planned publication, archive pending items before disabling the feature.
+
+Run the full Node suite and the browser and Android pilots described below. Test a staged release with an administrator, two distinct technicians and farmers subscribed inside and outside the target area. Verify the inbox link, push delivery on a physical device, revoked access, attachment handling, return to draft and scheduled release. Do not publish test messages to real farmers.
+
 ## Phase 4 · Area conditions
 
 ### Open the panel

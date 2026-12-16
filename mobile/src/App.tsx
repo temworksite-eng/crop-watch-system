@@ -185,6 +185,7 @@ type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'ne
   | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' }
   | { name: 'cases'; work?: 'unassigned' | 'unmatched'; status?: 'Submitted' }
   | { name: 'inbox'; scope?: 'farmer-replies' }
+  | { name: 'advisories'; id?:string; fromInbox?:boolean }
   | { name: 'conversations' | 'assistant'; incident?: string }
   | { name: 'conversation'; id: string; incident?: string }
   | { name: 'draft' | 'case'; id: string };
@@ -232,6 +233,8 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   function backScreen() {
     if (screen.name === 'draft') show(draftReturn.current);
     else if (screen.name === 'case') show(caseReturn.current);
+    else if (screen.name === 'advisories' && screen.fromInbox) show({name:'inbox'});
+    else if (screen.name === 'advisories' && screen.id) show({name:'advisories'});
     else if (screen.name === 'conversation' || screen.name === 'assistant') show({ name: 'conversations', incident: screen.incident });
     else if (screen.name === 'newConversation') show({ name: 'conversations' });
     else if (screen.name === 'conversations' && screen.incident) show({ name: 'case', id: screen.incident });
@@ -379,6 +382,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
         const target = await api<NoticeTarget>(owner, '/notifications/' + notification + '/target');
         if (!live) return;
         if (target.incident_id) openCase(target.incident_id);
+        else if (target.advisory_id && profile.fieldlensAdvisories) show({name:'advisories',id:target.advisory_id,fromInbox:true});
         await api(owner, '/notifications/read', { method: 'POST', body: { id: notification } }).catch(() => undefined);
       } catch (error) {
         finished = error instanceof ApiError && [400, 401, 403, 404].includes(error.status);
@@ -393,7 +397,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     };
     void open();
     return () => { live = false; };
-  }, [notification, owner, online, retryNotice]);
+  }, [notification, owner, online, retryNotice, profile.fieldlensAdvisories]);
 
   async function refreshDrafts() {
     const result = await serverDrafts(owner);
@@ -540,7 +544,13 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
       refreshVersion={accessVersion} />}
-    {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics openCase={openCase} owner={owner} online={online} admin={profile.role === 'administrator'} />}
+    {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics openCase={openCase} owner={owner} online={online}
+      openAdvisories={profile.fieldlensAdvisories ? ()=>show({name:'advisories'}) : undefined} admin={profile.role === 'administrator'} />}
+    {screen.name === 'advisories' && <Page>
+      <Title title="Agricultural advisories" />
+      {online && profile.fieldlensAdvisories ? <BulletinBoard owner={owner} role={profile.role} id={screen.id}
+        changeId={id=>show({name:'advisories',id})} /> : <Message text={online ? 'Advisory requests are temporarily unavailable.' : 'Connect to load advisories.'} />}
+    </Page>}
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
       <ContentPage profile={profile} online={online} key={screen.name} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion + ':' + (screen.work || screen.status || '')}
@@ -566,6 +576,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={(current, remote) => useRemote(current, remote, true)} />}
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + (screen.scope || '')} owner={owner} online={online} openCase={openCase} initialScope={screen.scope}
+      openAdvisory={profile.fieldlensAdvisories ? id=>show({name:'advisories',id,fromInbox:true}) : undefined}
       />}
     {screen.name === 'profile' && <ProfileView owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} language={profile.language || 'en'} changeLanguage={changeLanguage} changePush={async enabled => {

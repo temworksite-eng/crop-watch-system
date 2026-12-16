@@ -90,7 +90,7 @@ export function renderAnalytics(main, profile) {
       const panel = output.querySelector('[data-area-panel]');
       const area = code => mountContext(panel, code, true);
       area(patterns?.[0]?.areaCode);
-      if (patterns !== undefined) translatePatterns = mountPatterns(output.querySelector('[data-patterns]'), patterns, draw, area);
+      if (patterns !== undefined) translatePatterns = mountPatterns(output.querySelector('[data-patterns]'), patterns, draw, area, data.fieldlensAdvisories);
     } catch (error) {
       if (current === version) output.innerHTML = `<p class="notice error" role="status">${safe(error.message)}</p>`;
     }

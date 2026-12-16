@@ -94,6 +94,8 @@ export function readConfig(env = process.env) {
     fieldLensContext: env.CROPWATCH_FIELDLENS_CONTEXT !== '0',
     fieldLensReview: env.CROPWATCH_FIELDLENS_REVIEW === '1',
     fieldLensPatterns: env.CROPWATCH_FIELDLENS_REVIEW === '1' && env.CROPWATCH_FIELDLENS_PATTERNS === '1',
+    fieldLensAdvisories: env.CROPWATCH_FIELDLENS_REVIEW === '1' && env.CROPWATCH_FIELDLENS_PATTERNS === '1'
+      && env.CROPWATCH_FIELDLENS_ADVISORIES === '1',
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),
     browserPush: browserPushConfig(env),

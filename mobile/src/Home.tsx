@@ -10,7 +10,7 @@ import { ActionGrid, Badge, Button, Card, Message, Page, Skeleton, StatusPill, c
 
 
 type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
-type Destination = 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics';
+type Destination = 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'advisories';
 
 export function ReportRow({ item, open }: { item: Incident; open: (id: string) => void }) {
   const dateText = useDates();
@@ -115,6 +115,7 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
       <ActionGrid>
       {farmer ? <Button icon="book" label="Browse crop resources" tone="secondary" onPress={() => go('resources')} /> :
         <Button icon="bars" label="Report analytics" tone="secondary" onPress={() => go('analytics')} />}
+      {profile.fieldlensAdvisories && <Button icon="book" label="Agricultural advisories" tone="secondary" onPress={()=>go('advisories')} />}
       {profile.role === 'administrator' && <Button icon="profile" label="Manage accounts" tone="secondary" onPress={() => go('accounts')} />}
       {profile.role === 'administrator' && <Button icon="reports" label="Staff activity" tone="secondary" onPress={() => go('audit')} />}
       </ActionGrid>

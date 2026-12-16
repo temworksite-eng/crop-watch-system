@@ -6,7 +6,7 @@ import { offlineOwner, recordOfflineOwner } from './report-vault.js';
 const main = document.querySelector('#main');
 const path = location.pathname.replace(/\/$/, '');
 
-function navigation(profile, language) {
+function navigation(profile, language, advisories) {
   const l = (key) => label(key, 'en');
   const links = [
     ['/', l('home'), 'home'], [rolePaths[profile.role], l('dashboard'), 'dashboard'],
@@ -16,6 +16,7 @@ function navigation(profile, language) {
       [rolePaths[profile.role] + '/reports', l('review'), 'queue'], ['/monitoring', l('map'), 'map'],
     ]),
     ...(profile.role !== 'farmer' ? [['/analytics', 'Report analytics', 'dashboard']] : []),
+    ...(advisories ? [['/advisories', 'Agricultural advisories', 'book']] : []),
     ...(profile.role === 'administrator' ? [
       ['/administrator/users', l('users'), 'user'], ['/administrator/audit', l('audit'), 'lock'],
     ] : []),
@@ -48,7 +49,7 @@ try {
   } else {
     if (contactRequired && path !== '/profile' && !path.startsWith('/profiles/')) { location.replace('/profile?required=phone'); }
     else {
-    navigation(profile, language);
+    navigation(profile, language, context.fieldlensAdvisories);
     if (path === '/farmer/report') {
       if (isSecureContext && 'serviceWorker' in navigator) {
         void navigator.serviceWorker.register('/cropwatch-worker.js', { scope:'/' }).catch(() => undefined);
@@ -59,7 +60,8 @@ try {
     else if (path === '/profile' || path.startsWith('/profiles/')) await (await import('./settings.js')).renderAccount(main, profile, path.startsWith('/profiles/') ? path.split('/')[2] : null, messengerEnabled);
     else if (path === '/conversations') await (await import('./conversations.js')).renderConversations(main, profile);
     else if (path === '/support') (await import('./support.js')).renderSupport(main,profile);
-    else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main);
+    else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main, context.fieldlensAdvisories);
+    else if (path === '/advisories' && context.fieldlensAdvisories) await (await import('./bulletins.js')).renderBulletins(main,profile);
     else if (path === '/analytics') (await import('./field-tools.js')).renderAnalytics(main, profile);
     else if (path === '/monitoring') (await import('./monitoring.js')).renderMonitoring(main, profile);
     else if (path === '/administrator/users') (await import('./admin.js')).renderUsers(main);

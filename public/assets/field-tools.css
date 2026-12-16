@@ -29,6 +29,16 @@
 .field-form :is(select, input, textarea) { max-width: 100%; }
 
 .lens-patterns { margin-block: 1rem; overflow-wrap: anywhere; }
+.lens-brief, .lens-brief [data-source], .lens-pattern-grid [data-local-request]:not([hidden]) {
+  display: grid; min-width: 0; gap: .8rem; align-content: start; overflow-wrap: anywhere;
+}
+.lens-brief { margin-block: 1rem; }
+.lens-brief :is(h2,h3,p) { margin: 0; }
+.lens-brief :is(label,select,[data-local-conditions]) { min-width: 0; max-width: 100%; }
+.lens-brief select { width: 100%; min-height: 44px; }
+.lens-brief .button { justify-self: start; }
+.lens-preview { background: #eef5ed; color: #164c36; border-left: 4px solid #387960; padding: 1rem; border-radius: .6rem; }
+.lens-preview p { margin-top: .5rem; line-height: 1.6; }
 .lens-pattern-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap: 1.5rem; margin-top: 1rem; }
 .lens-pattern-grid > * { min-width: 0; }
 .lens-pattern-grid :is(.field-form, .field-measures, p) { margin: 0; }

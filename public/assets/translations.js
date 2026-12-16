@@ -1079,7 +1079,7 @@ export const translations = [
   ],
   [
     "Agricultural advisories",
-    "Mga abiso sa agrikultura",
+    "Mga abisong pang-agrikultura",
     "Mga pahibalo sa agrikultura"
   ],
   [
