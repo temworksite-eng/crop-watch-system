@@ -23,6 +23,7 @@
     "express-rate-limit": "8.7.5",
     "helmet": "8.3.0",
     "multer": "2.5.0",
+    "onnxruntime-web": "1.24.3",
     "sharp": "0.35.5",
     "web-push": "3.6.7"
   },

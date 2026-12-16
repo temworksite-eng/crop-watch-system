@@ -4,6 +4,7 @@ import { api, busy, confirmAction, dateMarkup, dateText, escapeHtml, fieldErrors
 
 import { mediaPickerMarkup, mountMediaPicker, mediaCards, bindMediaViewers } from './media-picker.js';
 import { farmerGuidance } from './report-guidance.js';
+import { mountPermission } from './fieldlens-comparison-web.js';
 import { mountReview } from './fieldlens-case.js';
 import { mountVisit } from './fieldlens-visits-web.js';
 import { mountCamera } from './camera.js';
@@ -118,6 +119,7 @@ export async function renderCase(main, profile, id) {
             <section id="farmer-replies" class="farmer-replies"><h3>Farmer replies</h3>
               ${replies.length ? replies.map(reply => `<article class="farmer-reply"><p><strong data-user-content>${escapeHtml(reply.actor_name || 'Reporting farmer')}</strong> · ${dateMarkup(reply.created_at, true)}</p><p class="long-text" data-user-content>${escapeHtml(reply.text)}</p>${mediaCards(reply.id ? eventMedia(reply.id) : [], base)}</article>`).join('') : '<p class="muted">No additional reply has been sent.</p>'}</section>
           </section>
+          ${farmer && data.fieldlens?.comparison ? '<div id="case-comparison-permission"></div>' : ''}
           ${!farmer && data.fieldlens?.enabled ? '<div id="case-fieldlens"></div>' : ''}
           <div id="case-field-tools"></div>
           ${farmer ? '' : `<section class="panel padded">
@@ -141,6 +143,8 @@ export async function renderCase(main, profile, id) {
     const fieldToolsRoot = main.querySelector('#case-field-tools');
     const reviewRoot = main.querySelector('#case-fieldlens');
     const visitRoot = main.querySelector('#case-visit');
+    const consentRoot = main.querySelector('#case-comparison-permission');
+    if (consentRoot) mountPermission(consentRoot, incident.id);
     if (visitRoot) mountVisit(visitRoot, incident.id, profile.role);
     if (reviewRoot) mountReview(reviewRoot, data, profile);
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);

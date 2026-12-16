@@ -1,4 +1,4 @@
-"""Run the Phase 2–7 handoffs in a browser with a disposable shared report and synthetic API responses."""
+"""Run the Phase 2–8 handoffs in a browser with a disposable shared report and synthetic API responses."""
 import os
 from pathlib import Path
 import runpy
@@ -27,6 +27,7 @@ BRIEF = dict(id='00000000-0000-4000-8000-000000000046',area=GROUP['areaCode'],cr
 STATE.update(local=False,localDraft=None,reviewer=False)
 CHECK = dict(revision=0,observation=None,report=None,closed=False,updatedAt=None,
              reports=[dict(id=CASE,reference_number=QA['REFERENCE'],observed_on='2026-12-16')])
+PERMISSION = dict(allowed=False,revision=0)
 VISIT = dict(active=True,revision=0,state=None,day=None,preferred=None,today='2026-12-16')
 
 
@@ -35,6 +36,27 @@ def handle(route, role):
     path = urlsplit(req.url).path
     if req.resource_type=='document' and path in ('/advisories','/administrator/reports'):
         return route.fulfill(response=route.fetch(url=HOST+'/cropwatch-offline-report'))
+    if path == BASE+'/comparison':
+        if role=='farmer':
+            if req.method=='PUT':
+                assert req.post_data_json==dict(allowed=not PERMISSION['allowed'],revision=PERMISSION['revision'])
+                PERMISSION.update(allowed=not PERMISSION['allowed'],revision=PERMISSION['revision']+1)
+            return route.fulfill(json=PERMISSION)
+        assert role=='technician' and req.method=='POST'
+        if not PERMISSION['allowed']:
+            return route.fulfill(json=dict(state='permission',matches=[]))
+        assert req.post_data_json==dict(views=['photos/'+PHOTO,'media/'+MEDIA])
+        if not STATE.get('searchRetry'):
+            STATE['searchRetry']=True
+            return route.fulfill(status=503,json={'error':'Retry'})
+        return route.fulfill(json=dict(state='results',matches=[dict(key='9'*64,sign='spots',index=1,
+            similarity=0.91,reason='question',pair=True,reply=True,useful=STATE.get('rating')),
+            dict(key='8'*64,sign='holes',index=0,similarity=0.80,reason=None,pair=False,reply=False,useful=None)]))
+    if path == BASE+'/comparison/feedback':
+        assert role=='technician' and req.method=='PUT'
+        assert req.post_data_json['key']=='9'*64
+        STATE['rating']=req.post_data_json['useful']
+        return route.fulfill(json={'useful':STATE['rating']})
     if path == BASE+'/visit':
         if req.method=='PUT':
             data=req.post_data_json
@@ -128,7 +150,7 @@ def handle(route, role):
         case['incident']['description'] = 'Brown marks on rice.\nWhere on the leaf do you see the marks? Along the edge.'
         case['incident']['crop'] = 'Rice'
         case['incident']['location']['municipalityCode'] = '1630400000'
-        case['fieldlens'] = {'enabled': True,'visits':True}
+        case['fieldlens'] = {'enabled': True,'visits':True,'comparison':role!='administrator'}
         views = [dict(ref='photos/'+PHOTO, reply=False, created_at=STAMP)]
         if STATE['status'] == 'Needs More Information':
             case['history'][-1]['remarks'] = STATE['request']
@@ -208,6 +230,8 @@ def exercise(browser):
     def visit(page,action):
         page.locator('[data-visit-action="'+action+'"]').click()
     page = open_case('technician', 390)
+    page.locator('[data-compare=search]').click()
+    expect(page.locator('[data-comparison]')).to_contain_text('Comparison is off')
     proposal=page.locator('#case-visit select')
     proposal.select_option('2026-12-17')
     visit(page,'propose')
@@ -266,6 +290,12 @@ def exercise(browser):
     page = open_case('farmer', 390)
     expect(page.locator('#case-fieldlens')).to_have_count(0)
     expect(page.locator('blockquote')).to_contain_text('both sides.')
+    consent=page.locator('#case-comparison-permission')
+    expect(consent).to_contain_text('Comparison off')
+    for expected in ['Comparison allowed','Comparison off','Comparison allowed']:
+        consent.locator('[data-compare=permission]').click()
+        expect(consent).to_contain_text(expected)
+    expect(page.locator('[data-comparison]')).to_have_count(0)
     reply = page.locator('form[data-action=clarify]')
     reply.locator('textarea').fill('Another view of the leaf <test>.')
     reply.locator('summary').click()
@@ -290,7 +320,28 @@ def exercise(browser):
     expect(panel.locator('img')).to_have_count(2)
     expect(panel.locator('figcaption').last).to_contain_text('Another view')
     expect(panel.locator('test')).to_have_count(0)
+    compare=panel.locator('[data-comparison]')
+    compare.locator('[data-compare=search]').click()
+    expect(compare).to_contain_text('temporarily unavailable')
+    compare.locator('[data-compare=search]').click()
+    expect(compare).to_contain_text('0.91 / 1')
+    expect(compare).to_contain_text('Reply photo 2')
+    compare.locator('[data-match]').select_option('1')
+    expect(compare).to_contain_text('0.80 / 1')
+    expect(compare.locator('.lens-match')).to_have_count(1)
+    compare.locator('[data-match]').select_option('0')
+    expect(compare).to_contain_text('Where on the leaf do you see the marks?')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    if os.getenv('CROPWATCH_COMPARISON_CAPTURE'):
+        compare.screenshot(path=os.environ['CROPWATCH_COMPARISON_CAPTURE'])
+    compare.locator('[data-useful=true]').click()
+    expect(compare).to_contain_text('Rating saved')
+    compare.locator('[data-compare=search]').click()
+    expect(compare.locator('[data-useful=true]')).to_have_attribute('aria-pressed','true')
+    compare.locator('[data-useful=false]').click()
+    expect(compare).to_contain_text('Rating saved · Not useful')
     page.locator('[data-view="1"]').select_option('')
+    expect(compare.locator('.lens-match')).to_have_count(0)
     expect(panel.locator('img')).to_have_count(1)
     page.locator('[data-view="1"]').select_option('media/'+MEDIA)
     panel.locator('[name=sign]').select_option('spots')
@@ -311,6 +362,7 @@ def exercise(browser):
     page.context.close()
 
     page = open_case('administrator', 1280)
+    expect(page.locator('[data-comparison], #case-comparison-permission')).to_have_count(0)
     expect(page.locator('#case-fieldlens')).to_contain_text('Review recorded')
     expect(page.locator('#case-fieldlens form')).to_have_count(0)
     page.goto(HOST+'/analytics')
@@ -501,4 +553,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('Visit scheduling, retry, date change, confirmation, schedule filters, completion and FieldLens phases 2-6 passed.')
+    print('Visit scheduling, retry, date change, confirmation, schedule filters, completion and FieldLens phases 2-6 and 8 passed.')

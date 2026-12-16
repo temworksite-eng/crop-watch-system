@@ -8,6 +8,7 @@ import { api, apiUrl, ApiError, getAccess } from './api';
 import { clearCache,eraseFile,loadCache,storeCache } from './device';
 import { useDates, useCopy } from './copy';
 import { CaseFields } from './CaseFields';
+import { ComparisonPermission } from './FieldComparison';
 import { FieldLensReview } from './FieldLensReview';
 import { FieldVisit, VisitSchedule } from './FieldVisits';
 import { photoRequest } from '../../public/assets/fieldlens-review.js';
@@ -218,6 +219,8 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
         uri: apiUrl(base + '/photos/' + photo.id), name: 'report photo ' + (index + 1), type: 'image/webp',
       }))]} />
     </Card>
+    {data.fieldlens?.comparison && profile.role === 'farmer' &&
+      <ComparisonPermission key={profile.id+incident.id} owner={profile.id} base={base} />}
     {data.fieldlens?.enabled && profile.role !== 'farmer' &&
       <FieldLensReview key={profile.id + incident.id} data={data} profile={profile} online={online && !detail.loading} />}
     <CaseFields data={data} profile={profile} online={online} />

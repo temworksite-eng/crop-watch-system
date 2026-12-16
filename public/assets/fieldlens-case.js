@@ -1,3 +1,5 @@
+import { caseGuidance } from './fieldlens-comparison.js';
+import { mountComparison } from './fieldlens-comparison-web.js';
 import { mountContext } from './fieldlens-context.js';
 import { api, confirmAction, dateMarkup, escapeHtml as safe, notice } from './ui.js';
 import { tr } from './i18n.js';
@@ -42,6 +44,7 @@ export function mountReview(root, data, profile) {
       <label class="field">${label('Compare with')}<select data-view="1"><option value="">${label('One photo only')}</option>${options(1)}</select></label>
     </div>` : ''}
     <div class="lens-pair" data-pictures></div>
+    ${data.fieldlens.comparison && assigned && views.length ? '<section class="lens-compare" data-comparison></section>' : ''}
     ${canRecord ? `<form class="field-form">
       <label class="field">${label('Visible sign')}<select name="sign" required><option value="">${label('Choose a sign')}</option>
         ${Object.entries(signs).map(([key,value]) => `<option value="${key}">${label(value)}</option>`).join('')}</select></label>
@@ -69,6 +72,14 @@ export function mountReview(root, data, profile) {
       !images.every(image => image.complete && image.naturalWidth > 0);
   }
   function show() {
+    const compare = root.querySelector('[data-comparison]');
+    if (compare) {
+      // Replace the node to discard pending results when the selected views change.
+      const next = compare.cloneNode(false);
+      compare.replaceWith(next);
+      const items = selected.map(ref => views.find(view => view.ref === ref));
+      if (items.every(Boolean)) mountComparison(next,base,selected,items.map(name),caseGuidance(data,profile.id));
+    }
     pictures.innerHTML = selected.map(ref => {
       const item = views.find(view => view.ref === ref);
       if (!item) return `<p>${label('Photo unavailable')}</p>`;

@@ -26,6 +26,7 @@ const modules = {
   'expo-crypto':{randomUUID:()=> 'fixed-draft'},
   '../../public/assets/fieldlens-advisories.js':require('../../public/assets/fieldlens-advisories.js'),
   '../../public/assets/fieldlens-followups.js':require('../../public/assets/fieldlens-followups.js'),
+  '../../public/assets/fieldlens-comparison.js':require('../../public/assets/fieldlens-comparison.js'),
   '../../public/assets/fieldlens-visits.js':require('../../public/assets/fieldlens-visits.js'),
   'expo-image':{Image:'photo'},
   './VoiceNote':{VoiceNote:'voice'},
@@ -85,6 +86,7 @@ const {Analytics}=screen('Analytics');
 modules['./FieldLens']=screen('FieldLens');
 const {FieldLens,FieldGuide}=modules['./FieldLens'];
 const {Report}=screen('Report');
+modules['./FieldComparison']=screen('FieldComparison');
 const {FieldLensReview}=screen('FieldLensReview');
 async function exercise() {
   let instance;
@@ -294,6 +296,56 @@ async function exercise() {
   await select('Visit status','overdue');
   assert.ok(items('message').some(x=>x.props.text==='No visits match this view.'));
   await unmount();
+  let permission={allowed:false,revision:0}, rating=null;
+  const key='9'.repeat(64);
+  const views=['photos/report','media/reply'];
+  modules['./ui'].useResource=()=>({data:permission});
+  modules['./api'].api=async(owner,url,{method,body})=>{
+    if (owner==='farmer') {
+      assert.equal(method,'PUT');
+      assert.deepEqual(body,{allowed:!permission.allowed,revision:permission.revision});
+      return permission={allowed:body.allowed,revision:permission.revision+1};
+    }
+    assert.equal(owner,'tech');
+    assert.deepEqual(body.views,views);
+    if (method==='PUT') {
+      assert.equal(url,'/incidents/report/comparison/feedback');
+      assert.equal(body.key,key);
+      rating=body.useful;
+      return {useful:rating};
+    }
+    assert.equal(url,'/incidents/report/comparison');
+    assert.equal(method,'POST');
+    return {state:'results',matches:[{key,index:1,similarity:0.91,sign:'spots',pair:true,reply:true,reason:'question',useful:rating},
+      {key:'8'.repeat(64),index:0,similarity:0.8,sign:'holes',pair:false,reply:false,reason:null,useful:null}]};
+  };
+  await mount(modules['./FieldComparison'].ComparisonPermission,{owner:'farmer',base:'/incidents/report'});
+  await press('Allow comparison');
+  assert.equal(permission.allowed,true);
+  await press('Withdraw permission');
+  assert.equal(permission.allowed,false);
+  await unmount();
+  await mount(FieldLensReview,{online:true,profile:{role:'technician',id:'tech'},data:{
+    incident:{id:'report',crop:'Rice',status:'Under Investigation'},
+    fieldlens:{comparison:true,advisories:[{title:'Check',observation:'seen'}],views:views.map((ref,i)=>({ref,reply:!!i}))},assignment:{technician_id:'tech'},actions:[]}});
+  await select('Visible sign','holes');
+  await press('Compare selected photos');
+  assert.ok(JSON.stringify(instance.toJSON()).includes('Where on the leaf do you see the marks?'));
+  assert.ok(JSON.stringify(instance.toJSON()).includes('Compare the farmer’s advisory response'));
+  await select('Choose a reviewed case','1');
+  assert.ok(JSON.stringify(instance.toJSON()).includes('Are the holes in the middle or along the edges?'));
+  await select('Choose a reviewed case','0');
+  await press('Useful match');
+  assert.equal(rating,true);
+  await press('Compare again');
+  assert.equal(button('Useful match').selected,true);
+  await press('Not useful');
+  assert.equal(rating,false);
+  assert.equal(find('select','Visible sign').value,'holes');
+  await select('Compare with','');
+  assert.ok(!button('Useful match'));
+  assert.ok(button('Compare selected photos'));
+  await unmount();
   modules['./ui'].useResource=resource;
   modules['./api'].api=originalApi;
   const fields={province_code:'1630400000',municipality_code:'1630400000',barangay_name:'Ampayon',
@@ -333,6 +385,6 @@ async function exercise() {
   await press('CropWatch · Reporting workflow and checklist');
   assert.equal(target,origin+'/#reporting-guide');
   await unmount();
-  console.log('Android visits, schedule filters, retries, rescheduling, confirmation, completion, conditions, advisories, approval, case links, outcomes, conflicts, offline state and guides passed.');
+  console.log('Android comparison, consent, ratings, visits, schedule filters, retries, rescheduling, confirmation, completion, conditions, advisories, approval, case links, outcomes, conflicts, offline state and guides passed.');
 }
 exercise().catch(error=>{console.error(error);process.exitCode=1;});

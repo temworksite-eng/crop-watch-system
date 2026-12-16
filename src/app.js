@@ -128,7 +128,7 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession, events.notify,
-      config.fieldLensReview, config.fieldLensFollowups, config.fieldLensVisits),
+      config.fieldLensReview, config.fieldLensFollowups, config.fieldLensVisits, config.fieldLensComparison),
     conversationRoutes(clients, requireSession, {
       page: meta?.pageId, events, deliver, assistant: meta?.inbox ? meta : null,
     }),

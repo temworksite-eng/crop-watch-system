@@ -7,6 +7,7 @@ import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
 import { registerAdvisoryRoutes } from './advisories.js';
 import { readCase } from './incidents.js';
+import { registerComparison } from './fieldlens-comparison.js';
 import { fieldContext } from '../fieldlens/context.js';
 import { readReview, reviewInput, reviewSummary, readPatterns, savePlan } from '../fieldlens.js';
 import { csvRows, filteredReports, reportFilters } from './report-filters.js';
@@ -41,6 +42,7 @@ export function fieldRoutes(config, requireSession, clients) {
   const router = Router();
   const writeLimit = fieldLimit();
 
+  if (config.fieldLensComparison) registerComparison(router, requireSession, clients?.service, config.secretKey, writeLimit);
   if (config.fieldLensContext) router.get('/fieldlens/context/:code', requireSession,
     roleRequired('farmer', 'technician', 'administrator'), fieldLimit(), async (req, res) => {
       const context = await fieldContext(req.params.code);

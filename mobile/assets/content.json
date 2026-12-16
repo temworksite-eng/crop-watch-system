@@ -315,6 +315,18 @@
       },
       {
         "type": "h2",
+        "text": "FieldLens · Comparison permission"
+      },
+      {
+        "type": "p",
+        "text": "You can let your assigned technician compare this report’s crop, photos, replies with photos, question and reviewed sign with other reports they handle. Both farmers must agree. This is optional and you can withdraw at any time."
+      },
+      {
+        "type": "p",
+        "text": "CropWatch processes images on its server without training a model. Results omit names, photos, locations and report text. CropWatch keeps a record of permission changes. Withdrawing stops new comparisons and removes linked ratings. Your original report stays available."
+      },
+      {
+        "type": "h2",
         "text": "Location and map data"
       },
       {

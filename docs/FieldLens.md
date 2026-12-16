@@ -1,5 +1,46 @@
 # FieldLens
 
+## Phase 8 · Intelligent case comparison
+
+### Compare a report
+
+1. A farmer opens a submitted report on the web or Android. Under **FieldLens · Comparison permission**, read the explanation and choose **Allow comparison**. Permission starts off for every report. It covers this report and its farmer reply photos. Either farmer can choose **Withdraw permission** at any time. This removes linked ratings and prevents future comparisons. It preserves the report, evidence, review and permission audit trail.
+2. The assigned technician opens **FieldLens · Photo review** on an active report and selects one or two photos. A recorded review retains its original selection. Choose **Compare selected photos**. Both reports must have permission, active farmer accounts and the same currently assigned technician. The open case must be Assigned, Under Investigation, Needs More Information or Verified.
+3. FieldLens searches the ten most recently reviewed eligible **other** reports for the same crop, ignoring case and surrounding spaces. Each needs a verification timestamp, Verified, Resolved or Closed status, and a Phase 2 review with a specific sign. Inconclusive reviews are excluded. An empty result is normal until these conditions are met.
+4. The first match appears under **Similar reviewed cases**. Use **Choose a reviewed case** to inspect up to five matches. Each shows the matching photo in the open report, a similarity score, the earlier reviewed sign, whether the review used two views or a reply, and a field question. Select **Useful match** or **Not useful** to rate it. Compare again to reload ratings. A new rating replaces that technician’s previous rating for this pair of reports. **Clear results** hides the comparison.
+5. Check the actual evidence before recording a sign. A different angle, an information request or a field visit may help. A comparison never selects a sign, records a diagnosis, changes a status, sends a message or schedules a visit. Low detail, poor light, insufficient similarity and unavailable photos have separate guidance. Refresh the case after a change of assignment or access.
+
+### How it fits earlier phases
+
+- Phase 1 questions in English, Filipino and Cebuano and the original photo quality checks are reused. Synced offline reports become eligible after submission, consent and assignment. Comparison requires a connection and uses no offline case cache.
+- Phase 2 provides the selected farmer evidence and the reviewed sign. Only original report photos and farmer clarification images qualify. Staff attachments and videos are excluded. A search never changes an unsaved review.
+- The Phase 3 office follow-up and Phase 4 area conditions remain available through their usual screens. Open field work and linked Phase 5–6 advisory responses can prompt extra checks on the current case. The Phase 7 visit controls remain separate. No comparison score or rating enters the monthly counts, published notices, outcome totals, work actions, schedules or notifications.
+
+### Matching and privacy
+
+The server runs the [MobileNetV3 Small feature extractor](../src/fieldlens/model/README.md) locally in a worker. It compares 576-dimensional normalized image features by cosine similarity, using the strongest pair of views for each report. It excludes scores below 0.75 and near-identical scores of 0.9999 or above. Duplicate matching files are suppressed. To break close rankings, a matching Phase 2 sign adds 0.05 to ranking priority. Without a recorded sign, a matching saved Phase 1 question adds 0.02 instead. The displayed score omits this adjustment. The thresholds are experimental. Backgrounds, framing, lighting and the center crop can all affect retrieval. The score is not a probability of disease.
+
+Photos stay in existing private storage. The server processes them in memory on demand, without training, sending them to a model provider or creating a persistent vector index. The client receives no candidate photo, link, ID, farmer name, location, observation text, diagnosis or storage path. Rating handles are bound to the session, selected views and current eligible set. Authorization is rechecked after inference and before saving feedback. Already displayed results cannot be recalled remotely. Refresh or clear them before sharing a screen.
+
+### Operation and validation
+
+Apply [the additive comparison migration](../supabase/migrations/20261216102647_cropwatch_fieldlens_comparison.sql) after Phase 7. Install the pinned server dependencies with `npm ci --omit=dev` and ship the model directory with the API. Set `CROPWATCH_FIELDLENS_REVIEW=1` and `CROPWATCH_FIELDLENS_COMPARISON=1` on the server. Deploy matching web assets and build Android from the same revision. The flag defaults to off. Turn it off and restart to suspend comparisons and hide the controls while preserving permissions and ratings. The comparison RPC is restricted to the server role.
+
+Both API prefixes support farmer `GET` and `PUT /incidents/:id/comparison` with a permission revision, technician `POST /incidents/:id/comparison` with selected views, and `PUT /incidents/:id/comparison/feedback` with those views, the result key and a boolean rating. Comparisons are limited to eight requests per minute per technician and two concurrent searches per process. A missing RPC, unreadable private file or worker failure leaves ordinary review available.
+
+With development dependencies installed, run the following from the repository root, plus the Android component pilot described below.
+
+```sh
+node --test --test-concurrency=2 test/*.test.js
+node scripts/validate-fieldlens-comparison.js
+python pilots/qa/fieldlens-review-check.py
+cd mobile
+npm run check
+npm run bundle:android
+```
+
+The retrieval check uses six pairs of website photos at different sizes to compare first and top-five results with a fixed order. It tests the image pipeline only. Before general use, review top-five relevance with technicians on separately approved, de-identified field cases held out by farm and time. Compare against crop and sign filters, measure latency and track whether extra evidence requests decrease. Validate the consent wording with local speakers. Test permission withdrawal, transfers, reply photos and network recovery on a physical Android phone and staging accounts. Do not seed production with pilot reports.
+
 ## Phase 7 · Field visits
 
 ### Arrange a visit

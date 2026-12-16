@@ -6,12 +6,18 @@ import { isUuid } from './validation.js';
 
 export function reviewInput(body) {
   const { sign, views } = body || {};
-  if (typeof sign !== 'string' || !Object.hasOwn(signs, sign)
-      || !Array.isArray(views) || ![1, 2].includes(views.length) || new Set(views).size !== views.length
-      || !views.every(ref => typeof ref === 'string' && /^(photos|media)\/[a-f0-9-]{36}$/.test(ref) && isUuid(ref.split('/')[1]))) {
+  if (typeof sign !== 'string' || !Object.hasOwn(signs, sign)) {
     throw new HttpError(422, 'Choose a visible sign and one or two different photos.');
   }
-  return { p_sign: sign, p_views: views };
+  return { p_sign: sign, p_views: viewInput(views) };
+}
+
+export function viewInput(views) {
+  if (!Array.isArray(views) || ![1, 2].includes(views.length) || new Set(views).size !== views.length
+      || !views.every(ref => typeof ref === 'string' && /^(photos|media)\/[a-f0-9-]{36}$/.test(ref) && isUuid(ref.split('/')[1]))) {
+    throw new HttpError(422, 'Choose one or two different farmer photos from this report.');
+  }
+  return views;
 }
 
 // Send references to existing, access-checked media routes. No storage keys or raw thumbnails.

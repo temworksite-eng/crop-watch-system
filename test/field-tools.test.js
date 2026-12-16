@@ -37,6 +37,78 @@ async function database(t) {
   return { db, identity, as };
 }
 
+test('Phase 8 requires active sessions, current assignments, permission on both cases and verified evidence',async t=>{
+  const {db, identity, as}=await database(t);
+  const q=db.query.bind(db);
+  const [farmer,peer,tech,other,admin]=await Promise.all(
+    ['farmer','farmer','technician','technician','administrator'].map((role,i)=>identity(role,'Comparison '+i)));
+  async function report(owner,sign,crop='Rice') {
+    const id=randomUUID(),photo=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Spots on two leaves.','Under Investigation',$4,$5,'1630400000',$6,'Ampayon')`,
+      [id,owner.id,crop,randomUUID(),'b'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,tech.id,admin.id]);
+    await q("insert into incident_photos(id,incident_id,object_path,content_type,size_bytes) values ($1,$2,$3,'image/webp',44)",
+      [photo,id,owner.id+'/'+photo+'.webp']);
+    const views=['photos/'+photo];
+    if (sign) {
+      await as('authenticated',tech,()=>q('select cw_record_fieldlens($1,$2,$3)',[id,sign,views]));
+      await q("update incidents set status='Verified',verified_at=now() where id=$1",[id]);
+    }
+    return {id,views};
+  }
+  const current=await report(farmer), match=await report(peer,'spots',' rice ');
+  const skipped=[await report(peer,'mixed'),await report(peer,'holes','Corn'),await report(peer)];
+  const query=(actor,op,id,a)=>q('select cw_fieldlens_comparison($1,$2,$3,$4,$5) as result',[actor.id,actor.session,id,op,a]);
+  const call=(actor,op='search',row=current,a={views:current.views})=>
+    as('service_role',null,async()=>(await query(actor,op,row.id,a)).rows[0].result);
+  const permit=(owner,row,allowed=true,revision=0)=>call(owner,'save',row,{allowed,revision});
+  await as('authenticated',tech,async()=>{
+    await assert.rejects(query(tech,'search',current.id,{views:current.views}),{code:'42501'});
+    await assert.rejects(q('select * from cropwatch_private.comparison_consent'),{code:'42501'});
+    await assert.rejects(q('select * from cropwatch_private.comparison_feedback'),{code:'42501'});
+  });
+  for(const user of [tech,admin,peer]) await assert.rejects(permit(user,current),{code:'42501'});
+  for(const user of [farmer,other,admin,{...tech,session:other.session}]) await assert.rejects(call(user),{code:'42501'});
+  assert.deepEqual(await call(farmer,'permission'),{allowed:false,revision:0});
+  assert.deepEqual(await call(tech),{allowed:false});
+  assert.deepEqual(await permit(farmer,current),{allowed:true,revision:1});
+  assert.deepEqual(await permit(farmer,current),{allowed:true,revision:1});
+  for (const row of skipped) await permit(peer,row);
+  assert.deepEqual((await call(tech)).candidates,[]);
+  await permit(peer,match);
+  for(const views of [[],match.views,[...current.views,...current.views]])
+    await assert.rejects(call(tech,'search',current,{views}),{code:'22023'});
+  const pool=await call(tech);
+  assert.deepEqual(pool.candidates.map(c=>c.id),[match.id]);
+  assert.equal(pool.candidates[0].photos[0].ref,match.views[0]);
+  const rate=(useful,snapshot=pool.snapshot)=>call(tech,'feedback',current,
+    {views:current.views,candidate:match.id,snapshot,useful});
+  await assert.rejects(rate(true,'stale'),{code:'CW409'});
+  await rate(true);await rate(true);await rate(false);
+  assert.equal((await call(tech)).candidates[0].useful,false);
+  assert.equal((await q('select * from cropwatch_private.comparison_feedback')).rows.length,1);
+  await q('update assignments set technician_id=$1 where incident_id=$2',[other.id,match.id]);
+  assert.deepEqual((await call(tech)).candidates,[]);
+  await assert.rejects(rate(true),{code:'CW409'});
+  await q('update assignments set technician_id=$1 where incident_id=$2',[tech.id,match.id]);
+  await assert.rejects(permit(peer,match,false,0),{code:'CW409'});
+  await permit(peer,match,false,1);
+  assert.equal((await q('select * from cropwatch_private.comparison_feedback')).rows.length,0);
+  assert.deepEqual((await call(tech)).candidates,[]);
+  await permit(peer,match,true,2);
+  await assert.rejects(rate(true),{code:'CW409'});
+  await q("update incidents set status='Rejected' where id=$1",[match.id]);
+  assert.deepEqual((await call(tech)).candidates,[]);
+  await q("update incidents set status='Verified' where id=$1",[match.id]);
+  await q('delete from incident_photos where incident_id=$1',[match.id]);
+  assert.deepEqual((await call(tech)).candidates,[]);
+  assert.equal((await q('select status from incidents where id=$1',[current.id])).rows[0].status,'Under Investigation');
+  await q('delete from auth.sessions where id=$1',[tech.session]);
+  await assert.rejects(call(tech),{code:'42501'});
+});
+
 test('FieldLens visits follow case access, scheduling rules and notification replay without an advisory', async t => {
   const {db,identity,as}=await database(t);
   const q=db.query.bind(db);
@@ -201,6 +273,13 @@ test('FieldLens limits evidence to farmer photos and separates staff reviews fro
   }
   const original=await image(farmer,null,'d'), duplicate=await image(farmer,reply,'d');
   const newView=await image(farmer,reply,'e'), unauthorized=await image(tech,null,'f');
+  // Exercise the same staged-media ownership checks when Phase 8 is enabled.
+  const compareMedia=(actor,op,a)=>as('service_role',null,async()=>(await q(
+    'select cw_fieldlens_comparison($1,$2,$3,$4,$5) as result',[actor.id,actor.session,one.id,op,a])).rows[0].result);
+  await compareMedia(farmer,'save',{allowed:true,revision:0});
+  await assert.rejects(compareMedia(tech,'search',{views:[unauthorized]}),{code:'22023'});
+  const pair=await compareMedia(tech,'search',{views:[newView,original]});
+  assert.deepEqual(pair.photos.map(p=>[p.ref,p.reply]),[[newView,true],[original,false]]);
   const record = (row, views=[row.photo], sign='spots') => q('select cw_record_fieldlens($1,$2,$3::text[])',[row.id,sign,views]);
   const read = async () => (await q('select * from fieldlens_reviews where incident_id=$1',[one.id])).rows;
   const groups = async () => (await q('select cw_fieldlens_summary() as groups')).rows[0].groups;

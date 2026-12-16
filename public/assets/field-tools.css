@@ -110,3 +110,13 @@
 .visit-totals strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 .visit-row { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap: .35rem; padding: .9rem .3rem; border-bottom: 1px solid #d1e3d8; color: inherit; overflow-wrap: anywhere; }
 .visit-row b { color: #16613f; text-decoration: underline; }
+.lens-compare, .lens-match { display: grid; min-width: 0; gap: .75rem; overflow-wrap: anywhere; }
+.lens-compare :is(h2,h3,h4,p) { margin: 0; }
+.lens-compare .button { white-space: normal; height: auto; min-height: 44px; max-width: 100%; }
+.lens-compare [role=status]:empty { display: none; }
+.lens-compare .button-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.lens-compare .button[aria-pressed=true] { color: white; background: #174d37; }
+.lens-match { background: #edf6ee; color: #164532; border-radius: .85rem; padding: 1rem; font-size: .94rem; }
+.lens-match h4 { font-size: 1.1rem; }
+.lens-match meter { width: 100%; height: .85rem; }
+@media print { .lens-compare { display: none; } }

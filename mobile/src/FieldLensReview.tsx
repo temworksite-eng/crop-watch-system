@@ -1,3 +1,5 @@
+import { caseGuidance } from '../../public/assets/fieldlens-comparison.js';
+import { FieldComparison } from './FieldComparison';
 import { FieldContext } from './FieldContext';
 import { useState } from 'react';
 import { Alert, Modal, Pressable, SafeAreaView, View } from 'react-native';
@@ -100,6 +102,10 @@ export function FieldLensReview({ data, profile, online }: { data: Case; profile
         <Button label="Close attachment" onPress={() => setPreview('')} />
       </SafeAreaView>
     </Modal>}
+    {data.fieldlens?.comparison && online && profile.role==='technician' && data.assignment?.technician_id===profile.id
+      && selected.length>0 && selected.every(ref=>views.some(item=>item.ref===ref)) &&
+      <FieldComparison key={selected.join(',')+(review?.sign || '')} owner={profile.id} base={base} views={selected} guidance={caseGuidance(data,profile.id)}
+        names={selected.map(ref=>label(views.find(item=>item.ref===ref)!))} disabled={busy} />}
     {canRecord && <>
       <Select label="Visible sign" value={sign} options={Object.entries(signs).map(([value,name]) => ({ value,label:name }))}
         onChange={setSign} disabled={busy} />

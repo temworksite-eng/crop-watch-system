@@ -44,12 +44,12 @@ function draftSnapshot(input) {
   return { fields, files };
 }
 
-export function sessionId(token) {
+export function sessionId(token, message = 'Sign in again to manage device notifications.') {
   try {
     const id = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).session_id;
     if (isUuid(id)) return id;
-  } catch { /* The validated token must have a Supabase session ID for push. */ }
-  throw new HttpError(401, 'Sign in again to manage device notifications.');
+  } catch { /* The validated token must have a Supabase session ID. */ }
+  throw new HttpError(401, message);
 }
 
 function isPublicSupabaseKey(key) {
