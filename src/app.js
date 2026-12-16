@@ -62,7 +62,7 @@ export function createApp(config = readConfig()) {
     },
   }));
   app.use((req, res, next) => {
-    const dictation = ['/farmer/report', '/cropwatch-offline-report', '/conversations'].includes(req.path.replace(/\/$/, ''));
+    const dictation = /^\/(?:knowledge|farmer|administrator|technician|incidents|advisories|conversations|notifications|profile|analytics|monitoring|support|cropwatch-offline-report)(?:\/|$)/.test(req.path);
     res.set('Permissions-Policy', `camera=(self), microphone=${dictation ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`);
     next();
   });
@@ -128,11 +128,11 @@ export function createApp(config = readConfig()) {
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession, events.notify,
-      config.fieldLensReview, config.fieldLensFollowups, config.fieldLensVisits, config.fieldLensComparison, config.fieldLensInvestigations),
+      config.fieldLensReview, config.fieldLensFollowups, config.fieldLensVisits, config.fieldLensComparison, config.fieldLensInvestigations, config.fieldLensKnowledge),
     conversationRoutes(clients, requireSession, {
       page: meta?.pageId, events, deliver, assistant: meta?.inbox ? meta : null,
     }),
-    bantayRoutes(config.bantayAi, clients?.service, requireSession, meta?.inbox && meta.pageId),
+    bantayRoutes(config.bantayAi, clients?.service, requireSession, meta?.inbox && meta.pageId, config.fieldLensKnowledge),
     fieldRoutes(config, requireSession, clients),
   ];
   mobile.use(...sharedApi);

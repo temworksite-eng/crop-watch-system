@@ -1,9 +1,14 @@
+import { investigationSource } from './guide-search.js';
+import { attribution, sourcePath } from './knowledge-sources.js';
+import { resources } from './resource-catalog.js';
 import { api, confirmAction, dateMarkup, dateText, escapeHtml as safe, loading } from './ui.js';
 import { getLanguage, tr } from './i18n.js';
 import { reportVault } from './report-vault.js';
 import { visitStates } from './fieldlens-visits.js';
+import { fieldGuide } from './fieldlens-report.js';
+import { guideSlug } from './fieldlens.js';
 import { mountContext } from './fieldlens-context.js';
-import { checkDays, checkGuidance, checkOptions, checkPayload, dueDays, fieldBrief, fieldCopy as f,
+import { investigationSummary, checkDays, checkGuidance, checkOptions, checkPayload, dueDays, fieldBrief, fieldCopy as f,
   investigation as c, reminderState, sampleLabel, sampleValid, startCheck, suggestedStep, taskFilters, validCheck } from './fieldlens-investigations.js';
 
 const label=key=>safe(tr(key));
@@ -22,6 +27,21 @@ export function mountInvestigation(root,data,owner) {
   const title=`<h2>${label(c.title)}</h2>`;
   const get=name=>root.querySelector('[data-check="'+name+'"]');
   let match, appointment, redrawBrief;
+  // Fetch only the public catalog. Crop, selected sign and case stay on device.
+  let sources=[];
+  function officeNote(editor) {
+    const slot=editor.querySelector('[data-office-note]');
+    const sign=editor.querySelector('[name=sign]').value;
+    const note=investigationSource(sources,data.incident.crop,sign,getLanguage());
+    slot.innerHTML=note?`<aside data-user-content class="lens-result">
+      <strong>${label('Reviewed source')}</strong><p>${safe(note.summary)}</p>
+      <a target="_blank" rel="noopener noreferrer" href="/knowledge?source=${safe(note.id)}">${safe(attribution(note))}</a></aside>`:'';
+  }
+  if (data.fieldlens?.knowledge) void api('/api'+sourcePath).then(({items})=>{
+    sources=items;
+    const editor=root.querySelector('[data-editor]');
+    if (editor && root.isConnected) officeNote(editor);
+  }).catch(()=>{});
   async function load() {
     redrawBrief=null;
     root.innerHTML=loading(tr(c.title),'line');
@@ -75,6 +95,8 @@ export function mountInvestigation(root,data,owner) {
           <p class="hint" data-ratio aria-live="polite"></p>
           ${select('evidence',checkOptions.evidence)}
           <div data-hints aria-live="polite"></div>
+          <div data-investigation-guide></div><div data-office-note></div>
+          <button type="button" class="button outline" data-summary hidden>${label('Draft case summary')}</button>
           <label class="field">${label(c.notes)}<textarea data-user-content rows="4" name="notes" maxlength="600">${safe(current.notes)}</textarea></label>
           <div data-suggestion></div>
           ${select('followup',checkOptions.followup)}
@@ -102,7 +124,22 @@ export function mountInvestigation(root,data,owner) {
     let busy=false,dirty=unsaved;
     function controls() {
       for(const el of [...inputs,...root.querySelectorAll('[data-check], [data-task] textarea')]) el.disabled=busy;
-      if(editor) get('record').disabled=busy || !validCheck(value(),log);
+      if (editor) {
+        const entry=value();
+        get('record').disabled=busy || !validCheck(entry,log);
+        const slug=guideSlug(data.incident.crop,'',entry.sign);
+        const summary=investigationSummary(entry,log.items,data.fieldlens.review?.sign,resources.find(row=>row.slug===slug),tr);
+        const draft=editor.querySelector('[data-summary]');
+        draft.hidden=!summary;
+        draft.disabled=busy;
+        draft.onclick=()=>{
+          const notes=editor.querySelector('[name=notes]');
+          if (busy || notes.value.trim()) return;
+          notes.value=summary;
+          notes.dispatchEvent(new Event('input',{bubbles:true}));
+          notes.focus();
+        };
+      }
       for(const task of tasks) task.querySelector('button').disabled=busy || !task.querySelector('textarea').value.trim();
     }
     function update() {
@@ -123,6 +160,10 @@ export function mountInvestigation(root,data,owner) {
         const select=editor.querySelector('[name=followup]');
         select.value=hint.step;select.dispatchEvent(new Event('input',{bubbles:true}));select.focus();
       };
+      officeNote(editor);
+      const guide = editor.querySelector('[data-investigation-guide]');
+      const slug = entry.sign && guideSlug(data.incident.crop,'',entry.sign);
+      if (slug !== (guide.firstElementChild?.dataset.article || '')) guide.innerHTML=slug ? fieldGuide(slug) : '';
       editor.querySelector('[data-hints]').innerHTML=checkGuidance(entry,log.items,getLanguage(),data.fieldlens.review?.sign)
         .map(note=>`<p class="hint">${label(note)}</p>`).join('');
       controls();

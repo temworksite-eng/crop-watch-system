@@ -1,3 +1,4 @@
+import { referenceOnline } from './guide-search.js';
 import { getLanguage, tr } from './i18n.js';
 import { resources } from './resource-catalog.js';
 import { escapeHtml as safe } from './ui.js';
@@ -12,8 +13,10 @@ export function fieldGuide(slug) {
     <summary>${label('FieldLens · Field guide')}</summary>
     <h3>${label(resource.title)}</h3>
     ${resource.sections.map(([title,text]) => `<h4>${label(title)}</h4><p>${label(text)}</p>`).join('')}
+    <p><a class="text-link" href="/knowledge/${safe(slug)}" target="_blank" rel="noopener noreferrer">${label('Read resource')}</a></p>
     <h4>${label('References')}</h4>
-    ${resource.sources.map(([title,url]) => `<p><a class="text-link" href="${safe(url)}" target="_blank" rel="noopener noreferrer">${label(title)}</a></p>`).join('')}
+    ${resource.sources.map(([title,url]) => !referenceOnline(url)
+      ? `<p>${label(title)} · ${label('Link unavailable')}</p>` : `<p><a class="text-link" href="${safe(url)}" target="_blank" rel="noopener noreferrer">${label(title)}</a></p>`).join('')}
   </details>`;
 }
 

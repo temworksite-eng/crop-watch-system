@@ -110,6 +110,7 @@ export function mobileRoutes(config, clients, requireSession) {
   router.get('/session', requireSession, async (req, res) => {
     const preferences = dataOf(await req.db.from('account_preferences').select('language,phone').eq('profile_id', req.actor.id).maybeSingle());
     res.json({ profile: { ...req.actor, language: preferences?.language || 'en', contactRequired: !normalizePhone(preferences?.phone),
+      ...(config.fieldLensKnowledge ? { fieldlensKnowledge:true } : {}),
       ...(config.fieldLensAdvisories ? { fieldlensAdvisories:true } : {}) } });
   });
   router.get('/auth/providers', publicLimit, async (_req, res) => {

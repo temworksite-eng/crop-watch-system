@@ -29,7 +29,11 @@ const modules = {
   '../../public/assets/fieldlens-comparison.js':require('../../public/assets/fieldlens-comparison.js'),
   '../../public/assets/fieldlens-visits.js':require('../../public/assets/fieldlens-visits.js'),
   'expo-image':{Image:'photo'},
-  './VoiceNote':{VoiceNote:'voice'},
+  './VoiceNote':{VoiceNote:'voice',VoiceQuery:'voice-query'},
+  '../../public/assets/knowledge-sources.js':require('../../public/assets/knowledge-sources.js'),
+  '../../public/assets/guide-search.js':require('../../public/assets/guide-search.js'),
+  './Help':{Support:'support'},
+  './Icons':{Icon:'icon'},
   './Files':{Files:'files'},
   '../../public/assets/location-data.js':require('../../public/assets/location-data.js'),
   'react-native':{Pressable:'pressable',View:'view',Image:'image',Linking:{openURL:async url=>{target=url;}}},
@@ -79,6 +83,10 @@ function screen(name) {
   new Function('require','exports',result.code)(id=>{assert.ok(modules[id],id);return modules[id];},exports);
   return exports;
 }
+const copy=new Map(mobile('./assets/copy.json').map(([key,fil,ceb])=>[key,{fil,ceb}]));
+modules['./copy'].translate=(value,lang)=>copy.get(value)?.[lang] || value;
+modules['./KnowledgeDesk']=screen('KnowledgeDesk');
+const {ContentPage}=screen('Content');
 modules['./FieldContext']=screen('FieldContext');
 modules['./FieldFollowups']=screen('FieldFollowups');
 const {FieldAdvisories}=screen('FieldAdvisories');
@@ -97,6 +105,68 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  {
+    const guide=modules['../assets/content.json'].resources.find(row=>row.slug==='corn-fall-armyworm');
+    await mount(ContentPage,{type:'resources',online:false});
+    await act(()=>find('field','Search crop resources').onChangeText('Naay buslot ang dahon sa mais'));
+    await press(guide.title);
+    assert.equal(items('title')[0].props.title,guide.title);
+    await press('Back to Knowledge Center');
+    assert.ok(button(guide.title));
+    await unmount();
+    await mount(ContentPage,{type:'resources',initialGuide:guide.slug,online:false});
+    assert.equal(items('title')[0].props.title,guide.title);
+    await unmount();
+  }
+  {
+    const oldApi=modules['./api'].api;
+    const row={id:'fixture',title:'Inspect rice spots',crop:'Rice',topic:'Crop Health',language:'en',
+      scope:'Caraga',publisher:'Office',summary:'Examine leaves with spots and record the date.',published:'2025-01-01',
+      expires:'2027-01-01',url:'',rights:'office',proof:'Test record',revision:1,state:'pending',history:[]};
+    const requests=[];
+    modules['./api'].publicRequest=async()=>({items:row.state==='approved'?[row]:[]});
+    modules['./api'].api=async(owner,url,options)=>{
+      assert.equal(url,'/fieldlens/knowledge/desk');
+      if (options?.method==='POST') {
+        const {body}=options;
+        assert.equal(owner,'admin');
+        requests.push(body);
+        if (body.op==='approve') {assert.equal(body.checked,true);row.state='approved';}
+        else if (body.op==='draft') row.advisory=body.advisory;
+        row.revision++;
+        return {id:row.id};
+      }
+      return {today:'2026-12-01',items:[{...row}],counts:[{lang:'en',crop:'Rice',subject:'spot',questions:6,gaps:1}]};
+    };
+    await mount(ContentPage,{type:'resources',online:true,profile:{id:'admin',role:'administrator',fieldlensKnowledge:true}});
+    assert.ok(items('voice-query').some(item=>item.props.limit===100));
+    await press('Knowledge source review');
+    await press('Propose a source');
+    for (const field of items('select').filter(x=>x.props.label==='Crop')) {
+      assert.ok(field.props.options.every(option=>option.value!=='All crops'));
+    }
+    await press('Cancel');
+    await press('Frequent questions and knowledge gaps');
+    assert.ok(items('text').some(item=>String(item.props.children).includes('Gaps')));
+    await press('Pending review · '+row.title);
+    await act(()=>find('field','Review reason').onChangeText('Verified original source'));
+    assert.ok(button('Approve source').disabled);
+    await press('I checked the source, permission, dates, language and local applicability.');
+    assert.equal(button('Approve source').disabled,false);
+    await press('Approve source');
+    await press('Approved · '+row.title);
+    await act(()=>find('field','Staff draft').onChangeText('Record the first day you see spots.'));
+    await press('Save staff draft');
+    assert.deepEqual(requests.map(x=>x.op),['approve','draft']);
+    assert.equal(row.advisory,'Record the first day you see spots.');
+    await unmount();
+    await mount(ContentPage,{type:'resources',initialGuide:row.id,online:true,profile:{role:'farmer',fieldlensKnowledge:true}});
+    assert.equal(button('Knowledge source review'),undefined);
+    assert.ok(items('text').some(item=>item.props.children===row.summary));
+    await unmount();
+    modules['./api'].api=oldApi;
+    delete modules['./api'].publicRequest;
+  }
   const props={owner:'admin',online:true,admin:true,openCase:id=>{chosen=id;}};
   await mount(Analytics,props);
   assert.equal(items('badge')[0].props.warm,true);
@@ -172,6 +242,42 @@ async function exercise() {
   modules['react-native'].Alert={alert:(title,message,buttons)=>buttons[1].onPress()};
   const {BulletinBoard}=screen('Bulletins');
   const originalApi=modules['./api'].api;
+  {
+    const reviewed={id:'office',title:'Rice leaf notes',message:'Document changes. Reference · Local office',
+      crop:'Rice',reference:'https://caraga.da.gov.ph/',expires:'2027-01-01'};
+    modules['./ui'].useResource=(_load,deps)=>({data:deps.length===2?undefined:
+      {items:[],permissions:[{scope:'region'}],knowledge:[reviewed],categories:['Crop Health']},refresh:()=>{}});
+    await mount(BulletinBoard,{owner:'tech',role:'technician',changeId:()=>{},openCase:()=>{}});
+    await press('Create advisory');
+    await select('Reviewed staff draft',reviewed.id);
+    assert.equal(find('field','Announcement').value,reviewed.message);
+    assert.equal(find('field','Official reference').value,reviewed.reference);
+    assert.equal(find('select','Crop').value,'Rice');
+    await unmount();
+    modules['./ui'].useResource=resource;
+  }
+  {
+    // Exercise the actual dictation hook with a synthetic Android speech service.
+    let phrase='batik sa palay',result='',locale='',permission='granted';
+    modules['./FieldDevice']={fieldDevice:{speechAvailable:()=>true,dictate:async lang=>{locale=lang;return phrase;}}};
+    modules['react-native'].Platform={OS:'android'};
+    modules['react-native'].PermissionsAndroid={request:async()=>permission,PERMISSIONS:{},RESULTS:{GRANTED:'granted'}};
+    const {VoiceQuery}=screen('VoiceNote');
+    await mount(modules['./copy'].CopyLanguage.Provider,{value:'fil',children:
+      React.createElement(VoiceQuery,{value:'May',change:text=>{result=text;},limit:100})});
+    const dictate=()=>act(async()=>{items('pressable')[0].props.onPress();});
+    await dictate();
+    assert.equal(locale,'fil-PH');assert.equal(result,'May batik sa palay');
+    phrase='x'.repeat(101);result='';
+    await dictate();
+    assert.equal(result,'');
+    assert.equal(items('message')[0].props.text,'Shorten the question and try again.');
+    permission='denied';
+    await dictate();
+    assert.equal(result,'');
+    assert.match(items('message')[0].props.text,/microphone access/);
+    await unmount();
+  }
   let submittedCheck,seed,openedCase,retries=0;
   const check={closed:false,revision:0,observation:null,report:null,reports:[{id:'case-1',reference_number:'CW-6',observed_on:'2026-12-16'}]};
   modules['./api'].api=async(owner,url,options)=>{
@@ -305,9 +411,15 @@ async function exercise() {
     let draft, editing, log={assignment:'current',today:visit.day,earliest:visit.day,items:[]};
     let retry=true;
     const investigator={owner:'tech',id:'report',editing:null,edit:next=>{editing=next;},match:'holes',visit,resetVisit:()=>{appointment=undefined;},
-      data:{incident:{description:'Leaf spots.\nWhere on the leaf do you see the marks? On the edges.',location:{municipalityCode:'1630400000'}},
+      data:{incident:{crop:'Rice',description:'Leaf spots.\nWhere on the leaf do you see the marks? On the edges.',location:{municipalityCode:'1630400000'}},
         actions:[{id:'a',action_type:'work_request',target_id:'tech',message:'Inspect the west row.'}],
-        fieldlens:{review:{sign:'spots'},advisories:[{title:'Check rice',observation:'seen'}]}}};
+        fieldlens:{knowledge:true,review:{sign:'spots'},advisories:[{title:'Check rice',observation:'seen'}]}}};
+    modules['./api'].publicRequest=async(path,{signal})=>{
+      assert.equal(path,'/fieldlens/knowledge');
+      assert.ok(signal);
+      return {items:[{id:'local',title:'Yellow rice leaves',crop:'Rice',language:'en',topic:'Crop Health',
+        summary:'Record the position of yellow leaves.',publisher:'Local office',scope:'Caraga',published:'2026-01-01'}]};
+    };
     modules['./device']={
       async storeCache(owner,key,entry){assert.equal(owner,'tech');assert.equal(key,'investigation:report');draft=entry;},
       async clearCache(){draft=undefined;},
@@ -338,6 +450,10 @@ async function exercise() {
     for(const label of ['On the edges.','Inspect the west row.','Check rice','Are the holes','Visit completed']) assert.ok(textIncludes(label),label);
     assert.ok(button('FieldLens · Area conditions'));
     await select('Sign in the field','yellow');
+    assert.ok(textIncludes('Record the position of yellow leaves.'));
+    await select('Sign in the field','holes');
+    assert.ok(!textIncludes('Record the position of yellow leaves.'));
+    await select('Sign in the field','yellow');
     assert.ok(textIncludes('differs from the photo review'));
     await act(()=>find('field','Plants inspected').onChangeText('12'));
     await act(()=>find('field','Plants affected').onChangeText('13'));
@@ -351,6 +467,11 @@ async function exercise() {
     await press('Use suggestion');
     assert.equal(find('select','Suggested next step').value,'review');
     await select('Suggested next step','monitor');
+    await press('Draft case summary');
+    const summary=find('field','What did you observe in the field?').value;
+    assert.ok(summary.includes('3 / 12 (25%)') && summary.includes('Document rice leaf symptoms'));
+    assert.ok(summary.includes('\n') && !summary.includes('position of yellow leaves'));
+    assert.ok(!button('Draft case summary'));
     assert.ok(items('text').some(x=>String(x.props.children).includes('Which leaves turned yellow first')));
     await unmount();
     await mount(OfflineCheck,{...investigator,owner:'another',editing});

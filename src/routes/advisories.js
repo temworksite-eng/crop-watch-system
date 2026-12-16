@@ -1,3 +1,4 @@
+import { knowledgeDrafts } from './knowledge.js';
 import { randomUUID } from 'node:crypto';
 import multer from 'multer';
 import { encodePhoto } from '../photos.js';
@@ -33,9 +34,12 @@ function validateDraft(body, id) {
     expires, publish, reference: official, attachment };
 }
 
-export function registerAdvisoryRoutes(router, requireSession, limit, clients, fieldLens = false, followups = false) {
+export function registerAdvisoryRoutes(router, requireSession, limit, clients, fieldLens = false, followups = false, knowledge = false) {
   router.get(base, requireSession, async (req, res) => {
     const board = await call(req, 'list');
+    if (knowledge && req.actor.role==='technician' && board.permissions?.length) {
+      board.knowledge=await knowledgeDrafts(clients.service,req).catch(()=>[]);
+    }
     if (fieldLens && (req.actor.role === 'administrator' || (req.actor.role === 'technician' && board.permissions?.length))) {
       // A missing optional migration must not hide the usual board or approval actions.
       try {

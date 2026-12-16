@@ -64,7 +64,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -256,6 +256,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     const photos = dataOf(photoResult), attachments = dataOf(attachmentResult);
     const fieldlens = fieldLensReview ? { enabled: true } : undefined;
     if (fieldlens && fieldLensInvestigations && staff) fieldlens.investigations = true;
+    if (fieldlens?.investigations && fieldLensKnowledge) fieldlens.knowledge = true;
     if (fieldlens && fieldLensVisits) fieldlens.visits = true;
     if (fieldlens && fieldLensComparison && (!staff || (req.actor.role === 'technician'
         && assignment?.technician_id === req.actor.id

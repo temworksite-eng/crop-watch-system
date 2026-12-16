@@ -1,5 +1,41 @@
 # FieldLens
 
+## Phase 10 · Agricultural Knowledge Intelligence
+
+Phase 10 builds on the Phase 9 release at `229ffaa`. CropWatch 2.1.19, Android Build 34, contains Phase 9. A new Android release and a server rollout are required to use these changes in production.
+
+### Find evidence on the web and Android
+
+- Open **Knowledge Center**. Try **Naay buslot ang dahon sa mais**, **May batik sa dahon ng palay** or **Brown spots on rice leaves**. Combine a crop and topic filter. Open the cited section to read the full guide and references. The Android app includes all ten guides offline. The office catalog and external publications require a connection.
+- On supported browsers and Android, use **Dictate search** or **Dictate question**. Review or edit the transcript, then choose **Search Resources** on the web or **Send** in Bantay. Android filters the library as you type. Limits are 100 characters for search and 500 for Bantay. Speech recognition uses the current interface language and the device or browser speech service. That service may process audio online. CropWatch does not upload these recordings to its report dictation service. Type if the microphone or language is unavailable.
+- Signed-in users can ask Bantay in English, Filipino or Cebuano. A source is guidance for an observation. It cannot confirm a cause. Check its date and geographic scope, then ask a qualified technician to assess the field. Farmers can open the report form from the answer.
+- On a Phase 9 field check, select a sign for a guide. A matching reviewed office note appears when available in the interface language. Select a date, affected area and photo comparison. While the notes are empty, **Draft case summary** prepares an editable summary with sample counts when provided, a suggested next step and guide attribution. Review it after any changes to the check. The technician controls saving and submission. The existing assignment, photo review, visit, field log, device draft and follow-up rules still apply.
+
+### Propose, approve and withdraw a source
+
+1. A technician or administrator opens **Knowledge Center** and **Knowledge source review**, then **Propose a source**. Enter a short original observation note, language, crop, topic, publisher, publication date, scope, permission record and review date. Use a review date after today and at most 366 days ahead. Dates follow Philippine time.
+2. Office originals may omit a link. For licensed or permitted material, provide an official HTTPS publication on a government, IRRI or FAO domain. Keep license or permission evidence in the private record. Never copy confidential descriptions, add identifying information, or recommend chemical products and doses. The application stores the submitted text and link. It does not scrape a publication or validate its license automatically.
+3. A **different administrator** checks the publication, rights, accuracy, language, dates and local applicability. Enter a reason and confirm those checks before choosing **Approve source**. Alternatively select **Return for changes** with a reason. The author can revise as a new submission with a new identifier. Each decision records the actor, revision and time. Concurrent changes require a refresh.
+4. The current approved material appears in the online library. Retirement with a reason or expiry removes it from subsequent catalog reads, new answers and new advisory imports. Retire a superseded item separately. Already opened pages and existing advisories need separate review. The public projection excludes permission records, staff identities, draft text and decision history.
+5. For an approved source the administrator can edit **Staff draft** and choose **Save staff draft**. A technician with author permissions uses **Agricultural advisories**, **Create advisory**, then **Reviewed staff draft**. This copies title, crop, text, attribution, link and expiry into the existing editor. Check the target area, category, date and wording. Normal draft saving, independent publication review and delivery controls still apply. Saving a staff draft sends no notification.
+
+### How search and Bantay work
+
+`public/assets/guide-search.js` is shared by the browser, Android and API. It uses multilingual crop names and observation concepts, prefix matches, section evidence and inverse document frequency. No embedding subscription is needed. A named crop takes priority. A follow-up can reuse the previous crop. Mixed or unsupported crops and ambiguous symptoms avoid a specific answer. Catalog matching cannot verify agronomic accuracy.
+
+Bantay checks private records, safety and workflow requests before general guide retrieval. A local office quote requires a matching crop, language and specific observation term. The quote includes the title, publisher, date, applicable area and a link. Office material stays out of model prompts and saved chat history. Otherwise Bantay quotes the bundled passage. The existing optional AI service can add a short question based on the public passage, current question, role and language instructions. Previous messages and case records stay out of that prompt. Linked cases, conversations and detected contact details bypass generation. Avoid entering private details in new questions. Provider errors, exhausted quota and unsafe replies leave local guidance available.
+
+Administrators can open **Frequent questions and knowledge gaps**. It shows signed-in general Bantay requests grouped by crop, topic and language for this calendar month and the preceding two. A gap means no matching guide was retrieved. Counts measure requests, including repeats. They do not measure incidence, disease risk or diagnosis quality. The counter stores monthly totals in fixed categories without raw messages, identifiers, locations, photos, audio or case text. Existing opt-in chat history remains separate.
+
+### Release and checks
+
+Apply [the additive migration](../supabase/migrations/20261216124012_cropwatch_fieldlens_knowledge.sql) after Phase 9, then set `CROPWATCH_FIELDLENS_KNOWLEDGE=1` on the matching server. Keep existing flags for advisories and investigations. Issue the matching Android build. The new flag defaults to off. Turning it off and restarting disables online office sources, analytics and review routes while retaining audit records and the bundled guides. The RPC is service-only. Staff actions check a current session and active role again in PostgreSQL. The web and Android APIs share routes under `/api/fieldlens/knowledge` and `/api/mobile/fieldlens/knowledge`.
+
+Run `node --test --test-concurrency=2 test/*.test.js`, `python pilots/qa/fieldlens-knowledge-check.py`, `python pilots/qa/knowledge-desk-check.py` and `python pilots/qa/fieldlens-review-check.py`. The desk pilot uses an isolated database, synthetic sessions and simulated speech. Run the Android component pilot documented below. In `mobile` run `npm run check` and `CI=1 npm run bundle:android`. Before rollout, test microphone permission, recognition in each language, offline guides, authenticated review and links on a phone. Have local agricultural staff review the guidance and translations.
+
+On 16 December 2026, eight of twelve external references returned PDF content. PhilRice PalayCheck, the PhilRice field guide and the IRRI rice diagnostic guide returned HTTP 503. The coconut standard returned HTTP 403. These four citations remain readable with the links marked unavailable. Recheck the URLs in `guide-search.js` before restoring them. The earlier missing PhilRootcrops publication was removed from both catalogs. Connectivity does not establish rights, currency or applicability. No office publication was automatically approved.
+
+
 ## Phase 9 · Intelligent field investigation
 
 ### Prepare a field check

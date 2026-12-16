@@ -1,3 +1,4 @@
+import { VoiceQuery } from './VoiceNote';
 import { type ComponentRef, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +18,7 @@ type Draft = { ready: boolean; submission_key: string; media: string[] };
 type Turn = { question: string; reply: Reply; at?: string };
 type SavedChat = { revision: string | null; turns: Turn[] };
 type Reply = { saved?: boolean; title?: string; message: string; links: { href: string; label: string }[]; draft?: Draft };
-type Props = { role: Role; owner: string; thread?: string; caseId?: string; inConversation?: boolean; inline?: boolean; hideLauncher?: boolean; openCase: (id: string) => void; navigate: (target: BantayDestination) => void } | {
+type Props = { role: Role; owner: string; thread?: string; caseId?: string; inConversation?: boolean; inline?: boolean; hideLauncher?: boolean; openCase: (id: string) => void; navigate: (target: BantayDestination, guide?:string) => void } | {
   role?: undefined; signIn: () => void; register: () => void;
 };
 
@@ -186,6 +187,10 @@ export function Bantay(props: Props) {
     const incident = href.match(/^\/incidents\/([0-9a-f-]{36})(?:#case-actions)?$/i);
     if (incident) { close(); props.openCase(incident[1]); return; }
     if (href === '/profile') { close(); props.navigate('profile'); return; }
+    const source=href.match(/^\/knowledge\?source=([0-9a-f-]{36})$/i);
+    if (source) { close(); props.navigate('resources',source[1]); return; }
+    const article = href.match(/^\/knowledge(?:\/([a-z0-9-]+))?$/);
+    if (article) { close(); props.navigate('resources',article[1]); return; }
     const destination = href.startsWith('/conversations') ? 'conversations'
       : href.startsWith('/farmer/report#') ? 'newReport' : href.endsWith('/reports') ? 'reports' : undefined;
     if (destination) { close(); props.navigate(destination); return; }
@@ -288,6 +293,7 @@ export function Bantay(props: Props) {
               </Pressable>)}
             </View>}
             <Message text={error} error />
+            {(inline || open) && !busy && !picking && <VoiceQuery value={question} change={setQuestion} limit={500} />}
             <View style={[s.row,{paddingVertical:5}]}>
               <TextInput accessibilityLabel={t("Ask Bantay")} placeholder={t("Ask Bantay…")} style={[s.text,{flex:1,backgroundColor:colors.canvas,
                 borderRadius:19, minHeight:46,maxHeight:90,padding:10}]} multiline maxLength={500} editable={!busy}

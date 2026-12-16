@@ -1,3 +1,4 @@
+import { referenceOnline } from '../../public/assets/guide-search.js';
 import { useContext, useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { guideSlug, reportedAnswer, suggestQuestion, withAnswer } from '../../public/assets/fieldlens.js';
@@ -36,7 +37,8 @@ export function FieldGuide({ slug }: { slug: string }) {
         <Text style={s.label}>{t(title)}</Text><Text style={s.text}>{t(text)}</Text>
       </View>)}
       <Text style={s.label}>{t('References')}</Text>
-      {guide.sources.map(([label,url]) => <Button key={url} label={label} tone="quiet" onPress={() => follow(url)} />)}
+      {guide.sources.map(([label,url]) => !referenceOnline(url)
+        ? <Text key={url} style={s.muted}>{label} · {t('Link unavailable')}</Text> : <Button key={url} label={label} tone="quiet" onPress={() => follow(url)} />)}
       {failed && <Message text="Could not open this reference." error />}
     </>}
   </View>;

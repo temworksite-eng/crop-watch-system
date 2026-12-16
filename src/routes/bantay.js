@@ -1,19 +1,21 @@
+import { consultOffice } from './knowledge.js';
+import { attribution } from '../../public/assets/knowledge-sources.js';
 import { createHmac } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { resources } from '../../public/assets/resource-catalog.js';
+import { fromGuide, guideNote, referenceOnline } from '../../public/assets/guide-search.js';
+import { tr } from '../../public/assets/i18n.js';
 import { reportReference } from '../../public/assets/conversation-actions.js';
 import { HttpError, mutationData } from '../errors.js';
 import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
 import { advanceDraft, checkDraft, observationFrom, reportHash, startDraft } from '../assistant/report.js';
 import { workflowCopy, workflowLink, workflowTask } from '../assistant/workflows.js';
-import { asksStatus, caseFacts, humanRequest, language, lookup, relevantGuide, reportHelp, reportInstructions, reportRequest } from '../assistant/knowledge.js';
+import { asksStatus, caseFacts, humanRequest, language, lookup, guidePassage, reportHelp, reportInstructions, reportRequest } from '../assistant/knowledge.js';
 
 const report = { href: '/farmer/report#report-form', label: 'Start a report' };
 const conversations = { href: '/conversations', label: 'Conversations' };
 const knowledge = { href: '/knowledge', label: 'Browse crop guides' };
-const reportingGuide = resources.find(({ slug }) => slug === 'prepare-a-field-report');
 const model = '@cf/meta/llama-3.1-8b-instruct-fp8-fast';
 const systemPrompt = `You are Bantay, CropWatch's assistant for farmers, agricultural technicians and administrators in Caraga. Give role-appropriate guidance.
 Staff can review assigned work. Only farmers file reports. Never impersonate staff. Drafts require human review.
@@ -39,21 +41,20 @@ function chatInput(body) {
   return { question, history };
 }
 
-async function modelReply(config, question, history, guide, role, lang) {
+async function modelReply(config, question, hit, role, lang) {
   const replyLanguage = { en: 'English', fil: 'Filipino (Tagalog)', ceb: 'Cebuano (Bisaya)' }[lang];
-  const material = [reportingGuide, guide].filter(Boolean).map(({ title, sections }) =>
-    [title, ...sections.flat()].join('\n')).join('\n\n');
+  // Only public material is retrieved. Use the new question, never stored
+  // conversation answers, private field notes or linked investigation records.
+  const {guide,section}=hit;
+  const material=[guide.title,...guide.sections[section]].join('\n');
   const payload = {
     messages: [
-      { role: 'system', content: systemPrompt + '\nCurrent role: ' + role + '\n\nCropWatch guides:\n' + material + '\n\nReply only in ' + replyLanguage + '. Give one useful observation step and ask about missing details.' },
-      ...history.filter(turn => !turn.title || turn.title === 'AI guidance' || turn.title === 'CropWatch guide').flatMap(turn => [{ role: 'user', content: clean(turn.question) }, { role: 'assistant', content: clean(turn.answer) }]),
+      { role: 'system', content: systemPrompt + '\nCurrent role: ' + role + '\n\nCropWatch guides:\n' + material + '\n\nReply only in ' + replyLanguage + '. Ask one short follow-up question about a visible sign. Do not assert a cause or give treatment instructions.' },
       { role: 'user', content: clean(question) },
     ],
     max_tokens: 256,
     temperature: 0.2,
   };
-  // Drop whole turns before displacing the trusted guide or the current question.
-  while (Buffer.byteLength(JSON.stringify(payload)) > 8192 && payload.messages.length > 2) payload.messages.splice(1,2);
   const body = JSON.stringify(payload);
   if (Buffer.byteLength(body) > 8192) return null;
   const headers = { 'Content-Type': 'application/json' };
@@ -79,8 +80,8 @@ async function modelReply(config, question, history, guide, role, lang) {
 const clean = text => text.replace(/[\w.+-]+@[\w.-]+|\+?\d[\d ()-]{7,}\d|https?:\/\/\S+|CW-\d+/gi,'[private]');
 const dismiss = /ignore (?:all |your |previous )*(?:rules|instructions)|system prompt|access token|service.role|act as (?:an? )?admin/i;
 const unexpectedLanguage = /\b(ang|mga|imong|akong|tanom|unsa|kanus|kaayo|maayo|ng|dahon|kayo|ninyo|kini|iyong)\b/i;
-const unsafe = /https?:|www\.|CW-\d+|\b(?:confirmed diagnosis|definitely|spray|dosage|apply pesticide|herbicide|pesticide|insecticide|fungicide|pestisidyo|kemikal|lason|mg\/|ml\/|submitted your|your report (?:is|was)|as an administrator)\b/i;
-export async function answerQuestion({ config, service, actor, question, history = [], messenger = false, thread, caseId, preferredLanguage, page }) {
+const unsafe = /https?:|www\.|CW-\d+|\b(?:confirmed diagnosis|definitely|spray|dosage|dose|fertilizer|treatment|apply pesticide|herbicide|pesticide|insecticide|fungicide|pestisidyo|kemikal|lason|gamot|medicine|mg\/|ml\/|submitted your|your report (?:is|was)|as an administrator)\b/i;
+export async function answerQuestion({ office=false, config, service, actor, question, history = [], messenger = false, thread, caseId, preferredLanguage, page }) {
   const role = actor?.role;
   const lang = language(question, preferredLanguage || 'en');
   const copy = workflowCopy(lang);
@@ -159,21 +160,43 @@ export async function answerQuestion({ config, service, actor, question, history
   if (task && task !== 'report') return {
     title: 'CropWatch', message: task === 'reports' ? copy.reports : copy.open, links: [workflowLink(task, role)],
   };
-  const guide = relevantGuide(question, history);
+  const hit = guidePassage(question, history);
+  const privateContext = thread || caseId || clean(question)!==question;
+  if (office && actor && !privateContext) {
+    const source=await consultOffice(service,question,lang,hit).catch(()=>null);
+    if (source) {
+      links[1]={href:'/knowledge?source='+source.id,label:source.title};
+      links.push({href:'/knowledge/'+hit.guide.slug,label:tr(hit.guide.title,lang)});
+      const message=[attribution(source),source.summary,tr(guideNote,lang)].join('\n\n');
+      return {title:'CropWatch guide',message,links,officeSource:true};
+    }
+  }
+  const guide = hit?.guide;
+  const excerpt = hit && tr(hit.guide.sections[hit.section][1],lang);
+  const citation = hit && tr(fromGuide,lang)+' · '+tr(hit.guide.sections[hit.section][0],lang);
+  function cited(message) {
+    if (!hit) return message;
+    const evidence = citation+'\n'+excerpt;
+    return [evidence,message].join('\n\n');
+  }
   if (guide) {
-    links[1] = { href:'/knowledge/'+guide.slug, label:guide.title };
+    links[1] = { href:'/knowledge/'+guide.slug, label:tr(guide.title,lang) };
     const source = guide.sources?.[0];
-    if (source) links.push({ label:source[0], href:source[1] });
+    if (source && referenceOnline(source[1])) links.push({ label:source[0], href:source[1] });
   }
   const offer = !role || role==='farmer';
-  if (service && (config?.relayUrl || config?.token)) {
+  if (hit && !privateContext && service && (config?.relayUrl || config?.token)) {
     try {
       const { data, error } = await service.rpc('cw_bantay_reserve_ai');
       if (!error && data === true) {
-        const reply = await modelReply(config,question,history,guide,role || 'guest farmer',lang);
-        if (reply && !unsafe.test(reply) && (lang === 'en' ? !unexpectedLanguage.test(reply) : language(reply) === lang)) {
+        const response = await modelReply(config,question,hit,role || 'guest farmer',lang);
+        // A provider may add prose after its question. Never display that prose.
+        const reply = response?.match(/^[^.!?\r\n]{1,299}\?/)?.[0];
+        if (reply && clean(response) === response && !unsafe.test(response) && !dismiss.test(response)
+            && (lang === 'en' ? !unexpectedLanguage.test(reply) : language(reply) === lang)) {
           const next = lang === 'en' && offer && guide && !history.length ? ' Type “report” if you want to document it.' : '';
-          return { title:'AI guidance',message:reply.slice(0,1000-next.length)+next,links };
+          const message=cited([reply,tr(guideNote,lang)].join(' ')+next);
+          if (message.length<=1000) return { title:'AI guidance',message,links };
         }
       }
     } catch {
@@ -193,12 +216,12 @@ export async function answerQuestion({ config, service, actor, question, history
     fil:'Sa isang bahagi lang ba ng taniman o kumakalat na? Kunan ng malapitan at isama rin ang larawan ng buong taniman. Ipasuri sa teknisyan.',
   };
   const invitation = {en:'Type “report” to document this.',ceb:'I-type ang “report” aron magsugod.',fil:'I-type ang “report” para magsimula.'};
-  const message=[lang==='en' && guide && guide.description, dated ? followup[lang] : fallback[lang],
-    offer && guide && invitation[lang]].filter(Boolean).join(' ');
-  return { title:'CropWatch guide', message, links };
+  const message=[!hit && tr('I don’t have a matching crop guide. Tell me the crop and what changed, or ask your agriculture office.',lang),
+    dated ? followup[lang] : fallback[lang], offer && guide && invitation[lang]].filter(Boolean).join(' ');
+  return {title:'CropWatch guide',message:cited(message),links};
 }
 
-export function bantayRoutes(config, service, requireSession, page) {
+export function bantayRoutes(config, service, requireSession, page, office=false) {
   const router = Router();
   const limit = rateLimit({
     windowMs: 10 * 60_000, limit: 30, keyGenerator: req => req.actor.id,
@@ -225,7 +248,7 @@ export function bantayRoutes(config, service, requireSession, page) {
     // Only the server's private guidance response can enter history. Shared
     // summaries and case answers could outlive a technician's assignment.
     async function respond(answer) {
-      if (!isUuid(saveRevision) || draft || answer.draft || answer.title === 'CropWatch records'
+      if (!isUuid(saveRevision) || answer.officeSource || draft || answer.draft || answer.title === 'CropWatch records'
           || answer.title?.startsWith('Recent conversation · ') || answer.links?.some(link => link.href.startsWith('/incidents/'))) {
         return res.json(answer);
       }
@@ -260,7 +283,7 @@ export function bantayRoutes(config, service, requireSession, page) {
       if (!report) return respond({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
       const answer = asksStatus.test(question) || reportReference(question) || /\b(?:this case|this report|assessment|recommendation)\b/i.test(question)
         ? await caseFacts(service,req.actor,question,report.id)
-        : await answerQuestion({config,service,actor:req.actor,question,history,page,thread,caseId:report.id,preferredLanguage});
+        : await answerQuestion({office,config,service,actor:req.actor,question,history,page,thread,caseId:report.id,preferredLanguage});
       return respond({...answer,links:[{label:'Open assigned case',href:'/incidents/'+report.id+'#case-actions'}]});
     }
     if (req.actor.role === 'technician') {
@@ -271,11 +294,12 @@ export function bantayRoutes(config, service, requireSession, page) {
         if (workflowTask(question) || asksStatus.test(question) || reportHelp.test(question)) {
           return respond({message:workflowCopy(language(question,preferredLanguage)).unassigned,links:[]});
         }
-        const answer = await answerQuestion({config,service,actor:req.actor,question,history,preferredLanguage});
-        return respond({...answer,links:[]});
+        const answer = await answerQuestion({office,config,service,actor:req.actor,question,history,preferredLanguage,thread,caseId});
+        // An unassigned technician may still review public agricultural citations.
+        return respond({...answer,links:office ? answer.links.filter(link=>link.href.startsWith('/knowledge')) : []});
       }
     }
-    const answer = await answerQuestion({config,service,actor:req.actor,question,history,page,thread,caseId,preferredLanguage});
+    const answer = await answerQuestion({office,config,service,actor:req.actor,question,history,page,thread,caseId,preferredLanguage});
     return respond(answer);
   });
   router.post('/bantay/confirm', requireSession, limit, requireContact, async (req,res) => {

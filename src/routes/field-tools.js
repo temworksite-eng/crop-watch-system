@@ -1,3 +1,4 @@
+import { registerKnowledge } from './knowledge.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
@@ -42,6 +43,7 @@ export function fieldRoutes(config, requireSession, clients) {
   const router = Router();
   const writeLimit = fieldLimit();
 
+  if (config.fieldLensKnowledge) registerKnowledge(router, requireSession, clients?.service, writeLimit, fieldLimit());
   if (config.fieldLensComparison) registerComparison(router, requireSession, clients?.service, config.secretKey, writeLimit);
   if (config.fieldLensContext) router.get('/fieldlens/context/:code', requireSession,
     roleRequired('farmer', 'technician', 'administrator'), fieldLimit(), async (req, res) => {
@@ -66,7 +68,7 @@ export function fieldRoutes(config, requireSession, clients) {
     if(!isUuid(req.params.id)) throw new HttpError(422,'Invalid support reference.');
     mutationData(await req.db.rpc('cw_support',{op:'resolve',a:{id:req.params.id}})); res.status(204).end();
   });
-  registerAdvisoryRoutes(router, requireSession, writeLimit, clients, config.fieldLensAdvisories, config.fieldLensFollowups);
+  registerAdvisoryRoutes(router, requireSession, writeLimit, clients, config.fieldLensAdvisories, config.fieldLensFollowups, config.fieldLensKnowledge);
   if (config.fieldLensAdvisories) router.post('/analytics/fieldlens/:key/advisory', requireSession, admin,
     requireContact, writeLimit, async (req, res) => {
       const { key } = req.params;

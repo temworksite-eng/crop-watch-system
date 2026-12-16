@@ -494,3 +494,10 @@ html[data-motion="on"] :is(button,a):active .jiggicon { animation: cropwatch-pre
 .case-area-filter { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin: .8rem 0 .15rem; padding: .5rem .7rem; border: 1px solid #d5dfcf; border-radius: 11px; background: #eaf0e4; }
 .case-area-filter p { overflow-wrap: anywhere; }
 .case-location-note { display: inline-block; margin-top: .5rem; padding: .28rem .55rem; color: #674719; background: #f8edce; border: 1px solid #e2d2a6; border-radius: 6px; font-size: .8rem; font-weight: 750; }
+
+.guide-search-hint { margin:.7rem 0 1.2rem; font-size:.9rem; }
+.guide-passage { padding:clamp(1rem,3vw,1.65rem); margin-bottom:1.2rem; border-left:4px solid var(--green,#266b49); }
+.guide-passage h3 { font-size:clamp(1.6rem,3vw,2.1rem); margin:.2rem 0 .5rem; }
+.guide-passage p { max-width:76ch; margin:0 0 .7rem; }
+.guide-passage a { display:inline-flex; gap:.35rem; align-items:center; }
+.resource-article section[id] { scroll-margin-top:7rem; }

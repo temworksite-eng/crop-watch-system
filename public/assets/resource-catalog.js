@@ -77,13 +77,12 @@ export const resources = [
   {
     slug: 'sweetpotato-feeding-signs', title: 'Look for feeding signs in sweetpotato', crop: 'Root crops', topic: 'Pests', icon: 'search',
     description: 'Recognize what to photograph when sweetpotato vines or roots have punctures or tunnels.',
-    keywords: 'sweet potato sweetpotato camote kamote weevil puncture tunnel vine cassava gabi root crop',
+    keywords: 'sweet potato sweetpotato camote kamote weevil puncture tunnel vine root crop',
     sections: [
       ['Describe the damage on the plant', 'The DA sweetpotato guide describes small punctures and tunnels in vines, stems, or roots in its discussion of sweetpotato weevil. Write down which part shows the damage and whether it was visible before or after harvest.'],
       ['Photograph the evidence', 'If you already have an affected root, take a close photo of the surface and any visible tunneling. Include the date and field location. PhilRootcrops lists additional crop-specific guides for farmers and extension workers.'],
     ],
-    sources: [['DA Cagayan Valley · Sweetpotato production guide', 'https://cagayanvalley.da.gov.ph/wp-content/uploads/2018/02/sweet_potato.pdf'],
-      ['Visayas State University · PhilRootcrops pest management publications', 'https://philrootcrops.vsu.edu.ph/resources/publication/37-philrootcrops-pest-management']],
+    sources: [['DA Cagayan Valley · Sweetpotato production guide', 'https://cagayanvalley.da.gov.ph/wp-content/uploads/2018/02/sweet_potato.pdf']],
   },
   {
     slug: 'prepare-a-field-report', title: 'Prepare a clear field report', crop: 'All crops', topic: 'Reporting Guidance', icon: 'reports',

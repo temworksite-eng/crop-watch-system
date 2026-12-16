@@ -202,7 +202,7 @@
       "topic": "Pests",
       "icon": "search",
       "description": "Recognize what to photograph when sweetpotato vines or roots have punctures or tunnels.",
-      "keywords": "sweet potato sweetpotato camote kamote weevil puncture tunnel vine cassava gabi root crop",
+      "keywords": "sweet potato sweetpotato camote kamote weevil puncture tunnel vine root crop",
       "sections": [
         [
           "Describe the damage on the plant",
@@ -217,10 +217,6 @@
         [
           "DA Cagayan Valley · Sweetpotato production guide",
           "https://cagayanvalley.da.gov.ph/wp-content/uploads/2018/02/sweet_potato.pdf"
-        ],
-        [
-          "Visayas State University · PhilRootcrops pest management publications",
-          "https://philrootcrops.vsu.edu.ph/resources/publication/37-philrootcrops-pest-management"
         ]
       ]
     },

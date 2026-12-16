@@ -1,3 +1,4 @@
+import { mountDictation } from './dictation.js';
 import { farmerGuidance, nextAction } from './report-guidance.js';
 import { api, confirmAction, dateMarkup, escapeHtml, icon } from './ui.js';
 
@@ -142,7 +143,9 @@ export function mountBantay(profile, path, host) {
             <small data-draft-status role="status"></small></div>` : ''}
           <label class="visually-hidden" for="bantay-question">Ask Bantay</label>
           <input id="bantay-question" maxlength="500" placeholder="Ask about crops or reports…" autocomplete="off" required>
+          <span data-voice></span>
           <button type="submit" aria-label="Send">${host ? icon('arrow') : 'Send'}</button>
+          <small role="status" data-speech></small>
         </form>` : ''}`
         : `<div class="bantay-auth"><a class="button primary" href="/sign-in">Sign in</a>
           <a class="button outline" href="/register">Create an account</a></div>`}</div>
@@ -156,6 +159,9 @@ export function mountBantay(profile, path, host) {
   const composer = root.querySelector('.bantay-compose');
   const input = composer?.querySelector('#bantay-question');
   const send = composer?.querySelector('button[type=submit]');
+  const cancelVoice=input && (document.permissionsPolicy || document.featurePolicy)?.allowsFeature('microphone')!==false ?
+    mountDictation(composer.querySelector('[data-voice]'),composer.querySelector('[data-speech]'),input,
+      {purpose:'Dictate question',compact:true}) : ()=>{};
   const history = [];
   const remember = root.querySelector('[data-remember]');
   const warning = root.querySelector('[data-history-error]');
@@ -216,7 +222,10 @@ export function mountBantay(profile, path, host) {
     pending = waiting;
     if (remember) remember.disabled = waiting;
     replies.forEach(button => button.setAttribute('aria-disabled', String(waiting)));
+    if (waiting) cancelVoice();
     if (send) send.disabled = waiting;
+    const voice=composer?.querySelector('[data-voice] button');
+    if (voice) voice.disabled=waiting;
     composer?.querySelectorAll('[data-draft] button').forEach(button=>{ button.disabled=waiting; });
   }
 
@@ -229,6 +238,7 @@ export function mountBantay(profile, path, host) {
     if (host) return;
     if (open && !draft) void loadHistory();
     if (open) returnTo = document.activeElement?.closest('[data-bantay],.ask-assistant') || launcher;
+    if (!open) cancelVoice();
     panel.hidden = !open;
     launcher.setAttribute('aria-expanded', String(open));
     launcher.setAttribute('aria-label', open ? 'Close Bantay' : 'Open Bantay');

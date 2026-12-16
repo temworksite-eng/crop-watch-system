@@ -1,0 +1,13 @@
+.office-source, .office-desk { overflow-wrap:anywhere; margin-block:1rem; }
+#office-results { scroll-margin-top:6rem; }
+.office-desk summary { cursor:pointer; font-weight:700; padding:.85rem 0; }
+.office-desk details { border-top:1px solid var(--line,#d6e3d7); }
+.office-desk .office-form { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; max-width:45rem; margin:1rem 0; }
+.office-desk .office-form .field { display:grid; gap:.45rem; }
+.office-desk :is(input:not([type=checkbox]),select,textarea) { width:100%; min-width:0; }
+.office-desk [role=alert] { color:#9a362c; }
+.office-source p { margin:.7rem 0; white-space:pre-wrap; }
+.office-speech { display:flex; gap:.5rem; align-items:center; }
+.office-speech:has(button) { margin-top:.75rem; }
+.office-speech button.voice-query::after { content:attr(aria-label); }
+.office-speech button.voice-query { min-height:44px; padding:.4rem .8rem; }

@@ -1,12 +1,29 @@
-import './site.js';
-import { escapeHtml, icon } from './ui.js';
+import { siteContext } from './site.js';
+import { api, escapeHtml, icon } from './ui.js';
+import { mountDictation } from './dictation.js';
+import { sourceCard, mountDesk } from './knowledge-desk.js';
+import { sourcePath } from './knowledge-sources.js';
+import { createGuideIndex, fromGuide, guideNote, referenceOnline, sourceSearch } from './guide-search.js';
 import { tr } from './i18n.js';
 import { resourceCrops, resources, resourceTopics } from './resource-catalog.js';
 import { resourceCards } from './resources.js';
 
 const filters = ['q', 'crop', 'topic'];
-const cleanText = (value) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const words = (value) => cleanText(value).match(/[\p{L}\p{N}]+/gu) || [];
+const library = createGuideIndex(resources,tr);
+
+function renderPassage(hit,query) {
+  if (!hit) return '';
+  const {guide,section}=hit;
+  const [heading,body]=guide.sections[section];
+  const label=text=>escapeHtml(tr(text));
+  return `<article class="panel guide-passage" data-guide="${escapeHtml(guide.slug)}">
+    <p class="eyebrow">${label(fromGuide)}</p>
+    <h3>${label(heading)}</h3><p>${label(body)}</p>
+    <p class="muted">${label(guideNote)}</p>
+    <a class="text-link" href="/knowledge/${escapeHtml(guide.slug)}?${escapeHtml(query)}#section-${section+1}">
+      ${label(guide.title)} ${icon('arrow')}</a>
+  </article>`;
+}
 
 function filterState(query) {
   const q = (query.get('q') || '').trim().slice(0, 100);
@@ -34,30 +51,48 @@ function renderLibrary() {
   form.querySelector('#search-resources').insertAdjacentHTML('afterbegin', icon('search'));
   clearSearch.innerHTML = icon('close');
 
-  function update() {
+  const office=document.querySelector('#office-results');
+  const cancel=mountDictation(document.querySelector('[data-voice]'),document.querySelector('.office-speech small'),search,
+    {purpose:'Dictate search',compact:true});
+  let rows=[],failed=false,loaded=false;
+  let initialSource=new URLSearchParams(location.search).get('source');
+  function update(keepInput=false) {
     const query = filterQuery(state);
-    for (const key of filters) form.elements[key].value = state[key];
+    if (keepInput!==true) for (const key of filters) form.elements[key].value = state[key];
     clearSearch.hidden = !search.value;
     clearAll.hidden = !query;
-    const tokens = words(state.q);
-    const matches = resources.filter((item) => {
-      if ((state.crop && item.crop !== state.crop) || (state.topic && item.topic !== state.topic)) return false;
-      const copy = [item.title, item.crop, item.topic, item.description, ...item.sections.flat()];
-      const index = words([...copy, ...copy.map(text => tr(text)), item.keywords].join(' '));
-      return tokens.every((term) => index.some((entry) => entry.startsWith(term)));
-    });
-    count.textContent = matches.length + (matches.length === 1 ? ' resource' : ' resources') + ' found';
+    const results=library.search(state.q,state);
+    const matches=results.map(row=>row.guide);
+    const selected=new URLSearchParams(location.search).get('source');
+    const local=selected ? rows.filter(row=>row.id===selected) : sourceSearch(rows,state.q,state);
+    const total=matches.length+local.length;
+    office.innerHTML=local.map(sourceCard).join('') || ((loaded && (selected || failed)) ?
+      `<p class="notice">${escapeHtml(tr('Reviewed sources are unavailable. The field guides are still here.'))}</p>`:'');
+    if (selected) {
+      clearAll.hidden=false;
+      if (loaded && initialSource===selected) {
+        initialSource=null;
+        office.tabIndex=-1;
+        office.focus({preventScroll:true});
+        office.scrollIntoView({block:'start'});
+      }
+    }
+    // A narrow filter may hide the strongest passage. Never substitute another crop.
+    const hit=state.q && library.passage(state.q);
+    document.querySelector('#guide-excerpt').innerHTML=hit && matches[0]===hit.guide ? renderPassage(hit,query) : '';
+    count.textContent = total + (total === 1 ? ' resource' : ' resources') + ' found';
     chips.innerHTML = filters.filter((key) => state[key]).map((key) => {
       const label = key === 'q' ? 'Search' : key === 'crop' ? 'Crop' : 'Topic';
       return `<button type="button" data-filter="${key}" aria-label="Remove ${label.toLowerCase()} filter: ${escapeHtml(state[key])}">
         <span><span>${label}:</span> <span ${key === 'q' ? 'data-user-content' : ''}>${escapeHtml(state[key])}</span></span>${icon('close')}</button>`;
     }).join('');
-    grid.innerHTML = resourceCards(matches, query) || `<div class="panel padded knowledge-empty">
+    grid.innerHTML = resourceCards(matches, query) || (local.length ? "" : `<div class="panel padded knowledge-empty">
       <span class="panel-icon">${icon('search')}</span><h3>No matching resources</h3>
-      <p class="muted">Try a crop name, one visible symptom, or fewer filters.</p></div>`;
+      <p class="muted">Try a crop name, one visible symptom, or fewer filters.</p></div>`);
   }
 
   function apply(values) {
+    cancel();
     state = filterState(new URLSearchParams(values));
     const query = filterQuery(state);
     const url = '/knowledge' + (query ? '?' + query : '') + location.hash;
@@ -89,6 +124,32 @@ function renderLibrary() {
       <small>${total} ${total === 1 ? 'guide' : 'guides'}</small></span>${icon('arrow')}</a>`;
   }).join('');
   update();
+  let request;
+  async function reload() {
+    request?.abort();
+    request=new AbortController();
+    const {signal}=request;
+    try {
+      const result=await api('/api'+sourcePath,{signal});
+      if (signal.aborted) return;
+      rows=result.items;
+      failed=false;
+    } catch {
+      if (signal.aborted) return;
+      rows=[];
+      failed=true;
+    }
+    loaded=true;
+    update(true);
+  }
+  void siteContext.then(ctx=>{
+    if (!ctx.fieldlensKnowledge) {loaded=true;update(true);return;}
+    if (['technician','administrator'].includes(ctx.profile?.role))
+      mountDesk(document.querySelector('.office-desk'),ctx.profile,reload);
+    void reload();
+    addEventListener('pageshow',event=>{if (event.persisted) location.reload();});
+    addEventListener('online',reload);
+  }).catch(()=>{loaded=true;update(true);});
 }
 
 function renderArticle(main) {
@@ -107,16 +168,20 @@ function renderArticle(main) {
     <p class="eyebrow"><span>${escapeHtml(article.crop)}</span> · <span>${escapeHtml(article.topic)}</span></p>
     <h1>${escapeHtml(article.title)}</h1><p class="article-lead">${escapeHtml(article.description)}</p>
     ${article.image ? `<img class="resource-article-image" src="/assets/${article.image[0]}" alt="${escapeHtml(article.image[1])}" width="640" height="320">` : ''}
-    ${article.sections.map(([title, content]) => `<section><h2>${escapeHtml(title)}</h2><p>${escapeHtml(content)}</p></section>`).join('')}
+    ${article.sections.map(([title, content],i) => `<section id="section-${i+1}"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(content)}</p></section>`).join('')}
     <p class="resource-note">Use this guide to document observations. An agricultural technician can assess the suspected incident.</p>
-    <section class="resource-sources"><h2>Sources and further reading</h2><ul>${article.sources.map(([name, href]) =>
+    <section class="resource-sources"><h2>Sources and further reading</h2><ul>${article.sources.map(([name, href]) => !referenceOnline(href) ?
+      `<li>${escapeHtml(name)} · ${escapeHtml(tr('Link unavailable'))}</li>` :
       `<li><a class="text-link" href="${escapeHtml(href)}">${escapeHtml(name)} ${icon('arrow')}</a></li>`).join('')}</ul></section>
     </article><section class="related-resources" aria-labelledby="related-title"><h2 id="related-title">Related resources</h2>
     <div class="resource-grid">${resourceCards(related, query)}</div></section>`;
 }
 
 const article = document.querySelector('[data-resource]');
-if (article) renderArticle(article);
+if (article) {
+  renderArticle(article);
+  if (/^#section-[12]$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
 else {
   renderLibrary();
   const link=document.createElement('a'); link.href='/support'; link.textContent='CropWatch help and feedback';

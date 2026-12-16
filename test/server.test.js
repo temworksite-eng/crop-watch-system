@@ -10,6 +10,27 @@ import { encodePhoto, storePhoto } from '../src/photos.js';
 import { reportCsv, reportFilters } from '../src/routes/report-filters.js';
 import { validateReport } from '../src/validation.js';
 
+test('knowledge review is opt-in and both clients retain local guides when the office service is down', async t => {
+  for (const enabled of [false,true]) {
+    const config=readConfig(enabled ? {CROPWATCH_FIELDLENS_KNOWLEDGE:'1'} : {});
+    const server=createApp(config).listen(0,'127.0.0.1');
+    await once(server,'listening');
+    t.after(()=>server.close());
+    const base='http://127.0.0.1:'+server.address().port;
+    const context=await (await fetch(base+'/api/context')).json();
+    assert.equal(!!context.fieldlensKnowledge,enabled);
+    for (const prefix of ['/api','/api/mobile']) {
+      const url=base+prefix+'/fieldlens/knowledge';
+      const desk=await fetch(url+'/desk');
+      assert.equal(desk.status,enabled ? 401 : 404);
+      assert.match(desk.headers.get('cache-control'),/no-store/);
+      assert.equal((await fetch(url)).status,enabled ? 503 : 404);
+    }
+    assert.equal((await fetch(base+'/knowledge/rice-leaf-symptoms')).status,200);
+    assert.equal((await fetch(base+'/assets/guide-search.js')).status,200);
+  }
+});
+
 test('Express shell, protected URLs and origin checks', async (t) => {
   const config = readConfig({});
   const server = createApp(config).listen(0, '127.0.0.1');
@@ -28,7 +49,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   assert.match(csp, /frame-ancestors 'none'/);
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
   assert.match(responseHeaders.get('permissions-policy'), /camera=\(self\).*microphone=\(\)/);
-  for (const path of ['/conversations', '/conversations/', '/farmer/report']) {
+  for (const path of ['/conversations', '/conversations/', '/farmer/report', '/knowledge', '/technician', '/administrator']) {
     const page = await fetch(base + path, { redirect: 'manual' });
     assert.match(page.headers.get('permissions-policy'), /microphone=\(self\)/);
   }

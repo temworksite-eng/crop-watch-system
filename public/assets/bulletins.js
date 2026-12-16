@@ -138,6 +138,20 @@ export async function renderBulletins(main, profile) {
 
     const briefRoot = main.querySelector('[data-briefs]');
     if (farmer && item) mountFieldCheck(main.querySelector('[data-field-check]'),item,detail.followup);
+    const editor=main.querySelector('form[data-draft=""]');
+    if (editor && data.knowledge?.length) {
+      editor.insertAdjacentHTML('afterbegin',`<label>Reviewed staff draft<select data-source>
+        ${options([['','Choose an option'],...data.knowledge.map(row=>[row.id,row.title])],'')}</select></label>`);
+      const select=editor.querySelector('[data-source]');
+      select.onchange=async()=>{
+        const seed=data.knowledge.find(row=>row.id===select.value);
+        select.value='';
+        if (!seed) return;
+        if ((editor.elements.title.value || editor.elements.message.value) &&
+          !await confirmAction('Reviewed staff draft','Replace the current draft text?','Continue')) return;
+        for (const key of ['title','message','crop','reference','expires']) editor.elements[key].value=seed[key];
+      };
+    }
     if (!farmer && !item) mountOutcomes(main.querySelector('[data-outcomes]'),data.followups,labels,profile.role==='administrator');
     if (farmer && item?.state === 'published' && geo.municipalities.some(city=>city.code===item.area_code)) {
       mountContext(briefRoot,item.area_code);

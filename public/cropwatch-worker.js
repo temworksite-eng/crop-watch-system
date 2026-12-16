@@ -4,7 +4,7 @@ const genericCopy = new Set([
   'Buksan ang inbox para makita ang bagong abiso.',
   'Ablihi ang inbox aron makita ang bag-ong pahibalo.',
 ]);
-const reportCache = 'cropwatch-report-fieldlens-v5';
+const reportCache = 'cropwatch-report-fieldlens-v6';
 const workShell = '/cropwatch-offline-report';
 const safeAssets = new Set([
   '/assets/fieldlens-context.js', '/assets/fieldlens-environment.js', '/assets/fieldlens-followups.js',
@@ -13,7 +13,7 @@ const safeAssets = new Set([
   '/assets/styles.css?v=2', '/assets/theme.css', '/assets/usability.css', '/assets/communication.css',
   '/assets/refinement.css', '/assets/field-tools.css', '/assets/bantay.css', '/assets/bantay-head.webp', '/assets/styles.css', '/assets/brand.svg', '/assets/geography/caraga.json',
   ...['workspace','ui','jiggicons','display','i18n','translations','interface-translations','site','profiles','locale','report','location-data','location-picker',
-    'camera','media-picker','ids','resource-catalog','report-vault','bantay','report-guidance','dictation','dictation-recording','web-push'].map(name => '/assets/' + name + '.js'),
+    'guide-search','camera','media-picker','ids','resource-catalog','report-vault','bantay','report-guidance','dictation','dictation-recording','web-push'].map(name => '/assets/' + name + '.js'),
 ]);
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(reportCache);

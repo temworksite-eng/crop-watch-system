@@ -24,7 +24,8 @@ type Bulletin = {
   editable:boolean; reviewable:boolean; archivable:boolean; bookmarked:boolean;
 };
 type Technician = {value:string;label:string};
-type Board = {staff?:Technician[];city:string|null;village:string|null;categories:string[];permissions:Permission[];items:Bulletin[];
+type Seed={id:string;title:string;crop:string;reference:string;message:string;expires:string};
+type Board = {knowledge?:Seed[];staff?:Technician[];city:string|null;village:string|null;categories:string[];permissions:Permission[];items:Bulletin[];
   fieldlens?:Brief[]|null;followups?:Outcome[]|null};
 const endpoint = '/field-tools/advisories';
 const cities = [{label:'All Caraga',value:''},...geo.municipalities.map(x=>({value:x.code,label:x.name}))];
@@ -66,9 +67,11 @@ function Metadata({ item }: {item:Bulletin}) {
   </>;
 }
 
-function DraftEditor({ owner, categories, item, saved, close, local }: {
+function DraftEditor({ owner, categories, item, saved, close, local, seeds }: {
+  seeds?:Seed[];
   owner:string; categories:string[]; item?:Bulletin; saved:(id:string)=>void; close:()=>void; local?:boolean;
 }) {
+  const t=useCopy();
   const [id] = useState(item?.id || randomUUID);
   const [fields,setFields] = useState({
     title:item?.title || '', message:item?.message || '', crop:item?.crop || 'All crops',
@@ -85,6 +88,16 @@ function DraftEditor({ owner, categories, item, saved, close, local }: {
     } catch (error) {setProblem(errorText(error));} finally {setBusy(false);}
   }
   return <Card title={item?'Edit advisory':'Create advisory'}>
+    {!!seeds?.length && !item && <Select label="Reviewed staff draft" value="" disabled={busy} translateOptions={false}
+      options={[{label:'—',value:''},...seeds.map(seed=>({label:seed.title,value:seed.id}))]} onChange={value=>{
+        const seed=seeds.find(row=>row.id===value);
+        if (!seed) return;
+        const {title,message,crop,reference,expires}=seed;
+        const apply=()=>setFields(old=>({...old,title,message,crop,reference,expires}));
+        if (fields.title || fields.message) Alert.alert(t('Reviewed staff draft'),t('Replace the current draft text?'),
+          [{text:t('Cancel'),style:'cancel'},{text:t('Continue'),onPress:apply}]);
+        else apply();
+      }} />}
     <Field label="Title" maxLength={100} value={fields.title} onChangeText={set('title')} editable={!busy} />
     <Field label="Announcement" maxLength={1200} multiline value={fields.message} onChangeText={set('message')} editable={!busy} />
     <Select label="Category" value={fields.category} options={choices(categories)} disabled={busy} onChange={set('category')} />
@@ -216,7 +229,7 @@ export function BulletinBoard({owner,role,id,changeId,openCase,startReport}: {
     {board.loading && <Skeleton label="Loading advisories…" />}
     <Message text={board.error || feedback} error={!!board.error || failed} />
     {board.error && <Button label="Retry" onPress={board.refresh} />}
-    {editing && data ? <DraftEditor owner={owner} categories={data.categories || []}
+    {editing && data ? <DraftEditor owner={owner} seeds={data.knowledge} categories={data.categories || []}
       saved={next=>{open(next);board.refresh();}} close={()=>setEditing(false)} /> : <>
       {!!data?.permissions?.length && role==='technician' && <Button label="Create advisory" onPress={()=>setEditing(true)} />}
       {role!=='farmer' && data?.followups!==undefined && <FieldOutcomes owner={owner} rows={data.followups}

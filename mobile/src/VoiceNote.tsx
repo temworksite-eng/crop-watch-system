@@ -6,18 +6,18 @@ import { fieldDevice } from './FieldDevice';
 import { Icon } from './Icons';
 import { Message, colors, s } from './ui';
 
-export function useDictation(description: string, change: (value: string) => void) {
+export function useDictation(description: string, change: (value: string) => void, limit=2000) {
   const language = useContext(CopyLanguage);
   const latest = useRef(description);
   latest.current = description;
-  const mounted = useRef(true);
+  const mounted = useRef(true), active=useRef(false);
   const [listening, setListening] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [message, setMessage] = useState('');
   const showMic = Platform.OS === 'android';
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; fieldDevice?.cancelDictation(); };
+    return () => { mounted.current = false; if (active.current) fieldDevice?.cancelDictation(); };
   }, []);
 
   async function toggle() {
@@ -38,12 +38,13 @@ export function useDictation(description: string, change: (value: string) => voi
       }
       setRequesting(false);
       setListening(true);
+      active.current=true;
       const words = await fieldDevice.dictate(language + '-PH');
       if (!mounted.current) return;
       if (!words?.trim()) { setMessage('No speech recognized. You can type or try again.'); return; }
       const next = [latest.current.trimEnd(), words.trim()].filter(Boolean).join(' ');
-      if (next.length > 2000) {
-        setMessage('The dictated words would exceed 2,000 characters. Shorten the text and try again.');
+      if (next.length > limit) {
+        setMessage(limit!==2000 ? 'Shorten the question and try again.' : 'The dictated words would exceed 2,000 characters. Shorten the text and try again.');
         return;
       }
       change(next);
@@ -51,11 +52,27 @@ export function useDictation(description: string, change: (value: string) => voi
     } catch (error) {
       if (mounted.current) setMessage('Speech recognition was unavailable. Try your keyboard microphone.');
     } finally {
+      active.current=false;
       if (mounted.current) { setListening(false); setRequesting(false); }
     }
   }
 
   return { showMic, requesting, listening, toggle, message: listening ? 'Listening…' : message, clear: () => setMessage('') };
+}
+
+export function VoiceQuery({value,change,limit}:{value:string;change:(text:string)=>void;limit:number}) {
+  const t=useCopy();
+  const {showMic,requesting,listening,toggle,message}=useDictation(value,change,limit);
+  if (!showMic) return null;
+  return <View>
+    <Pressable accessibilityRole="button" accessibilityState={{disabled:requesting,selected:listening}}
+      disabled={requesting} onPress={()=>void toggle()}
+      style={{flexDirection:'row',gap:8,alignItems:'center',minHeight:44,paddingHorizontal:10}}>
+      <Icon name={listening?'stop':'mic'} color={listening?colors.danger:colors.pine} />
+      <Text style={s.label}>{t(listening?'Stop dictation':limit===100?'Dictate search':'Dictate question')}</Text>
+    </Pressable>
+    {!!message && <Message text={message} />}
+  </View>;
 }
 
 export function VoiceNote({ description, change }: { description: string; change: (value: string) => void }) {

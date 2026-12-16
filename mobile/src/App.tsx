@@ -182,7 +182,8 @@ function Auth({ available, begin, message, language, changeLanguage }: {
 }
 
 type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'newConversation'
-  | 'map' | 'resources' | 'privacy' | 'terms' | 'analytics' }
+  | 'map' | 'privacy' | 'terms' | 'analytics' }
+  | {name:'resources';guide?:string}
   | { name: 'cases'; work?: 'unassigned' | 'unmatched'; status?: 'Submitted' }
   | { name: 'inbox'; scope?: 'farmer-replies' }
   | { name: 'advisories'; id?:string; fromInbox?:boolean }
@@ -240,12 +241,12 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     else if (screen.name === 'conversations' && screen.incident) show({ name: 'case', id: screen.incident });
     else show({ name: screen.name === 'privacy' || screen.name === 'terms' ? 'profile' : 'home' });
   }
-  function goFromBantay(target: BantayDestination) {
+  function goFromBantay(target: BantayDestination, guide?:string) {
     switch (target) {
       case 'profile': show({name:'profile'}); break;
       case 'newReport': createDraft(); break;
       case 'reports': show({ name: 'cases' }); break;
-      case 'resources': show({ name: 'resources' }); break;
+      case 'resources': show({ name: 'resources',guide }); break;
       case 'conversations': show({ name: 'conversations' }); break;
       case 'replies': show({ name: 'inbox', scope: 'farmer-replies' }); break;
       case 'newReports': show({ name: 'cases', status: 'Submitted' }); break;
@@ -557,7 +558,8 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
         changeId={id=>show({name:'advisories',id})} /> : <Message text={online ? 'Advisory requests are temporarily unavailable.' : 'Connect to load advisories.'} />}
     </Page>}
     {(screen.name === 'resources' || screen.name === 'privacy' || screen.name === 'terms') &&
-      <ContentPage profile={profile} online={online} key={screen.name} type={screen.name} back={backScreen} />}
+      <ContentPage profile={profile} online={online} key={screen.name==='resources'?screen.guide || 'resources':screen.name}
+        initialGuide={screen.name==='resources'?screen.guide:undefined} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion + ':' + (screen.work || screen.status || '')}
       profile={profile} online={online} open={openCase} work={screen.work} initialStatus={screen.status} />}
     {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion}

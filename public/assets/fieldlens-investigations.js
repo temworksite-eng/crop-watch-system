@@ -153,3 +153,17 @@ export function suggestedStep(entry,items,review) {
   if (entry.extent==='unsure') return {step:'revisit',reason:fieldCopy.uncertainArea};
   return {step:'monitor',reason:fieldCopy.baseline};
 }
+
+// Draft from selected observations only. Never copy farmer notes or overwrite
+// technician text. The existing field log retains its own save and review flow.
+export function investigationSummary(entry,items,review,guide,t) {
+  const hint=suggestedStep(entry,items,review);
+  if (!hint || entry.notes.trim() || !sampleValid(entry)) return '';
+  const observation=[entry.day,...['sign','extent','evidence'].map(name=>t(checkOptions[name][entry[name]])),
+    sampleLabel(entry)].filter(Boolean).join(' · ');
+  const step=t(checkOptions.followup[entry.followup || hint.step]);
+  const reason=entry.followup && entry.followup!==hint.step ? '' : t(hint.reason);
+  const source=guide ? t('From the field guide')+' · '+t(guide.title) : '';
+  const text=[observation,t(fieldCopy.suggestion)+' · '+step,reason,source].filter(Boolean).join('\n');
+  return text.length<=600 ? text : '';
+}

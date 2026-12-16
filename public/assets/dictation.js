@@ -8,12 +8,12 @@ function reportLocale(language) {
   return 'en-PH';
 }
 
-export function mountDictation(slot, status, description, { message = false, compact = false, onActiveChange } = {}) {
+export function mountDictation(slot, status, description, { message = false, compact = false, purpose, onActiveChange } = {}) {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const type = recordingType();
+  const type = !purpose && recordingType();
   if (!message && !Speech && !type) return () => {};
   const button = document.createElement('button');
-  button.className = message ? 'chat-tool' : 'dictation-mic';
+  button.className = purpose ? 'button outline voice-query' : message ? 'chat-tool' : 'dictation-mic';
   button.type = 'button';
   button.hidden = !message && !Speech;
   slot.append(button);
@@ -31,7 +31,7 @@ export function mountDictation(slot, status, description, { message = false, com
 
   function label(listening) {
     button.innerHTML = listening ? '<span aria-hidden="true">■</span>' : icon('microphone');
-    const name = listening ? 'Stop dictation' : message ? 'Dictate message' : 'Dictate observation';
+    const name = listening ? 'Stop dictation' : purpose || (message ? 'Dictate message' : 'Dictate observation');
     button.setAttribute('aria-label', name);
     button.title = name;
     button.setAttribute('aria-pressed', String(listening));
@@ -58,7 +58,7 @@ export function mountDictation(slot, status, description, { message = false, com
     if (!text) { status.textContent = 'No speech recognized. You can type or try again.'; return; }
     const combined = [description.value.trimEnd(), text].filter(Boolean).join(' ');
     if (combined.length > description.maxLength) {
-      status.textContent = 'The dictated words would exceed 2,000 characters. Shorten the text and try again.';
+      status.textContent = purpose ? 'Shorten the question and try again.' : 'The dictated words would exceed 2,000 characters. Shorten the text and try again.';
       return;
     }
     description.value = combined;
@@ -120,6 +120,7 @@ export function mountDictation(slot, status, description, { message = false, com
           : 'Reconnect to use automatic dictation or type instead.';
         return;
       } else startBrowserSpeech();
+      if (!active) return;
       label(true);
       document.addEventListener('visibilitychange', visibility);
       window.addEventListener('pagehide', cancel);

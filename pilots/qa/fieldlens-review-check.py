@@ -37,6 +37,12 @@ def handle(route, role):
     path = urlsplit(req.url).path
     if req.resource_type=='document' and path in ('/advisories','/administrator/reports'):
         return route.fulfill(response=route.fetch(url=HOST+'/cropwatch-offline-report'))
+    if path=='/api/fieldlens/knowledge':
+        assert not urlsplit(req.url).query and req.method=='GET'
+        return route.fulfill(json={'items':[dict(id='00000000-0000-4000-8000-000000000055',
+            title='Yellow rice leaves',crop='Rice',topic='Crop Health',language='en',
+            publisher='Local office',scope='Caraga',published='2026-01-01',
+            summary='Record the position of yellow leaves in each row.')]})
     if path=='/api/fieldlens/investigations':
         from urllib.parse import parse_qs
         assert role in ('administrator','technician')
@@ -191,7 +197,7 @@ def handle(route, role):
                                         size_bytes=8000, created_at=STAMP)]
             views.append(dict(ref='media/'+MEDIA, reply=True, created_at=STAMP, actionId=ACTION))
         if role != 'farmer':
-            case['fieldlens'].update(investigations=True,views=views, review=STATE['review'])
+            case['fieldlens'].update(investigations=True,knowledge=True,views=views, review=STATE['review'])
             if CHECK['report']:
                 case['fieldlens'].update(advisories=[dict(title=STATE['localDraft']['title'],observation='seen',publishedAt=STAMP)])
             if STATE['work']:
@@ -593,6 +599,12 @@ def exercise(browser):
             for field,value in [('sign','yellow'),('extent','patch'),('evidence','different'),('followup','monitor')]:
                 panel.locator('[name='+field+']').select_option(value)
             expect(panel).to_contain_text('Which leaves turned yellow first')
+            expect(panel.locator('[data-office-note]')).to_contain_text('position of yellow leaves')
+            expect(panel.locator('[data-investigation-guide] details')).to_have_attribute('data-article','rice-leaf-symptoms')
+            panel.locator('[name=sign]').select_option('holes')
+            expect(panel.locator('[data-office-note]')).to_be_empty()
+            expect(panel.locator('[data-investigation-guide] details')).to_have_attribute('data-article','rice-field-scouting')
+            panel.locator('[name=sign]').select_option('yellow')
             expect(panel).to_contain_text('Check the crop and camera angle')
             expect(panel).to_contain_text('The field sign differs')
             expect(panel.locator('[name=followup]')).to_have_value('monitor')
@@ -610,6 +622,11 @@ def exercise(browser):
             expect(panel.locator('[data-check=record]')).to_be_disabled()
             panel.locator('[name=affected]').fill('4')
             expect(panel).to_contain_text('4 / 16 (25%)')
+            panel.locator('[data-summary]').click()
+            draft=panel.locator('[name=notes]').input_value()
+            assert '4 / 16 (25%)' in draft and 'Document rice leaf symptoms' in draft
+            assert '\n' in draft and 'Along the edge' not in draft and 'position of yellow leaves' not in draft
+            expect(panel.locator('[data-summary]')).to_be_hidden()
             panel.locator('[name=due]').select_option(VISIT['today'])
             panel.locator('textarea').fill('Edges <b>only</b>')
             page.context.set_offline(True)

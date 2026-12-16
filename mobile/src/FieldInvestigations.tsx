@@ -1,6 +1,8 @@
+import { InvestigationSource } from './KnowledgeDesk';
+import content from '../assets/content.json';
 import { useContext, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
-import { checkDays, checkGuidance, checkOptions, checkPayload, dueDays, fieldBrief, fieldCopy as f,
+import { investigationSummary, checkDays, checkGuidance, checkOptions, checkPayload, dueDays, fieldBrief, fieldCopy as f,
   investigation as c, reminderState, sampleLabel, sampleValid, startCheck, suggestedStep, taskFilters, validCheck } from '../../public/assets/fieldlens-investigations.js';
 import { visitStates } from '../../public/assets/fieldlens-visits.js';
 import { api } from './api';
@@ -8,6 +10,8 @@ import type { Case } from './contracts';
 import type { Visit } from './FieldVisits';
 import { CopyLanguage, useCopy, useDates } from './copy';
 import { clearCache, loadCache, storeCache } from './device';
+import { guideSlug } from '../../public/assets/fieldlens.js';
+import { FieldGuide } from './FieldLens';
 import { FieldContext } from './FieldContext';
 import { Text } from './Typography';
 import { Button, Busy, Card, Field, Message, Select, colors, s, useResource } from './ui';
@@ -63,9 +67,10 @@ export function OfflineCheck({editing,edit,owner,id}:Props) {
   </Card>;
 }
 
-function CheckInputs({draft,items,busy,change,review}:{draft:Draft;items:Item[];busy:boolean;change:(draft:Draft)=>void;review?:string}) {
+function CheckInputs({draft,items,busy,change,review,slug}:{slug?:string;draft:Draft;items:Item[];busy:boolean;change:(draft:Draft)=>void;review?:string}) {
   const language=useContext(CopyLanguage), t=useCopy();
   const hint=suggestedStep(draft,items,review);
+  const summary=investigationSummary(draft,items,review,content.resources.find(row=>row.slug===slug),t);
   const choice=(name:FieldName)=><Select label={c[name]} value={draft[name]} disabled={busy}
     options={[{value:'',label:c.choose},...Object.entries(checkOptions[name]).map(([value,label])=>({value,label}))]}
     onChange={value=>change({...draft,[name]:value})} />;
@@ -80,6 +85,7 @@ function CheckInputs({draft,items,busy,change,review}:{draft:Draft;items:Item[];
       : <Message text={f.invalid} error />}
     {choice('evidence')}
     {checkGuidance(draft,items,language,review).map(hint=><Text key={hint} style={s.muted}>{t(hint)}</Text>)}
+    {!!summary && <Button label="Draft case summary" tone="secondary" disabled={busy} onPress={()=>change({...draft,notes:summary})} />}
     <Field label={c.notes} value={draft.notes} maxLength={600} multiline editable={!busy}
       onChangeText={notes=>change({...draft,notes})} />
     {hint && <View style={block}>
@@ -116,6 +122,7 @@ function LogPanel({owner,id,data,match,visit,resetVisit,editing,edit,initial,loc
   const days=checkDays(log);
   const prior=log.items.find(item=>item.day<draft.day);
   const rows=fieldBrief(data,owner,match,language);
+  const slug = guideSlug(data.incident.crop, '', draft.sign);
   const appointment=visit===undefined ? log.appointment : visit;
   useEffect(()=>{
     if(expanded && draft===local && !active) edit({owner,id,draft});
@@ -180,7 +187,9 @@ function LogPanel({owner,id,data,match,visit,resetVisit,editing,edit,initial,loc
         options={[{value:'',label:t(c.choose)},...days.map(value=>({value,label:date(value)}))]}
         onChange={day=>change({...draft,day,due:draft.due>=day?draft.due:''})} />
       {prior && <View style={block}><Text style={s.label}>{t(f.prior)} · {date(prior.day)}</Text><Summary item={prior} /></View>}
-      <CheckInputs draft={draft} items={log.items} review={data?.fieldlens?.review?.sign} busy={busy} change={change} />
+      <CheckInputs draft={draft} slug={slug} items={log.items} review={data?.fieldlens?.review?.sign} busy={busy} change={change} />
+      {!!draft.sign && <FieldGuide key={slug} slug={slug} />}
+      {data.fieldlens?.knowledge && !!draft.sign && <InvestigationSource crop={data.incident.crop} sign={draft.sign} language={language} />}
       <Select label={f.due} value={draft.due||''} disabled={busy} translateOptions={false}
         options={[{value:'',label:t(f.noDue)},...dueDays(log,draft.day).map(value=>({value,label:date(value)}))]}
         onChange={due=>change({...draft,due})} />

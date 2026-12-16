@@ -1,4 +1,6 @@
 import { resources } from '../../public/assets/resource-catalog.js';
+import { createGuideIndex } from '../../public/assets/guide-search.js';
+import { tr } from '../../public/assets/i18n.js';
 import { municipalities } from '../geography.js';
 import { mutationData } from '../errors.js';
 import { isUuid, statuses } from '../validation.js';
@@ -9,8 +11,8 @@ export const reportHelp = /\b(asa|paano|saan|unsaon|how|where)\b.*\b(?:mag[- ]?|
 export const asksStatus = /\b(?:cw-\d{1,12}|status|progress|pending|unassigned|not (?:yet )?been assigned|overdue|case resolution|case summary|this (?:report|case)|reporting activities|assigned to me|trends?|workload|bottlenecks?|kahimtang|kalagayan|my cases|my reports|assignments?|unresolved|recommendations?|needs? (?:more )?information|require additional information)\b|\b(check|view|see|track|summari[sz]e|how many|which|what is|distribution|review|missing)\b.*\b(report[s]?|activities|barangays?|cases?|incidents?|assessment|recommendation|reporting|more information)\b/i;
 
 export function language(text, fallback = 'en') {
-  const bisaya = /\b(asa|unsa|unsaon|humay|akong|imong|ug|kahimtang|tabang|palihog|karon|gahapon|bisaya|cebuano|nagdalag|nanilaw|paghimo|tanom|kanus\w*|ngano|gusto ko mo|magreport ko|mopasa|magtaho|taho|daot|gilaya|sakit sa|naay|adunay|maayong)\b/gi;
-  const filipino = /\b(saan|paano|palay|magandang|tulong|mag[- ]?ulat|po|opo|aking|anong|bakit|kalagayan|tagalog|filipino|kailan|ngayon|kahapon|naninilaw|nalalanta|tanong|pananim|magsasaka|gusto kong|nais kong|mangyari|kailangan|ninyo|inyong|inyon?)\b/gi;
+  const bisaya = /\b(asa|unsa|unsaon|pila|adlaw|kini|humay|akong|imong|ug|kahimtang|tabang|palihog|karon|gahapon|bisaya|cebuano|nagdalag|nanilaw|paghimo|tanom|kanus\w*|ngano|gusto ko mo|magreport ko|mopasa|magtaho|taho|daot|gilaya|sakit sa|naay|adunay|maayong)\b/gi;
+  const filipino = /\b(saan|paano|palay|ilan|kailan|kailangang|magandang|tulong|mag[- ]?ulat|po|opo|aking|anong|bakit|kalagayan|tagalog|filipino|ngayon|kahapon|naninilaw|nalalanta|tanong|pananim|magsasaka|gusto kong|nais kong|mangyari|kailangan|ninyo|inyong|inyon?)\b/gi;
   const explicit = text.match(/(?:reply in|respond in|sagot sa|tubag sa|in) (cebuano|bisaya|filipino|tagalog|english)\b/i)?.[1]?.toLowerCase();
   if (explicit) return explicit === 'english' ? 'en' : ['bisaya','cebuano'].includes(explicit) ? 'ceb' : 'fil';
   const ceb = (text.match(bisaya) || []).length;
@@ -67,24 +69,10 @@ export function lookup(text,role) {
   return { title, message, links };
 }
 
+const library = createGuideIndex(resources,tr);
+export const guidePassage = library.passage;
 export function relevantGuide(question, history) {
-  const words = text => new Set(text.toLowerCase().replace(/\bleaves\b/g,'leaf').replace(/\b(palay|humay)\b/g,'rice')
-    .replace(/\b(dahon)\b/g,'leaf').replace(/\bmais\b/g,'corn').replace(/\bsaging\b/g,'banana')
-    .replace(/\bkamatis\b/g,'tomato').match(/[\p{L}\d]+/gu) ?? []);
-  const current = words(question);
-  const terms = words(history.map(turn => turn.question).join(' '));
-  // An explicitly named crop wins over a symptom keyword or a previous turn.
-  const named = resources.filter(item => item.crop !== 'All crops' && current.has(item.crop.toLowerCase()));
-  let best;
-  let highest = 0;
-  for (const resource of named.length ? named : resources) {
-    if (resource.crop === 'All crops') continue;
-    const score = [...words(resource.keywords + ' ' + resource.crop + ' ' + resource.title)]
-      .filter(word => word.length > 2 && !['the','and','for','from','with','how','field','plant','plants','look','your'].includes(word))
-      .reduce((total,word)=>total+(current.has(word) ? 4 : terms.has(word) ? 1 : 0),0);
-    if (score > highest) { highest = score; best = resource; }
-  }
-  return best;
+  return guidePassage(question,history)?.guide;
 }
 
 export function caseFilter(text) {

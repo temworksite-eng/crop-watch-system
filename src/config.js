@@ -94,6 +94,7 @@ export function readConfig(env = process.env) {
     facebookLinking: facebook && env.ENABLE_FACEBOOK_LINKING === '1',
     messenger,
     messengerUrl: messengerContact(env.CROPWATCH_MESSENGER_PAGE),
+    fieldLensKnowledge: env.CROPWATCH_FIELDLENS_KNOWLEDGE === '1',
     fieldLensContext: env.CROPWATCH_FIELDLENS_CONTEXT !== '0',
     fieldLensReview, fieldLensPatterns, fieldLensAdvisories,
     fieldLensFollowups: fieldLensAdvisories && env.CROPWATCH_FIELDLENS_FOLLOWUPS === '1',

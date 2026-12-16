@@ -262,3 +262,9 @@
   .bantay-thread .bantay-compose { padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px)) }
   .bantay-thread .bantay-message { max-width:95% }
 }
+
+.bantay-compose:has(.voice-query) { grid-template-columns:minmax(0,1fr) auto auto; }
+.bantay-compose [data-voice]:empty, .bantay-compose [data-speech]:empty { display:none; }
+.bantay-compose [data-speech] { grid-column:1/-1; }
+.bantay-compose .voice-query { padding:0; min-width:44px; height:44px; display:grid; place-items:center; }
+.bantay-compose .voice-query svg { width:19px; height:19px; }

@@ -789,3 +789,65 @@ test('Phase 9 web and Android routes share persisted reminders, outcomes and rol
   await q('delete from auth.sessions where id=$1',[tech.session]);
   assert.equal((await call(android,path)).status,403);
 });
+
+test('Phase 10 restricts source decisions, keeps audit history and exposes only current approved material',async t=>{
+  const {db,identity,as}=await database(t);
+  const tech=await identity('technician','Guide author'),admin=await identity('administrator','Guide reviewer');
+  const farmer=await identity('farmer','Reader');
+  const rpc=(who,op,a={})=>as('service_role',null,async()=>(
+    await db.query('select public.cw_fieldlens_knowledge($1,$2,$3,$4) as data',
+      [who?.id??null,who?.session??null,op,a])).rows[0].data);
+  const noAccess={code:'42501'};
+  const row={id:randomUUID(),title:'Leaf spots',publisher:'Local office',scope:'Caraga',rights:'office',
+    crop:'Rice',topic:'Crop Health',language:'en',proof:'private approval record',url:'',
+    summary:'Record which leaves have spots and when they appeared.',
+    published:'2025-01-01',expires:(await db.query("select ((now() at time zone 'Asia/Manila')::date+60)::text d")).rows[0].d};
+  for (const role of ['anon','authenticated']) {
+    await assert.rejects(as(role,farmer,()=>db.query("select public.cw_fieldlens_knowledge(null,null,'catalog','{}')")),noAccess);
+    await assert.rejects(as(role,farmer,()=>db.query('select * from cropwatch_private.knowledge_sources')),noAccess);
+  }
+  await assert.rejects(rpc(farmer,'desk'),noAccess);
+  await assert.rejects(rpc({...tech,session:admin.session},'submit',row),noAccess);
+  await assert.rejects(rpc(tech,'submit',{...row,expires:'2025-01-02'}),{code:'22023'});
+  assert.deepEqual(await rpc(tech,'submit',row),{id:row.id});
+  assert.deepEqual(await rpc(tech,'submit',row),{id:row.id});
+  assert.deepEqual(await rpc(null,'catalog'),[]);
+  const decision={id:row.id,revision:1,reason:'Rights and applicability reviewed',checked:true};
+  await assert.rejects(rpc(tech,'approve',decision),noAccess);
+  await assert.rejects(rpc(admin,'approve',{...decision,checked:false}),{code:'22023'});
+  await rpc(admin,'approve',decision);
+  await assert.rejects(rpc(admin,'return',decision),{code:'CW409'});
+  await rpc(admin,'draft',{id:row.id,revision:2,advisory:'Please document this for review.'});
+  const [publicRow]=await rpc(null,'catalog');
+  assert.equal(publicRow.summary,row.summary);
+  for (const key of ['proof','advisory','author','history','reason','actor']) assert.ok(!(key in publicRow));
+  const {knowledgeDrafts}=await import('../src/routes/knowledge.js');
+  const drafts=await knowledgeDrafts({rpc:async(_,{op})=>({data:await rpc(tech,op)})},
+    {actor:tech,authSession:{token:'x.'+Buffer.from(JSON.stringify({session_id:tech.session})).toString('base64url')+'.x'}});
+  assert.equal(drafts[0].id,row.id);
+  assert.match(drafts[0].message,/Leaf spots · Local office/);
+  const count={crop:'Rice',subject:'spot',lang:'fil',covered:true};
+  await rpc(null,'count',count);await rpc(null,'count',{...count,covered:false});
+  await assert.rejects(rpc(null,'count',{...count,subject:'unrestricted private text'}),{code:'23514'});
+  const desk=await rpc(admin,'desk');
+  assert.deepEqual(desk.counts,[{crop:'Rice',subject:'spot',lang:'fil',questions:2,gaps:1}]);
+  assert.deepEqual(desk.items[0].history.map(item=>item.action),['submit','approve','draft']);
+  assert.ok(!('counts' in await rpc(tech,'desk')));
+  const colleague=await identity('technician','Another technician');
+  const shared=(await rpc(colleague,'desk')).items[0];
+  assert.equal(shared.advisory,'Please document this for review.');
+  assert.ok(!('proof' in shared));
+  assert.ok(shared.history.every(entry=>!entry.reason));
+  await db.query("update cropwatch_private.knowledge_sources set expires=(now() at time zone 'Asia/Manila')::date-1");
+  assert.deepEqual(await rpc(null,'catalog'),[]);
+  await rpc(admin,'retire',{...decision,revision:3});
+  assert.equal((await rpc(admin,'desk')).items[0].state,'retired');
+  const own={...row,id:randomUUID()};
+  await rpc(admin,'submit',own);
+  await assert.rejects(rpc(admin,'approve',{...decision,id:own.id}),noAccess);
+  const peer=await identity('administrator','Second reviewer');
+  await rpc(peer,'return',{...decision,id:own.id});
+  assert.deepEqual(await rpc(null,'catalog'),[]);
+  await db.query('delete from auth.sessions where id=$1',[peer.session]);
+  await assert.rejects(rpc(peer,'desk'),noAccess);
+});
