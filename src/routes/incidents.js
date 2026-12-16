@@ -7,6 +7,7 @@ import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
+import { registerInvestigations } from './fieldlens-investigations.js';
 import { registerVisits } from './fieldlens-visits.js';
 import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
@@ -63,7 +64,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -77,6 +78,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Wait before recording another case update.' },
   });
 
+  if (fieldLensInvestigations) registerInvestigations(router, requireSession, clients.service, limitActions);
   if (fieldLensVisits) registerVisits(router, requireSession, limitActions, notify);
 
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {
@@ -141,6 +143,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     }
     const incidents = dataOf(result);
     res.json({ ...(fieldLensVisits ? {fieldlensVisits:true} : {}),
+      ...(fieldLensInvestigations && req.actor.role!=='farmer' ? {fieldlensInvestigations:true} : {}),
       incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
       page, pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
   });
@@ -252,6 +255,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     if (assignment) { assignment.technician_name = people.find(p=>p.id===assignment.technician_id)?.full_name || 'Technician unavailable'; assignment.administrator_name = people.find(p=>p.id===assignment.assigned_by)?.full_name || 'Administrator unavailable'; }
     const photos = dataOf(photoResult), attachments = dataOf(attachmentResult);
     const fieldlens = fieldLensReview ? { enabled: true } : undefined;
+    if (fieldlens && fieldLensInvestigations && staff) fieldlens.investigations = true;
     if (fieldlens && fieldLensVisits) fieldlens.visits = true;
     if (fieldlens && fieldLensComparison && (!staff || (req.actor.role === 'technician'
         && assignment?.technician_id === req.actor.id

@@ -10,13 +10,14 @@ import { useDates, useCopy } from './copy';
 import { CaseFields } from './CaseFields';
 import { ComparisonPermission } from './FieldComparison';
 import { FieldLensReview } from './FieldLensReview';
-import { FieldVisit, VisitSchedule } from './FieldVisits';
+import { FieldInvestigations, InvestigationQueue, OfflineCheck, type FieldEditor } from './FieldInvestigations';
+import { FieldVisit, VisitSchedule, type Visit } from './FieldVisits';
 import { photoRequest } from '../../public/assets/fieldlens-review.js';
 import { ReportRow } from './Home';
 import { caseStatuses } from './Map';
 import { Files } from './Files';
 import { uploadFile } from './sync';
-import type { Case, Incident, LocalFile, Person, Profile } from './contracts';
+import type { Case, Incident, LocalFile, Person, PhotoReview, Profile } from './contracts';
 import { Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, errorText, s, useResource } from './ui';
 
 const actionNames: Record<string, string> = {
@@ -69,7 +70,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   const result = useResource(async signal => {
     if (!online) return;
     try {
-      const value = await api<{ incidents: Incident[]; pages: number; fieldlensVisits?: boolean }>(profile.id,
+      const value = await api<{ incidents: Incident[]; pages: number; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
         '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
@@ -83,6 +84,8 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
     {online && result.data?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
+    {online && result.data?.fieldlensInvestigations && profile.role!=='farmer' &&
+      <InvestigationQueue owner={profile.id} open={open} />}
     {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
     {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
       : 'Connect to load reports. Saved drafts remain available on this device.'} />}
@@ -186,8 +189,16 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     if (online) return api<Case>(profile.id, '/incidents/' + id, { signal });
   }, [profile.id, id, online, refreshVersion]);
   const [success, setSuccess] = useState('');
+  const [editing,edit] = useState<FieldEditor>(null);
+  const [match,setMatch]=useState<string>();
+  const [visit,setVisit]=useState<Visit|null>();
+  const [review,setReview]=useState<PhotoReview>();
+  const editor = {id,owner:profile.id,editing,edit};
+  useEffect(()=>{setMatch(undefined);setVisit(undefined);setReview(undefined);},[profile.id,id,online,refreshVersion,detail.loading]);
+  useEffect(()=>{edit(null);},[id,profile.id,profile.role]);
   const data = online ? detail.data : undefined;
-  if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." /></Page>;
+  if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." />
+    {profile.role==='technician' && <OfflineCheck key={profile.id+id} {...editor} />}</Page>;
   if (!data) return <Page><Title title="Report details" />
     {detail.loading ? <Skeleton label="Checking case access…" variant="detail" /> : <><Message text={detail.error} error /><Button label="Check case access again" onPress={detail.refresh} /></>}
   </Page>;
@@ -210,7 +221,9 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
-    {data.fieldlens?.visits && <FieldVisit key={profile.id+id} profile={profile} id={id} />}
+    {data.fieldlens?.investigations && profile.role!=='farmer' && <FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
+      data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)} />}
+    {data.fieldlens?.visits && <FieldVisit onVisit={data.fieldlens.investigations?setVisit:undefined} key={'visit:'+profile.id+id} profile={profile} id={id} />}
     <Card title="Farmer’s observation">
       <Text style={s.label}>{incident.location.label}</Text>
       <Text style={s.muted}>{t("Observed")} {dateText(incident.observed_on)}</Text>
@@ -222,7 +235,8 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     {data.fieldlens?.comparison && profile.role === 'farmer' &&
       <ComparisonPermission key={profile.id+incident.id} owner={profile.id} base={base} />}
     {data.fieldlens?.enabled && profile.role !== 'farmer' &&
-      <FieldLensReview key={profile.id + incident.id} data={data} profile={profile} online={online && !detail.loading} />}
+      <FieldLensReview key={profile.id + incident.id} data={data} profile={profile} online={online && !detail.loading}
+        onMatch={data.fieldlens.investigations?setMatch:undefined} onReview={data.fieldlens.investigations?setReview:undefined} />}
     <CaseFields data={data} profile={profile} online={online} />
     {(assignment || data.people.length > 0) && <Card title="People on this case">
       {!!assignment && <Text style={s.text}>{t('Assigned to {technician} by {administrator}.', { technician: assignment.technician_name, administrator: assignment.administrator_name })}</Text>}

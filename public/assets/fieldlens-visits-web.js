@@ -7,7 +7,7 @@ const label = key => safe(tr(key));
 const button = (action, style='outline') =>
   `<button type="button" class="button ${style}" data-visit-action="${action}">${label(visitActions[action])}</button>`;
 
-export function mountVisit(root, id, role) {
+export function mountVisit(root, id, role, onVisit) {
   const path='/api/incidents/'+encodeURIComponent(id)+'/visit';
   const title=`<h2>${label(visitTitle)}</h2>`;
   const refresh=`<button type="button" class="button quiet" data-refresh-visit>${label('Refresh visit')}</button>`;
@@ -22,6 +22,7 @@ export function mountVisit(root, id, role) {
     }
   }
   function draw(visit,saved=false) {
+    onVisit?.(visit);
     root.hidden=!visit;
     if (!visit) {root.replaceChildren();return;}
     const {state,day,preferred}=visit;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { completionHelp, scheduleHelp, scheduleTitle, visitActions, visitConflict, visitControls, visitDates,
   visitEmpty, visitError, visitFilters, visitHelp, visitStates, visitTitle } from '../../public/assets/fieldlens-visits.js';
@@ -9,7 +9,7 @@ import type { Profile } from './contracts';
 import { Button, Busy, Card, colors, errorText, Message, Select, s, useResource } from './ui';
 
 type State = keyof typeof visitStates;
-type Visit = {
+export type Visit = {
   active:boolean; state:State|null; day:string|null; preferred:string|null;
   today:string; revision:number; updated:string|null;
 };
@@ -21,18 +21,21 @@ type Schedule = {
   items:{id:string;ref:string;crop:string;day:string;state:State;overdue:boolean}[];
 };
 
-export function FieldVisit({profile,id}:{profile:Profile;id:string}) {
+export function FieldVisit({profile,id,onVisit}:{profile:Profile;id:string;onVisit?:(visit:Visit|null)=>void}) {
   const path='/incidents/'+id+'/visit';
   const resource=useResource(signal=>api<{visit:Visit|null}>(profile.id,path,{signal}),[profile.id,id]);
+  useEffect(()=>{
+    if (resource.data) onVisit?.(resource.data.visit);
+  },[resource.data,onVisit]);
   if (resource.loading) return <Busy label="Loading visit…" />;
   if (!resource.data) return <Card title={visitTitle}>
     <Message error text={visitError} /><Button label="Refresh visit" tone="quiet" onPress={resource.refresh} />
   </Card>;
   if (!resource.data.visit) return null;
-  return <VisitForm initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
+  return <VisitForm onVisit={onVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
 }
 
-function VisitForm({initial,path,profile,refresh}:{initial:Visit;path:string;profile:Profile;refresh:()=>void}) {
+function VisitForm({initial,path,profile,refresh,onVisit}:{onVisit?:(visit:Visit|null)=>void;initial:Visit;path:string;profile:Profile;refresh:()=>void}) {
   const t=useCopy(), date=useDates();
   const [visit,setVisit]=useState(initial);
   const [picked,pick]=useState(initial.preferred && visitDates(initial).includes(initial.preferred) ? initial.preferred : '');
@@ -47,7 +50,7 @@ function VisitForm({initial,path,profile,refresh}:{initial:Visit;path:string;pro
     const day=action==='propose' || action==='reschedule' ? picked || null : null;
     try {
       const result=await api<{visit:Visit}>(profile.id,path,{method:'PUT',body:{action,day,revision:visit.revision}});
-      setVisit(result.visit);pick('');setSaved(true);
+      setVisit(result.visit);onVisit?.(result.visit);pick('');setSaved(true);
     } catch (problem) {
       const stale=problem instanceof Error && 'status' in problem && problem.status===409;
       setConflict(stale);setError(stale?visitConflict:errorText(problem));

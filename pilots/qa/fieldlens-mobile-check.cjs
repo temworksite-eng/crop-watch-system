@@ -255,7 +255,8 @@ async function exercise() {
       revision:visit.revision+1};
     return {visit};
   };
-  const showVisit=role=>mount(FieldVisit,{id:'report',profile:{id:role,role}});
+  let appointment;
+  const showVisit=role=>mount(FieldVisit,{id:'report',profile:{id:role,role},onVisit:next=>{appointment=next;}});
   await showVisit('technician');
   assert.ok(button('Propose date').disabled);
   await select('Visit date','2026-12-17');
@@ -283,8 +284,11 @@ async function exercise() {
   await showVisit('administrator');
   assert.deepEqual(items('button').map(b=>b.props.label),['Refresh visit']);
   await unmount();
+  appointment=undefined;
   await showVisit('technician');
+  assert.equal(appointment.state,'confirmed');
   await press('Mark visit completed');
+  assert.equal(appointment.state,'completed');
   assert.equal(visit.state,'completed');
   await unmount();
   modules['./ui'].useResource=(_load,deps)=>({data:{counts:{completed:1},items:deps[1]==='overdue'?[]:
@@ -296,6 +300,109 @@ async function exercise() {
   await select('Visit status','overdue');
   assert.ok(items('message').some(x=>x.props.text==='No visits match this view.'));
   await unmount();
+  {
+    modules['../../public/assets/fieldlens-investigations.js']=require('../../public/assets/fieldlens-investigations.js');
+    let draft, editing, log={assignment:'current',today:visit.day,earliest:visit.day,items:[]};
+    let retry=true;
+    const investigator={owner:'tech',id:'report',editing:null,edit:next=>{editing=next;},match:'holes',visit,resetVisit:()=>{appointment=undefined;},
+      data:{incident:{description:'Leaf spots.\nWhere on the leaf do you see the marks? On the edges.',location:{municipalityCode:'1630400000'}},
+        actions:[{id:'a',action_type:'work_request',target_id:'tech',message:'Inspect the west row.'}],
+        fieldlens:{review:{sign:'spots'},advisories:[{title:'Check rice',observation:'seen'}]}}};
+    modules['./device']={
+      async storeCache(owner,key,entry){assert.equal(owner,'tech');assert.equal(key,'investigation:report');draft=entry;},
+      async clearCache(){draft=undefined;},
+    };
+    const {FieldInvestigations,OfflineCheck,InvestigationQueue}=screen('FieldInvestigations');
+    modules['./ui'].useResource=()=>({data:{log,draft},refresh:()=>{}});
+    modules['./api'].api=async(owner,url,{method,body})=>{
+      if (method==='PUT') {
+        assert.equal(url,'/incidents/report/investigations/outcome');
+        assert.deepEqual(body,{assignment:'current',day:visit.day,outcome:'Office reviewed the notes.'});
+        log={...log,items:[{...log.items[0],finished:visit.day,outcome:body.outcome}]};
+        return log;
+      }
+      assert.equal(method,'POST');
+      assert.equal(owner,'tech');
+      assert.equal(url,'/incidents/report/investigations');
+      assert.equal(body.notes,'Older leaves along the boundary');
+      assert.deepEqual([body.inspected,body.affected,body.due],[12,3,visit.day]);
+      assert.equal(body.match,undefined);
+      if (retry) { retry=false; throw Error('Network interrupted'); }
+      log={...log,items:[{...body,visit:true,current:true}]};
+      return log;
+    };
+    await mount(FieldInvestigations,investigator);
+    await press('Record field check');
+    assert.ok(button('Confirm').disabled);
+    const textIncludes=fragment=>items('text').some(x=>String(x.props.children).includes(fragment));
+    for(const label of ['On the edges.','Inspect the west row.','Check rice','Are the holes','Visit completed']) assert.ok(textIncludes(label),label);
+    assert.ok(button('FieldLens · Area conditions'));
+    await select('Sign in the field','yellow');
+    assert.ok(textIncludes('differs from the photo review'));
+    await act(()=>find('field','Plants inspected').onChangeText('12'));
+    await act(()=>find('field','Plants affected').onChangeText('13'));
+    assert.ok(items('message').some(item=>item.props.text.includes('whole number affected')));
+    await act(()=>find('field','Plants affected').onChangeText('3'));
+    assert.ok(textIncludes('3 / 12 (25%)'));
+    await select('Follow-up date (optional)',visit.day);
+    await select('Affected area','patch');
+    await select('Check against this report’s photos','different');
+    assert.equal(find('select','Suggested next step').value,'');
+    await press('Use suggestion');
+    assert.equal(find('select','Suggested next step').value,'review');
+    await select('Suggested next step','monitor');
+    assert.ok(items('text').some(x=>String(x.props.children).includes('Which leaves turned yellow first')));
+    await unmount();
+    await mount(OfflineCheck,{...investigator,owner:'another',editing});
+    assert.equal(items('field').length,0);
+    await unmount();
+    function Disconnected(){
+      const [value,set]=React.useState(editing);
+      return React.createElement(OfflineCheck,{...investigator,editing:value,edit:set});
+    }
+    await mount(Disconnected,{});
+    await act(()=>find('field','What did you observe in the field?').onChangeText('Older leaves along the boundary'));
+    await press('Save field draft');
+    assert.equal(draft.notes,'Older leaves along the boundary');
+    assert.ok(!JSON.stringify(draft).includes('Inspect the west row'));
+    assert.ok(!JSON.stringify(draft).includes('holes'));
+    await unmount();
+    await mount(FieldInvestigations,investigator);
+    assert.equal(find('field','What did you observe in the field?').value,draft.notes);
+    assert.ok(!button('Confirm').disabled);
+    await press('Confirm');
+    assert.equal(log.items.length,0);
+    assert.equal(draft.affected,'3');
+    assert.ok(items('message').some(item=>item.props.text.includes('Your draft is saved')));
+    await press('Confirm');
+    assert.equal(draft,undefined);
+    assert.equal(log.items.length,1);
+    assert.equal(visit.state,'completed');
+    assert.equal(appointment,undefined);
+    assert.ok(textIncludes('Due today'));
+    await press('Record outcome');
+    assert.ok(button('Confirm').disabled);
+    await act(()=>find('field','What was done?').onChangeText('Office reviewed the notes.'));
+    await press('Confirm');
+    assert.ok(textIncludes('Office reviewed the notes.'));
+    assert.equal(button('Record outcome'),undefined);
+    await unmount();
+    log={...log,assignment:null};
+    await mount(FieldInvestigations,{...investigator,owner:'admin'});
+    assert.equal(button('Record field check'),undefined);
+    assert.ok(textIncludes('Outcome recorded'));
+    await unmount();
+    modules['./ui'].useResource=(_load,deps)=>({data:{page:1,total:1,counts:{open:0,finished:1},items:deps[1]==='finished'?
+      [{id:'report',ref:'CW-9',crop:'Rice',day:visit.day,due:visit.day,followup:'monitor',state:'finished'}]:[]},refresh:()=>{}});
+    await mount(InvestigationQueue,{owner:'admin',open:id=>{openedCase=id;}});
+    await press('FieldLens · Investigation follow-ups');
+    assert.ok(items('message').some(x=>x.props.text==='No investigation tasks in this view.'));
+    await select('Show investigation tasks','finished');
+    await press('CW-9 · Rice');
+    assert.equal(openedCase,'report');
+    assert.equal(items('field').length,0);
+    await unmount();
+  }
   let permission={allowed:false,revision:0}, rating=null;
   const key='9'.repeat(64);
   const views=['photos/report','media/reply'];
@@ -325,14 +432,17 @@ async function exercise() {
   await press('Withdraw permission');
   assert.equal(permission.allowed,false);
   await unmount();
-  await mount(FieldLensReview,{online:true,profile:{role:'technician',id:'tech'},data:{
+  let selectedSign;
+  await mount(FieldLensReview,{online:true,onMatch:sign=>{selectedSign=sign;},profile:{role:'technician',id:'tech'},data:{
     incident:{id:'report',crop:'Rice',status:'Under Investigation'},
     fieldlens:{comparison:true,advisories:[{title:'Check',observation:'seen'}],views:views.map((ref,i)=>({ref,reply:!!i}))},assignment:{technician_id:'tech'},actions:[]}});
   await select('Visible sign','holes');
   await press('Compare selected photos');
+  assert.equal(selectedSign,'spots');
   assert.ok(JSON.stringify(instance.toJSON()).includes('Where on the leaf do you see the marks?'));
   assert.ok(JSON.stringify(instance.toJSON()).includes('Compare the farmer’s advisory response'));
   await select('Choose a reviewed case','1');
+  assert.equal(selectedSign,'holes');
   assert.ok(JSON.stringify(instance.toJSON()).includes('Are the holes in the middle or along the edges?'));
   await select('Choose a reviewed case','0');
   await press('Useful match');
@@ -343,6 +453,7 @@ async function exercise() {
   assert.equal(rating,false);
   assert.equal(find('select','Visible sign').value,'holes');
   await select('Compare with','');
+  assert.equal(selectedSign,undefined);
   assert.ok(!button('Useful match'));
   assert.ok(button('Compare selected photos'));
   await unmount();
@@ -385,6 +496,6 @@ async function exercise() {
   await press('CropWatch · Reporting workflow and checklist');
   assert.equal(target,origin+'/#reporting-guide');
   await unmount();
-  console.log('Android comparison, consent, ratings, visits, schedule filters, retries, rescheduling, confirmation, completion, conditions, advisories, approval, case links, outcomes, conflicts, offline state and guides passed.');
+  console.log('Android field investigations, offline drafts, comparison, consent, ratings, visits, schedule filters, retries, rescheduling, confirmation, completion, conditions, advisories, approval, case links, outcomes, conflicts, offline state and guides passed.');
 }
 exercise().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,4 +1,4 @@
-"""Run the Phase 2–8 handoffs in a browser with a disposable shared report and synthetic API responses."""
+"""Run the Phase 2–9 handoffs in a browser with a disposable shared report and synthetic API responses."""
 import os
 from pathlib import Path
 import runpy
@@ -27,6 +27,7 @@ BRIEF = dict(id='00000000-0000-4000-8000-000000000046',area=GROUP['areaCode'],cr
 STATE.update(local=False,localDraft=None,reviewer=False)
 CHECK = dict(revision=0,observation=None,report=None,closed=False,updatedAt=None,
              reports=[dict(id=CASE,reference_number=QA['REFERENCE'],observed_on='2026-12-16')])
+OBSERVATIONS = []
 PERMISSION = dict(allowed=False,revision=0)
 VISIT = dict(active=True,revision=0,state=None,day=None,preferred=None,today='2026-12-16')
 
@@ -36,6 +37,35 @@ def handle(route, role):
     path = urlsplit(req.url).path
     if req.resource_type=='document' and path in ('/advisories','/administrator/reports'):
         return route.fulfill(response=route.fetch(url=HOST+'/cropwatch-offline-report'))
+    if path=='/api/fieldlens/investigations':
+        from urllib.parse import parse_qs
+        assert role in ('administrator','technician')
+        selected=parse_qs(urlsplit(req.url).query)['filter'][0]
+        done=bool(OBSERVATIONS and OBSERVATIONS[0].get('finished'))
+        state='finished' if done else 'today'
+        counts={k:int(k==state or (k=='open' and not done)) for k in ('open','today','overdue','upcoming','finished')}
+        items=[dict(id=CASE,ref=QA['REFERENCE'],crop='Rice',day=VISIT['day'] if OBSERVATIONS else None,
+                    due=VISIT['day'],followup='monitor' if OBSERVATIONS else 'visit',state=state)] if counts[selected] else []
+        return route.fulfill(json=dict(page=1,items=items,counts=counts,total=len(items)))
+    if path in (BASE+'/investigations',BASE+'/investigations/outcome'):
+        assert role in ('technician','administrator')
+        if req.method=='PUT':
+            assert role=='technician' and path.endswith('/outcome')
+            assert req.post_data_json==dict(day=VISIT['today'],assignment=STAMP,outcome='No further changes.')
+            OBSERVATIONS[0].update(outcome=req.post_data_json['outcome'],finished='2026-12-16T08:30:00Z')
+        if req.method=='POST':
+            assert role=='technician' and not OBSERVATIONS
+            data=req.post_data_json
+            assert data==dict(assignment=STAMP,day=VISIT['today'],sign='yellow',extent='patch',
+                             evidence='different',followup='monitor',notes='Edges <b>only</b>',due=VISIT['today'],
+                             inspected=16,affected=4)
+            if not STATE.get('retryLog'):
+                STATE['retryLog']=True
+                return route.fulfill(status=503,json={'error':'Retry'})
+            OBSERVATIONS.append(dict(**data,visit=True,current=True))
+        return route.fulfill(json=dict(assignment=STAMP if role=='technician' else None,
+            today=VISIT['today'],earliest=VISIT['today'],items=OBSERVATIONS,appointment=(
+                dict(state=VISIT['state'],day=VISIT['day']) if VISIT['state'] in ('confirmed','completed') else None)))
     if path == BASE+'/comparison':
         if role=='farmer':
             if req.method=='PUT':
@@ -79,7 +109,7 @@ def handle(route, role):
             VISIT.update(revision=VISIT['revision']+1)
         return route.fulfill(json={'visit':VISIT})
     if path=='/api/incidents':
-        return route.fulfill(json=dict(incidents=[QA['case_record'](role)['incident']],fieldlensVisits=True,page=1,pages=1,total=1))
+        return route.fulfill(json=dict(incidents=[QA['case_record'](role)['incident']],fieldlensVisits=True,fieldlensInvestigations=role!='farmer',page=1,pages=1,total=1))
     if path=='/api/fieldlens/visits':
         from urllib.parse import parse_qs
         selected=parse_qs(urlsplit(req.url).query)['filter'][0]
@@ -161,7 +191,7 @@ def handle(route, role):
                                         size_bytes=8000, created_at=STAMP)]
             views.append(dict(ref='media/'+MEDIA, reply=True, created_at=STAMP, actionId=ACTION))
         if role != 'farmer':
-            case['fieldlens'].update(views=views, review=STATE['review'])
+            case['fieldlens'].update(investigations=True,views=views, review=STATE['review'])
             if CHECK['report']:
                 case['fieldlens'].update(advisories=[dict(title=STATE['localDraft']['title'],observation='seen',publishedAt=STAMP)])
             if STATE['work']:
@@ -241,6 +271,7 @@ def exercise(browser):
     expect(page.locator('#case-visit')).to_contain_text('Awaiting farmer confirmation')
     page.context.close()
     page=open_case('farmer',390)
+    expect(page.locator('#case-investigation')).to_have_count(0)
     if os.getenv('CROPWATCH_VISIT_CAPTURE'):
         page.locator('#case-visit').evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
         page.locator('#case-visit').screenshot(path=os.environ['CROPWATCH_VISIT_CAPTURE'])
@@ -262,6 +293,14 @@ def exercise(browser):
     expect(page.locator('#case-visit')).to_contain_text('Visit confirmed')
     expect(page.locator('[data-visit-action]')).to_have_count(0)
     page.goto(HOST+'/administrator/reports')
+    queue=page.locator('#investigation-queue')
+    queue.locator('summary').click()
+    expect(queue).to_contain_text('Record the visit findings')
+    queue.locator('select').select_option('overdue')
+    expect(queue).to_contain_text('No investigation tasks in this view.')
+    queue.locator('select').select_option('today')
+    expect(queue.locator('a')).to_contain_text(QA['REFERENCE'])
+    queue.locator('summary').click()
     schedule=page.locator('#visit-schedule')
     schedule.locator('summary').click()
     expect(schedule.locator('.visit-row')).to_contain_text(QA['REFERENCE'])
@@ -277,6 +316,15 @@ def exercise(browser):
     expect(page.locator('#case-visit')).to_contain_text('Visit confirmed')
     page.context.close()
     page = open_case('technician', 390)
+    appointment=page.locator('#case-investigation [data-appointment]')
+    expect(appointment).to_contain_text('Visit confirmed')
+    # Simulate a visit update made from a second device.
+    VISIT['state']='requested'
+    page.locator('[data-refresh-visit]').click()
+    expect(appointment).to_be_empty()
+    VISIT['state']='confirmed'
+    page.locator('[data-refresh-visit]').click()
+    expect(appointment).to_contain_text('Visit confirmed')
     page.locator('[data-ask-view]').click()
     field = page.locator('#request_info-message')
     assert 'different angle' in field.input_value()
@@ -328,6 +376,9 @@ def exercise(browser):
     expect(compare).to_contain_text('Reply photo 2')
     compare.locator('[data-match]').select_option('1')
     expect(compare).to_contain_text('0.80 / 1')
+    brief=page.locator('#case-investigation [data-brief]')
+    expect(brief).to_contain_text('Are the holes in the middle')
+    expect(page.locator('#case-investigation [name=sign]')).to_have_value('')
     expect(compare.locator('.lens-match')).to_have_count(1)
     compare.locator('[data-match]').select_option('0')
     expect(compare).to_contain_text('Where on the leaf do you see the marks?')
@@ -342,6 +393,7 @@ def exercise(browser):
     expect(compare).to_contain_text('Rating saved · Not useful')
     page.locator('[data-view="1"]').select_option('')
     expect(compare.locator('.lens-match')).to_have_count(0)
+    expect(brief).not_to_contain_text('Question from the selected comparison')
     expect(panel.locator('img')).to_have_count(1)
     page.locator('[data-view="1"]').select_option('media/'+MEDIA)
     panel.locator('[name=sign]').select_option('spots')
@@ -534,7 +586,74 @@ def exercise(browser):
             visit(page,'complete')
             page.locator('dialog [value="confirm"]').click()
             expect(page.locator('#case-visit')).to_contain_text('Visit completed')
+            panel=page.locator('#case-investigation')
+            expect(panel.locator('[data-appointment]')).to_contain_text('Visit completed')
+            panel.locator('.lens-check > summary').click()
+            expect(panel.locator('[data-check=record]')).to_be_disabled()
+            for field,value in [('sign','yellow'),('extent','patch'),('evidence','different'),('followup','monitor')]:
+                panel.locator('[name='+field+']').select_option(value)
+            expect(panel).to_contain_text('Which leaves turned yellow first')
+            expect(panel).to_contain_text('Check the crop and camera angle')
+            expect(panel).to_contain_text('The field sign differs')
+            expect(panel.locator('[name=followup]')).to_have_value('monitor')
+            panel.locator('[data-check=suggest]').click()
+            expect(panel.locator('[name=followup]')).to_have_value('review')
+            panel.locator('[name=followup]').select_option('monitor')
+            expect(panel).to_contain_text('I saw the sign')
+            expect(panel).to_contain_text('Along the edge')
+            panel.locator('[data-field-area] summary').click()
+            expect(panel).to_contain_text('Satellite data unavailable.')
+            panel.locator('[data-field-area] summary').click()
+            panel.locator('[name=inspected]').fill('16')
+            panel.locator('[name=affected]').fill('17')
+            expect(panel).to_contain_text('whole number affected')
+            expect(panel.locator('[data-check=record]')).to_be_disabled()
+            panel.locator('[name=affected]').fill('4')
+            expect(panel).to_contain_text('4 / 16 (25%)')
+            panel.locator('[name=due]').select_option(VISIT['today'])
+            panel.locator('textarea').fill('Edges <b>only</b>')
+            page.context.set_offline(True)
+            panel.locator('[data-check=draft]').click()
+            expect(panel).to_contain_text('Draft saved on this device')
+            page.context.set_offline(False)
+            assert not OBSERVATIONS
+            page.reload()
+            expect(panel.locator('textarea')).to_have_value('Edges <b>only</b>')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+            panel.locator('[data-check=record]').click()
+            page.locator('dialog [value="confirm"]').click()
+            expect(panel).to_contain_text('Your draft is saved on this device')
+            assert not OBSERVATIONS
+            expect(panel.locator('[name=affected]')).to_have_value('4')
+            panel.locator('[data-check=record]').click()
+            page.locator('dialog [value="confirm"]').click()
+            expect(panel).to_contain_text('Field check recorded.')
+            expect(panel).to_contain_text('Linked to a field visit')
+            expect(panel.locator('article > p[data-user-content]')).to_have_text('Edges <b>only</b>')
+            expect(panel.locator('[name=notes]')).to_have_count(0)
+            expect(panel).to_contain_text('Due today')
+            panel.locator('[data-task] summary').click()
+            panel.locator('[data-task] textarea').fill('No further changes.')
+            panel.locator('[data-check=finish]').click()
+            page.locator('dialog [value="confirm"]').click()
+            expect(panel).to_contain_text('Follow-up completed.')
+            expect(panel).to_contain_text('No further changes.')
+            expect(panel.locator('[data-task]')).to_have_count(0)
+            assert VISIT['state']=='completed'
+            if os.getenv('CROPWATCH_INVESTIGATION_CAPTURE'):
+                panel.screenshot(path=os.environ['CROPWATCH_INVESTIGATION_CAPTURE'])
         page.context.close()
+    page=open_case('administrator',390)
+    expect(page.locator('#case-investigation')).to_contain_text('Edges <b>only</b>')
+    expect(page.locator('#case-investigation textarea')).to_have_count(0)
+    page.goto(HOST+'/administrator/reports')
+    queue=page.locator('#investigation-queue')
+    queue.locator('summary').click()
+    expect(queue).to_contain_text('No investigation tasks in this view.')
+    queue.locator('select').select_option('finished')
+    queue.locator('a').click()
+    expect(page.locator('#case-investigation')).to_contain_text('No further changes.')
+    page.context.close()
     assert not errors, errors
 
 
@@ -553,4 +672,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.terminate()
-    print('Visit scheduling, retry, date change, confirmation, schedule filters, completion and FieldLens phases 2-6 and 8 passed.')
+    print('Visit scheduling, retry, date change, confirmation, schedule filters, completion and FieldLens phases 2–9 including offline field drafts passed.')

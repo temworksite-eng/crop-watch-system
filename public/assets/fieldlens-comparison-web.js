@@ -31,7 +31,7 @@ export function mountPermission(root,id) {
   void load();
 }
 
-export function mountComparison(root,base,views,names,guidance) {
+export function mountComparison(root,base,views,names,guidance,onComparison) {
   const path=base+'/comparison';
   let result, busy=false, index=0;
   function card(match,i) {
@@ -51,6 +51,7 @@ export function mountComparison(root,base,views,names,guidance) {
   }
   function draw(error) {
     const matches=result?.matches || [];
+    onComparison?.(matches[index]?.sign);
     const picker=matches.length<2?'':`<label class="field">${label(c.choose)}<select data-match>
       ${matches.map((m,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1} · ${label(signs[m.sign])}</option>`).join('')}
     </select></label>`;
@@ -77,6 +78,7 @@ export function mountComparison(root,base,views,names,guidance) {
     root.querySelectorAll('button,select').forEach(b=>b.disabled=true);
     if (!match) {
       index=0;
+      onComparison?.(null);
       result=null;
       root.innerHTML=`<p role="status">${label(c.loading)}</p>`;
     }

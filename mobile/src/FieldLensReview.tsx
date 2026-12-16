@@ -14,7 +14,9 @@ import { useCopy, useDates } from './copy';
 import { Text } from './Typography';
 import { Button, Busy, Card, colors, errorText, Message, s, Select, useResource } from './ui';
 
-export function FieldLensReview({ data, profile, online }: { data: Case; profile: Profile; online: boolean }) {
+export function FieldLensReview({ data, profile, online, onMatch, onReview }: {
+  data: Case; profile: Profile; online: boolean; onMatch?:(sign?:string)=>void; onReview?:(review:PhotoReview)=>void;
+}) {
   const t = useCopy();
   const dateText = useDates();
   const { views = [], unavailable } = data.fieldlens || {};
@@ -47,6 +49,7 @@ export function FieldLensReview({ data, profile, online }: { data: Case; profile
       const result = await api<{ review: PhotoReview }>(profile.id, base + '/fieldlens',
         { method:'POST', body:{ sign, views:selected } });
       setSaved({ ...result.review, reviewer:profile.full_name });
+      onReview?.(result.review);
     } catch (problem) { setError(errorText(problem)); } finally { setBusy(false); }
   }
   return <Card title="FieldLens · Photo review">
@@ -104,7 +107,7 @@ export function FieldLensReview({ data, profile, online }: { data: Case; profile
     </Modal>}
     {data.fieldlens?.comparison && online && profile.role==='technician' && data.assignment?.technician_id===profile.id
       && selected.length>0 && selected.every(ref=>views.some(item=>item.ref===ref)) &&
-      <FieldComparison key={selected.join(',')+(review?.sign || '')} owner={profile.id} base={base} views={selected} guidance={caseGuidance(data,profile.id)}
+      <FieldComparison onMatch={onMatch} key={selected.join(',')+(review?.sign || '')} owner={profile.id} base={base} views={selected} guidance={caseGuidance(data,profile.id)}
         names={selected.map(ref=>label(views.find(item=>item.ref===ref)!))} disabled={busy} />}
     {canRecord && <>
       <Select label="Visible sign" value={sign} options={Object.entries(signs).map(([value,name]) => ({ value,label:name }))}

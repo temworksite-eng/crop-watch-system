@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import express from 'express';
+import { incidentRoutes } from '../src/routes/incidents.js';
 import { analyticsCsv } from '../src/routes/field-tools.js';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
@@ -603,4 +605,187 @@ test('FieldLens patterns pair only eligible months and protect audited office de
   });
   await q('delete from auth.sessions where id=$1',[admin.session]);
   await actor(admin,()=>assert.rejects(read(),{code:'42501'}));
+});
+
+test('Phase 9 keeps a staff field log, checks sessions and transfers and preserves the confirmed visit',async t=>{
+  const {db,identity,as}=await database(t), q=db.query.bind(db);
+  const [farmer,tech,replacement,admin]=await Promise.all(['farmer','technician','technician','administrator']
+    .map((role,i)=>identity(role,'Field check '+i)));
+  const id=randomUUID();
+  await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+    submission_hash,municipality_code,barangay_code,barangay_name)
+    values($1,$2,'Rice',current_date-5,'Possible disease','Leaf marks on rice plants.','Assigned',$3,$4,'1630400000',$5,'Ampayon')`,
+    [id,farmer.id,randomUUID(),'a'.repeat(64),area]);
+  await q("insert into assignments(incident_id,technician_id,assigned_by,assigned_at) values ($1,$2,$3,now()-interval '3 days')",
+    [id,tech.id,admin.id]);
+  const query=(user,entry=null)=>q('select cw_fieldlens_investigations($1,$2,$3,$4) as result',[user.id,user.session,id,entry]);
+  const call=(user,entry)=>as('service_role',null,async()=>(await query(user,entry)).rows[0].result);
+  for (const role of ['anon','authenticated']) await as(role,tech,async()=>{
+    await assert.rejects(query(tech),{code:'42501'});
+    await assert.rejects(q('select * from cropwatch_private.fieldlens_investigations'),{code:'42501'});
+  });
+  for (const user of [farmer,replacement,{...tech,session:farmer.session}]) await assert.rejects(call(user),{code:'42501'});
+  const list=(user,bucket='open',page=1)=>as('service_role',null,async()=>
+    (await q('select cw_investigation_queue($1,$2,$3,$4) as queue',[user.id,user.session,bucket,page])).rows[0].queue);
+  await assert.rejects(list(farmer),{code:'42501'});
+  await assert.rejects(list(tech,'all'),{code:'22023'});
+  await assert.rejects(list(tech,'open',0),{code:'22023'});
+  await as('authenticated',tech,()=>assert.rejects(q("select cw_investigation_queue($1,$2,'open',1)",[tech.id,tech.session]),{code:'42501'}));
+  const {today,assignment,earliest}=await call(tech);
+  assert.ok(assignment);
+  const entry={assignment,day:today,sign:'yellow',extent:'patch',evidence:'different',followup:'photos',notes:'Older leaves near the edge.',inspected:24,affected:6,due:today};
+  await assert.rejects(call(admin,entry),{code:'42501'});
+  for (const bad of [{inspected:0},{affected:-1},{affected:25},{inspected:1.4},{affected:null},{inspected:10001},
+    {due:'2035-01-01'},{due:earliest},{due:'2026-02-30'},{sign:'guess'},{extent:null},{day:'2026-02-31'},{day:'2035-01-01'},{day:'2000-01-01'},
+    {notes:'  '},{notes:'a'.repeat(601)},{evidence:'yes'},{followup:'diagnose'}])
+    await assert.rejects(call(tech,{...entry,...bad}),{code:'22023'});
+  const visit=(user,op,revision,day)=>as('authenticated',user,()=>q('select cw_fieldlens_visits($1,$2)',[op,{id,revision,day}]));
+  await visit(tech,'propose',0,today);
+  await visit(farmer,'confirm',1);
+  assert.deepEqual((await call(tech)).appointment,{day:today,state:'confirmed'});
+  assert.equal((await list(tech)).items[0].followup,'visit');
+  const saved=await call(tech,entry);
+  assert.equal(saved.items[0].inspected,24);
+  assert.equal(saved.items[0].affected,6);
+  assert.equal((await list(tech,'today')).items[0].followup,'photos');
+  assert.equal((await list(replacement)).total,0);
+  assert.equal((await list(tech,'open',2)).items.length,0);
+  await assert.rejects(call(tech,{...entry,affected:2}),{code:'CW409'});
+  assert.equal(saved.items[0].visit,true);
+  assert.deepEqual(await call(tech,entry),saved);
+  await assert.rejects(call(tech,{...entry,extent:'plant'}),{code:'CW409'});
+  const second=await call(tech,{...entry,day:earliest,due:earliest,affected:0});
+  const tasks=await list(admin);
+  assert.equal(tasks.total,2);
+  assert.deepEqual(tasks.items.map(i=>i.state),['overdue','today']);
+  assert.deepEqual(Object.keys(tasks.items[0]).sort(),['crop','day','due','followup','id','ref','state']);
+  assert.equal((await list(tech,'overdue')).total,1);
+  assert.deepEqual(second.items.map(item=>[item.day,item.visit]),[[today,true],[earliest,false]]);
+  assert.deepEqual((await call(admin)).items,second.items);
+  assert.equal((await call(admin)).assignment,null);
+  assert.equal((await q('select state from cropwatch_private.fieldlens_visits')).rows[0].state,'confirmed');
+  assert.equal((await q('select status from incidents')).rows[0].status,'Assigned');
+  assert.equal((await q('select * from case_actions')).rows.length,0);
+  const audit=(await q("select details from audit_events where action='fieldlens_investigation'")).rows;
+  assert.equal(audit.length,2);
+  assert.ok(!JSON.stringify(audit).includes(entry.notes));
+  const finish={assignment,day:earliest,op:'finish',outcome:'Received the additional photos.'};
+  await assert.rejects(call(admin,finish),{code:'42501'});
+  await assert.rejects(call(tech,{...finish,outcome:' '}),{code:'22023'});
+  const done=await call(tech,finish);
+  assert.ok(done.items[1].finished);
+  assert.equal(done.items[1].notes,entry.notes);
+  assert.equal(done.items[1].outcome,finish.outcome);
+  assert.deepEqual(await call(tech,finish),done);
+  await assert.rejects(call(tech,{...finish,outcome:'Changed'}),{code:'CW409'});
+  const receipts=(await q("select details from audit_events where action='fieldlens_investigation_outcome'")).rows;
+  assert.equal(receipts.length,1);
+  assert.ok(!JSON.stringify(receipts).includes(finish.outcome));
+  assert.equal((await list(tech)).total,1);
+  assert.equal((await list(admin,'finished')).total,1);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[replacement.id,id]);
+  await assert.rejects(call(tech),{code:'42501'});
+  assert.equal((await list(tech)).total,0);
+  assert.equal((await list(replacement)).total,0);
+  assert.equal((await list(admin,'finished')).total,0);
+  await assert.rejects(call(replacement,{...finish,day:today}),{code:'CW409'});
+  assert.equal((await call(replacement)).items[0].current,false);
+  await assert.rejects(call(replacement,entry),{code:'CW409'});
+  await q("update incidents set status='Resolved' where id=$1",[id]);
+  assert.equal((await call(replacement)).assignment,null);
+  await assert.rejects(call(replacement,entry),{code:'CW409'});
+  await q('delete from auth.sessions where id=$1',[admin.session]);
+  await assert.rejects(call(admin),{code:'42501'});
+  await assert.rejects(list(admin),{code:'42501'});
+});
+
+test('Phase 9 web and Android routes share persisted reminders, outcomes and role enforcement through SQL',async t=>{
+  const {db,identity,as}=await database(t), q=db.query.bind(db);
+  const users={};
+  for(const role of ['farmer','technician','administrator']) users[role]=await identity(role,'Investigation '+role);
+  const id=randomUUID(), tech=users.technician;
+  await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+    submission_hash,municipality_code,barangay_code,barangay_name)
+    values($1,$2,'Rice',current_date-16,'Possible disease','Marks near the edges.','Under Investigation',$3,$4,'1630400000',$5,'Ampayon')`,
+    [id,users.farmer.id,randomUUID(),'b'.repeat(64),area]);
+  await q("insert into assignments(incident_id,technician_id,assigned_by,assigned_at) values ($1,$2,$3,now()-interval '16 days')",
+    [id,tech.id,users.administrator.id]);
+  // Replace only the transport to PostgREST. Use the actual routing and migration for both clients.
+  const service={async rpc(name,{p_actor,p_session,p_case,entry,bucket,page_no}) {
+    return as('service_role',null,async()=>{
+      try {
+        const result=name==='cw_fieldlens_investigations'
+          ? await q('select cw_fieldlens_investigations($1,$2,$3,$4) value',[p_actor,p_session,p_case,entry])
+          : await q('select cw_investigation_queue($1,$2,$3,$4) value',[p_actor,p_session,bucket,page_no]);
+        return {data:result.rows[0].value};
+      } catch(error){return {error};}
+    });
+  }};
+  const app=express();
+  app.use(express.json());
+  function auth(req,res,next) {
+    const role=req.get('role'), user=users[role];
+    if (!user) return res.sendStatus(401);
+    req.actor={id:user.id,role};
+    req.authSession={token:'x.'+Buffer.from(JSON.stringify({session_id:user.session})).toString('base64url')+'.x'};
+    req.db={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{phone:'+639123456789'}})})})})};
+    next();
+  }
+  for(const prefix of ['/api/mobile','/api','/off'])
+    app.use(prefix,incidentRoutes({service},auth,null,true,true,true,true,prefix!=='/off'));
+  app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  if (!server.listening) await new Promise(resolve=>server.once('listening',resolve));
+  const web='/api', android='/api/mobile', path='/incidents/'+id+'/investigations', queue='/fieldlens/investigations';
+  const call=(base,target,role='technician',method='GET',body)=>fetch('http://127.0.0.1:'+server.address().port+base+target,
+    {method,headers:{role,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  for(const base of [web,android]){
+    assert.equal((await call(base,queue,'farmer')).status,403);
+    for(const query of ['?filter=invalid','?page=0','?filter=today&filter=open','?page=1000001'])
+      assert.equal((await call(base,queue+query)).status,422);
+  }
+  assert.equal((await call('/off',queue)).status,404);
+  const {assignment,today}=await (await call(web,path)).json();
+  const entry={assignment,day:today,sign:'yellow',extent:'plant',evidence:'different',followup:'photos',
+    notes:'Older leaves only',inspected:20,affected:4,due:today};
+  for(const bad of [{affected:21},{affected:'1'},{due:'bad'},{inspected:[]},{affected:null}]){
+    assert.equal((await call(android,path,'technician','POST',{...entry,...bad})).status,422);
+  }
+  const post=await call(android,path,'technician','POST',{...entry,op:'finish',finished:true,outcome:'spoof'});
+  assert.equal(post.status,200);
+  const receipt=await post.json();
+  assert.equal(receipt.items[0].outcome,null);
+  assert.deepEqual(await (await call(web,path,'technician','POST',entry)).json(),receipt);
+  const listed=await call(web,queue+'?filter=today','administrator');
+  assert.equal(listed.headers.get('cache-control'),'private, no-store');
+  assert.equal((await listed.json()).total,1);
+  const finish={assignment,day:today,outcome:'Reviewed a second angle.'};
+  for (const role of ['administrator','farmer']) assert.equal((await call(web,path+'/outcome',role,'PUT',finish)).status,403);
+  assert.equal((await call(android,path+'/outcome','technician','PUT',{...finish,outcome:' '})).status,422);
+  const complete=await (await call(web,path+'/outcome','technician','PUT',finish)).json();
+  assert.equal(complete.items[0].outcome,finish.outcome);
+  assert.deepEqual(await (await call(android,path+'/outcome','technician','PUT',finish)).json(),complete);
+  assert.equal((await call(web,path+'/outcome','technician','PUT',{...finish,outcome:'Overwrite'})).status,409);
+  assert.equal((await (await call(android,queue)).json()).total,0);
+  assert.equal((await (await call(android,queue+'?filter=finished')).json()).total,1);
+  // A full page plus a backfilled day. Each reminder stays separate.
+  for(let n=1;n<=17;n++){
+    const day=new Date(Date.parse(today+'T00:00:00Z')-n*86400000).toISOString().slice(0,10);
+    const result=await call(web,path,'technician','POST',{...entry,day});
+    assert.equal(result.status,n===17?422:200);
+  }
+  const first=await (await call(web,queue)).json();
+  assert.equal(first.total,16);
+  assert.equal(first.items.length,15);
+  const next=await (await call(android,queue+'?page=2')).json();
+  assert.equal(next.items.length,1);
+  const days=[...first.items,...next.items].map(row=>row.day);
+  assert.equal(new Set(days).size,16);
+  assert.deepEqual(days,[...days].sort());
+  await q("update incidents set status='Resolved' where id=$1",[id]);
+  assert.equal((await (await call(web,queue,'administrator')).json()).total,0);
+  assert.equal((await (await call(web,path,'administrator')).json()).items.length,17);
+  await q('delete from auth.sessions where id=$1',[tech.session]);
+  assert.equal((await call(android,path)).status,403);
 });

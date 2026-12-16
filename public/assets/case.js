@@ -6,6 +6,7 @@ import { mediaPickerMarkup, mountMediaPicker, mediaCards, bindMediaViewers } fro
 import { farmerGuidance } from './report-guidance.js';
 import { mountPermission } from './fieldlens-comparison-web.js';
 import { mountReview } from './fieldlens-case.js';
+import { mountInvestigation } from './fieldlens-investigations-web.js';
 import { mountVisit } from './fieldlens-visits-web.js';
 import { mountCamera } from './camera.js';
 import { tr } from './i18n.js';
@@ -131,6 +132,7 @@ export async function renderCase(main, profile, id) {
         </div>
         <div class="detail-stack">
           ${assignment ? assignmentCard(assignment, people) : ''}
+          ${!farmer && data.fieldlens?.investigations ? '<div id="case-investigation"></div>' : ''}
           ${data.fieldlens?.visits ? '<div id="case-visit"></div>' : ''}
           <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
           ${actions(data, profile, assessments.length > 0)}
@@ -145,8 +147,11 @@ export async function renderCase(main, profile, id) {
     const visitRoot = main.querySelector('#case-visit');
     const consentRoot = main.querySelector('#case-comparison-permission');
     if (consentRoot) mountPermission(consentRoot, incident.id);
-    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role);
-    if (reviewRoot) mountReview(reviewRoot, data, profile);
+    const investigationRoot = main.querySelector('#case-investigation');
+    const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id);
+    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit);
+    if (reviewRoot) mountReview(reviewRoot, data, profile, log?.comparison);
+    if (investigationRoot && location.hash==='#case-investigation') investigationRoot.scrollIntoView({block:'start'});
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);
     const feedback = main.querySelector('#case-feedback');
     if (message) {

@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { comparison as c, comparisonError, comparisonStates, evidenceLabels } from '../../public/assets/fieldlens-comparison.js';
 import { questionForSign } from '../../public/assets/fieldlens.js';
@@ -51,12 +51,16 @@ function PermissionForm({owner,base,initial,refresh}:Props & {initial:Permission
   </Card>;
 }
 
-export function FieldComparison({owner,base,views,names,guidance,disabled}:Props & {views:string[];names:string[];guidance:string[];disabled:boolean}) {
+export function FieldComparison({owner,base,views,names,guidance,disabled,onMatch}:Props & {onMatch?:(sign?:string)=>void;views:string[];names:string[];guidance:string[];disabled:boolean}) {
   const t=useCopy();
   const language=useContext(CopyLanguage);
   const [result,setResult]=useState<Results>();
   const [index,setIndex]=useState(0);
   const match=result?.matches[index];
+  useEffect(()=>{
+    onMatch?.(match?.sign);
+    return ()=>onMatch?.(undefined);
+  },[match?.sign,onMatch]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const path=base+'/comparison';

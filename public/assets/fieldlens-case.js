@@ -10,7 +10,7 @@ import { observations } from './fieldlens-followups.js';
 
 const label = text => safe(tr(text));
 
-export function mountReview(root, data, profile) {
+export function mountReview(root, data, profile, onComparison) {
   const { views, review, unavailable } = data.fieldlens;
   const { incident, assignment } = data;
   const answer = reportedAnswer(incident.description);
@@ -72,13 +72,14 @@ export function mountReview(root, data, profile) {
       !images.every(image => image.complete && image.naturalWidth > 0);
   }
   function show() {
+    onComparison?.(null);
     const compare = root.querySelector('[data-comparison]');
     if (compare) {
       // Replace the node to discard pending results when the selected views change.
       const next = compare.cloneNode(false);
       compare.replaceWith(next);
       const items = selected.map(ref => views.find(view => view.ref === ref));
-      if (items.every(Boolean)) mountComparison(next,base,selected,items.map(name),caseGuidance(data,profile.id));
+      if (items.every(Boolean)) mountComparison(next,base,selected,items.map(name),caseGuidance(data,profile.id),onComparison);
     }
     pictures.innerHTML = selected.map(ref => {
       const item = views.find(view => view.ref === ref);
@@ -123,7 +124,7 @@ export function mountReview(root, data, profile) {
     try {
       const result = await api(base + '/fieldlens', { method:'POST', body:{ sign:form.elements.sign.value, views:selected } });
       data.fieldlens.review = { ...result.review, reviewer:profile.full_name };
-      if (root.isConnected) mountReview(root, data, profile);
+      if (root.isConnected) mountReview(root, data, profile, onComparison);
     } catch (error) {
       saving = false;
       for (const field of [...selectors,form.elements.sign]) field.disabled = false;

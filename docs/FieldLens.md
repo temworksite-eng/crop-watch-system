@@ -1,5 +1,53 @@
 # FieldLens
 
+## Phase 9 · Intelligent field investigation
+
+### Prepare a field check
+
+Open **Assignments** on Android or the technician’s report list on the web. Expand **FieldLens · Investigation follow-ups**. The same list is available to administrators in **Case records**. The list includes active assignments with a confirmed or completed visit awaiting a field check and any dated follow-ups from recorded checks. Filter by open, past due, due today, upcoming or completed. Tasks are sorted by due date, with 15 per page. Open a report to see the actual evidence. An upcoming visit can be reviewed before the appointment. Record observations only after inspecting the field.
+
+On an assigned report, open **FieldLens · Field investigation** and choose **Record field check**. Administrators can read recorded checks and outcomes. Farmers cannot see the staff log. The assigned technician can add a check on an active case. A change of technician removes the previous assignment’s tasks from the queue. Its existing entries remain read-only in the report for authorized staff.
+
+| Earlier feature | How to use it during the investigation |
+| --- | --- |
+| Phase 1 farmer question | Read the original question and answer in the visit summary. The field sign also suggests a question in English, Filipino or Cebuano. |
+| Phase 2 photo review | Compare the reviewed sign with what you see. A different sign prompts a check of whether the same plants were examined. |
+| Phase 3 field work | Read outstanding requests for the assigned technician. Use **Complete work request** under case actions for the official response. |
+| Phase 4 area conditions | Open **Area conditions** to check the municipality’s weather and satellite information on demand. An unavailable source does not block field notes. |
+| Phases 5 and 6 advisories | Review the titles and farmer responses linked to this report. The investigation does not change published advice or advisory totals. |
+| Phase 7 visit schedule | A check records a link to a confirmed or completed visit on the same day and assignment. Other checks can be recorded on different days. Continue to use visit controls for scheduling and farmer confirmation. |
+| Phase 8 comparison | Select a match under **Photo review**. Its field question appears in the investigation while selected. Clearing results or changing views removes it. Comparisons are optional and still require permission. |
+
+### Record what changed
+
+1. Select the date in Philippine time. You can record one entry per assignment per day from the later of the assignment date and 30 days ago through today. The form shows the nearest earlier observation for comparison.
+2. Choose a sign and the affected area. Optionally enter how many plants you inspected (1–10,000) and how many of those were affected (0 through the total). Use the displayed percentage only for that sample. Describe differences in sampling area or method in your notes.
+3. Compare the field evidence with this report’s photos and add up to 600 characters of staff notes. A different sign, a change in extent or different sampling may call for another check.
+4. Review the suggested action. A mixed sign or disagreement with a specific photo review suggests office review. Missing or inconsistent images suggest asking for photos. Unclear, widespread or increasing extent suggests checking the field again. Otherwise the guidance suggests monitoring. **Use suggestion** fills the editable next-step selector. The rules never diagnose disease, choose a sign or send a request.
+5. Optionally set a follow-up date between the observation date and 30 days from today. Confirm the check after reviewing all fields. Recorded observations cannot be edited. A dated follow-up creates a task in the staff list. An undated suggestion stays in the history. The log never sends a notification, books a visit, changes report status or marks work complete.
+
+### Follow up and recover
+
+Open a dated entry and choose **Record outcome**. Describe what was done in up to 400 characters and confirm. The current technician can complete each reminder once. The observation, original due date and timestamped outcome stay together. A completed reminder leaves the open queue. Other reminders on the same report remain independent. Closing a case or ending an assignment removes its reminders from the active queue.
+
+Start the investigation while connected. Use **Save field draft** before leaving the screen. Both clients can retain a draft during an interruption. An open Android editor shows only the technician’s own input while disconnected. Reconnect to reopen a case and recheck access before submitting. Only field inputs enter the encrypted account-and-report draft. The summary, peer comparison, photos and other staff notes are excluded. Drafts can be restored for up to 14 days on that device while the same assignment and day are still eligible. Failed submissions due to network or server errors attempt to preserve a draft. No background submission occurs. Outcome text requires a connection and can be retried from the open form.
+
+If a response is lost, retry the same entry or refresh the investigation to check its history. Identical writes produce a single audit event. Conflicting writes do not replace the original. Review the latest assignment and history if the app reports a conflict.
+
+### Deployment and validation
+
+The completed [Phase 9 migration](../supabase/migrations/20261216120226_cropwatch_fieldlens_investigations.sql) replaces the unreleased local draft. Apply it once after Phase 8 to a database without the draft. Recreate a disposable test database if it already has the original draft. Keep the Phase 1–8 features enabled for the full experience. The server exposes the feature only with all three settings below.
+
+```dotenv
+CROPWATCH_FIELDLENS_REVIEW=1
+CROPWATCH_FIELDLENS_VISITS=1
+CROPWATCH_FIELDLENS_INVESTIGATIONS=1
+```
+
+CropWatch 2.1.19 (Android Build 34) includes Phase 9. Build 33 contains Phase 8. Turn off the investigations flag and restart the service to hide the feature, remove its web and mobile routes and retain recorded data. No changes to earlier flags are required. The private table uses RLS with no direct client grants. The service-only functions validate the active session and role, check assignment and serialize writes with transfers. The list excludes raw notes, outcomes, farmer details and peer evidence. Audit details contain only the report ID and observation date.
+
+Run `node --test test/fieldlens-investigations.test.js test/field-tools.test.js` for the rules and the API-to-database handoff. Run `python pilots/qa/fieldlens-review-check.py` for the browser workflow and the Android component pilot described below. Test installation, airplane mode, reopening a saved draft and access after reassignment on physical devices before rollout.
+
 ## Phase 8 · Intelligent case comparison
 
 ### Compare a report
