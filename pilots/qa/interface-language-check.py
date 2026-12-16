@@ -43,10 +43,17 @@ def check_public(browser):
     expect(page.locator('#hero-title')).to_have_text('Protect what you grow.')
     switch(page, 'fil')
     expect(page.locator('#hero-title')).to_have_text('Protektahan ang iyong mga tanim.')
+    # Keyboard focus must survive the header refresh when the session arrives late.
+    choice = page.locator('.glass-language input[value="fil"]')
+    choice.focus()
     pending[0].continue_()
     expect(page.locator('footer')).to_contain_text('Mula sa bukid hanggang sa pagsubaybay.')
     expect(page.locator('html')).to_have_attribute('lang', 'fil')
     expect(page.locator('html')).not_to_have_attribute('lang', 'en')
+    expect(choice).to_be_visible()
+    expect(choice).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(choice).to_be_hidden()
 
     page.goto(HOST + '/knowledge?crop=Rice')
     expect(page.locator('html')).to_have_attribute('lang', 'fil')

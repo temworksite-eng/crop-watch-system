@@ -248,13 +248,26 @@ export function showBantay(profile, host) {
     .catch(error => { if (host) throw error; });
 }
 
+// Session lookup may finish while someone is choosing a language.
+function finishHeader(profile) {
+  const open = header.querySelector('.glass-language[open]');
+  const focused = open?.contains(document.activeElement);
+  const choice = focused && document.activeElement.matches('[data-interface-language]');
+  header.innerHTML = headerMarkup(profile);
+  bindDropdowns();
+  if (open) {
+    const menu = header.querySelector('.glass-language');
+    menu.open = true;
+    if (focused) menu.querySelector(choice ? 'input:checked' : 'summary')?.focus({ preventScroll:true });
+  }
+}
+
 siteContext.then(context => {
   const { profile } = context;
   headerProfile = profile ?? null;
   if (!languageBeforeSession) initializeLanguage(context);
   if (header) {
-    header.innerHTML = headerMarkup(profile);
-    bindDropdowns();
+    finishHeader(profile);
     bindAccount();
     if (languageBeforeSession && profile) void updateHeaderLanguage(languageBeforeSession);
   }
@@ -264,10 +277,7 @@ siteContext.then(context => {
   if (!inline) showBantay(profile);
 }).catch(() => {
   headerProfile = null;
-  if (header) {
-    header.innerHTML = headerMarkup(null);
-    bindDropdowns();
-  }
+  if (header) finishHeader(null);
   renderFooter(null);
   showBantay(null);
 });
