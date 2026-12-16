@@ -19,7 +19,7 @@ Visits work on assigned reports before an advisory exists. Phase 1 reports and s
 
 ### Operation and verification
 
-Apply [the visit migration](../supabase/migrations/20261216092540_cropwatch_fieldlens_visits.sql) after the current migrations. Enable `CROPWATCH_FIELDLENS_VISITS=1` with `CROPWATCH_FIELDLENS_REVIEW=1`. The visits flag defaults to off. A web deployment and Android build from this revision are needed to display the controls. Visit reads and updates require a connection. The existing offline reporting queue remains separate.
+Apply [the visit migration](../supabase/migrations/20261216094603_cropwatch_fieldlens_visits.sql) after the current migrations. Enable `CROPWATCH_FIELDLENS_VISITS=1` with `CROPWATCH_FIELDLENS_REVIEW=1`. The visits flag defaults to off. A web deployment and Android build from this revision are needed to display the controls. Visit reads and updates require a connection. The existing offline reporting queue remains separate.
 
 Both API prefixes support `GET /fieldlens/visits?filter=all&page=1` and `GET` or `PUT /incidents/:id/visit`. The list returns up to 15 reports at a time. A write takes an action, the displayed revision and a date when applicable. Access, assignment, status, dates and revision are checked again inside the database. Each successful change records an audit event and one case inbox notice. External previews contain no visit date, address or farmer details.
 
