@@ -65,7 +65,7 @@ async function uploadParts(item, scope, progress, signal) {
 }
 
 export function mountMediaPicker(root, { scopeKey, incidentId = null, restored = [], recover = false,
-  versioned = false, onChange = () => {} }) {
+  versioned = false, photoHints = versioned, onChange = () => {} }) {
   const input=root.querySelector('input[type=file]'), list=root.querySelector('[data-media-list]'), feedback=root.querySelector('[data-media-feedback]');
   const status=root.querySelector('[data-upload-status]');
   let items=restored.map(item=>({...item,checked:false,localId:item.localId || newKey(),
@@ -83,7 +83,7 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
         : item.checked ? (item.ready ? 'Uploaded, ready to submit' : 'No local copy') : 'Checking for a saved copy';
       return `<figure class="media-selected">${source ? type.startsWith('video/') ? `<video src="${source}" controls playsinline preload="metadata" aria-label="Selected video"></video>` : `<img src="${source}" alt="Selected image" loading="lazy">` : ''}
         <figcaption><span data-user-content>${escapeHtml(name)}</span><small>${label}</small>
-        ${versioned && item.file && type.startsWith('image/') ? '<small data-photo-hint></small>' : ''}
+        ${photoHints && item.file && type.startsWith('image/') ? '<small data-photo-hint></small>' : ''}
         ${!item.file && navigator.onLine && !checkFailed && item.checked && !item.ready ? `<button class="button quiet" type="button" data-replace="${index}" ${busy?'disabled':''}>Replace file</button>` : ''}
         <button class="button quiet" type="button" data-remove="${index}" ${busy?'disabled':''} aria-label="Remove attachment">Remove</button></figcaption></figure>`;
     }).join('');

@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { test } from 'node:test';
+import express from 'express';
+import { readConfig } from '../src/config.js';
+import { farmerViews, reviewInput } from '../src/fieldlens.js';
+import { fieldRoutes } from '../src/routes/field-tools.js';
+import { incidentRoutes } from '../src/routes/incidents.js';
+import { defaultViews, signs } from '../public/assets/fieldlens-review.js';
+import { reportedAnswer, suggestQuestion, withAnswer } from '../public/assets/fieldlens.js';
+
+const farmer = randomUUID(), tech = randomUUID(), admin = randomUUID();
+const incident = { id:randomUUID(), farmer_id:farmer, status:'Under Investigation', crop:'Rice' };
+const photo = randomUUID(), media = randomUUID(), reply = randomUUID();
+const action = { id:reply, actor_id:farmer, action_type:'clarify', visibility:'farmer' };
+const attachment = { id:media, action_id:reply, uploaded_by:farmer, content_type:'image/webp' };
+const expected = ['photos/'+photo, 'media/'+media];
+
+test('a review highlights the original accepted question and answer without inventing missing text', () => {
+  const description='Small brown spots on rice leaves.';
+  for (const lang of ['en','fil','ceb']) {
+    const question = suggestQuestion(description,lang);
+    const answer = 'Farmer text <test>.';
+    assert.deepEqual(reportedAnswer(withAnswer(description,question,answer)),{ question,answer });
+    assert.equal(reportedAnswer(description+'\n'+question+' '),null);
+  }
+  assert.equal(reportedAnswer(description),null);
+});
+
+test('comparison defaults to a farmer reply, omits staff attachments and rejects invalid references', () => {
+  const views = farmerViews(incident,[{ id:photo },{ id:randomUUID() }],[
+    attachment, { ...attachment, uploaded_by:tech }, { ...attachment, content_type:'video/mp4' },
+    { ...attachment, action_id:randomUUID() },
+  ],[action]);
+  assert.equal(views.length,3);
+  assert.deepEqual(defaultViews(views),expected);
+  assert.deepEqual(defaultViews([]),[]);
+  assert.deepEqual(defaultViews(views.slice(-1)),['media/'+media]);
+  for (const sign of Object.keys(signs)) assert.deepEqual(reviewInput({ sign, views:expected }),{ p_sign:sign, p_views:expected });
+  for (const bad of [null, { sign:'toString', views:expected }, ...[[],{},[12],[expected[0],expected[0]],['../'+photo],
+    ['media/bad'],[...expected,'media/'+randomUUID()]].map(views=>({ sign:'spots', views }))]) {
+    assert.throws(()=>reviewInput(bad),{ status:422 });
+  }
+});
+
+test('web and Android share case reviews, staff access, safe failure and fixed admin counts', async t => {
+  const app = express();
+  app.use(express.json());
+  let saved = null, offline = false, writes = 0;
+  const profiles = [{id:tech,full_name:'Field tech'},{id:farmer,full_name:'Test farmer'},{id:admin,full_name:'Office'}];
+  const db = {
+    from(table) {
+      const rows = { incidents:[incident], fieldlens_reviews:saved ? [saved] : [], profiles, account_preferences:[{phone:'+639123456789'}],
+        incident_photos:[{id:photo}], case_actions:[action], case_attachments:[attachment] }[table] || [];
+      const query = {select:()=>query,eq:()=>query,order:()=>query,in:()=>query,
+        maybeSingle:()=>offline && table==='fieldlens_reviews' ? { error:{code:'503'} } : { data:rows[0] || null }, data:rows};
+      return query;
+    },
+    rpc(name,args) {
+      if (name==='cw_case_assignment') return { data:[{technician_id:tech,assigned_by:admin}] };
+      if (name==='cw_profile_card') return { data:profiles.filter(person=>person.id===args.p_target) };
+      if (name==='cw_record_fieldlens') {
+        assert.deepEqual(args,{p_case:incident.id,p_sign:'spots',p_views:expected});
+        writes++;
+        saved={reviewer_id:tech,sign:args.p_sign,created_at:new Date().toISOString(),photo_id:photo,second_media_id:media};
+        return {data:null};
+      }
+      if (name==='cw_case_analytics') return { data:{geography:[]} };
+      if (name==='cw_fieldlens_summary') return offline ? {error:{code:'503'}} :
+        {data:[{month:'2026-11',area:'1630400000',crop:'Rice',sign:'spots',total:5}]};
+      return {data:[]};
+    },
+  };
+  const session = (req,res,next) => {
+    const role=req.headers['x-test-role'];
+    req.actor={id:{farmer,technician:tech,administrator:admin}[role],role}; req.db=db; next();
+  };
+  for (const prefix of ['/api/mobile','/api','/off']) {
+    const config=readConfig({ CROPWATCH_FIELDLENS_REVIEW:prefix==='/off'?'0':'1' });
+    const clients={service:db};
+    app.use(prefix,incidentRoutes(clients,session,()=>{},config.fieldLensReview),fieldRoutes(config,session,clients));
+  }
+  app.use((error,req,res,next)=>res.status(error.status || 500).json({error:error.message}));
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  await once(server,'listening');
+  const call=(path,role='technician',body)=>fetch('http://127.0.0.1:'+server.address().port+path,{
+    headers:{'x-test-role':role,'Content-Type':'application/json'},method:body?'POST':'GET',body:JSON.stringify(body) });
+  const path='/incidents/'+incident.id, body={sign:'spots',views:expected};
+  assert.equal((await call('/off'+path).then(r=>r.json())).fieldlens,undefined);
+  assert.equal((await call('/off'+path+'/fieldlens','technician',body)).status,404);
+  const before=await call('/api'+path).then(r=>r.json());
+  assert.deepEqual(defaultViews(before.fieldlens.views),expected);
+  for (const role of ['farmer','administrator']) assert.equal((await call('/api'+path+'/fieldlens',role,body)).status,403);
+  assert.equal((await call('/api/mobile'+path+'/fieldlens','technician',{...body,sign:'virus'})).status,422);
+  const result=await call('/api/mobile'+path+'/fieldlens','technician',body);
+  assert.equal(result.status,200);
+  assert.deepEqual((await result.json()).review.views,expected);
+  assert.equal(writes,1);
+  assert.equal((await call('/api'+path,'administrator').then(r=>r.json())).fieldlens.review.reviewer,'Field tech');
+  assert.deepEqual((await call('/api/mobile'+path,'farmer').then(r=>r.json())).fieldlens,{enabled:true});
+  const analytics=role=>call('/api/mobile/analytics?days=30',role).then(r=>r.json());
+  assert.equal((await analytics('technician')).fieldlens,undefined);
+  assert.equal((await analytics('administrator')).fieldlens[0].total,5);
+  offline=true;
+  assert.equal((await call('/api'+path).then(r=>r.json())).fieldlens.unavailable,true);
+  assert.deepEqual(await analytics('administrator'),{geography:[],fieldlens:null});
+});

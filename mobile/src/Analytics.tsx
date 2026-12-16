@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useCopy } from './copy';
 import { api } from './api';
+import { signs } from '../../public/assets/fieldlens-review.js';
 import { Button, Card, Message, Page, Select, Skeleton, Title, colors, s, useResource } from './ui';
 
 type Row = { label: string; total: number };
@@ -13,6 +14,7 @@ type AnalyticsResult = {
   groups: (Row & { kind: string })[];
   geography: Row[];
   reassignments: number;
+  fieldlens?: { month: string; area: string; crop: string; sign: keyof typeof signs; total: number }[] | null;
 
 };
 
@@ -70,6 +72,12 @@ export function Analytics({ owner, online, admin }: { owner: string; online: boo
       {admin && <Card title="Approximate areas this calendar year">
         <Text style={s.muted}>{t("Municipalities appear once five distinct Farmers have submitted reports.")}</Text>
         <MetricBars rows={record.geography} />
+      </Card>}
+      {admin && record.fieldlens !== undefined && <Card title="FieldLens · Reviewed signs">
+        <Text style={s.muted}>{t('Last two complete months in the Philippines. Each group includes at least five distinct farmers. Inconclusive reviews are excluded.')}</Text>
+        {record.fieldlens === null ? <Message text="Photo review is temporarily unavailable." /> :
+          <MetricBars rows={record.fieldlens.map(row => ({ total: row.total,
+            label: [row.month,row.area,t(row.crop),t(signs[row.sign])].join(' · ') }))} />}
       </Card>}
     </>}
   </Page>;

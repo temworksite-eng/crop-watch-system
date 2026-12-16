@@ -101,6 +101,89 @@ test('case analytics and verified findings follow current assignments and protec
   await actor(admin,async () => assert.deepEqual((await analyze()).geography,[{label:'1630400000',total:5}]));
 });
 
+test('FieldLens limits evidence to farmer photos and separates staff reviews from diagnosis and small groups', async t => {
+  const { db, identity, as } = await database(t);
+  const q = db.query.bind(db);
+  const farmer = await identity('farmer', 'Field Farmer');
+  const tech = await identity('technician', 'Review Tech');
+  const other = await identity('technician', 'New Tech');
+  const admin = await identity('administrator', 'Office Admin');
+  const actor = (user, callback) => as('authenticated', user, callback);
+  async function report(owner) {
+    const id = randomUUID(), photo = randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values ($1,$2,'Rice',current_date,'Possible disease','Leaf marks on two plants.','Under Investigation',$3,
+      $4,'1630400000',$5,'Ampayon')`,[id,owner.id,randomUUID(),'b'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,tech.id,admin.id]);
+    await q("insert into incident_photos(id,incident_id,object_path,content_type,size_bytes) values ($1,$2,$3,'image/webp',44)",
+      [photo,id,owner.id+'/'+photo+'.webp']);
+    return { id, photo:'photos/'+photo };
+  }
+  const one = await report(farmer), two = await report(farmer);
+  const reply = randomUUID();
+  await q(`insert into case_actions(id,incident_id,actor_id,actor_role,action_key,payload_hash,action_type,visibility,
+    message,status_before,status_after) values($1,$2,$3,'farmer',$4,$5,'clarify','farmer','Second view',
+    'Needs More Information','Under Investigation')`,[reply,one.id,farmer.id,randomUUID(),'c'.repeat(64)]);
+  async function image(owner, action, digest) {
+    const id=randomUUID(), path=owner.id+'/'+id+'.webp';
+    await q(`insert into cropwatch_private.staged_media(id,owner_id,scope_key,object_path,digest,original_name,content_type,size_bytes)
+      values ($1,$2,$3,$4,$5,'field.webp','image/webp',99)`,[id,owner.id,randomUUID(),path,digest.repeat(64)]);
+    await q(`insert into case_attachments(id,incident_id,action_id,uploaded_by,object_path,original_name,content_type,size_bytes)
+      values($1,$2,$3,$4,$5,'field.webp','image/webp',99)`,[id,one.id,action,owner.id,path]);
+    return 'media/'+id;
+  }
+  const original=await image(farmer,null,'d'), duplicate=await image(farmer,reply,'d');
+  const newView=await image(farmer,reply,'e'), unauthorized=await image(tech,null,'f');
+  const record = (row, views=[row.photo], sign='spots') => q('select cw_record_fieldlens($1,$2,$3::text[])',[row.id,sign,views]);
+  const read = async () => (await q('select * from fieldlens_reviews where incident_id=$1',[one.id])).rows;
+  const groups = async () => (await q('select cw_fieldlens_summary() as groups')).rows[0].groups;
+  for (const person of [admin,farmer,other]) await actor(person, () => assert.rejects(record(one),{ code:'42501' }));
+  await actor(tech,async () => {
+    await assert.rejects(groups(),{code:'42501'});
+    await assert.rejects(record(one,[original],'diagnosis'),{code:'22023'});
+    for (const views of [[unauthorized],[two.photo],[original,duplicate],[one.photo,one.photo],[],[original,newView,one.photo]]) {
+      await assert.rejects(record(one,views),{code:'22023'});
+    }
+    await record(one,[one.photo,newView]);
+    await record(one,[one.photo,newView]);
+    await assert.rejects(record(one,[original],'holes'),{code:'CW409'});
+    assert.equal((await read())[0].second_media_id,newView.split('/')[1]);
+    await assert.rejects(q("update fieldlens_reviews set sign='mixed'"),{code:'42501'});
+    await record(two);
+  });
+  assert.equal((await q('select status from incidents where id=$1',[one.id])).rows[0].status,'Under Investigation');
+  assert.equal((await q('select * from verified_diagnoses')).rows.length,0);
+  await actor(farmer,async () => assert.deepEqual(await read(),[]));
+  await actor(admin,async () => assert.equal((await read())[0].reviewer_id,tech.id));
+  await q('update assignments set technician_id=$1 where incident_id=$2',[other.id,one.id]);
+  await actor(tech,async () => { assert.deepEqual(await read(),[]); await assert.rejects(record(one),{code:'42501'}); });
+  await actor(other,async () => assert.equal((await read()).length,1));
+  const moveToLastMonth = () => q(`update fieldlens_reviews set created_at=(date_trunc('month',now() at time zone 'Asia/Manila')
+    - interval '10 days') at time zone 'Asia/Manila'`);
+  for (let index=1; index<=5; index++) {
+    const next=await report(await identity('farmer','Pilot Farmer '+index));
+    if (index===1) {
+      await q("update incidents set status='Needs More Information' where id=$1",[next.id]);
+      await actor(tech,()=>assert.rejects(record(next),{code:'CW409'}));
+      await q("update incidents set status='Under Investigation' where id=$1",[next.id]);
+    }
+    await actor(tech,()=>record(next,[next.photo],index===1?'mixed':'spots'));
+    if (index===4) await moveToLastMonth();
+    await actor(admin,async ()=>assert.deepEqual(await groups(),[]));
+  }
+  await moveToLastMonth();
+  await actor(admin,async () => {
+    const rows=await groups();
+    assert.equal(rows.length,1);
+    assert.deepEqual(rows[0],{area:'1630400000',month:rows[0].month,crop:'Rice',sign:'spots',total:5});
+  });
+  await q('delete from case_attachments where id=$1',[newView.split('/')[1]]);
+  assert.deepEqual(await read(),[]);
+  await q('delete from auth.sessions where id=$1',[tech.session]);
+  await actor(tech,()=>assert.rejects(record(two),{code:'42501'}));
+});
+
 test('analytics CSV escapes executable cells and labels suspicions independently', () => {
   const value = analyticsCsv({ days: 30, counts:{ total:2 }, timing:{ first_count:0 }, reassignments:0, geography:[],
     groups:[{ kind:'crop', label:'  =1+1', total:1 },{ kind:'suspected',label:'Possible pest',total:1 },

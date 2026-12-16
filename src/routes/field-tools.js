@@ -7,6 +7,7 @@ import { requireContact } from '../contact.js';
 import { isUuid } from '../validation.js';
 import { registerAdvisoryRoutes } from './advisories.js';
 import { readCase } from './incidents.js';
+import { readReview, reviewInput, reviewSummary } from '../fieldlens.js';
 import { csvRows, filteredReports, reportFilters } from './report-filters.js';
 
 const diagnosisCategories = ['Pest', 'Disease', 'Abiotic stress', 'Other', 'Inconclusive'];
@@ -61,6 +62,9 @@ export function fieldRoutes(config, requireSession, clients) {
     if (!['30', '90', '365'].includes(raw)) throw new HttpError(422, 'Choose a 30, 90, or 365 day reporting period.');
     const args = { p_days:Number(raw) };
     const result = mutationData(await req.db.rpc('cw_case_analytics',args));
+    if (config.fieldLensReview && req.actor.role === 'administrator' && req.path === '/analytics') {
+      result.fieldlens = await reviewSummary(req.db).catch(() => null);
+    }
     // Older installed apps still read historical metrics. Current screens and exports omit them.
     result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));
     return result;
@@ -94,6 +98,15 @@ export function fieldRoutes(config, requireSession, clients) {
       }),
     ]);
     res.json({ csv: '\uFEFF' + csv });
+  });
+
+  if (config.fieldLensReview) router.post('/incidents/:id/fieldlens', requireSession, tech, requireContact, writeLimit, async (req, res) => {
+    const input = reviewInput(req.body);
+    const incident = await readCase(req, req.params.id);
+    mutationData(await req.db.rpc('cw_record_fieldlens', { p_case: incident.id, ...input }));
+    const review = await readReview(req.db, incident.id);
+    if (!review) throw new HttpError(409, 'Refresh this case to check the saved review.');
+    res.set('Cache-Control','no-store').json({ review });
   });
 
   router.get('/incidents/:id/verified-finding', requireSession, async (req, res) => {

@@ -5,6 +5,7 @@ import { dataOf, HttpError, mutationData } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
+import { farmerViews, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
 import { mediaIds } from './media.js';
 import { isUuid, validateAction, validateReport } from '../validation.js';
@@ -61,7 +62,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -204,7 +205,7 @@ export function incidentRoutes(clients, requireSession, notify) {
   router.get('/incidents/:id', requireSession, async (req, res) => {
     const incident = await readCase(req, req.params.id);
     const staff = req.actor.role !== 'farmer';
-    const [photoResult, historyResult, findingResult, assignmentResult, noteResult, actionResult, attachmentResult, contactResult] = await Promise.all([
+    const [photoResult, historyResult, findingResult, assignmentResult, noteResult, actionResult, attachmentResult, contactResult, visual] = await Promise.all([
       req.db.from('incident_photos').select('id, created_at').eq('incident_id', incident.id).order('created_at').order('id'),
       req.db.from('status_history').select('from_status, to_status, rejection_reason, remarks, actor_role, changed_by, created_at, case_action_id')
         .eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id', { ascending: false }),
@@ -216,6 +217,7 @@ export function incidentRoutes(clients, requireSession, notify) {
       req.db.from('case_actions').select('id,actor_id,actor_role,action_type,visibility,message,recommendations,related_action_id,target_id,status_before,status_after,created_at').eq('incident_id', incident.id).order('created_at', { ascending: false }).order('id'),
       req.db.from('case_attachments').select('id,action_id,uploaded_by,original_name,content_type,size_bytes,duration_seconds,created_at').eq('incident_id', incident.id).order('created_at').order('id'),
       req.db.rpc('cw_case_contacts', { p_incident: incident.id }),
+      fieldLensReview && staff ? readReview(req.db, incident.id).then(review => ({ review }), () => ({ unavailable: true })) : null,
     ]);
     const history = dataOf(historyResult);
     const notes = dataOf(noteResult);
@@ -243,9 +245,16 @@ export function incidentRoutes(clients, requireSession, notify) {
     const relatedIds = [...new Set([incident.farmer_id, assignment?.technician_id, assignment?.assigned_by].filter(Boolean))];
     const people = (await Promise.all(relatedIds.map(async id => dataOf(await req.db.rpc('cw_profile_card', {p_target:id}))[0] || null))).filter(Boolean);
     if (assignment) { assignment.technician_name = people.find(p=>p.id===assignment.technician_id)?.full_name || 'Technician unavailable'; assignment.administrator_name = people.find(p=>p.id===assignment.assigned_by)?.full_name || 'Administrator unavailable'; }
+    const photos = dataOf(photoResult), attachments = dataOf(attachmentResult);
+    const fieldlens = fieldLensReview ? { enabled: true } : undefined;
+    if (visual) {
+      Object.assign(fieldlens, visual, { views: farmerViews(incident, photos, attachments, actions) });
+      if (visual.review) visual.review.reviewer = actionNames.get(visual.review.reviewer_id) ||
+        people.find(person => person.id === visual.review.reviewer_id)?.full_name;
+    }
     res.json({
-      people, incident, reporter, assignment, photos: dataOf(photoResult),
-      history, notes, findings: dataOf(findingResult), actions, attachments: dataOf(attachmentResult), contacts,
+      people, incident, reporter, assignment, photos, fieldlens,
+      history, notes, findings: dataOf(findingResult), actions, attachments, contacts,
     });
   });
 

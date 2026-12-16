@@ -72,6 +72,17 @@ export function withAnswer(description, question, answer) {
   return next.length <= 2000 ? next : null;
 }
 
+// Phase 1 stores editable text. Only highlight an exact prompt line that is still in the report.
+export function reportedAnswer(description = '') {
+  for (const line of description.split(/\r?\n/).slice(1)) {
+    const question = prompts.find(value => line.startsWith(value + ' '));
+    if (question && line.slice(question.length).trim()) {
+      return { question, answer: line.slice(question.length).trim() };
+    }
+  }
+  return null;
+}
+
 // Analyze the final local preview at a consistent resolution, before any overlays.
 // Warnings are optional. Edge contrast can be low on perfectly focused, smooth surfaces.
 export const photoEdge = 256;

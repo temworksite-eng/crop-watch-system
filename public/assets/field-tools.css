@@ -6,6 +6,21 @@
 .field-form fieldset { display: grid; gap: .65rem; }
 .field-form button { justify-self: start; }
 #case-field-tools { display: grid; gap: 1rem; }
+.lens-review { display: grid; gap: 1rem; min-width: 0; }
+.lens-review label.field { display: grid; gap: .35rem; min-width: 0; font-size: .9rem; font-weight: 700; margin: 0; }
+.lens-review .field-form { margin: 0; }
+.lens-answer { border-inline-start: .2rem solid #397653; padding: .75rem 1rem; background: #eef5ed; color: #153e2e; border-radius: .4rem; overflow-wrap: anywhere; }
+.lens-answer p { margin: .35rem 0 0; color: inherit; }
+.lens-review .button { justify-self: start; }
+.lens-pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .75rem; }
+.lens-pair:empty { display: none; }
+.lens-pair label { align-content: end; }
+.lens-review select { width: 100%; min-width: 0; min-height: 44px; padding: .55rem; border: 1px solid #92a897; border-radius: .65rem; }
+.lens-pair figure { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.lens-pair img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #eef3ee; border-radius: .7rem; }
+.lens-pair figcaption { padding-block: .6rem; font-size: .9rem; }
+.lens-pair figcaption p { margin: .4rem 0 0; }
+@media (max-width: 480px) { .lens-pair:has(select) { grid-auto-flow: row; } }
 
 @media print { body:has(#analytics-out) :is(header, footer, #analytics-filter) { display: none; } #analytics-out .panel { break-inside: avoid; box-shadow: none; } }
 

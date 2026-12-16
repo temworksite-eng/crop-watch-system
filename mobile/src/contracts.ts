@@ -18,7 +18,13 @@ export type CaseAction = {
   id: string; action_type: string; actor_name: string; message?: string; recommendations?: string;
   visibility: string; created_at: string; target_id: string | null; related_action_id: string | null;
 };
+export type PhotoReview = {
+  sign: keyof typeof import('../../public/assets/fieldlens-review.js').signs;
+  created_at: string; reviewer_id: string; reviewer?: string; views: string[];
+};
+export type ReviewPhoto = { ref: string; reply: boolean; actionId?: string; created_at: string };
 export type Case = {
+  fieldlens?: { enabled: boolean; unavailable?: boolean; review?: PhotoReview | null; views?: ReviewPhoto[] };
   incident: Incident; people: Person[]; reporter?: string; photos: { id: string }[];
   attachments: Attachment[]; actions: CaseAction[];
   findings: { kind: string; assessment?: string; recommendations?: string; farmer_message?: string; created_at: string; case_action_id?: string }[];

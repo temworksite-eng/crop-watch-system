@@ -1,4 +1,40 @@
-# FieldLens phase 1
+# FieldLens
+
+## Phase 2 · Staff photo review
+
+### Use the review workflow
+
+1. A farmer submits the normal report. The observation stays editable in Phase 1. Staff see the original text and, when the saved line still matches a Phase 1 question, a highlighted excerpt with the answer. A report without a prompt still works.
+2. The assigned technician starts the investigation. If another view would help, choose **Request another photo** in the web review panel or in Android case actions. Edit the proposed message as needed and send it through the regular information request. The shortcut preserves existing drafts. On Android, finish or clear any draft text and attachments before using the shortcut.
+3. The farmer opens the case and replies. On the web, expand **Attachments (optional)** and choose **Take a photo** for the AR guide. On Android use **FieldLens · AR framing**. Gallery, ordinary camera, video and text-only replies remain available. A reply returns to the existing review stage.
+4. Staff can compare an original with a farmer reply, select a different pair, or review a single photo. The default pair uses the first report photo and the newest reply containing a photo when available. Open a photo for the full view. Neither the overlay nor an automatic classification is added to the evidence.
+5. Only the assigned technician can record the final review during **Under Investigation** or **Verified**. Choose leaf marks, holes, yellowing, drooping, or inconclusive or mixed. Confirm once. A recorded review stays linked to the selected images and the original incident. This does not change the case status, count as an assessment, establish a cause, notify the farmer or publish an advisory.
+6. Administrators see the staff review and an additional **FieldLens · Reviewed signs** panel under **Report analytics**. It covers the two most recent completed calendar months in Philippine time, independently of the rolling report filter. Each municipality, crop, sign and month needs five distinct reporting farmers. Repeat submissions count once per group. Inconclusive reviews, rejected cases, unlocated reports and the current partial month are excluded. An empty panel is expected for a new installation. Counts indicate reporting activity. They do not measure disease prevalence.
+
+### Activation and rollback
+
+Apply [the additive review migration](../supabase/migrations/20261216040118_cropwatch_fieldlens_review.sql) after the existing CropWatch migrations in the target Supabase project. Deploy the matching web/API code with `CROPWATCH_FIELDLENS_REVIEW=1` on the server and distribute a new Android build from the same revision. Keep service credentials on the server. The Android app reads the capability from the case response. No mobile environment flag is required. The previous APK can still use ordinary case actions.
+
+The application flag defaults to off. Setting it to `0` and restarting the server removes the new API write route and optional case and analytics data. Phase 1 remains available. The flag does not remove stored reviews or database grants. If a database-level write freeze is needed, revoke execute on both `public.cw_record_fieldlens(uuid,text,text[])` and `cropwatch_private.record_fieldlens(uuid,text,text[])` from `authenticated`. Preserve the evidence and audit history.
+
+### Access and reliability
+
+The web and Android clients use the same session-checked case routes. Only authorized staff receive the review, through the existing case read. The review endpoint accepts a sign and one or two case-local image references. PostgreSQL checks the active session, current assignment, case stage, source and ownership. The review table is read-only for authenticated users under row-level security. The privileged write routine is in the private schema. The server never issues a public storage URL. Android requests protected images with the session token and disables image caching in this panel.
+
+Photo references support both older incident photos and staged media. Staff attachments and videos are ineligible. Duplicate references and matching staged file digests are rejected. Re-encoded images and legacy photos with different IDs can still depict the same view. The technician should check that each image adds useful evidence. An identical save can be retried. A conflicting save returns a conflict. Deleting a linked image removes its review from future counts. Phase 2 requires a connection for access checks and saving. It does not alter the offline farmer queue.
+
+### Verify Phase 2
+
+Run these in addition to the Phase 1 checks below. Use disposable fixtures and keep the browser tests sequential. The review pilot and role pilot share loopback port 3092.
+
+```sh
+node --test test/field-tools.test.js test/fieldlens-review.test.js
+python pilots/qa/fieldlens-review-check.py
+```
+
+The database tests replay migrations in PGlite. The API tests exercise both route prefixes with a simulated database client. The browser pilot uses fixture responses. Before releasing, check real device camera permissions, photo retry, request notifications, a reply after reconnecting, staff-only review visibility after reassignment, and comparison on a low-memory Android device. Use a staging project with separate farmer, technician and administrator accounts.
+
+## Phase 1 · Farmer reports
 
 This change belongs to the standard farmer incident report on web and Android. It leaves Bantay conversations, staff case actions, upload limits, report access and the earlier AI and sensor retirement migration in place. No API keys, new columns, server jobs or data migrations are required.
 

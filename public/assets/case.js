@@ -4,6 +4,9 @@ import { api, busy, confirmAction, dateMarkup, dateText, escapeHtml, fieldErrors
 
 import { mediaPickerMarkup, mountMediaPicker, mediaCards, bindMediaViewers } from './media-picker.js';
 import { farmerGuidance } from './report-guidance.js';
+import { mountReview } from './fieldlens-case.js';
+import { mountCamera } from './camera.js';
+import { tr } from './i18n.js';
 
 const outcomeLabels = { update: 'Farmer update', outcome: 'Case outcome' };
 const success = {
@@ -114,6 +117,7 @@ export async function renderCase(main, profile, id) {
             <section id="farmer-replies" class="farmer-replies"><h3>Farmer replies</h3>
               ${replies.length ? replies.map(reply => `<article class="farmer-reply"><p><strong data-user-content>${escapeHtml(reply.actor_name || 'Reporting farmer')}</strong> · ${dateMarkup(reply.created_at, true)}</p><p class="long-text" data-user-content>${escapeHtml(reply.text)}</p>${mediaCards(reply.id ? eventMedia(reply.id) : [], base)}</article>`).join('') : '<p class="muted">No additional reply has been sent.</p>'}</section>
           </section>
+          ${!farmer && data.fieldlens?.enabled ? '<div id="case-fieldlens"></div>' : ''}
           <div id="case-field-tools"></div>
           ${farmer ? '' : `<section class="panel padded">
             <div class="heading-with-icon"><span class="panel-icon">${icon('lock')}</span><div><h2>Internal assessments</h2><p class="hint">Visible to authorized staff on this case.</p></div></div>
@@ -133,6 +137,8 @@ export async function renderCase(main, profile, id) {
       </div>`;
 
     const fieldToolsRoot = main.querySelector('#case-field-tools');
+    const reviewRoot = main.querySelector('#case-fieldlens');
+    if (reviewRoot) mountReview(reviewRoot, data, profile);
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);
     const feedback = main.querySelector('#case-feedback');
     if (message) {
@@ -182,9 +188,18 @@ export async function renderCase(main, profile, id) {
         draft.values = Object.fromEntries([...form.elements].filter(control => control.name && control.name !== 'media' && !['submit','button'].includes(control.type)).map(control => [control.name, control.value]));
         try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch { /* Text remains in this open form. */ }
       };
-      const picker = mountMediaPicker(form.querySelector('[data-picker]'), { scopeKey: draft.key, incidentId: id,
+      const replyPhotos = data.fieldlens?.enabled && form.dataset.action === 'clarify';
+      const picker = mountMediaPicker(form.querySelector('[data-picker]'), { scopeKey: draft.key, incidentId: id, photoHints: replyPhotos,
         restored: draft.media || [], recover: Boolean(draft.attempted), onChange: media => { draft.media = media; persist(); } });
       pickers.push(picker);
+      if (replyPhotos) {
+        const camera = document.createElement('button');
+        camera.type = 'button';
+        camera.className = 'button outline';
+        camera.textContent = tr('Take a photo');
+        attachments.querySelector('summary').after(camera);
+        pickers.push({ dispose: mountCamera(camera, picker.add, picker.choose) });
+      }
       form.addEventListener('input', persist);
       form.addEventListener('submit', async event => {
         event.preventDefault();

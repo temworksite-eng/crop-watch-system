@@ -1,5 +1,6 @@
 import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice } from './ui.js';
 import { tr } from './i18n.js';
+import { signs } from './fieldlens-review.js';
 
 const number = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
 const safe = escapeHtml;
@@ -71,6 +72,12 @@ export function renderAnalytics(main, profile) {
         ])}
         ${admin ? `<section class="panel padded"><h2>Approximate areas this calendar year</h2>
           <p class="muted">Municipality summaries appear at five distinct reporting Farmers.</p>${measures(data.geography)}</section>` : ''}
+        ${admin && data.fieldlens !== undefined ? `<section class="panel padded">
+          <h2>${safe(tr('FieldLens · Reviewed signs'))}</h2>
+          <p class="muted">${safe(tr('Last two complete months in the Philippines. Each group includes at least five distinct farmers. Inconclusive reviews are excluded.'))}</p>
+          ${data.fieldlens === null ? `<p>${safe(tr('Photo review is temporarily unavailable.'))}</p>` :
+            measures(data.fieldlens.map(row => ({ total: row.total, label: [row.month,row.area,row.crop,tr(signs[row.sign])].join(' · ') })))}
+        </section>` : ''}
       </div>`;
     } catch (error) {
       if (current === version) output.innerHTML = `<p class="notice error" role="status">${safe(error.message)}</p>`;

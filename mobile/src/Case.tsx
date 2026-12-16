@@ -8,6 +8,8 @@ import { api, apiUrl, ApiError, getAccess } from './api';
 import { clearCache,eraseFile,loadCache,storeCache } from './device';
 import { useDates, useCopy } from './copy';
 import { CaseFields } from './CaseFields';
+import { FieldLensReview } from './FieldLensReview';
+import { photoRequest } from '../../public/assets/fieldlens-review.js';
 import { ReportRow } from './Home';
 import { caseStatuses } from './Map';
 import { Files } from './Files';
@@ -213,6 +215,8 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
         uri: apiUrl(base + '/photos/' + photo.id), name: 'report photo ' + (index + 1), type: 'image/webp',
       }))]} />
     </Card>
+    {data.fieldlens?.enabled && profile.role !== 'farmer' &&
+      <FieldLensReview key={profile.id + incident.id} data={data} profile={profile} online={online && !detail.loading} />}
     <CaseFields data={data} profile={profile} online={online} />
     {(assignment || data.people.length > 0) && <Card title="People on this case">
       {!!assignment && <Text style={s.text}>{t('Assigned to {technician} by {administrator}.', { technician: assignment.technician_name, administrator: assignment.administrator_name })}</Text>}
@@ -245,6 +249,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
 function Actions({ profile, data, online, onSuccess }: { profile: Profile; data: Case; online: boolean; onSuccess: () => void }) {
   const dateText = useDates();
   const available = choices(data, profile);
+  const t = useCopy();
   const [selectedAction, setAction] = useState(available[0]);
   const action = available.includes(selectedAction) ? selectedAction : available[0];
   const [message, setMessage] = useState('');
@@ -319,6 +324,12 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
     } finally { setBusy(false); setProgress(''); uploadAbort.current = null; }
   }
   return <Card title="Case actions">
+    {data.fieldlens?.enabled && profile.role === 'technician' && available.includes('request_info') && !data.fieldlens.review &&
+      <Button label="Request another photo" tone="secondary"
+        disabled={busy || attempted || !!message || !!recommendations || !!files.length}
+        onPress={() => { setAction('request_info'); setRelated(''); setFeedback(''); setMessage(t(photoRequest)); }} />}
+    {data.fieldlens?.enabled && action === 'clarify' &&
+      <Text style={s.text}>{data.actions.find(item => item.action_type === 'request_info')?.message}</Text>}
     <Select label="Action" value={action} options={available.map(value => ({ value, label: actionNames[value] }))} disabled={busy || attempted}
       onChange={value => { setAction(value); setRelated(''); setFeedback(''); }} />
     {assignment && <>
@@ -338,7 +349,8 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
       multiline value={message} onChangeText={setMessage} maxLength={['assign','transfer','reject'].includes(action) ? 1000 : 2000} editable={!busy && !attempted} />
     {action === 'assessment' && <Field label="Recommendations (optional)" multiline value={recommendations} onChangeText={setRecommendations}
       maxLength={2000} editable={!busy && !attempted} />}
-    <Files owner={profile.id} files={files} change={change} disabled={busy || attempted} progress={progress} />
+    <Files owner={profile.id} files={files} change={change} disabled={busy || attempted} progress={progress}
+      fieldLens={data.fieldlens?.enabled && action === 'clarify'} />
     <Message text={feedback || (!online ? 'Connect to send a case update.' : '')} error={Boolean(feedback)} />
     <Button label={busy ? 'Saving update…' : attempted ? 'Recover or retry update' : 'Send case update'} disabled={!online || busy} onPress={() => { void send(); }} />
   </Card>;
