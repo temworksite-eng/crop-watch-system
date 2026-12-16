@@ -24,7 +24,7 @@ Photos stay in existing private storage. The server processes them in memory on 
 
 ### Operation and validation
 
-Apply [the additive comparison migration](../supabase/migrations/20261216102647_cropwatch_fieldlens_comparison.sql) after Phase 7. Install the pinned server dependencies with `npm ci --omit=dev` and ship the model directory with the API. Set `CROPWATCH_FIELDLENS_REVIEW=1` and `CROPWATCH_FIELDLENS_COMPARISON=1` on the server. Deploy matching web assets and build Android from the same revision. The flag defaults to off. Turn it off and restart to suspend comparisons and hide the controls while preserving permissions and ratings. The comparison RPC is restricted to the server role.
+Apply [the additive comparison migration](../supabase/migrations/20261216105303_cropwatch_fieldlens_comparison.sql) after Phase 7. Install the pinned server dependencies with `npm ci --omit=dev` and ship the model directory with the API. Set `CROPWATCH_FIELDLENS_REVIEW=1` and `CROPWATCH_FIELDLENS_COMPARISON=1` on the server. Deploy matching web assets and build Android from the same revision. The flag defaults to off. Turn it off and restart to suspend comparisons and hide the controls while preserving permissions and ratings. The comparison RPC is restricted to the server role.
 
 Both API prefixes support farmer `GET` and `PUT /incidents/:id/comparison` with a permission revision, technician `POST /incidents/:id/comparison` with selected views, and `PUT /incidents/:id/comparison/feedback` with those views, the result key and a boolean rating. Comparisons are limited to eight requests per minute per technician and two concurrent searches per process. A missing RPC, unreadable private file or worker failure leaves ordinary review available.
 
