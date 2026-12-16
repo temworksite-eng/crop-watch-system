@@ -13,7 +13,7 @@
 
 ### Enable or roll back
 
-Apply [the comparison migration](../supabase/migrations/20261216045515_cropwatch_fieldlens_patterns.sql) after the Phase 2 review migration in the intended Supabase environment. Set both server variables below and restart the matching API. Deploy the web assets and service worker together. Android needs a build containing the new screens. Existing clients can ignore the additional analytics field.
+Apply [the comparison migration](../supabase/migrations/20261216051118_cropwatch_fieldlens_patterns.sql) after the Phase 2 review migration in the intended Supabase environment. Set both server variables below and restart the matching API. Deploy the web assets and service worker together. Android needs a build containing the new screens. Existing clients can ignore the additional analytics field.
 
 ```dotenv
 CROPWATCH_FIELDLENS_REVIEW=1
