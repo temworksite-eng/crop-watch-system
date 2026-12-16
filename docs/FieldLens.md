@@ -2,6 +2,8 @@
 
 ## Phase 11 · Field action plans and recovery tracking
 
+CropWatch 2.1.21, Android Build 36, includes Phase 11. It builds on Phase 10 at `6233af7` (2.1.20, Build 35).
+
 ### Follow a report from task to review
 
 1. **Assigned technician** — Open an assigned report and find **FieldLens · Recovery plan**. Expand **Before sharing a task** to check the farmer’s observations, photo review, open work, advisory responses and any comparison question. Review the visit, area conditions and guide when relevant. The latest field check for this assignment can suggest a task. Saving another check updates the context while preserving a task already being written.
@@ -21,10 +23,10 @@ Connect to read and update a plan. Existing offline report and investigation dra
 
 ### Deploy and verify
 
-1. Apply [the recovery migration](../supabase/migrations/20261216155123_cropwatch_fieldlens_recovery.sql) after Phase 10. It adds a private event table and a service-only RPC. The database checks session, current role, report access, assignment and revision. Existing reports need no conversion.
+1. Apply [the recovery migration](../supabase/migrations/20261216171629_cropwatch_fieldlens_recovery.sql) after Phase 10. It adds a private event table and a service-only RPC. The database checks session, current role, report access, assignment and revision. Existing reports need no conversion.
 2. Deploy the matching server and web assets. Keep the existing FieldLens switches, including knowledge, in place. Enable `CROPWATCH_FIELDLENS_RECOVERY=1` with `CROPWATCH_FIELDLENS_REVIEW=1`, `CROPWATCH_FIELDLENS_VISITS=1` and `CROPWATCH_FIELDLENS_INVESTIGATIONS=1`. Restart the server. The new switch defaults to off. To disable access, set it to `0` and restart. Preserve the table and its history.
 3. Build and sign an updated Android client with a new version code. Build 35 predates these screens. Both clients use `GET /fieldlens/recovery` and `GET` or `PUT /incidents/:id/recovery` under `/api` and `/api/mobile` respectively.
-4. Run `node --test --test-concurrency=2 test/*.test.js`, `python pilots/qa/fieldlens-recovery-check.py` and the Android component pilot under **Verify Phase 3**. The recovery browser pilot uses Chromium, synthetic sessions, a local database and the real investigation and recovery routes. From `mobile`, run `npm run check` and `CI=1 npm run bundle:android`.
+4. Run `node --test --test-concurrency=2 test/*.test.js`, `python pilots/qa/fieldlens-recovery-check.py` and the Android component pilot under **Verify Phase 3**. The recovery browser pilot uses Chromium, synthetic sessions, a local database and the real investigation and recovery routes. For the hosted database, run [the recovery acceptance check](../pilots/qa/hosted-recovery-rollback.sql) as one transaction including the final rollback. It uses synthetic accounts and discards all entries and queued notifications. From `mobile`, run `npm run check` and `CI=1 npm run bundle:android`.
 5. Before release, test with separate accounts on a staging server and a physical Android device. Start from a field check, share a task on the web, respond on Android, open the notification, review a second sample and finish. Check a device reconnect, a reassignment, administrator read-only access and an older client. Verify the report status and visit history remain unchanged.
 
 ## Phase 10 · Agricultural Knowledge Intelligence
