@@ -118,7 +118,13 @@ def exercise(browser,host):
     expect(root).to_contain_text('8 / 25 (32.0%)')
     root.locator('[data-recovery=finish]').click()
     root.locator('textarea').fill('Reviewed with the farmer during the visit.')
+    # Reproduce tapping Submit just above the bottom edge while the message has focus.
+    submit=root.locator('[type=submit]')
+    submit.evaluate("el=>el.scrollIntoView({block:'end',behavior:'instant'})")
+    submit.focus()
+    expect(technician.locator('.mobile-work-actions')).to_be_hidden()
     save(technician)
+    expect(technician.locator('.mobile-work-actions')).to_be_visible()
     expect(root).to_contain_text('Plan completed')
     fp.locator('[data-recovery=reload]').click()
     expect(fp).to_contain_text('Reviewed with the farmer during the visit.')
