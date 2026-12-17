@@ -1,5 +1,46 @@
 # FieldLens
 
+## Phase 14 · AR repeat-photo validation
+
+CropWatch 2.1.24 and Android Build 39 add **FieldLens · Repeat photos**. The study asks whether the Marker 23 grid helps a farmer photograph the same plant area twice. The pilot is optional, works for any crop with an active assignment, and has its own consent. It uses the Phase 1 camera and the existing case, session and assignment controls. Joining the rice question study, allowing photo comparison across cases and participating in this pilot are independent choices.
+
+### Try the three roles
+
+1. **Farmer** — open an assigned report in **My reports**. Open **Optional · Compare camera guides**. Read the invitation and prepare [Marker 23](../public/assets/fieldlens-marker.svg) on paper or a second screen. Keep it flat, next to the leaf on the left, at the same depth. Keep it in place for all three captures. Avoid people, addresses and other identifying details. Choose **I agree · Start photo set** to enroll this case.
+2. **Farmer** — take one plain reference photo. Pull the phone away and try to match the same view for each of two repeats. The server chooses the order of ordinary and marker-guided capture. The guided view works even if the grid fails to appear. Use **Retake** before keeping a frame, or **Start photos over** to redo the whole set. Check all three before choosing **Send photo set**. All three must be distinct camera photos. Use **Refresh** to check the result of an interrupted upload. **Withdraw from this study** followed by **Erase study entry** removes this set, including any saved ratings, even after closure. The incident and its attachments stay intact.
+3. **Assigned technician** — open **FieldLens · Repeat photos** in the reports list or Android **Assignments**. The queue lists up to 20 sets nearest expiry. Open a case to compare each repeat with the same reference. Use **Larger photos** to inspect detail. Consider the same plant area, angle, focus and scale. Rate each repeat **Yes**, **No** or **Unsure**, then **Save both ratings** once. Follow ordinary case procedures for any assessment or clarification.
+4. **Administrator** — open **Review Reports** on web or **Case records** on Android, expand **FieldLens · Repeat photos** and refresh. The entire result stays hidden until at least five distinct active farmers have reviewed sets. Administrators see only pooled results, without participant lists, locations or images. Withdrawing an entry can suppress results again.
+
+### How to read the results
+
+- Protocol `framing-v1` uses one set per case. The same reference and stationary marker apply to both repeats. The server randomizes capture order and independently shuffles technician presentation as A and B. The review response omits method, timing, fit and order. The image itself can still give clues. This compares access to the live grid while keeping the physical marker in both conditions.
+- Each method's **Comparable** rate is the number rated yes divided by all reviewed sets. No and unsure have separate counts. The paired breakdown counts both yes, only ordinary yes, only guided yes and neither yes. Each case contributes once. Multiple cases from one farmer can contribute. Completed-set results can miss abandonment and selection effects. Five farmers is a disclosure threshold. Pilot results alone cannot establish effectiveness.
+- The server checks each repeat with the same Phase 1 detector and grid geometry on its sanitized preview. **Marker and grid fit** requires one visible Marker 23 with a valid on-screen grid. Both misses and successes appear in the denominator. Preview compression can affect detection. Fit describes framing and cannot establish plant identity, damage, disease or distance.
+- **Median capture time** runs from the camera becoming ready to the shutter press for the kept frame. Retakes during that opening count. Camera startup, closed attempts, the reference, final review and upload are excluded. The client reports 1 ms to 30 minutes per repeat. The paired difference is the median of guided minus ordinary within each set. A negative value means less time with guidance.
+
+### Data handling and rollout
+
+Access requires an active account, session and case permission. Enrollment, upload and review require an active assignment on an Assigned, Under Investigation, Needs More Information or Verified case. Reassignment invalidates the previous set for review, including transfers back to the same person. A technician can only review their original assignment. Older case actions, notifications, report queues, plans, advisories, cross-case permissions and Phase 13 training data are unchanged.
+
+Unsent images stay in memory while the case is open. A brief disconnect can be retried on the same screen after access is checked again. Closing the case or restarting the app discards unsent photos. Opening, enrolling, sending, reviewing and withdrawing require connectivity. The service accepts three bounded JPEGs, strips metadata and saves only small JPEG previews in the private trial table. The reference and repeats stay out of report files and offline storage. The service removes previews at review or withdrawal and denies review after seven days. The migration schedules hourly cleanup if `pg_cron` is available. Otherwise arrange periodic execution of `select cropwatch_private.expire_framing();` as the database owner. Queue and summary reads also purge expired previews. Trial identifiers, case and assignment links, protocol, ordering, timestamps, fit flags, timings and ratings remain until withdrawal or deletion of linked records.
+
+Apply [the framing migration](../supabase/migrations/20261217021234_cropwatch_fieldlens_framing.sql) after Phase 13. Deploy the server, web assets, worker and matching Android client. Set `CROPWATCH_FIELDLENS_FRAMING=1` with `CROPWATCH_FIELDLENS_REVIEW=1` and restart for the pilot. The new flag defaults to off. Disabling it hides the study and stops its routes. Keep a separate withdrawal channel available during downtime. Each client uses the same routes under `/api` and `/api/mobile`. The staff center uses `GET /fieldlens/framing`. Case reads, enrollment, withdrawal, upload and rating use `GET`, `PUT` and multipart `POST` on `/incidents/:id/framing`.
+
+### Local checks
+
+Use the browser and React harness prerequisites below. The camera fixtures exercise the real detector and Android WebView document with synthetic images. Test a physical low-cost Android phone separately in glare, with movement, a missing marker, denied camera access and interrupted connectivity. Confirm ordinary non-study reports, case transitions and withdrawal with the pilot office before interpreting field results.
+
+```sh
+node --test --test-concurrency=2 test/*.test.js
+node scripts/build-fieldlens-camera.js --check
+python pilots/qa/fieldlens-check.py /path/to/captures
+python pilots/qa/fieldlens-framing-check.py
+node pilots/qa/fieldlens-mobile-check.cjs --framing
+cd mobile
+npm run check
+npm run bundle:android
+```
+
 ## Phase 13 · Human-in-the-loop machine learning and research validation
 
 CropWatch 2.1.23 and Android Build 38 add the **FieldLens · Rice question study**. It is an optional, separately consented experiment on the existing web and Android workflows. It asks whether one model-selected question reduces the proportion of reports requiring another contact for missing evidence. The test model never selects a live question, publishes guidance, changes a case, grants access or sends notifications.

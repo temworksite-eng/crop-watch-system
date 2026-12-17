@@ -1,4 +1,5 @@
 import { mountStudyCenter } from './fieldlens-study-web.js';
+import { mountFramingCenter } from './fieldlens-framing-web.js';
 import { mountRecoveryQueue } from './fieldlens-recovery-web.js';
 import { mountGuide } from './support.js';
 import { mountInvestigationQueue } from './fieldlens-investigations-web.js';
@@ -179,6 +180,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     <div id="study-center" hidden></div>
+    <div id="framing-center" hidden></div>
     <div id="recovery-queue" hidden></div>
     <div id="visit-schedule" hidden></div>
     ${farmer?'':'<div id="investigation-queue" hidden></div>'}
@@ -294,6 +296,11 @@ export function renderOverview(main, profile, reportsOnly = false) {
       if (queue && result.fieldlensInvestigations) {
         queue.hidden=false;
         mountInvestigationQueue(queue);
+      }
+      if (result.fieldlensFraming) {
+        const framing=main.querySelector('#framing-center');
+        framing.hidden=false;
+        mountFramingCenter(framing);
       }
       if (result.fieldlensStudy) {
         const study=main.querySelector('#study-center');

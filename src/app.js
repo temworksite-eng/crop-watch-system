@@ -107,7 +107,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.23', androidBuild: 38 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.24', androidBuild: 39 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(workerScript);
   });
@@ -129,7 +129,7 @@ export function createApp(config = readConfig()) {
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
     mediaRoutes(clients, requireSession), incidentRoutes(clients, requireSession, events.notify,
       config.fieldLensReview, config.fieldLensFollowups, config.fieldLensVisits, config.fieldLensComparison, config.fieldLensInvestigations, config.fieldLensKnowledge, config.fieldLensRecovery,
-      config.fieldLensStudy),
+      config.fieldLensStudy, config.fieldLensFraming),
     conversationRoutes(clients, requireSession, {
       page: meta?.pageId, events, deliver, assistant: meta?.inbox ? meta : null,
     }),

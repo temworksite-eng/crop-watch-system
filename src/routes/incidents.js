@@ -9,6 +9,7 @@ import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { registerStudy } from './fieldlens-study.js';
+import { registerFraming } from './fieldlens-framing.js';
 import { registerInvestigations } from './fieldlens-investigations.js';
 import { registerVisits } from './fieldlens-visits.js';
 import { mediaIds } from './media.js';
@@ -66,7 +67,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -82,6 +83,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
 
   if (fieldLensRecovery) registerRecovery(router, requireSession, clients.service, limitActions, notify);
   if (fieldLensStudy && fieldLensReview) registerStudy(router, requireSession, clients.service, limitActions);
+  if (fieldLensFraming && fieldLensReview) registerFraming(router, requireSession, clients?.service, limitActions);
   if (fieldLensInvestigations) registerInvestigations(router, requireSession, clients.service, limitActions);
   if (fieldLensVisits) registerVisits(router, requireSession, limitActions, notify);
 
@@ -149,6 +151,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     res.json({ ...(fieldLensVisits ? {fieldlensVisits:true} : {}),
       ...(fieldLensRecovery ? {fieldlensRecovery:true} : {}),
       ...(fieldLensStudy && fieldLensReview && req.actor.role!=='technician' ? {fieldlensStudy:true} : {}),
+      ...(fieldLensFraming && fieldLensReview && req.actor.role!=='farmer' ? {fieldlensFraming:true} : {}),
       ...(fieldLensInvestigations && req.actor.role!=='farmer' ? {fieldlensInvestigations:true} : {}),
       incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
       page, pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
@@ -266,6 +269,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     if (fieldlens && fieldLensRecovery) fieldlens.recovery = true;
     if (fieldlens && fieldLensStudy && req.actor.role==='technician' && assignment?.technician_id===req.actor.id &&
         /^(rice|palay|humay)$/i.test(incident.crop.trim())) fieldlens.study = true;
+    if (fieldlens && fieldLensFraming && (req.actor.role==='farmer' ||
+        (req.actor.role==='technician' && assignment?.technician_id===req.actor.id))) fieldlens.framing = true;
     if (fieldlens && fieldLensVisits) fieldlens.visits = true;
     if (fieldlens && fieldLensComparison && (!staff || (req.actor.role === 'technician'
         && assignment?.technician_id === req.actor.id

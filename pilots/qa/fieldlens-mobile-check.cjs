@@ -107,6 +107,105 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--framing'){
+    const shared=modules['../../public/assets/fieldlens-framing.js']=require('../../public/assets/fieldlens-framing.js');
+    modules['./GuidedCamera']={GuidedCamera:'camera'};
+    modules['./fieldlens-camera']={marker:'<svg/>'};
+    modules['react-native-svg']={SvgXml:'svg'};
+    let permission=false;
+    modules['expo-image-picker']={requestCameraPermissionsAsync:async()=>({granted:permission})};
+    const {FramingCase,FramingCenter}=screen('FieldFraming');
+    const c=shared.framingCopy('en'), trial='first',expires=new Date(Date.now()+3600000).toISOString();
+    const memory={};
+    let entry={state:'ready'},attempts=0,decision,opened;
+    const texts=()=>items('text').flatMap(x=>x.children).join(' ');
+    modules['./api'].api=async(owner,path,{body,method})=>{
+      if(path===shared.framingRoot){
+        if(owner==='tech') return {items:[{id:'report',ref:'CW-Test',expires}]};
+        return {farmers:6,pairs:8,ordinary:{aligned:3,yes:3,unsure:1,ms:3200},guided:{aligned:6,yes:5,unsure:2,ms:4700},
+          both:2,neither:2,deltaMs:900};
+      }
+      assert.equal(path,'/incidents/report/framing');
+      if(owner==='tech'){
+        if(method==='GET') return {state:'review',trial,expires,images:['ref','a','b']};
+        decision=body;
+        return {state:'done'};
+      }
+      if(body?.action==='start') {
+        assert.deepEqual(body,shared.enrollment);
+        entry={state:'capture',guidedFirst:false,trial};
+      }
+      if(method==='POST'){
+        assert.deepEqual(Object.fromEntries(body.entries()),{trial,referencePhoto:'ref',ordinaryPhoto:'ordinary',
+          guidedPhoto:'guided',ordinary:'1234',guided:'2345'});
+        if(++attempts===1) throw Error('offline');
+        entry={state:'waiting',trial,expires,aligned:false};
+      }
+      if(body?.action==='withdraw')entry={state:'ready'};
+      return entry;
+    };
+    const start=async(Component,props)=>act(async()=>{instance=Test.create(React.createElement(Component,props));});
+    await start(FramingCase,{memory,owner:'farm',id:'report'});
+    assert.ok(!button(c.join));
+    await press(c.about);
+    await press(c.marker);
+    assert.equal(items('svg').length,1);
+    await press(c.join);
+    await press(c.take);
+    assert.ok(texts().includes(c.camera));
+    permission=true;
+    for(const [key,ms] of [['ref',500],['ordinary',1234],['guided',2345]]){
+      await press(c.take);
+      const camera=items('camera')[0].props;
+      assert.equal(camera.framing.guided,key==='guided');
+      await act(()=>camera.save(key,ms));
+    }
+    assert.equal(items('photo').length,3);
+    await press(c.submit);
+    assert.equal(items('photo').length,3);
+    assert.ok(texts().includes(c.error));
+    await unmount();
+    await start(FramingCase,{memory,owner:'farm',id:'report'});
+    assert.equal(items('photo').length,3);
+    await press(c.submit);
+    assert.equal(items('photo').length,0);
+    assert.ok(texts().includes(c.miss));
+    assert.equal(memory.current,undefined);
+    await unmount();
+    await start(FramingCenter,{owner:'tech',open:id=>{opened=id;}});
+    await press(c.title);
+    await press('CW-Test · '+c.expires+' '+expires);
+    assert.equal(opened,'report');
+    await unmount();
+    await start(FramingCase,{memory,owner:'tech',id:'report'});
+    assert.equal(items('photo').length,4);
+    assert.ok(items('photo').every(el=>el.props.cachePolicy==='none'));
+    assert.doesNotMatch(texts(),/ordinary|guided/i);
+    await press(c.large);
+    assert.ok(button(c.side));
+    await select(c.pair+' A','yes');
+    assert.equal(button(c.save).disabled,true);
+    await select(c.pair+' B','no');
+    await press(c.save);
+    assert.deepEqual(decision,{action:'rate',trial,a:'yes',b:'no'});
+    assert.equal(items('photo').length,0);
+    await unmount();
+    await start(FramingCenter,{owner:'admin',open:()=>{}});
+    await press(c.title);
+    assert.match(texts(),/5 \/ 8 \(62.5%\)/);
+    assert.match(texts(),/0.9 s/);
+    await unmount();
+    await start(FramingCase,{memory,owner:'farm',id:'report'});
+    await press(c.withdraw);
+    await press(c.cancel);
+    assert.equal(entry.state,'waiting');
+    await press(c.withdraw);
+    await press(c.erase);
+    assert.equal(entry.state,'ready');
+    await unmount();
+    console.log('Android repeat photos, permission denial, retry, review, results and erasure passed.');
+    return;
+  }
   if(process.argv[2]==='--study'){
     const {StudyReport,StudyCenter,StudyReview}=modules['./FieldStudy'];
     const mount=async(Component,props)=>act(async()=>{instance=Test.create(React.createElement(Component,props));});

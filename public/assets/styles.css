@@ -412,6 +412,19 @@ button:disabled { cursor: wait; opacity: .6; }
 #study-center .fieldlens-note { border-left: 3px solid var(--pine); }
 #study-center .fieldlens-note:first-child { padding: .25rem 0; background: transparent; border: 0; }
 .trial-panel .fieldlens-note p { font-size: .94rem; }
+.framing-panel .frame-photos { display: grid; gap: .6rem; grid-auto-columns: minmax(0,1fr); grid-auto-flow: column; }
+.framing-panel figure { display: grid; gap: .4rem; align-content: end; margin: 0; min-width: 0; }
+.framing-panel figcaption { font-size: .88rem; font-weight: 750; overflow-wrap: anywhere; }
+.framing-panel figure img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #17271e; border-radius: 10px; }
+.framing-panel .frame-pair { display: grid; gap: .75rem; }
+.framing-panel .frame-large .frame-photos { grid-auto-flow: row; }
+.framing-panel .frame-pair.frame-large figure img { max-height: 65vh; aspect-ratio: auto; }
+.framing-panel .frame-pair figure img { aspect-ratio: 1; }
+@media (max-width: 540px) {
+  .framing-panel > .frame-photos { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  .framing-panel > .frame-photos figure:first-child { grid-column: 1/-1; }
+  .framing-panel > .frame-photos figure:first-child img { max-height: 160px; }
+}
 @media (min-width: 880px) {
   #study-center details > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #study-center .fieldlens-note:first-child, #study-center .fieldlens-note:last-of-type { grid-column: 1 / -1; }

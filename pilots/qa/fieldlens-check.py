@@ -181,22 +181,26 @@ def web(browser, captures):
     context.close()
 
 
-def camera_document(browser):
+def camera_document(browser, mode='standard'):
     # Exercise the actual local document from Android, with a simulated RN bridge.
     source = (ROOT/'mobile/src/fieldlens-camera.ts').read_text(encoding='utf-8')
     script = json.loads((ROOT/'mobile/assets/fieldlens-camera.json').read_text(encoding='utf-8'))['script']
     html = source.split('html: `',1)[1].split('`,',1)[0].replace('${assets.script}',script)
+    html = html.replace("const framingMode = 'standard';", "const framingMode = '%s';" % mode)
+    ready = 'ready' if mode == 'plain' else 'aligned'
     p = browser.new_page()
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
     p.add_init_script(CAMERA)
     p.route('https://fieldlens.invalid/', lambda r: r.fulfill(content_type='text/html',body=html))
     p.goto('https://fieldlens.invalid/')
-    p.wait_for_function("events.includes('aligned')",timeout=10000)
+    p.wait_for_function("events.includes('%s')" % ready,timeout=10000)
+    if mode == 'plain':
+        assert p.evaluate("!events.includes('searching') && !events.includes('aligned')")
     p.evaluate("window.freezePhoto()")
     assert p.evaluate("events.at(-1)") == 'review'
     p.evaluate("window.retakePhoto()")
-    p.wait_for_function("events.at(-1)==='aligned'",timeout=6000)
+    p.wait_for_function("events.at(-1)==='%s'" % ready,timeout=6000)
     p.evaluate("window.freezePhoto();window.keepPhoto()")
     assert p.evaluate("events.at(-1).startsWith('data:image/jpeg;base64,/9j/') && !fakeCamera.active")
     assert not errors, errors
@@ -222,6 +226,8 @@ if __name__ == '__main__':
                 browser = tools.chromium.launch(executable_path=os.getenv('CROPWATCH_CHROMIUM','/usr/bin/chromium'))
                 web(browser,captures)
                 camera_document(browser)
+                camera_document(browser,'plain')
+                camera_document(browser,'guided')
                 browser.close()
         finally:
             server.terminate()

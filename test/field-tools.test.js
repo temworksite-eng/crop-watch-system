@@ -1124,3 +1124,165 @@ test('Phase 13 links only consenting rice drafts across web and mobile, isolates
   await q('delete from auth.sessions where id=$1',[farm.session]);
   await request('farm',root,null,403);
 });
+
+test('Phase 14 isolates consent, validates actual frames and maps masked reviews to paired results',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const farm=await identity('farmer','Study farmer'), peer=await identity('farmer','Another farmer');
+  const tech=await identity('technician','Assigned technician'), other=await identity('technician','Other technician');
+  const admin=await identity('administrator','Office');
+  const users={farm,peer,tech,other,admin};
+  farm.role=peer.role='farmer';
+  tech.role=other.role='technician';
+  admin.role='administrator';
+  const sql='select cw_fieldlens_framing($1,$2,$3,$4) as value';
+  for(const role of ['anon','authenticated']){
+    await as(role,farm,async()=>{
+      await assert.rejects(q('select * from cropwatch_private.framing_trials'),{code:'42501'});
+      await assert.rejects(q(sql,[farm.id,farm.session,null,{action:'mine'}]),{code:'42501'});
+    });
+  }
+  const service={async rpc(name,{p_actor,p_session,p_case,a}){
+    assert.equal(name,'cw_fieldlens_framing');
+    assert.doesNotMatch(JSON.stringify(a),/private text|farmer_id|actor_id/);
+    return as('service_role',null,async()=>{
+      try{return {data:(await q(sql,[p_actor,p_session,p_case,a])).rows[0].value};}
+      catch(error){return {error};}
+    });
+  }};
+  function auth(req,res,next){
+    const actor=users[req.get('who')];
+    if(!actor) return res.sendStatus(401);
+    req.actor=actor;
+    req.authSession={token:'x.'+Buffer.from(JSON.stringify({session_id:actor.session})).toString('base64url')+'.x'};
+    next();
+  }
+  const app=express();
+  app.use(express.json());
+  for(const base of ['/api/mobile','/api','/off'])
+    app.use(base,incidentRoutes({service},auth,null,true,true,true,true,true,true,true,true,base!=='/off'));
+  app.use((err,req,res,next)=>res.status(err.status||500).json({error:err.message}));
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  if(!server.listening) await new Promise(resolve=>server.once('listening',resolve));
+  const root='/fieldlens/framing',mobile='/api/mobile';
+  async function request(who,path=root,body=null,status=200,base='/api'){
+    const response=await fetch('http://127.0.0.1:'+server.address().port+base+path,{
+      ...(body instanceof FormData ? {method:'POST',headers:{who},body} :
+        {method:body?'PUT':'GET',headers:{who,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}),
+    });
+    const text=await response.text();
+    assert.equal(response.status,status,text.slice(0,240));
+    if(status===200)assert.equal(response.headers.get('cache-control'),'private, no-store');
+    return status===200?JSON.parse(text):null;
+  }
+  async function makeCase(owner) {
+    const id=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,'Rice',current_date,'Possible disease','Holes along the edges.','Under Investigation',$3,$4,'1630400000',$5,'Ampayon')`,
+      [id,owner.id,randomUUID(),'a'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,tech.id,admin.id]);
+    return id;
+  }
+  const id=await makeCase(farm),path='/incidents/'+id+'/framing';
+  const start={action:'start',protocol:'framing-v1'};
+  await request('farm',path,null,404,'/off');
+  await request('guest',path,null,401);
+  await request('peer',path,null,403);
+  await request('admin',path,null,403);
+  await request('other',path,null,403);
+  await request('farm',root,null,403);
+  await request('farm',path,{action:'start'},422);
+  assert.deepEqual(await request('farm',path),{state:'ready'});
+  assert.deepEqual(await request('tech',path),{state:'hidden'});
+  const sharp=(await import('sharp')).default;
+  const tag=await sharp(await readFile(new URL('../public/assets/fieldlens-marker.svg',import.meta.url)))
+    .resize(150,150).png().toBuffer();
+  async function jpeg(background,marker=false){
+    return (await sharp({create:{width:640,height:420,channels:3,background}})
+      .composite(marker?[{input:tag,left:60,top:120}]:[]).withMetadata().jpeg().toBuffer()).toString('base64');
+  }
+  const frames={referencePhoto:await jpeg('#126330'),ordinaryPhoto:await jpeg('#405a16'),guidedPhoto:await jpeg('#648757',true)};
+  const form=(trial,params={})=>{
+    const data=new FormData();
+    for(const [key,v] of Object.entries({trial,ordinary:'4100',guided:'5600',...frames,...params})) data.append(key,v);
+    return data;
+  };
+  await request('farm',path,form(randomUUID()),409);
+  const first=await request('farm',path,{...start,farmer_id:peer.id,note:'private text'});
+  assert.equal(first.state,'capture');
+  assert.equal(typeof first.guidedFirst,'boolean');
+  const {trial}=first;
+  assert.deepEqual(await request('farm',path,start,200,mobile),first);
+  await request('farm',path,form(trial,{guided:'0'}),422);
+  await request('farm',path,form(trial,{guidedPhoto:'not an image'}),422);
+  await request('farm',path,form(trial,{guidedPhoto:frames.ordinaryPhoto}),422);
+  await request('farm',path,form(trial,{aligned:'true'}),422);
+  await request('farm',path,form(randomUUID()),409);
+  const sent=await request('farm',path,form(trial),200,mobile);
+  assert.equal(sent.state,'waiting');
+  assert.equal(sent.aligned,true);
+  assert.equal(sent.images,undefined);
+  await request('farm',path,form(trial),409);
+  assert.deepEqual((await request('tech')).items.map(x=>x.id),[id]);
+  assert.deepEqual(await request('other'),{items:[]});
+  const review=await request('tech',path);
+  assert.deepEqual(Object.keys(review).sort(),['expires','images','state','trial']);
+  assert.equal(review.state,'review');
+  const row=async()=>(await q('select * from cropwatch_private.framing_trials where incident_id=$1',[id])).rows[0];
+  const stored=await row();
+  assert.equal(stored.ordinary_aligned,false);
+  assert.deepEqual(review.images,[stored.previews[0],stored.previews[stored.guided_a?2:1],stored.previews[stored.guided_a?1:2]]);
+  for(const image of review.images)assert.equal((await sharp(Buffer.from(image,'base64')).metadata()).exif,undefined);
+  const rate={action:'rate',trial,a:'yes',b:'unsure'};
+  await request('tech',path,{...rate,b:'skip'},422);
+  await request('tech',path,{...rate,trial:randomUUID()},409);
+  assert.deepEqual(await request('tech',path,rate,200,mobile),{state:'done'});
+  await request('tech',path,rate,409);
+  assert.equal((await row()).previews,null);
+  assert.equal((await row()).guided_rating,stored.guided_a?'yes':'unsure');
+  assert.deepEqual(await request('tech',path),{state:'done'});
+  assert.deepEqual(await request('admin'),{pending:true});
+  const rpc=async(actor,id,a)=>(await service.rpc('cw_fieldlens_framing',
+    {p_actor:actor.id,p_session:actor.session,p_case:id,a})).data;
+  for(let n=1;n<=4;n++){
+    const owner=await identity('farmer','Participant '+n), caseId=await makeCase(owner);
+    const {trial}=await rpc(owner,caseId,start);
+    const waiting=await rpc(owner,caseId,{action:'submit',trial,ordinary:5000,guided:4000,ordinaryAligned:true,aligned:false,previews:stored.previews});
+    assert.equal(waiting.state,'waiting');
+    if(n===4)assert.deepEqual(await request('admin'),{pending:true});
+    assert.deepEqual(await rpc(tech,caseId,{action:'rate',trial,a:'no',b:'no'}),{state:'done'});
+  }
+  const metrics=await request('admin',root,null,200,mobile);
+  assert.deepEqual(metrics,{farmers:5,pairs:5,both:0,neither:4,deltaMs:-1000,
+    ordinary:{aligned:4,yes:+!stored.guided_a,unsure:+stored.guided_a,ms:5000},
+    guided:{aligned:1,yes:+stored.guided_a,unsure:+!stored.guided_a,ms:4000}});
+  const withdraw={action:'withdraw',trial};
+  await request('farm',path,withdraw);
+  assert.deepEqual(await request('admin'),{pending:true});
+  const next=await request('farm',path,start);
+  await request('farm',path,withdraw,409);
+  const miss=await request('farm',path,form(next.trial,{guidedPhoto:await jpeg('#814042')}));
+  assert.equal(miss.aligned,false);
+  await q("update cropwatch_private.framing_trials set uploaded=now()-interval '8 days' where incident_id=$1",[id]);
+  assert.deepEqual(await request('tech'),{items:[]});
+  await request('tech',path,{...rate,trial:next.trial},409);
+  await q('select cropwatch_private.expire_framing()');
+  assert.equal((await row()).previews,null);
+  assert.equal((await request('farm',path)).state,'expired');
+  await request('farm',path,{...withdraw,trial:next.trial});
+  const final=await request('farm',path,start);
+  await request('farm',path,form(final.trial));
+  await q('update assignments set technician_id=$2,assigned_at=clock_timestamp() where incident_id=$1',[id,other.id]);
+  await request('tech',path,null,403);
+  assert.deepEqual(await request('other',path),{state:'hidden'});
+  await request('other',path,{...rate,trial:final.trial},409);
+  assert.equal((await request('farm',path)).state,'inactive');
+  await q("update incidents set status='Resolved' where id=$1",[id]);
+  await request('farm',path,{...withdraw,trial:final.trial});
+  assert.equal(await row(),undefined);
+  assert.equal((await q('select count(*) from incident_photos where incident_id=$1',[id])).rows[0].count,0);
+  await q('delete from auth.sessions where id=$1',[farm.session]);
+  await request('farm',path,null,403);
+});

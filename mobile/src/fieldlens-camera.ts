@@ -12,6 +12,7 @@ export const cameraDocument = {
     </head><body><video playsinline muted autoplay></video><canvas></canvas><script>
     'use strict';
     ${assets.script}
+    const framingMode = 'standard';
     const video = document.querySelector('video');
     const overlay = document.querySelector('canvas');
     let stream, stopTracking, last, closed = false, reviewing = false;
@@ -28,6 +29,7 @@ export const cameraDocument = {
     function failed() { closeCamera(); send('failed'); }
     function startGuide() {
       if (closed) return;
+      if (framingMode === 'plain') { send('ready'); return; }
       send('searching');
       stopTracking = trackMarker(video, overlay, send);
     }
@@ -45,7 +47,7 @@ export const cameraDocument = {
     window.freezePhoto = () => {
       if (closed || reviewing || !video.videoWidth) return;
       reviewing = true;
-      stopTracking();
+      if (stopTracking) stopTracking();
       video.pause();
       send('review');
     };
@@ -58,11 +60,12 @@ export const cameraDocument = {
       if (closed || !reviewing) return;
       try {
         const image = document.createElement('canvas');
-        const ratio = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+        const size = framingMode === 'standard' ? 1600 : 960;
+        const ratio = Math.min(1, size / Math.max(video.videoWidth, video.videoHeight));
         image.width = Math.round(video.videoWidth * ratio);
         image.height = Math.round(video.videoHeight * ratio);
         image.getContext('2d').drawImage(video, 0, 0, image.width, image.height);
-        const jpeg = image.toDataURL('image/jpeg', 0.9);
+        const jpeg = image.toDataURL('image/jpeg', framingMode === 'standard' ? 0.9 : 0.82);
         closeCamera();
         send(jpeg);
       } catch { failed(); }

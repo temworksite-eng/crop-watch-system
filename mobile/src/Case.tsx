@@ -1,8 +1,9 @@
 import { recoveryCheck } from '../../public/assets/fieldlens-recovery.js';
 import { StudyCenter, StudyReview } from './FieldStudy';
+import { FramingCase, FramingCenter, type FramingMemory } from './FieldFraming';
 import { RecoveryPlan, RecoveryQueue } from './field-recovery';
 import { Text } from './Typography';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -73,7 +74,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   const result = useResource(async signal => {
     if (!online) return;
     try {
-      const value = await api<{ incidents: Incident[]; pages: number; fieldlensStudy?: boolean; fieldlensRecovery?: boolean; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
+      const value = await api<{ incidents: Incident[]; pages: number; fieldlensStudy?: boolean; fieldlensFraming?: boolean; fieldlensRecovery?: boolean; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
         '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
@@ -87,6 +88,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
     {online && result.data?.fieldlensStudy && <StudyCenter key={'study:'+profile.id} owner={profile.id} farmer={profile.role==='farmer'}/>}
+    {online && result.data?.fieldlensFraming && <FramingCenter key={'framing:'+profile.id} owner={profile.id} open={open}/>}
     {online && result.data?.fieldlensRecovery && <RecoveryQueue key={profile.id} owner={profile.id} open={open} />}
     {online && result.data?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
     {online && result.data?.fieldlensInvestigations && profile.role!=='farmer' &&
@@ -199,6 +201,8 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const [check,setCheck]=useState<ReturnType<typeof recoveryCheck>>();
   const [visit,setVisit]=useState<Visit|null>();
   const [review,setReview]=useState<PhotoReview>();
+  // A transient connection change can remount the case contents. Never persist study shots.
+  const framingMemory=useMemo<FramingMemory>(()=>({}),[profile.id,id]);
   const editor = {id,owner:profile.id,editing,edit};
   useEffect(()=>{setCheck(undefined);setMatch(undefined);setVisit(undefined);setReview(undefined);},[profile.id,profile.role,id,online,refreshVersion,detail.loading]);
   useEffect(()=>{edit(null);},[id,profile.id,profile.role]);
@@ -247,6 +251,8 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
       <FieldLensReview key={profile.id + incident.id} data={data} profile={profile} online={online && !detail.loading}
         onMatch={data.fieldlens.investigations?setMatch:undefined} onReview={data.fieldlens.investigations?setReview:undefined} />}
     {data.fieldlens?.study && !detail.loading && <StudyReview key={'study:'+profile.id+id} owner={profile.id} id={id}/>}
+    {data.fieldlens?.framing && incident.id===id && !detail.loading &&
+      <FramingCase key={'framing:'+profile.id+id} owner={profile.id} id={id} memory={framingMemory}/>}
     <CaseFields data={data} profile={profile} online={online} />
     {(assignment || data.people.length > 0) && <Card title="People on this case">
       {!!assignment && <Text style={s.text}>{t('Assigned to {technician} by {administrator}.', { technician: assignment.technician_name, administrator: assignment.administrator_name })}</Text>}

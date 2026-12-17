@@ -1,4 +1,5 @@
 import { mountStudyReview } from './fieldlens-study-web.js';
+import { mountFramingCase } from './fieldlens-framing-web.js';
 import { mountRecovery } from './fieldlens-recovery-web.js';
 import { personLink, phoneLinks } from './profiles.js';
 import { newKey } from './ids.js';
@@ -124,6 +125,7 @@ export async function renderCase(main, profile, id) {
           </section>
           ${farmer && data.fieldlens?.comparison ? '<div id="case-comparison-permission"></div>' : ''}
           ${!farmer && data.fieldlens?.enabled ? '<div id="case-fieldlens"></div>' : ''}
+          ${data.fieldlens?.framing ? '<div id="case-framing"></div>' : ''}
           <div id="case-field-tools"></div>
           ${farmer ? '' : `<section class="panel padded">
             <div class="heading-with-icon"><span class="panel-icon">${icon('lock')}</span><div><h2>Internal assessments</h2><p class="hint">Visible to authorized staff on this case.</p></div></div>
@@ -154,6 +156,8 @@ export async function renderCase(main, profile, id) {
     const investigationRoot = main.querySelector('#case-investigation');
     const studyRoot = main.querySelector('#case-study');
     if (studyRoot) mountStudyReview(studyRoot,incident.id);
+    const framingRoot = main.querySelector('#case-framing');
+    if (framingRoot) mountFramingCase(framingRoot,incident.id);
     const planRoot = main.querySelector('#case-recovery');
     const plan = planRoot && mountRecovery(planRoot, data, profile);
     const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id, plan?.recorded);

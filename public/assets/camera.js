@@ -1,7 +1,7 @@
 import { tr } from './i18n.js';
 import { checkPhoto } from './fieldlens-report.js';
 
-export function mountCamera(button, add, fallback) {
+export function mountCamera(button, add, fallback, framing = null) {
   let dismiss;
   button.addEventListener('click', async () => {
     const dialog = document.createElement('dialog');
@@ -42,7 +42,17 @@ export function mountCamera(button, add, fallback) {
     const status = dialog.querySelector('[data-camera-status]');
     const guide = dialog.querySelector('[data-guide]');
     const tracking = dialog.querySelector('[data-tracking]');
-    let stopGuide, revision = 0;
+    let stopGuide, revision = 0, started, elapsed;
+    if (framing) {
+      dialog.setAttribute('aria-label',framing.title);
+      dialog.querySelector('h2').textContent = framing.title;
+      dialog.querySelector('p').textContent = framing.hint;
+      dialog.querySelector('.field').hidden = true;
+      dialog.querySelector('[data-gallery]').hidden = true;
+      guide.hidden = !framing.guided;
+      guide.open = framing.guided;
+      for (const el of guide.querySelectorAll('summary,a,p:not([data-tracking])')) el.hidden = true;
+    }
     function clearGuide() {
       revision++;
       stopGuide?.();
@@ -51,7 +61,7 @@ export function mountCamera(button, add, fallback) {
     }
     async function updateGuide() {
       clearGuide();
-      if (!guide.open || viewport.hidden || closed) return;
+      if ((framing ? !framing.guided : !guide.open) || viewport.hidden || closed) return;
       const current = revision;
       const messages = { aligned: 'Marker aligned.', searching: 'Fit one marker and the grid in view.',
         unavailable: 'Guide unavailable. You can still take a photo.' };
@@ -102,7 +112,9 @@ export function mountCamera(button, add, fallback) {
     capture.onclick = () => {
       if (!video.videoWidth || photoFile) return;
       capture.disabled = true;
-      const width = Math.min(2048, video.videoWidth), height = Math.round(width * video.videoHeight / video.videoWidth);
+      elapsed = performance.now() - started;
+      const scale = framing ? Math.min(1,960/Math.max(video.videoWidth,video.videoHeight)) : Math.min(1,2048/video.videoWidth);
+      const width = Math.round(video.videoWidth*scale), height = Math.round(video.videoHeight*scale);
       const output = document.createElement('canvas'); output.width = width; output.height = height;
       output.getContext('2d').drawImage(video, 0, 0, width, height);
       output.toBlob(blob => {
@@ -114,22 +126,34 @@ export function mountCamera(button, add, fallback) {
         capture.hidden = true; keep.hidden = false; retake.hidden = false;
         say(checkPhoto(output) || tr('Check the photo for clear symptoms.'));
         keep.focus();
-      }, 'image/jpeg', 0.91);
+      }, 'image/jpeg', framing ? 0.82 : 0.91);
     };
     keep.onclick = () => {
       if (!photoFile) return;
+      if (framing) {
+        keep.disabled = retake.disabled = true;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (closed) return;
+          framing.save(reader.result.split(',')[1],elapsed);
+          close();
+        };
+        reader.onerror = () => { say(framing.error); keep.disabled = retake.disabled = false; };
+        reader.readAsDataURL(photoFile);
+        return;
+      }
       const problem = add([photoFile]);
       if (problem) { say(tr(problem)); return; }
       close();
     };
     retake.onclick = () => {
       clearPhoto(); photo.hidden = true; viewport.hidden = false; keep.hidden = true; retake.hidden = true;
-      guide.hidden = false;
+      guide.hidden = Boolean(framing && !framing.guided);
       capture.hidden = false; capture.disabled = false; void video.play().then(updateGuide).catch(close); capture.focus();
     };
     dialog.showModal();
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      say(tr('This browser cannot open a camera here. Choose a photo from your gallery.')); return;
+      say(framing?.error || tr('This browser cannot open a camera here. Choose a photo from your gallery.')); return;
     }
     async function start() {
       stop();
@@ -142,12 +166,13 @@ export function mountCamera(button, add, fallback) {
         stream = granted; video.srcObject = granted;
         await video.play();
         if (closed) return;
+        started = performance.now();
         viewport.hidden = false; capture.disabled = false;
         void updateGuide();
         say(tr('Ready to take a photo.'));
       } catch {
         stop();
-        if (!closed) { retry.hidden = false; say(tr('Allow camera access in browser settings or choose a photo from your gallery.')); }
+        if (!closed) { retry.hidden = false; say(framing?.error || tr('Allow camera access in browser settings or choose a photo from your gallery.')); }
       }
     }
     retry.onclick = () => { void start(); };
