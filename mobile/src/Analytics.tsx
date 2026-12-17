@@ -1,4 +1,5 @@
 import { FieldContext } from './FieldContext';
+import { FieldReplay, type ReplayPeriod } from './FieldReplay';
 import { Text } from './Typography';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -19,6 +20,7 @@ type Pattern = {
 type AnalyticsResult = {
   fieldlensAdvisories?: boolean;
   fieldlensPatterns?: Pattern[] | null;
+  fieldlensReplay?: ReplayPeriod;
   counts: { total: number; waiting: number; verified_cases: number; has_area: number; has_symptoms: number; has_observed_date: number };
   timing: { first_count: number; first_average: number | null; first_median: number | null;
     resolution_count: number; resolution_average: number | null; resolution_median: number | null };
@@ -153,6 +155,8 @@ export function Analytics({ owner, online, admin, openCase, openAdvisories }: An
     {online && result.loading && <Skeleton label="Loading report analytics…" variant="tiles" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {record && <>
+      {online && admin && record.fieldlensReplay && !result.loading &&
+        <FieldReplay key={owner+record.fieldlensReplay.through} owner={owner} period={record.fieldlensReplay} refresh={result.refresh}/>}
       {online && admin && record.fieldlensPatterns !== undefined &&
         <Comparisons key={owner} owner={owner} openCase={openCase} groups={record.fieldlensPatterns}
           advisories={record.fieldlensAdvisories} refresh={result.refresh} />}

@@ -1286,3 +1286,144 @@ test('Phase 14 isolates consent, validates actual frames and maps masked reviews
   await q('delete from auth.sessions where id=$1',[farm.session]);
   await request('farm',path,null,403);
 });
+
+test('Phase 15 privately replays authorized months and deduplicates both reports and later field checks',async t=>{
+  const {fieldRoutes,analyticsCsv}=await import('../src/routes/field-tools.js');
+  const {replayWindow,replayRequest,replayPath}=await import('../public/assets/fieldlens-replay.js');
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const admin=await identity('administrator','Replay admin'),tech=await identity('technician','Replay technician');
+  const farmers=[];
+  for(let n=0;n<12;n++) farmers.push(await identity('farmer','Participant '+n));
+  const users={admin:{...admin,role:'administrator'},tech:{...tech,role:'technician'},farmer:{...farmers[0],role:'farmer'}};
+  async function review(index, months, sign='spots', crop='Rice', status='Under Investigation') {
+    const id=randomUUID(), photo=randomUUID(), owner=farmers[index].id;
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Leaf marks on rice plants.',$4,$5,$6,'1630400000',$7,'Ampayon')`,
+      [id,owner,crop,status,randomUUID(),'a'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values($1,$2,$3)',[id,tech.id,admin.id]);
+    await q("insert into incident_photos(id,incident_id,object_path,content_type,size_bytes) values ($1,$2,$3,'image/webp',42)",
+      [photo,id,owner+'/'+photo+'.webp']);
+    await q(`insert into fieldlens_reviews(incident_id,reviewer_id,photo_id,sign,created_at)
+      values($1,$2,$3,$4,(date_trunc('month',now() at time zone 'Asia/Manila')-
+        make_interval(months=>$5)+make_interval(days=>$6)) at time zone 'Asia/Manila')`,[id,tech.id,photo,sign,months,7*(index%4)]);
+    return id;
+  }
+
+  const place='1630400000',window=replayWindow(),run=replayRequest(place,window.through);
+  const sql='select public.cw_fieldlens_replay($1,$2,$3,$4,$5,$6) as data';
+  const query=(actor,body=run)=>q(sql,[actor.id,actor.session,body.area,body.through,body.protocol,body.confirmed]);
+  const call=(actor,body)=>as('service_role',null,async()=>(await query(actor,body)).rows[0].data);
+  const receipt=async()=>(await q('select * from cropwatch_private.fieldlens_replay_runs')).rows;
+  for(const role of ['anon','authenticated']){
+    await as(role,admin,async()=>{
+      await assert.rejects(query(admin),{code:'42501'});
+      await assert.rejects(q('select * from cropwatch_private.fieldlens_replay_runs'),{code:'42501'});
+    });
+  }
+  for(const actor of [tech,farmers[0],{...admin,session:tech.session}])await assert.rejects(call(actor),{code:'42501'});
+  await assert.rejects(call(admin,{...run,confirmed:false}),{code:'42501'});
+  await assert.rejects(call(admin,{...run,through:'2000-01'}),{code:'CW409'});
+  assert.equal((await receipt()).length,0);
+  const ids=[];
+  for(let i=0;i<10;i++){
+    ids.push(await review(i,2,'spots',i%2?'Rice':'RICE'));
+    if(i<5){
+      await review(i,3);
+      await review(i,14);
+      await review(i+5,14,'wilt');
+      await review(i,1,'holes'); // Latest complete month is reserved for outcomes.
+      await review(i,0,'holes');
+      await review(i,2,'mixed');
+    }
+    if(i<4)await review(i,2,'holes');
+  }
+  const repeat=await review(0,2);
+  async function check(id,evidence='consistent',day=1,lag=1,sign='spots'){
+    await q(`insert into cropwatch_private.fieldlens_investigations
+      (incident_id,technician_id,assigned_at,observed_on,recorded_at,sign,extent,evidence,followup,notes)
+      select $1,$2,now()-interval '6 months',d::date,(d+make_interval(months=>1-$5)) at time zone 'Asia/Manila',
+        $6,'plant',$3,'monitor','PRIVATE NOTE' from
+        (select date_trunc('month',now() at time zone 'Asia/Manila')-interval '1 month'+make_interval(days=>$4) d) x`,
+      [id,tech.id,evidence,day,lag,sign]);
+  }
+  for(let i=0;i<4;i++)await check(ids[i],i<3?'consistent':'different');
+  await check(repeat,'different',2);
+  await check(ids[5],'unchecked');
+  await check(ids[6],'consistent',3,0); // Backfilled one month late.
+  await check(ids[7],'consistent',1,1,'mixed');
+  let rows=await call(admin);
+  const row=rows.find(x=>x.month===window.through);
+  assert.deepEqual(row,{month:window.through,sign:'spots',crop:'rice',current:10,previous:5,
+    annual:5,reporters:10,annualReporters:10,covered:true,verdict:'unknown'});
+  assert.equal(rows.length,2);
+  assert.equal(rows[1].previous,null);
+  assert.equal(rows[1].annual,null);
+  await check(ids[4],'different');
+  assert.equal((await call(admin))[0].verdict,'support');
+  await check(ids[8],'different');
+  assert.equal((await call(admin))[0].verdict,'split');
+  assert.deepEqual(await call(admin,{...run,area:'1600301000'}),[]);
+  const service={async rpc(name,args){
+    assert.equal(name,'cw_fieldlens_replay');
+    const {p_actor:id,p_session:session,p_area:area,p_through:through,p_protocol:protocol,p_confirmed:confirmed}=args;
+    try{return {data:await call({id,session},{area,through,protocol,confirmed})};}catch(error){return {error};}
+  }};
+  function auth(req,res,next){
+    const actor=users[req.get('who')];
+    if(!actor)return res.sendStatus(401);
+    req.actor=actor;
+    req.authSession={token:'x.'+Buffer.from(JSON.stringify({session_id:actor.session})).toString('base64url')+'.x'};
+    req.db={rpc:async name=>({data:name==='cw_case_analytics'?{days:90,counts:{},groups:[],timing:{},geography:[]}:[]})};
+    next();
+  }
+  const app=express();
+  app.use(express.json());
+  for(const base of ['/api/mobile','/api','/off']){
+    const config=readConfig({APP_ORIGIN:'http://localhost:3000',CROPWATCH_FIELDLENS_REVIEW:'1',
+      CROPWATCH_FIELDLENS_PATTERNS:'1',CROPWATCH_FIELDLENS_VISITS:'1',CROPWATCH_FIELDLENS_INVESTIGATIONS:'1',
+      CROPWATCH_FIELDLENS_REPLAY:base==='/off'?'0':'1'});
+    app.use(base,fieldRoutes(config,auth,{service}));
+  }
+  app.use((err,req,res,next)=>res.status(err.status||500).json({error:err.message}));
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  if(!server.listening)await new Promise(resolve=>server.once('listening',resolve));
+  async function request(who,body,status=200,base='/api'){
+    const res=await fetch('http://127.0.0.1:'+server.address().port+base+(body?replayPath:'/analytics'),{
+      headers:{who,'Content-Type':'application/json'},method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
+    const text=await res.text();
+    assert.equal(res.status,status,text.slice(0,120));
+    if(status===200){
+      assert.match(res.headers.get('cache-control'),/no-store/);
+      assert.doesNotMatch(text,/PRIVATE NOTE|Leaf marks on rice plants|[a-f0-9]{8}-[a-f0-9]{4}-/);
+      return JSON.parse(text);
+    }
+  }
+  const before=(await receipt()).length;
+  const summary=await request('admin');
+  assert.deepEqual(summary.fieldlensReplay,window);
+  assert.doesNotMatch(analyticsCsv(summary),/replay|seasonal/i);
+  assert.equal((await request('tech')).fieldlensReplay,undefined);
+  assert.equal((await request('admin',null,200,'/off')).fieldlensReplay,undefined);
+  await request('admin',run,404,'/off');
+  await request('guest',run,401);
+  await request('tech',run,403);
+  await request('farmer',run,403,'/api/mobile');
+  await request('admin',{...run,confirmed:'yes'},422);
+  await request('admin',{...run,area:'9999999999'},422);
+  await request('admin',{...run,through:'2020-10'},409);
+  assert.equal((await receipt()).length,before);
+  const web=await request('admin',{...run,p_actor:tech.id,notes:'PRIVATE NOTE'});
+  assert.deepEqual(await request('admin',run,200,'/api/mobile'),web);
+  assert.equal(web.paired,1);
+  assert.deepEqual(web.monthly,{flags:1,checked:0,supported:0,missed:0});
+  assert.equal(web.rows[0].seasonal,true);
+  assert.equal(web.rows[0].verdict,'split');
+  assert.equal((await receipt()).length,before+2);
+  assert.equal((await receipt())[0].administrator,admin.id);
+  assert.equal((await q('select count(*) from cropwatch_private.fieldlens_plans')).rows[0].count,0);
+  await q('delete from auth.sessions where id=$1',[admin.session]);
+  await request('admin',run,403);
+});

@@ -1,4 +1,6 @@
 import { registerKnowledge } from './knowledge.js';
+import { registerReplay } from './fieldlens-replay.js';
+import { replayWindow } from '../../public/assets/fieldlens-replay.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { dataOf, HttpError, mutationData } from '../errors.js';
@@ -42,6 +44,8 @@ export function analyticsCsv(result) {
 export function fieldRoutes(config, requireSession, clients) {
   const router = Router();
   const writeLimit = fieldLimit();
+  const replay=config.fieldLensReplay && config.fieldLensPatterns && config.fieldLensInvestigations && config.fieldLensReview;
+  if (replay) registerReplay(router,requireSession,clients?.service);
 
   if (config.fieldLensKnowledge) registerKnowledge(router, requireSession, clients?.service, writeLimit, fieldLimit());
   if (config.fieldLensComparison) registerComparison(router, requireSession, clients?.service, config.secretKey, writeLimit);
@@ -88,6 +92,7 @@ export function fieldRoutes(config, requireSession, clients) {
       result.fieldlens = await reviewSummary(req.db).catch(() => null);
       if (config.fieldLensPatterns) result.fieldlensPatterns = await readPatterns(req.db).catch(() => null);
       if (config.fieldLensAdvisories) result.fieldlensAdvisories = true;
+      if (replay) result.fieldlensReplay = replayWindow();
     }
     // Older installed apps still read historical metrics. Current screens and exports omit them.
     result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));

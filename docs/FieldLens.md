@@ -1,5 +1,45 @@
 # FieldLens
 
+## Phase 15 · Private pattern replay
+
+CropWatch 2.1.25 and Android Build 40 add **FieldLens · Private pattern replay**. The last step in the original eight-week pilot asks whether changes in local reporting are useful for staff review. It compares the existing Phase 3 monthly rule with a simple seasonal baseline using Phase 2 reviews and subsequent Phase 9 field checks. This is an administrator-only retrospective evaluation on web and Android. It never schedules visits, creates advisories, sends alerts, changes reports or trains a production model.
+
+### Try it
+
+1. Sign in online as an administrator and open **Report analytics → FieldLens · Private pattern replay**. Start with **Try fictional data**. This example runs on the device without requesting report history or recording permission. The four invented groups illustrate a disagreement between the rules, a coverage gap and a matching field check. Their percentages are examples only.
+2. For an authorized pilot, first verify office permission for the area, dates and use of historical records. Select a city or municipality, choose **Review permission**, check the full record period and choose **Confirm and run replay**. Confirmation is an administrator attestation. The app cannot independently establish permission. A new run needs a fresh confirmation, including after a failed request.
+3. Open **Crop and planting period** to focus on one crop and an inclusive range of review months based on the office calendar. Filters work locally on the released groups. They leave each group's earlier comparison months and following checks fixed. They do not infer planting dates. Use **Reset filters** for the complete replay.
+4. **Inspect a group** to compare the count, seasonal share and following month's evidence. A dash means missing or suppressed history. A month with no eligible reviews gives no estimate. **Clear results** or close the panel when finished. Changing the overall analytics period reloads the page's data and clears the replay. Replay windows are independent of the standard 30, 90 and 365 day analytics filters.
+
+Farmers keep the normal incident, consent and follow-up workflows. Assigned technicians continue their regular photo reviews and field investigations. Neither role has access to the replay. Phase 8 comparison permission and the separate Phase 13 and 14 research records are never used for this evaluation. Use existing office processes to decide whether further investigation is appropriate.
+
+### Protocol and limitations
+
+- Protocol `seasonal-v1` uses Philippine calendar months. It reserves the last complete month for field checks and evaluates the 12 complete months immediately before it. Twelve earlier months supply the baselines. For example, in December 2026 the replay evaluates November 2025 through October 2026, using records from November 2024 through November 2026. No partial month enters the evaluation.
+- One group is a review month, municipality, trimmed case-insensitive crop name and specific visible sign. Count a farmer once per group. Exclude rejected incidents, mixed reviews and unlocated cases. Current case status is used, so the replay cannot reconstruct changes since month-end. Each displayed sign count requires at least five distinct farmers. Missing or smaller comparison groups never become zeros.
+- **Monthly count** flags at least twice as many reviewed farmers with this sign as the preceding calendar month. **Seasonal share** compares the fraction of distinct reviewed farmers with this sign among all farmers with a conclusive review for that crop and area against the same month one year earlier. It flags at least twice the earlier fraction using unrounded values. A farmer with multiple signs counts once in the denominator. To limit coverage gaps, both seasonal months require at least one conclusive crop review in each of days 1–7, 8–14, 15–21 and 22–month end. This is a coverage check and cannot account for every missed visit, outreach campaign or shift in planting dates.
+- **Following month's field checks** uses the first eligible check per farmer on a linked incident. Observation and entry must both be in that following month. Unchecked photos, mixed findings and late backfills do not count. Five distinct farmers must have eligible checks. A strict majority with the same visible sign and consistent photo evidence provides support. A strict majority differing from the sign or photo evidence gives a different result. Ties and too few checks remain unscored.
+- Only groups eligible for **both** rules contribute to the comparison cards. Each rule shows its workload, the fraction supported among flags with a verdict, unscored flags and supported groups it left unflagged. A missing verdict cannot count as a negative result. Field visits are selective and agreement supports a visible sign only. These results cannot establish disease incidence, an outbreak, a causal effect or predictive accuracy. Compare monthly workload with staff capacity and examine missing coverage before considering any change to the live rules.
+
+### Privacy and activation
+
+Apply [the replay migration](../supabase/migrations/20261217025025_cropwatch_fieldlens_replay.sql) after Phase 14. Enable `CROPWATCH_FIELDLENS_REPLAY=1` only for the intended pilot. Existing review, patterns, visits and investigations flags must also be enabled. Deploy the matching server and clients. Disable the replay flag and restart to hide the panel and unregister the endpoint. Existing analytics and plans remain available.
+
+The ordinary analytics response for administrators supplies dates only. An explicit `POST /analytics/fieldlens/replay` under either `/api` or `/api/mobile` validates the administrator, active session, area, protocol, current window and permission. The service-only procedure returns aggregates without names, case IDs, notes or photos. Each successful query creates a private receipt with a run ID, administrator, area, through month, protocol and timestamp. Receipts remain until removed by the office or the associated profile is deleted. No results are stored in that table, client caches, normal exports or the web print summary.
+
+### Local checks
+
+Use the Playwright and React harnesses described below. Tests use synthetic records. No production enrollment or historical replay is needed.
+
+```sh
+node --test --test-concurrency=2 test/*.test.js
+python pilots/qa/fieldlens-replay-check.py
+node pilots/qa/fieldlens-mobile-check.cjs --replay
+cd mobile
+npm run check
+npm run bundle:android
+```
+
 ## Phase 14 · AR repeat-photo validation
 
 CropWatch 2.1.24 and Android Build 39 add **FieldLens · Repeat photos**. The study asks whether the Marker 23 grid helps a farmer photograph the same plant area twice. The pilot is optional, works for any crop with an active assignment, and has its own consent. It uses the Phase 1 camera and the existing case, session and assignment controls. Joining the rice question study, allowing photo comparison across cases and participating in this pilot are independent choices.

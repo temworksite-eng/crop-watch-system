@@ -2,6 +2,22 @@
 .field-measures { display: grid; gap: .65rem; margin: 1rem 0; padding: 0; list-style: none; }
 .field-measures li { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .7rem; justify-content: space-between; overflow-wrap: anywhere; }
 .field-measures meter { width: 100%; height: .78rem; }
+.lens-replay { margin-block: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.lens-replay summary { color: #164c36; font-weight: 800; cursor: pointer; }
+.lens-replay :is(.replay-content,.replay-score,.replay-detail) { display: grid; gap: .65rem; align-content: start; min-width: 0; }
+.lens-replay .replay-content { padding-top: 1rem; }
+.lens-replay :is(p,h3) { margin: 0; }
+.lens-replay details p { margin-top: .55rem; }
+.lens-replay :is(.button,select) { max-width: 100%; min-width: 0; }
+.lens-replay .button { justify-self: start; white-space: normal; height: auto; }
+.lens-replay .field { margin: .5rem 0; max-width: 42rem; min-width: 0; }
+.lens-replay .replay-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap: .85rem; }
+.lens-replay :is(.replay-score,.replay-detail) { padding: 1rem; border-radius: 14px; border: 1px solid #c4d9c9; gap: .42rem; }
+.lens-replay .replay-score { background: #eff6ee; }
+.lens-replay .replay-score strong { color: #175238; font-size: 1.2rem; }
+.lens-replay .replay-scope { color: #174e33; background: #e1efe2; padding: .65rem .85rem; border-radius: 10px; }
+.lens-replay meter { width: 100%; height: 1rem; accent-color: #235937; }
+@media print { #analytics-out .lens-replay { display: none !important; } }
 .field-form { display: grid; gap: 1rem; max-width: 38rem; margin-block: 1rem; }
 .field-form fieldset { display: grid; gap: .65rem; }
 .field-form button { justify-self: start; }
