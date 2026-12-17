@@ -1011,3 +1011,116 @@ test('FieldLens case alerts reach only opted-in Android and web sessions that st
     }
   }
 });
+
+test('Phase 13 links only consenting rice drafts across web and mobile, isolates reviews and erases research independently',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const farm=await identity('farmer','Study farmer'), peer=await identity('farmer','Another farmer');
+  const tech=await identity('technician','Assigned technician'), other=await identity('technician','Other technician');
+  const admin=await identity('administrator','Office');
+  const users={farm,peer,tech,other,admin};
+  farm.role=peer.role='farmer';
+  tech.role=other.role='technician';
+  admin.role='administrator';
+  const sql='select cw_fieldlens_study($1,$2,$3,$4) as value';
+  for(const role of ['anon','authenticated']){
+    await as(role,farm,async()=>{
+      await assert.rejects(q('select * from cropwatch_private.fieldlens_trials'),{code:'42501'});
+      await assert.rejects(q(sql,[farm.id,farm.session,null,{action:'mine'}]),{code:'42501'});
+    });
+  }
+  const service={async rpc(name,{p_actor,p_session,p_ref,a}){
+    assert.equal(name,'cw_fieldlens_study');
+    assert.doesNotMatch(JSON.stringify(a),/private text|farmer_id|actor_id/);
+    return as('service_role',null,async()=>{
+      try{return {data:(await q(sql,[p_actor,p_session,p_ref,a])).rows[0].value};}
+      catch(error){return {error};}
+    });
+  }};
+  function auth(req,res,next){
+    const actor=users[req.get('who')];
+    if(!actor) return res.sendStatus(401);
+    req.actor=actor;
+    req.authSession={token:'x.'+Buffer.from(JSON.stringify({session_id:actor.session})).toString('base64url')+'.x'};
+    next();
+  }
+  const app=express();
+  app.use(express.json());
+  for(const base of ['/api/mobile','/api','/off'])
+    app.use(base,incidentRoutes({service},auth,null,true,true,true,true,true,true,true,base!=='/off'));
+  app.use((err,req,res,next)=>res.status(err.status||500).json({error:err.message}));
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  if(!server.listening) await new Promise(resolve=>server.once('listening',resolve));
+  const root='/fieldlens/study',key=randomUUID(),draft=root+'/drafts/'+key,mobile='/api/mobile';
+  async function request(who,path=root,body=null,status=200,base='/api'){
+    const response=await fetch('http://127.0.0.1:'+server.address().port+base+path,{
+      method:body?'PUT':'GET',headers:{who,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,
+    });
+    const text=await response.text();
+    assert.equal(response.status,status,text.slice(0,240));
+    if(status===200)assert.equal(response.headers.get('cache-control'),'private, no-store');
+    return status===200?JSON.parse(text):null;
+  }
+  await request('farm',draft,null,404,'/off');
+  await request('guest',draft,null,401);
+  await request('tech',root,null,403);
+  await request('admin',draft,null,403);
+  assert.deepEqual(await request('farm',draft),{});
+  assert.equal((await request('farm')).count,0);
+  const join={action:'join',lang:'ceb',protocol:'rice-v1'};
+  await request('farm',draft,{...join,lang:'bad'},422);
+  const first=await request('farm',draft,{...join,farmer_id:peer.id,arm:'fixed',note:'private text'});
+  assert.equal(first.question,null);
+  assert.deepEqual(await request('farm',draft,join,200,mobile),first);
+  assert.deepEqual(await request('peer',draft),{});
+  const show={action:'show',trial:first.trial,lang:'ceb',detail:'short',topic:'holes'};
+  await request('peer',draft,show,409);
+  await request('farm',draft,{...show,detail:'private text'},422);
+  const result=await request('farm',draft,show,200,mobile);
+  assert.ok(['holes','other'].includes(result.question));
+  assert.deepEqual(await request('farm',draft,{...show,topic:'spots'}),result);
+  const second=root+'/drafts/'+randomUUID();
+  const next=await request('farm',second,join);
+  assert.equal((await request('farm',second,{...show,trial:next.trial})).question,result.question);
+  assert.equal((await request('farm')).count,2);
+  await request('farm',second,{action:'leave',trial:next.trial});
+  await request('farm',second,{...show,trial:next.trial},409);
+
+  const id=randomUUID(),path='/incidents/'+id+'/study';
+  await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+    submission_hash,municipality_code,barangay_code,barangay_name)
+    values($1,$2,'Rice',current_date,'Possible disease','Holes along the edges.','Under Investigation',$3,$4,'1630400000',$5,'Ampayon')`,
+    [id,farm.id,key,'a'.repeat(64),area]);
+  await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,tech.id,admin.id]);
+  await request('farm',draft,join,409);
+  await request('other',path,null,403);
+  await request('admin',path,null,403);
+  await request('farm',path,null,403);
+  const review=await request('tech',path);
+  assert.equal(review.trial,first.trial);
+  assert.deepEqual(Object.keys(review).sort(),['assignment','trial']);
+  const decision={...review,action:'review',best:'none',outcome:'mandatory'};
+  await request('tech',path,{...decision,best:'constructor'},422);
+  await request('tech',path,{...decision,assignment:'2024-01-01'},409);
+  await q('update assignments set technician_id=$2,assigned_at=clock_timestamp() where incident_id=$1',[id,other.id]);
+  await request('tech',path,decision,403);
+  await request('other',path,decision,409);
+  const current={...decision,...await request('other',path)};
+  assert.deepEqual(await request('other',path,current,200,mobile),{done:true});
+  await request('other',path,current,409);
+  assert.deepEqual(await request('other',path),{done:true});
+  assert.deepEqual(await request('admin'),{groups:[],evaluation:null});
+  const samples=(await service.rpc('cw_fieldlens_study',{p_actor:admin.id,p_session:admin.session,p_ref:null,a:{action:'summary'}})).data;
+  assert.equal(samples.length,1);
+  assert.equal(samples[0].outcome,'mandatory');
+  assert.equal(samples[0].topic,'holes');
+  assert.equal(samples[0].best,'none');
+  assert.doesNotMatch(JSON.stringify(samples),/Holes along|[a-f0-9]{8}-/);
+  assert.equal((await request('farm',root,{action:'withdraw'},200,mobile)).count,0);
+  assert.deepEqual(await request('other',path),{});
+  await request('other',path,current,409);
+  assert.equal((await q('select status from incidents where id=$1',[id])).rows[0].status,'Under Investigation');
+  await q('delete from auth.sessions where id=$1',[farm.session]);
+  await request('farm',root,null,403);
+});

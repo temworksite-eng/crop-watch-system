@@ -91,7 +91,9 @@ modules['./FieldContext']=screen('FieldContext');
 modules['./FieldFollowups']=screen('FieldFollowups');
 const {FieldAdvisories}=screen('FieldAdvisories');
 const {Analytics}=screen('Analytics');
+modules['../../public/assets/fieldlens-study.js']=require('../../public/assets/fieldlens-study.js');
 modules['./FieldLens']=screen('FieldLens');
+modules['./FieldStudy']=screen('FieldStudy');
 const {FieldLens,FieldGuide}=modules['./FieldLens'];
 const {Report}=screen('Report');
 modules['./FieldComparison']=screen('FieldComparison');
@@ -105,6 +107,69 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--study'){
+    const {StudyReport,StudyCenter,StudyReview}=modules['./FieldStudy'];
+    const mount=async(Component,props)=>act(async()=>{instance=Test.create(React.createElement(Component,props));});
+    const {studyCopy}=modules['../../public/assets/fieldlens-study.js'];
+    const c=studyCopy('en');
+    const rows=[], trial='one';
+    let description='',saved,withdrawn=false;
+    modules['./api'].api=async(owner,path,{body,method})=>{
+      rows.push({owner,path,body});
+      if(path==='/fieldlens/study/drafts/draft'){
+        if(method==='GET') return {};
+        if(body.action==='join') return {trial};
+        assert.deepEqual(body,{action:'show',lang:'en',trial,topic:'spots',detail:'short'});
+        return {trial,question:'other'};
+      }
+      if(path==='/fieldlens/study'){
+        if(owner==='administrator') return {groups:[],evaluation:null};
+        if(body?.action==='withdraw')withdrawn=true;
+        return {count:withdrawn?0:1};
+      }
+      assert.equal(owner,'tech');
+      assert.equal(path,'/incidents/report/study');
+      if(!body) return {trial,assignment:'a'};
+      saved=body;
+      return {done:true};
+    };
+    const props={owner:'farmer',id:'draft',crop:'Rice',description,change:text=>{description=text;}};
+    await mount(StudyReport,props);
+    assert.ok(!button(c.join));
+    await press(c.about);
+    await press(c.join);
+    assert.equal(button(c.show).disabled,true);
+    await act(async()=>{instance.update(React.createElement(StudyReport,{...props,description:'Small brown spots on rice leaves'}));});
+    await press(c.show);
+    const answer=find('field','Which part of the plant looks different?');
+    assert.ok(answer);
+    await act(()=>answer.onChangeText('Top leaves.'));
+    await press('Add to observation');
+    assert.match(description,/Top leaves/);
+    assert.doesNotMatch(JSON.stringify(rows),/Top leaves|brown spots/);
+    await unmount();
+    await mount(StudyReview,{owner:'tech',id:'report'});
+    assert.equal(button(c.save).disabled,true);
+    await select(c.result,'missing');
+    await select(c.best,'spots');
+    await press(c.save);
+    assert.deepEqual(saved,{action:'review',trial,assignment:'a',best:'spots',outcome:'missing'});
+    assert.ok(!button(c.save));
+    await unmount();
+    await mount(StudyCenter,{owner:'administrator',farmer:false});
+    await press(c.title);
+    assert.ok(JSON.stringify(instance.toJSON()).includes(c.pending));
+    await unmount();
+    await mount(StudyCenter,{owner:'farmer',farmer:true});
+    await press(c.title);
+    await press(c.erase);
+    assert.equal(withdrawn,false);
+    await press(c.confirm);
+    assert.ok(withdrawn && !button(c.erase));
+    await unmount();
+    console.log('Android pilot consent, fixed question, private answer, review, reporting floor and withdrawal passed.');
+    return;
+  }
   if (process.argv[2]==='--recovery-local') {
     // Share the disposable recovery-fixture database with the browser pilot.
     const [port,id,step]=process.argv.slice(3);

@@ -578,7 +578,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
           try { const data = await loadDrafts(owner); draftsRef.current = data; setDrafts(data); setDraftsError(''); }
           catch (error) { setDraftsError(errorText(error)); } finally { setDraftsLoading(false); }
         }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => { draftReturn.current = { name: 'drafts' }; show({ name: 'draft', id }); }} syncedCount={syncedCount} />)}
-    {screen.name === 'draft' && draft && <Report key={draft.id} owner={owner} draft={draft} online={online} progress={progress}
+    {screen.name === 'draft' && draft && <Report study={profile.fieldlensStudy} key={draft.id} owner={owner} draft={draft} online={online} progress={progress}
       edit={changes => editDraft(draft.id, changes)} close={() => show(draftReturn.current)} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={(current, remote) => useRemote(current, remote, true)} />}

@@ -1,3 +1,4 @@
+import { mountStudyCenter } from './fieldlens-study-web.js';
 import { mountRecoveryQueue } from './fieldlens-recovery-web.js';
 import { mountGuide } from './support.js';
 import { mountInvestigationQueue } from './fieldlens-investigations-web.js';
@@ -177,6 +178,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
+    <div id="study-center" hidden></div>
     <div id="recovery-queue" hidden></div>
     <div id="visit-schedule" hidden></div>
     ${farmer?'':'<div id="investigation-queue" hidden></div>'}
@@ -292,6 +294,11 @@ export function renderOverview(main, profile, reportsOnly = false) {
       if (queue && result.fieldlensInvestigations) {
         queue.hidden=false;
         mountInvestigationQueue(queue);
+      }
+      if (result.fieldlensStudy) {
+        const study=main.querySelector('#study-center');
+        study.hidden=false;
+        mountStudyCenter(study,farmer);
       }
       const recovery = main.querySelector('#recovery-queue');
       if (recovery && result.fieldlensRecovery) {

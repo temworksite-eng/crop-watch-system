@@ -1,3 +1,5 @@
+import { studyPrompt } from './fieldlens-study.js';
+import { mountDraftStudy } from './fieldlens-study-web.js';
 import { referenceOnline } from './guide-search.js';
 import { getLanguage, tr } from './i18n.js';
 import { resources } from './resource-catalog.js';
@@ -20,7 +22,7 @@ export function fieldGuide(slug) {
   </details>`;
 }
 
-export function mountFieldLens(form) {
+export function mountFieldLens(form,studyKey=null) {
   const note = form.elements.description;
   const box = form.querySelector('[data-fieldlens]');
   const prompt = box.querySelector('strong');
@@ -35,7 +37,7 @@ export function mountFieldLens(form) {
   }
   form.elements.crop.addEventListener('input', refreshGuide);
   function refresh() {
-    const next = suggestQuestion(note.value, getLanguage());
+    const next = study ? studyPrompt(study.get(),note.value,getLanguage()) : suggestQuestion(note.value, getLanguage());
     if (next !== question) answer.value = '';
     question = next;
     refreshGuide();
@@ -67,9 +69,11 @@ export function mountFieldLens(form) {
     note.focus();
     note.setSelectionRange(next.length, next.length);
   };
+  const study=studyKey ? mountDraftStudy(form,studyKey,refresh) : null;
   window.addEventListener('cropwatch:language', refresh);
   refresh();
   return () => {
+    study?.dispose();
     form.elements.crop.removeEventListener('input', refreshGuide);
     window.removeEventListener('cropwatch:language', refresh);
   };

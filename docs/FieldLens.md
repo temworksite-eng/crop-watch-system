@@ -1,5 +1,53 @@
 # FieldLens
 
+## Phase 13 · Human-in-the-loop machine learning and research validation
+
+CropWatch 2.1.23 and Android Build 38 add the **FieldLens · Rice question study**. It is an optional, separately consented experiment on the existing web and Android workflows. It asks whether one model-selected question reduces the proportion of reports requiring another contact for missing evidence. The test model never selects a live question, publishes guidance, changes a case, grants access or sends notifications.
+
+### Try the three roles
+
+1. **Farmer**. Start a new online report for Rice, Palay or Humay. In the observation step, before typing or dictating, open **Optional · How the study works** and read the invitation. Continue normally to skip it. To participate in this report, choose **I agree · Join for this report**, type at least ten characters and choose **Show my question**. The question and answer remain optional. **Add to observation** uses the Phase 1 editable text flow. Skipping the study leaves Phase 1 available.
+2. **Farmer control**. Remove an entry while the draft is open or open **My reports → FieldLens · Rice question study** and confirm erasure of all study entries including unfinished drafts and their linked ratings. This leaves ordinary drafts, reports, photos, submitted answers and Phase 8 permissions intact. Discarding a draft alone leaves an unfinished study start for completion measurement. A network failure may hide a successful write. Refresh to confirm the outcome.
+3. **Assigned agricultural technician**. Open the submitted rice report under **Assignments**. At first review, consider the original evidence before any replies. Record sufficient evidence, another contact required for missing evidence or a mandatory inspection only. For the second choice, identify the best question for the original note or choose **No further question**. Save once. Use ordinary case actions for requests, visits and assessments. The study records a judgment about the need for contact, not verified delivery of a message.
+4. **Administrator**. Open **Case records** on Android or **Review Reports** on the web and expand the study. Refresh after new reviews. Results are pooled across eligible locations. The study has no municipality filter. For a one-office pilot, invite only the agreed cohort in an isolated pilot environment.
+
+### Protocol and interpretation
+
+- Protocol `rice-v1` randomizes each farmer to a fixed general question or the existing Phase 1 selector. It reuses the same group across consenting drafts while at least one entry remains. Each draft needs its own consent. The question request freezes one topic, language and pre-answer length band (under 40, 40–99 or 100+ characters). A neutral fallback is valid. Technician responses omit group assignment, though the report can reveal the prompt.
+- A study entry links to its report by owner and existing submission key. Ordinary submission, retries and offline queues do not wait on a study write. A study question requires connectivity. After an offline restart the regular workflow is available. A skipped question or an offline continuation can lead to a difference between assignment and exposure. Interpret group results by assignment. A recorded question means the server issued it, not that the farmer read or answered it.
+- The private table stores account and draft identifiers, assignment to a group, protocol, timing, coded predictors, reviewer and choices. There is no second copy of free text, audio, location or media. Research uses neither the Phase 8 photo store nor an external AI provider. The service-only RPC validates the active session and role. Reassignment or withdrawal invalidates pending reviews. Ratings disappear on withdrawal. Historical aggregate results can change. No persistent weights or training export are created.
+- Live, descriptive counts include unfinished starts. Completion is submissions divided by starts. Median seconds run from online enrollment to receipt, including interruptions and offline waits. Allow equivalent follow-up time before comparing completion. The primary rate is missing-evidence contacts required divided by all reviewed reports. Required inspections have a separate category. Relative reduction is undefined when the standard group has zero missing-evidence reviews. A dash indicates no estimate. The original pilot targets are 20% relative reduction, at most 2 percentage points lower completion and at most 30 additional median seconds.
+- Both arms need at least five distinct farmers for starts, submissions and reviewed metrics separately. Language comparisons appear only when every represented language meets both review thresholds. Nondegenerate 95% intervals use farmer-clustered standard errors from at least 20 reviewed farmers per arm being estimated. These approximate intervals and minimums are not a power calculation. Agree on sample size, reporting rules, permissions, retention and stop conditions with the office before enrolling people.
+- The evaluation compares a fixed question, Phase 1 and an L2-regularized multinomial logistic regression against the technician’s preferred question, including the option to skip. Only the original topic, language and length band enter the model. The first rated question per farmer is retained in chronological order. The most recent fifth is held out by farmer. Live training drops ratings unavailable at the cutoff. At least 30 distinct farmers, 24 usable earlier examples and two different training labels are required. This exploratory agreement measure is separate from the primary outcome. A lower error in this replay does not authorize a change to farmer guidance.
+
+### Independent label check
+
+For a separate offline calibration, have two technicians independently review approved, de-identified, pre-answer examples. Give each a random numeric subject code and keep submissions from that farmer under the same code. The command accepts a local JSON array of coded records. Keep personal data, raw reports and the file itself out of Git. An example of the format follows.
+
+```json
+[{"order":1,"subject":102,"lang":"ceb","topic":"spots","detail":"short","first":"spots","second":"none","resolution":"spots"}]
+```
+
+Use a unique positive integer for chronological `order`, a positive integer for `subject`, `en`, `fil` or `ceb` for language, and `short`, `medium` or `long` for the pre-answer band. Topic is the original model suggestion, one of `spots`, `holes`, `yellow`, `wilt` and `other`. Reviewers can also select `none`. Leave resolution absent until differences are adjudicated. The tool reports independent agreement and withholds the model comparison if any disagreement remains. The live single-review pilot does not give another technician access to the case.
+
+### Activation and verification
+
+Apply [the study migration](../supabase/migrations/20261217012630_cropwatch_fieldlens_study.sql) after the existing migration history. Deploy matching server, web assets, worker and Android client. Enable `CROPWATCH_FIELDLENS_STUDY=1` and `CROPWATCH_FIELDLENS_REVIEW=1` in the pilot environment and restart. The new flag defaults to off. Other FieldLens flags stay independent. Refresh sessions to discover availability. Both clients share the authenticated study API under `/api` and `/api/mobile`. The settings and summary path is `/fieldlens/study`, draft participation uses `/fieldlens/study/drafts/:key`, and first review uses `/incidents/:id/study`.
+
+Run the following with development dependencies, Playwright, a Chromium executable and the React test harness described in Phase 3. The offline calibration command additionally needs a separately approved local file.
+
+```sh
+node --test --test-concurrency=2 test/*.test.js
+python pilots/qa/fieldlens-study-check.py
+node pilots/qa/fieldlens-mobile-check.cjs --study
+node scripts/validate-fieldlens-study.js /path/to/coded-examples.json
+cd mobile
+npm run check
+npm run bundle:android
+```
+
+On a physical phone, verify consent, language changes, reconnecting, account changes, cross-device review, withdrawal and ordinary non-pilot submissions. Keep existing staff oversight in all workflows. For rollback turn off the study flag and restart. This also disables self-service withdrawal, so arrange a separate office withdrawal path during downtime. Keep existing case history intact.
+
 ## Phase 12 · Recovery summary
 
 CropWatch 2.1.22 and Android Build 37 add **Recovery summary** to the Phase 11 plan. Open **My reports**, **Assignments** or **Case records**, choose a report and expand the summary. The same information is available in English, Filipino and Cebuano.

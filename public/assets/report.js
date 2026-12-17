@@ -175,6 +175,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
 
   let catalog;
   let legacyArea;
+  let studyEnabled = false;
   try {
     const [result, geography] = await Promise.all([
       offline || !navigator.onLine ? null : api('/api/barangays').catch(error => {
@@ -183,6 +184,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       }), loadCaraga(),
     ]);
     catalog = geography;
+    studyEnabled = Boolean(result?.fieldlensStudy);
     // Seed only a fresh form. A restored or queued draft always takes precedence.
     if (!draft && advisory && !offline && navigator.onLine) {
       const source = await api('/api/field-tools/advisories/'+encodeURIComponent(advisory), { redirectOnAuth:false }).catch(()=>null);
@@ -220,6 +222,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
           ${locationFields(legacyArea)}
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Observations and evidence</legend>
+          <div class="field fieldlens-note" data-study translate="no" aria-live="polite" hidden></div>
           ${textArea('description', 'maxlength="2000" minlength="10" required placeholder="Describe what you noticed in your crops or farm."')}
           <div class="field fieldlens-note" data-fieldlens hidden>
             <span>FieldLens · Optional question</span>
@@ -275,7 +278,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   startDate.max = endDate.max = today;
   startDate.value = today;
   for (const name of Object.keys(fields)) if (typeof draft.values[name] === 'string') form.elements[name].value = draft.values[name];
-  const disposeLens = mountFieldLens(form);
+  const disposeLens = mountFieldLens(form, studyEnabled ? draft.id : null);
   const updateEndMinimum = () => { endDate.min = startDate.value || startDate.min; };
   updateEndMinimum();
   startDate.addEventListener('input', updateEndMinimum);

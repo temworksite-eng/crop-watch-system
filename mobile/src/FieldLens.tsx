@@ -1,3 +1,4 @@
+import { studyPrompt } from '../../public/assets/fieldlens-study.js';
 import { referenceOnline } from '../../public/assets/guide-search.js';
 import { useContext, useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
@@ -8,9 +9,11 @@ import content from '../assets/content.json';
 import { origin } from './api';
 import { Button, colors, Field, Message, s } from './ui';
 
-export function FieldLens({ crop, description, change }: { crop: string; description: string; change: (text: string) => void }) {
+export function FieldLens({ crop, description, change, study }: {
+  crop: string; description: string; change: (text: string) => void; study?: {trial?:string;question?:string|null};
+}) {
   const language = useContext(CopyLanguage);
-  const question = useMemo(() => suggestQuestion(description, language), [description, language]);
+  const question = useMemo(() => study ? studyPrompt(study,description,language) : suggestQuestion(description, language), [description, language, study]);
   const slug = guideSlug(crop, question || reportedAnswer(description)?.question);
   return <>
     {question && <Answer key={question} question={question} description={description} change={change} />}

@@ -1,3 +1,4 @@
+import { mountStudyReview } from './fieldlens-study-web.js';
 import { mountRecovery } from './fieldlens-recovery-web.js';
 import { personLink, phoneLinks } from './profiles.js';
 import { newKey } from './ids.js';
@@ -134,6 +135,7 @@ export async function renderCase(main, profile, id) {
         <div class="detail-stack">
           ${assignment ? assignmentCard(assignment, people) : ''}
           ${!farmer && data.fieldlens?.investigations ? '<div id="case-investigation"></div>' : ''}
+          ${data.fieldlens?.study ? '<div id="case-study"></div>' : ''}
           ${data.fieldlens?.recovery ? '<div id="case-recovery"></div>' : ''}
           ${data.fieldlens?.visits ? '<div id="case-visit"></div>' : ''}
           <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
@@ -150,6 +152,8 @@ export async function renderCase(main, profile, id) {
     const consentRoot = main.querySelector('#case-comparison-permission');
     if (consentRoot) mountPermission(consentRoot, incident.id);
     const investigationRoot = main.querySelector('#case-investigation');
+    const studyRoot = main.querySelector('#case-study');
+    if (studyRoot) mountStudyReview(studyRoot,incident.id);
     const planRoot = main.querySelector('#case-recovery');
     const plan = planRoot && mountRecovery(planRoot, data, profile);
     const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id, plan?.recorded);

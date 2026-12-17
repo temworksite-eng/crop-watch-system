@@ -1,4 +1,5 @@
 import { recoveryCheck } from '../../public/assets/fieldlens-recovery.js';
+import { StudyCenter, StudyReview } from './FieldStudy';
 import { RecoveryPlan, RecoveryQueue } from './field-recovery';
 import { Text } from './Typography';
 import { useEffect, useRef, useState } from 'react';
@@ -72,7 +73,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   const result = useResource(async signal => {
     if (!online) return;
     try {
-      const value = await api<{ incidents: Incident[]; pages: number; fieldlensRecovery?: boolean; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
+      const value = await api<{ incidents: Incident[]; pages: number; fieldlensStudy?: boolean; fieldlensRecovery?: boolean; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
         '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
@@ -85,6 +86,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+    {online && result.data?.fieldlensStudy && <StudyCenter key={'study:'+profile.id} owner={profile.id} farmer={profile.role==='farmer'}/>}
     {online && result.data?.fieldlensRecovery && <RecoveryQueue key={profile.id} owner={profile.id} open={open} />}
     {online && result.data?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
     {online && result.data?.fieldlensInvestigations && profile.role!=='farmer' &&
@@ -244,6 +246,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     {data.fieldlens?.enabled && profile.role !== 'farmer' &&
       <FieldLensReview key={profile.id + incident.id} data={data} profile={profile} online={online && !detail.loading}
         onMatch={data.fieldlens.investigations?setMatch:undefined} onReview={data.fieldlens.investigations?setReview:undefined} />}
+    {data.fieldlens?.study && !detail.loading && <StudyReview key={'study:'+profile.id+id} owner={profile.id} id={id}/>}
     <CaseFields data={data} profile={profile} online={online} />
     {(assignment || data.people.length > 0) && <Card title="People on this case">
       {!!assignment && <Text style={s.text}>{t('Assigned to {technician} by {administrator}.', { technician: assignment.technician_name, administrator: assignment.administrator_name })}</Text>}

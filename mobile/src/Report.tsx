@@ -8,6 +8,8 @@ import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
 import { useDates, useCopy } from './copy';
 import { VoiceNote } from './VoiceNote';
 import { FieldLens } from './FieldLens';
+import { StudyReport } from './FieldStudy';
+import { rice } from '../../public/assets/fieldlens-study.js';
 import { Files } from './Files';
 import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, errorText, s } from './ui';
 
@@ -67,8 +69,8 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount }
   </Page>;
 }
 
-export function Report({ owner, draft, online, progress, edit, close, sync, queue, discard, findServer, useServer, openCase }: {
-  owner: string; draft: Draft; online: boolean; progress?: string;
+export function Report({ owner, study, draft, online, progress, edit, close, sync, queue, discard, findServer, useServer, openCase }: {
+  owner: string; study?: boolean; draft: Draft; online: boolean; progress?: string;
   edit: (changes: Partial<Pick<Draft, 'fields' | 'files'>>) => Promise<void>; close: () => void;
   sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
   discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
@@ -194,7 +196,9 @@ export function Report({ owner, draft, online, progress, edit, close, sync, queu
             <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
             <Message text={verificationNote} />
             <VoiceNote description={fields.description || ''} change={set('description')} />
-            <FieldLens crop={fields.crop || ''} description={fields.description || ''} change={set('description')} />
+            {study && online && rice(fields.crop || '')
+              ? <StudyReport owner={owner} id={draft.id} crop={fields.crop || ''} description={fields.description || ''} change={set('description')}/>
+              : <FieldLens crop={fields.crop || ''} description={fields.description || ''} change={set('description')} />}
             <FieldContext owner={owner} code={fields.municipality_code} online={online} />
           </>}
           {step === 1 && <>

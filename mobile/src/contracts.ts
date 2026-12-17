@@ -1,7 +1,7 @@
 import type { Language } from './copy';
 
 export type Role = 'farmer' | 'technician' | 'administrator';
-export type Profile = { id: string; full_name: string; role: Role; language?: Language; contactRequired?: boolean; avatar_updated_at?: string | null; fieldlensKnowledge?: boolean; fieldlensAdvisories?: boolean };
+export type Profile = { id: string; full_name: string; role: Role; language?: Language; contactRequired?: boolean; avatar_updated_at?: string | null; fieldlensStudy?: boolean; fieldlensKnowledge?: boolean; fieldlensAdvisories?: boolean };
 export type Account = {
   profile: Profile; email: string | null;
   preferences: { phone: string | null; language: 'en' | 'fil' | 'ceb'; case_updates: boolean };
@@ -24,7 +24,7 @@ export type PhotoReview = {
 };
 export type ReviewPhoto = { ref: string; reply: boolean; actionId?: string; created_at: string };
 export type Case = {
-  fieldlens?: { enabled: boolean; visits?: boolean; recovery?: boolean; investigations?: boolean; knowledge?: boolean; comparison?: boolean; unavailable?: boolean; review?: PhotoReview | null; views?: ReviewPhoto[];
+  fieldlens?: { enabled: boolean; visits?: boolean; study?: boolean; recovery?: boolean; investigations?: boolean; knowledge?: boolean; comparison?: boolean; unavailable?: boolean; review?: PhotoReview | null; views?: ReviewPhoto[];
     advisories?: {title:string;publishedAt:string;observation:keyof typeof import('../../public/assets/fieldlens-followups.js').observations}[] };
   incident: Incident; people: Person[]; reporter?: string; photos: { id: string }[];
   attachments: Attachment[]; actions: CaseAction[];

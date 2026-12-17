@@ -8,6 +8,7 @@ import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
 import { registerRecovery } from './fieldlens-recovery.js';
+import { registerStudy } from './fieldlens-study.js';
 import { registerInvestigations } from './fieldlens-investigations.js';
 import { registerVisits } from './fieldlens-visits.js';
 import { mediaIds } from './media.js';
@@ -65,7 +66,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -80,12 +81,13 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
   });
 
   if (fieldLensRecovery) registerRecovery(router, requireSession, clients.service, limitActions, notify);
+  if (fieldLensStudy && fieldLensReview) registerStudy(router, requireSession, clients.service, limitActions);
   if (fieldLensInvestigations) registerInvestigations(router, requireSession, clients.service, limitActions);
   if (fieldLensVisits) registerVisits(router, requireSession, limitActions, notify);
 
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {
     const barangays = dataOf(await req.db.from('barangays').select('id, name').eq('active', true).order('name'));
-    res.json({ barangays, submissionKey: randomUUID() });
+    res.json({ barangays, submissionKey: randomUUID(), ...(fieldLensStudy && fieldLensReview ? {fieldlensStudy:true} : {}) });
   });
 
   router.get('/technicians', requireSession, roleRequired('administrator'), async (req, res) => {
@@ -146,6 +148,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     const incidents = dataOf(result);
     res.json({ ...(fieldLensVisits ? {fieldlensVisits:true} : {}),
       ...(fieldLensRecovery ? {fieldlensRecovery:true} : {}),
+      ...(fieldLensStudy && fieldLensReview && req.actor.role!=='technician' ? {fieldlensStudy:true} : {}),
       ...(fieldLensInvestigations && req.actor.role!=='farmer' ? {fieldlensInvestigations:true} : {}),
       incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),
       page, pages: Math.max(1, Math.ceil(result.count / PAGE_SIZE)), total: result.count });
@@ -261,6 +264,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     if (fieldlens && fieldLensInvestigations && staff) fieldlens.investigations = true;
     if (fieldlens?.investigations && fieldLensKnowledge) fieldlens.knowledge = true;
     if (fieldlens && fieldLensRecovery) fieldlens.recovery = true;
+    if (fieldlens && fieldLensStudy && req.actor.role==='technician' && assignment?.technician_id===req.actor.id &&
+        /^(rice|palay|humay)$/i.test(incident.crop.trim())) fieldlens.study = true;
     if (fieldlens && fieldLensVisits) fieldlens.visits = true;
     if (fieldlens && fieldLensComparison && (!staff || (req.actor.role === 'technician'
         && assignment?.technician_id === req.actor.id
