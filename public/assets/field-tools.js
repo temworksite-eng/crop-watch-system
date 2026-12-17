@@ -3,6 +3,7 @@ import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice } fro
 import { tr } from './i18n.js';
 import { mountPatterns } from './fieldlens-analytics.js';
 import { mountReplay } from './fieldlens-replay-web.js';
+import { mountMatchStudy } from './fieldlens-match-web.js';
 import { signs } from './fieldlens-review.js';
 
 const number = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
@@ -43,9 +44,11 @@ export function renderAnalytics(main, profile) {
   const exportLink = main.querySelector('#analytics-export');
   const admin = profile.role === 'administrator';
   let version = 0;
-  let translatePatterns,replay;
+  let translatePatterns,replay,matchStudy;
   window.addEventListener('cropwatch:language', () => {translatePatterns?.();replay?.draw();});
   async function draw() {
+    matchStudy?.destroy();
+    matchStudy=undefined;
     replay?.destroy();
     replay=undefined;
     translatePatterns = undefined;
@@ -62,6 +65,7 @@ export function renderAnalytics(main, profile) {
       const patterns = admin ? data.fieldlensPatterns : undefined;
       output.innerHTML = `${patterns === undefined ? '' : '<section class="panel padded lens-patterns" data-patterns></section>'}
       ${admin && data.fieldlensReplay ? '<details data-replay class="panel padded lens-replay" translate="no"></details>' : ''}
+      ${admin && data.fieldlensMatchStudy ? '<details data-match-study></details>' : ''}
       <div data-area-panel></div>
       <div class="field-tool-grid">
         ${metricPanel('Submission summary', [
@@ -92,6 +96,7 @@ export function renderAnalytics(main, profile) {
         </section>` : ''}
       </div>`;
       if(admin && data.fieldlensReplay) replay=mountReplay(output.querySelector('[data-replay]'),data.fieldlensReplay,draw);
+      if(admin && data.fieldlensMatchStudy) matchStudy=mountMatchStudy(output.querySelector('[data-match-study]'),'administrator');
       const panel = output.querySelector('[data-area-panel]');
       const area = code => mountContext(panel, code, true);
       area(patterns?.[0]?.areaCode);

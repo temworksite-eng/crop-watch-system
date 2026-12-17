@@ -93,6 +93,8 @@ const {FieldAdvisories}=screen('FieldAdvisories');
 const replay=modules['../../public/assets/fieldlens-replay.js']=require('../../public/assets/fieldlens-replay.js');
 const replayText=modules['../../public/assets/fieldlens-replay-copy.js']=require('../../public/assets/fieldlens-replay-copy.js');
 modules['./FieldReplay']=screen('FieldReplay');
+const matches=modules['../../public/assets/fieldlens-match-study.js']=require('../../public/assets/fieldlens-match-study.js');
+modules['./MatchStudy']=screen('MatchStudy');
 const {Analytics}=screen('Analytics');
 modules['../../public/assets/fieldlens-study.js']=require('../../public/assets/fieldlens-study.js');
 modules['./FieldLens']=screen('FieldLens');
@@ -110,6 +112,77 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--matches'){
+    const c=matches.studyText('en'),calls=[],base='/incidents/sample';
+    const texts=()=>items('text').flatMap(x=>x.children).join(' ');
+    const panel=modules['./MatchStudy'].MatchStudy;
+    const open=async role=>{
+      await mount(panel,{role,owner:role,base});
+      await press(c.title);
+    };
+    let allowed=false,rated=false;
+    modules['./api'].api=async(owner,path,{method,body})=>{
+      calls.push({owner,path,method,body});
+      if(owner==='farmer'){
+        assert.equal(path,base+'/match-study');
+        if(method==='PUT'){
+          assert.equal(body.comparisonRevision,3);
+          allowed=body.allowed;
+        }
+        return {enabled:true,allowed,revision:allowed?1:0,comparisonRevision:3};
+      }
+      if(owner==='technician'){
+        if(method==='PUT'){
+          assert.equal(path,base+'/match-study/ratings');
+          assert.deepEqual(body,{key:'opaque',votes:['yes','unsure']});
+          rated=true;
+          throw Error('reply lost');
+        }
+        return rated?{state:'rated'}:{state:'ready',key:'opaque',cards:matches.practice('technician').cards};
+      }
+      assert.equal(path,'/analytics/fieldlens/match-study');
+      return {...matches.practice('administrator'),sample:false};
+    };
+    await open('farmer');
+    await press(c.join);
+    assert.ok(texts().includes(c.on));
+    await press(c.leave);
+    assert.ok(texts().includes(c.off));
+    await unmount();
+    await open('technician');
+    const before=calls.length;
+    await press(c.example);
+    assert.equal(button(c.practice).disabled,true);
+    await press(c.yes);
+    await act(()=>items('button').filter(b=>b.props.label===c.no)[1].props.onPress());
+    await press(c.practice);
+    assert.ok(texts().includes(c.practiced));
+    assert.equal(calls.length,before);
+    await press(c.start);
+    assert.ok(!texts().includes(c.ai) && !texts().includes('opaque'));
+    await press(c.yes);
+    assert.equal(button(c.submit).disabled,true);
+    await act(()=>items('button').filter(b=>b.props.label===c.unsure)[1].props.onPress());
+    await press(c.submit);
+    assert.ok(texts().includes(c.error));
+    await press(c.refresh);
+    assert.ok(texts().includes(c.rated));
+    await unmount();
+    const props={owner:'admin',admin:true,online:true,openCase:()=>{}};
+    record.fieldlensMatchStudy=true;
+    await mount(Analytics,props);
+    await press(c.title);await press(c.totals);
+    assert.ok(texts().includes('8 / 12 (66.7%)') && texts().includes('7 / 12 (58.3%)'));
+    await unmount();
+    for(const override of [{admin:false},{online:false},{}]){
+      if(!Object.keys(override).length)delete record.fieldlensMatchStudy;
+      await mount(Analytics,{...props,...override});
+      assert.equal(button(c.title),undefined);
+      await unmount();
+    }
+    console.log('Android match opt-in, withdrawal, masked suggestions, practice, retry and private analytics passed.');
+    return;
+  }
   if(process.argv[2]==='--replay'){
     const c=replayText.replayCopy('en'),period=replay.replayWindow(),area='1630400000';
     record.fieldlensReplay=period;

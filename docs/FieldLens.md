@@ -1,5 +1,43 @@
 # FieldLens
 
+## Phase 16 · Photo-match validation
+
+CropWatch 2.1.26 and Android Build 41 add **FieldLens · Photo-match study**. It asks which suggested field check an assigned technician finds useful. It compares the first Phase 8 result with an earlier review chosen by crop, recorded sign and recency. The study is optional and works online on web and Android. It never publishes an advisory, edits a review, trains a model, notifies a farmer or changes a case decision.
+
+### Try the study
+
+1. **Farmer** — Open a submitted report. Allow ordinary **FieldLens · Comparison permission** first. Open **Photo-match study** and read its separate invitation. Choose **I agree · Join for this report** to participate. Skipping the study leaves ordinary comparison available. Each report needs its own permission.
+2. **Farmer withdrawal** — Select **Leave study and erase linked ratings** in the same panel. This keeps the report, the ordinary comparison permission and ordinary feedback. Withdrawing ordinary comparison also ends study participation, including from older clients. Re-enabling ordinary comparison does not rejoin the study. A withdrawal on the current report or either selected earlier report removes the whole linked pair from the results.
+3. **Assigned technician** — Open an active assignment, review its actual evidence and record a specific visible sign in **Photo review**. Expand **Photo-match study**. Use **Try a fictional example** to practice without a rating request. Choose **Find blinded suggestions** for the live study. Do this before ordinary comparison to reduce the chance of recognizing an example. Read the sign, the type of evidence and the question for each suggestion. Rate each as **Useful**, **Not useful** or **Unsure** for your next field check. **Save final ratings** records both together. If the response is lost, use **Refresh study** to check the saved state. Only one submission per current report is accepted while that rating exists.
+4. **Administrator** — Open **Report analytics → FieldLens · Photo-match study**. Choose **Try a fictional example** or **View study results**. Results cover all participating dates independently of the surrounding reporting period. Each method shows the useful count and percentage over the same set of reports. The counts below show how often just one method helped, both helped or neither helped. Identical suggestions are a subset of the clear pairs. Close the panel to clear the display.
+
+### Eligibility and interpretation
+
+- Protocol `match-v1` reuses Phase 8's pool of up to ten recent eligible reviews for the same crop and assigned technician. Both farmer accounts must be active. The current report needs a Phase 2 review with a specific sign. Each candidate must have been reviewed and verified before the current report was created. We exclude the current farmer's other reports. The account is a proxy for a farm. Separate accounts might still refer to the same farm.
+- Both permissions must be active on every participating report before image processing. Both methods see the same eligible evidence. Missing or low-quality images prevent a paired comparison. We skip duplicate files, repeated candidate evidence and near-identical copies of the current photos. At least two distinct earlier reports must remain. No rating is requested if either method has no qualifying suggestion.
+- Phase 8 ranks by its existing MobileNetV3 image similarity and sign adjustment. The simple rule selects the most recently reviewed eligible report with the same visible sign. It does not rank by visual similarity. Both use the same Phase 2 recorded photos. Changes to the unsaved photo selector do not change the study.
+- A server key determines the display order for each current report. No method name, score, prior rating, earlier report ID, photo, location, notes or other farmer's name is sent to the rater. An identical **visible summary** receives one rating for both methods, even if different reports produced it. Technicians might infer a method from the sign or recognize an earlier review. The study measures the usefulness of the displayed suggestions, not the ability to diagnose disease from images.
+- A pair with any **Unsure** response is excluded from both percentages. Results stay hidden until reports from five distinct current farmers have clear ratings. The denominator counts reports, so a participant can contribute more than one. Ratings cover cases where both methods could suggest a check and a technician responded. They cannot establish performance on all reports, the proportion of reports matched, or clinical accuracy. Practice figures are fictional.
+
+### Activation and privacy
+
+Apply [the match study migration](../supabase/migrations/20261217032700_cropwatch_fieldlens_match_study.sql) after Phase 15. Enable `CROPWATCH_FIELDLENS_MATCH_STUDY=1` alongside `CROPWATCH_FIELDLENS_REVIEW=1` and `CROPWATCH_FIELDLENS_COMPARISON=1` for an approved pilot. Deploy the matching clients and server. The flag defaults to off. Disabling it and restarting hides the controls and routes. The withdrawal trigger remains active, so withdrawing ordinary permission still removes study ratings. Previous FieldLens features keep their existing flags.
+
+Both API prefixes use the same authenticated handlers. Under `/api` and `/api/mobile`, farmers read and update `/incidents/:id/match-study`, technicians POST there and PUT to its `/ratings` subpath, and administrators GET `/analytics/fieldlens/match-study`. Study data is excluded from normal exports and print summaries. The server checks session, role, current assignment, permissions and evidence again after inference and before saving. It authenticates the pair with a session-bound key. The two restricted tables store permission state and revisions, report links, paired votes, the shared-card flag, protocol and timestamps. They store no images, embeddings, similarity scores or observation text. The ordinary Phase 8 feedback and Phase 13–15 research records remain separate.
+
+### Local checks
+
+Use synthetic reports and the existing local QA setup. Tests include the actual Phase 8 model on bundled sample images. These tests verify behavior and privacy controls. They do not demonstrate an improvement in real field work.
+
+```sh
+node --test --test-concurrency=2 test/*.test.js
+python pilots/qa/fieldlens-match-check.py
+node pilots/qa/fieldlens-mobile-check.cjs --matches
+cd mobile
+npm run check
+npm run bundle:android
+```
+
 ## Phase 15 · Private pattern replay
 
 CropWatch 2.1.25 and Android Build 40 add **FieldLens · Private pattern replay**. The last step in the original eight-week pilot asks whether changes in local reporting are useful for staff review. It compares the existing Phase 3 monthly rule with a simple seasonal baseline using Phase 2 reviews and subsequent Phase 9 field checks. This is an administrator-only retrospective evaluation on web and Android. It never schedules visits, creates advisories, sends alerts, changes reports or trains a production model.

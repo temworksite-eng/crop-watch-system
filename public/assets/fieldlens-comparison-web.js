@@ -8,9 +8,10 @@ const label = text => safe(tr(text));
 const button = (action,text,style='outline') =>
   `<button type="button" class="button ${style}" data-compare="${action}">${label(text)}</button>`;
 
-export function mountPermission(root,id) {
+export function mountPermission(root,id,onChange) {
   const path='/api/incidents/'+encodeURIComponent(id)+'/comparison';
   async function load(body) {
+    if (body) onChange?.();
     root.querySelectorAll('button').forEach(b=>b.disabled=true);
     try {
       const permission=await api(path,body?{method:'PUT',body}:{});

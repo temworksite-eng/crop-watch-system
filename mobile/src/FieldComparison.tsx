@@ -14,9 +14,9 @@ type Match = {
   reason:'question'|'review'|null; pair:boolean; reply:boolean; useful:boolean|null;
 };
 type Results = { state:keyof typeof comparisonStates; partial?:boolean; matches:Match[] };
-type Props = {owner:string; base:string};
+type Props = {owner:string; base:string; onChange?:()=>void};
 
-export function ComparisonPermission({owner,base}:Props) {
+export function ComparisonPermission({owner,base,onChange}:Props) {
   const path=base+'/comparison';
   const resource=useResource(signal=>api<Permission>(owner,path,{signal}),[owner,path]);
   if (resource.loading) return <Busy />;
@@ -24,10 +24,10 @@ export function ComparisonPermission({owner,base}:Props) {
     <Message text={c.error} error />
     <Button label={c.refresh} tone="quiet" onPress={resource.refresh} />
   </Card>;
-  return <PermissionForm initial={resource.data} refresh={resource.refresh} owner={owner} base={base} />;
+  return <PermissionForm initial={resource.data} refresh={resource.refresh} owner={owner} base={base} onChange={onChange} />;
 }
 
-function PermissionForm({owner,base,initial,refresh}:Props & {initial:Permission;refresh:()=>void}) {
+function PermissionForm({owner,base,initial,refresh,onChange}:Props & {initial:Permission;refresh:()=>void}) {
   const t=useCopy();
   const [permission,setPermission]=useState(initial);
   const [busy,setBusy]=useState(false);
@@ -35,6 +35,7 @@ function PermissionForm({owner,base,initial,refresh}:Props & {initial:Permission
   const {allowed,revision}=permission;
   async function save() {
     if (busy || error) return;
+    onChange?.();
     setBusy(true);
     try {
       setPermission(await api<Permission>(owner,base+'/comparison',{method:'PUT',body:{allowed:!allowed,revision}}));

@@ -56,7 +56,7 @@ async function readImage(storage, photo, signal) {
 }
 
 // Limit concurrent storage reads and keep decoded evidence out of persistent caches.
-export async function comparePhotos(pool, storage, signal) {
+export async function comparePhotos(pool, storage, signal, study=false) {
   const images = new Map();
   async function batch(photos) {
     const queue = photos.slice();
@@ -78,6 +78,28 @@ export async function comparePhotos(pool, storage, signal) {
   await batch(candidates);
   if (candidates.every(p=>!images.get(p.ref))) throw unavailable();
   const partial = [...pool.photos,...candidates].some(p=>!images.get(p.ref)?.vector);
+  if (study) {
+    if (partial) return {state:'incomplete'};
+    return rankStudy(pool,images);
+  }
   const matches = rankCases(pool,images);
   return {state:matches.length?'results':'weak',partial,matches};
+}
+
+// Keep the review-time ordering for the baseline. Both arms must see the
+// same distinct evidence. Never let a re-upload of a source act as a match.
+export function rankStudy(pool,images) {
+  const sources=pool.photos.map(p=>images.get(p.ref));
+  const seen=new Set(sources.map(p=>p.digest));
+  const candidates=pool.candidates.filter(c=>{
+    const photos=c.photos.map(p=>images.get(p.ref));
+    if (photos.some(p=>seen.has(p.digest) || sources.some(s=>
+      s.vector.reduce((sum,x,i)=>sum+x*p.vector[i],0)>=0.9999))) return false;
+    for (const p of photos) seen.add(p.digest);
+    return true;
+  });
+  const recent=candidates.find(c=>c.sign===pool.sign);
+  if (!recent || candidates.length<2) return {state:'empty'};
+  const ai=rankCases({...pool,candidates},images)[0]?.candidate;
+  return ai ? {state:'ready',ai,recent} : {state:'weak'};
 }

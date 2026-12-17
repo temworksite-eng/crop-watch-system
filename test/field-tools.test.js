@@ -1427,3 +1427,79 @@ test('Phase 15 privately replays authorized months and deduplicates both reports
   await q('delete from auth.sessions where id=$1',[admin.session]);
   await request('admin',run,403);
 });
+
+test('Phase 16 enforces two independent permissions, time and farmer exclusions, paired totals and withdrawal',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const tech=await identity('technician','Study reviewer'), admin=await identity('administrator','Study office');
+  const other=await identity('technician','Second reviewer'),peer=await identity('farmer','Other farmer');
+  const owners=await Promise.all(Array.from({length:6},(_,i)=>identity('farmer','Owner '+i)));
+  const query=(actor,op,id,a={},base=false)=>q('select '+(base?'cw_fieldlens_comparison':'cw_fieldlens_match_study')+
+    '($1,$2,$3,$4,$5) as result',[actor.id,actor.session,id,op,a]);
+  const call=(...args)=>as('service_role',null,async()=>(await query(...args)).rows[0].result);
+  const allow=(who,id,allowed=true,revision=0,comparisonRevision=1)=>call(who,'save',id,{allowed,revision,comparisonRevision});
+  const compare=(who,id,allowed=true,revision=0)=>call(who,'save',id,{allowed,revision},true);
+  const counts=()=>call(admin,'summary',null);
+  const search=id=>call(tech,'search',id);
+  async function report(owner,earlier=false,sign='spots',enroll=true){
+    const id=randomUUID(),photo=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,'Rice',current_date,'Possible disease','Leaf marks on two plants.','Under Investigation',
+      $3,$4,'1630400000',$5,'Ampayon')`,[id,owner.id,randomUUID(),'b'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,tech.id,admin.id]);
+    await q("insert into incident_photos(id,incident_id,object_path,content_type,size_bytes) values ($1,$2,$3,'image/webp',44)",
+      [photo,id,owner.id+'/'+photo+'.webp']);
+    await as('authenticated',tech,()=>q('select cw_record_fieldlens($1,$2,$3)',[id,sign,['photos/'+photo]]));
+    if(earlier)await q("update incidents set status='Verified',verified_at=now() where id=$1",[id]);
+    if(enroll){await compare(owner,id);await allow(owner,id);}
+    return id;
+  }
+  const a=await report(peer,true,'holes'), b=await report(peer,true), same=await report(owners[0],true);
+  const hidden=await report(peer,true,'spots',false);
+  await compare(peer,hidden);
+  const target=await report(owners[0],false,'spots',false);
+  const future=await report(peer,true);
+  assert.deepEqual(await search(target),{state:'permission'});
+  await assert.rejects(allow(owners[0],target),{code:'CW409'});
+  await compare(owners[0],target);
+  assert.equal((await search(target)).state,'permission');
+  assert.equal((await allow(owners[0],target)).allowed,true);
+  await assert.rejects(allow(peer,target,false,1),{code:'42501'});
+  await assert.rejects(call(other,'search',target),{code:'42501'});
+  await assert.rejects(call({...tech,session:admin.session},'search',target),{code:'42501'});
+  await assert.rejects(call(tech,'summary',null),{code:'42501'});
+  await as('authenticated',admin,async()=>{
+    for(const table of ['match_ratings','match_permissions'])
+      await assert.rejects(q('select * from cropwatch_private.'+table),{code:'42501'});
+    await assert.rejects(query(admin,'summary',null),{code:'42501'});
+  });
+  const first=await search(target);
+  assert.equal(first.state,'ready');
+  assert.deepEqual(first.candidates.map(c=>c.id),[b,a]);
+  assert.ok(!JSON.stringify(first).includes('Leaf marks'));
+  const rate=async(id,aiVote,recentVote,snapshot)=>
+    call(tech,'rate',id,{snapshot:snapshot||(await search(id)).snapshot,ai:a,recent:b,aiVote,recentVote,shared:false});
+  await allow(peer,b,false,1);
+  await allow(peer,b,true,2);
+  await assert.rejects(rate(target,'yes','no',first.snapshot),{code:'CW409'});
+  await rate(target,'yes','no');
+  assert.equal((await search(target)).state,'rated');
+  await assert.rejects(rate(target,'no','yes',first.snapshot),{code:'CW409'});
+  const trials=[['yes','yes'],['no','yes'],['no','no'],['unsure','yes'],['yes','no']];
+  for(const [i,votes] of trials.entries()){
+    const id=await report(owners[i+1]);
+    if(i===4)assert.deepEqual(await counts(),{state:'small'});
+    await rate(id,...votes);
+  }
+  assert.deepEqual(await counts(),{state:'results',total:6,paired:5,shared:0,both:1,aiOnly:2,recentOnly:1,neither:1});
+  await allow(owners[0],target,false,1);
+  assert.deepEqual(await counts(),{state:'small'});
+  assert.equal((await call(owners[0],'permission',target,{},true)).allowed,true);
+  await compare(peer,a,false,1);
+  assert.equal((await q('select count(*)::int n from cropwatch_private.match_ratings')).rows[0].n,0);
+  await compare(peer,a,true,2);
+  assert.equal((await call(peer,'permission',a)).allowed,false);
+  await assert.rejects(allow(peer,a,true,2,1),{code:'CW409'});
+  assert.equal((await q('select count(*)::int n from cropwatch_private.comparison_feedback')).rows[0].n,0);
+});

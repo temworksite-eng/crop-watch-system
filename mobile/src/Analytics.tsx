@@ -1,4 +1,5 @@
 import { FieldContext } from './FieldContext';
+import { MatchStudy } from './MatchStudy';
 import { FieldReplay, type ReplayPeriod } from './FieldReplay';
 import { Text } from './Typography';
 import { useState } from 'react';
@@ -21,6 +22,7 @@ type AnalyticsResult = {
   fieldlensAdvisories?: boolean;
   fieldlensPatterns?: Pattern[] | null;
   fieldlensReplay?: ReplayPeriod;
+  fieldlensMatchStudy?: boolean;
   counts: { total: number; waiting: number; verified_cases: number; has_area: number; has_symptoms: number; has_observed_date: number };
   timing: { first_count: number; first_average: number | null; first_median: number | null;
     resolution_count: number; resolution_average: number | null; resolution_median: number | null };
@@ -157,6 +159,8 @@ export function Analytics({ owner, online, admin, openCase, openAdvisories }: An
     {record && <>
       {online && admin && record.fieldlensReplay && !result.loading &&
         <FieldReplay key={owner+record.fieldlensReplay.through} owner={owner} period={record.fieldlensReplay} refresh={result.refresh}/>}
+      {online && admin && record.fieldlensMatchStudy && !result.loading &&
+        <MatchStudy key={'matches:'+owner} role="administrator" owner={owner}/>}
       {online && admin && record.fieldlensPatterns !== undefined &&
         <Comparisons key={owner} owner={owner} openCase={openCase} groups={record.fieldlensPatterns}
           advisories={record.fieldlensAdvisories} refresh={result.refresh} />}

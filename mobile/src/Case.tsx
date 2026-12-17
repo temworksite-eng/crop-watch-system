@@ -13,6 +13,7 @@ import { clearCache,eraseFile,loadCache,storeCache } from './device';
 import { useDates, useCopy } from './copy';
 import { CaseFields } from './CaseFields';
 import { ComparisonPermission } from './FieldComparison';
+import { MatchStudy } from './MatchStudy';
 import { FieldLensReview } from './FieldLensReview';
 import { FieldInvestigations, InvestigationQueue, OfflineCheck, type FieldEditor } from './FieldInvestigations';
 import { FieldVisit, VisitSchedule, type Visit } from './FieldVisits';
@@ -198,6 +199,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const [success, setSuccess] = useState('');
   const [editing,edit] = useState<FieldEditor>(null);
   const [match,setMatch]=useState<string>();
+  const [permissionVersion,bumpPermission]=useState(0);
   const [check,setCheck]=useState<ReturnType<typeof recoveryCheck>>();
   const [visit,setVisit]=useState<Visit|null>();
   const [review,setReview]=useState<PhotoReview>();
@@ -246,10 +248,13 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
       }))]} />
     </Card>
     {data.fieldlens?.comparison && profile.role === 'farmer' &&
-      <ComparisonPermission key={profile.id+incident.id} owner={profile.id} base={base} />}
+      <ComparisonPermission key={profile.id+incident.id} owner={profile.id} base={base} onChange={()=>bumpPermission(v=>v+1)} />}
     {data.fieldlens?.enabled && profile.role !== 'farmer' &&
       <FieldLensReview key={profile.id + incident.id} data={data} profile={profile} online={online && !detail.loading}
         onMatch={data.fieldlens.investigations?setMatch:undefined} onReview={data.fieldlens.investigations?setReview:undefined} />}
+    {online && data.fieldlens?.matchStudy && !detail.loading && incident.id===id &&
+      (profile.role==='farmer' || profile.role==='technician') &&
+      <MatchStudy key={'matches:'+profile.id+id+permissionVersion} role={profile.role} base={base} owner={profile.id}/>}
     {data.fieldlens?.study && !detail.loading && <StudyReview key={'study:'+profile.id+id} owner={profile.id} id={id}/>}
     {data.fieldlens?.framing && incident.id===id && !detail.loading &&
       <FramingCase key={'framing:'+profile.id+id} owner={profile.id} id={id} memory={framingMemory}/>}

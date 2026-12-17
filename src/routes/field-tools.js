@@ -48,7 +48,8 @@ export function fieldRoutes(config, requireSession, clients) {
   if (replay) registerReplay(router,requireSession,clients?.service);
 
   if (config.fieldLensKnowledge) registerKnowledge(router, requireSession, clients?.service, writeLimit, fieldLimit());
-  if (config.fieldLensComparison) registerComparison(router, requireSession, clients?.service, config.secretKey, writeLimit);
+  const matchStudy=config.fieldLensMatchStudy && config.fieldLensComparison && config.fieldLensReview;
+  if (config.fieldLensComparison) registerComparison(router, requireSession, clients?.service, config.secretKey, writeLimit, matchStudy);
   if (config.fieldLensContext) router.get('/fieldlens/context/:code', requireSession,
     roleRequired('farmer', 'technician', 'administrator'), fieldLimit(), async (req, res) => {
       const context = await fieldContext(req.params.code);
@@ -93,6 +94,7 @@ export function fieldRoutes(config, requireSession, clients) {
       if (config.fieldLensPatterns) result.fieldlensPatterns = await readPatterns(req.db).catch(() => null);
       if (config.fieldLensAdvisories) result.fieldlensAdvisories = true;
       if (replay) result.fieldlensReplay = replayWindow();
+      if (matchStudy) result.fieldlensMatchStudy = true;
     }
     // Older installed apps still read historical metrics. Current screens and exports omit them.
     result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));

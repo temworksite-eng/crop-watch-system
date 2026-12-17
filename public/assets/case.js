@@ -8,6 +8,7 @@ import { api, busy, confirmAction, dateMarkup, dateText, escapeHtml, fieldErrors
 import { mediaPickerMarkup, mountMediaPicker, mediaCards, bindMediaViewers } from './media-picker.js';
 import { farmerGuidance } from './report-guidance.js';
 import { mountPermission } from './fieldlens-comparison-web.js';
+import { mountMatchStudy } from './fieldlens-match-web.js';
 import { mountReview } from './fieldlens-case.js';
 import { mountInvestigation } from './fieldlens-investigations-web.js';
 import { mountVisit } from './fieldlens-visits-web.js';
@@ -49,6 +50,7 @@ export async function renderCase(main, profile, id) {
 
   let data;
   let pickers = [];
+  let matchStudy;
   async function getCase() {
     const current = await api(base);
     let technicians = [];
@@ -125,6 +127,7 @@ export async function renderCase(main, profile, id) {
           </section>
           ${farmer && data.fieldlens?.comparison ? '<div id="case-comparison-permission"></div>' : ''}
           ${!farmer && data.fieldlens?.enabled ? '<div id="case-fieldlens"></div>' : ''}
+          ${data.fieldlens?.matchStudy && (farmer || profile.role==='technician') ? '<details data-match-study></details>' : ''}
           ${data.fieldlens?.framing ? '<div id="case-framing"></div>' : ''}
           <div id="case-field-tools"></div>
           ${farmer ? '' : `<section class="panel padded">
@@ -152,7 +155,10 @@ export async function renderCase(main, profile, id) {
     const reviewRoot = main.querySelector('#case-fieldlens');
     const visitRoot = main.querySelector('#case-visit');
     const consentRoot = main.querySelector('#case-comparison-permission');
-    if (consentRoot) mountPermission(consentRoot, incident.id);
+    matchStudy?.destroy();
+    const matchRoot=main.querySelector('[data-match-study]');
+    matchStudy=matchRoot?mountMatchStudy(matchRoot,profile.role,incident.id):undefined;
+    if (consentRoot) mountPermission(consentRoot, incident.id,()=>matchStudy?.close());
     const investigationRoot = main.querySelector('#case-investigation');
     const studyRoot = main.querySelector('#case-study');
     if (studyRoot) mountStudyReview(studyRoot,incident.id);

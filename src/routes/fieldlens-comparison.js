@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { registerMatchStudy } from './fieldlens-match-study.js';
 import { rateLimit } from 'express-rate-limit';
 import { HttpError, mutationData } from '../errors.js';
 import { viewInput } from '../fieldlens.js';
@@ -12,10 +13,16 @@ const busy = 'Case comparison is temporarily unavailable.';
 const path = '/incidents/:id/comparison';
 const farmer = roleRequired('farmer'), technician = roleRequired('technician');
 
-export function registerComparison(router, requireSession, service, secret, writeLimit) {
+export function registerComparison(router, requireSession, service, secret, writeLimit, study=false) {
   const searchLimit = rateLimit({windowMs:60_000,limit:8,keyGenerator:req=>req.actor.id,
     standardHeaders:'draft-8',legacyHeaders:false,message:{error:busy}});
   let running = 0;
+  async function withSlot(task) {
+    if (running>=2) throw new HttpError(429,busy);
+    running++;
+    try { return await task(); } finally { running--; }
+  }
+  if (study) registerMatchStudy(router,requireSession,service,secret,writeLimit,searchLimit,withSlot);
   function access(req,res,next) {
     if (!isUuid(req.params.id)) throw new HttpError(404,'This report is unavailable.');
     res.set('Cache-Control','private, no-store');
@@ -43,11 +50,9 @@ export function registerComparison(router, requireSession, service, secret, writ
   router.post(path,requireSession,technician,access,searchLimit,async(req,res)=>{
     const views=viewInput(req.body?.views);
     const {call,handle}=res.locals;
-    if (running>=2) throw new HttpError(429,busy);
-    running++;
     const stop=new AbortController();
     res.on('close',()=>stop.abort());
-    try {
+    return withSlot(async()=>{
       const pool=await call('search',{views});
       if (!pool.allowed) return res.json({state:'permission',matches:[]});
       if (!pool.candidates.length) return res.json({state:'empty',matches:[]});
@@ -61,7 +66,7 @@ export function registerComparison(router, requireSession, service, secret, writ
         pair:candidate.photos.length===2,reply:candidate.photos.some(p=>p.reply),
         useful:fresh.candidates.find(c=>c.id===candidate.id).useful,
       }))});
-    } finally { running--; }
+    });
   });
   router.put(path+'/feedback',requireSession,technician,access,writeLimit,async(req,res)=>{
     const {key,useful}=req.body || {};
