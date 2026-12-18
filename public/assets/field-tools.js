@@ -4,6 +4,7 @@ import { tr } from './i18n.js';
 import { mountPatterns } from './fieldlens-analytics.js';
 import { mountReplay } from './fieldlens-replay-web.js';
 import { mountMatchStudy } from './fieldlens-match-web.js';
+import { mountResearch } from './fieldlens-research-web.js';
 import { signs } from './fieldlens-review.js';
 
 const number = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
@@ -44,9 +45,11 @@ export function renderAnalytics(main, profile) {
   const exportLink = main.querySelector('#analytics-export');
   const admin = profile.role === 'administrator';
   let version = 0;
-  let translatePatterns,replay,matchStudy;
+  let translatePatterns,replay,matchStudy,research;
   window.addEventListener('cropwatch:language', () => {translatePatterns?.();replay?.draw();});
   async function draw() {
+    research?.destroy();
+    research=undefined;
     matchStudy?.destroy();
     matchStudy=undefined;
     replay?.destroy();
@@ -64,6 +67,7 @@ export function renderAnalytics(main, profile) {
       const { counts, timing } = data;
       const patterns = admin ? data.fieldlensPatterns : undefined;
       output.innerHTML = `${patterns === undefined ? '' : '<section class="panel padded lens-patterns" data-patterns></section>'}
+      ${admin && data.fieldlensResearch ? '<details data-research></details>' : ''}
       ${admin && data.fieldlensReplay ? '<details data-replay class="panel padded lens-replay" translate="no"></details>' : ''}
       ${admin && data.fieldlensMatchStudy ? '<details data-match-study></details>' : ''}
       <div data-area-panel></div>
@@ -95,6 +99,7 @@ export function renderAnalytics(main, profile) {
             measures(data.fieldlens.map(row => ({ total: row.total, label: [row.month,row.area,row.crop,tr(signs[row.sign])].join(' · ') })))}
         </section>` : ''}
       </div>`;
+      if(admin && data.fieldlensResearch) research=mountResearch(output.querySelector('[data-research]'));
       if(admin && data.fieldlensReplay) replay=mountReplay(output.querySelector('[data-replay]'),data.fieldlensReplay,draw);
       if(admin && data.fieldlensMatchStudy) matchStudy=mountMatchStudy(output.querySelector('[data-match-study]'),'administrator');
       const panel = output.querySelector('[data-area-panel]');

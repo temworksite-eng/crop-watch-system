@@ -1,5 +1,37 @@
 # FieldLens
 
+## Phase 18 · Integrated research validation dashboard
+
+CropWatch 2.1.28 and Android Build 43 add this dashboard. An administrator can open **Report analytics → FieldLens · Research validation** online on web and Android. It shows five studies with their own units, release rules and time windows. The ordinary reporting-period filter does not limit the pilot data. Changing that filter closes the panel and clears its results. The dashboard has no effect on farmer questions, case decisions, advisory publication, technician assignments or model deployment.
+
+### Try the dashboard
+
+1. Expand the panel. Each study shows its status and any released coverage. Select a study for counts, comparison bars and interpretation. **Refresh** fetches current results and clears the historical replay. Times on the dashboard use UTC. Counts can change as participants withdraw or staff complete reviews.
+2. **Try sample dashboard** replaces the view with clearly marked, fictional data. Switch between the five studies or switch languages. This exercise runs locally, creates no permission receipt and cannot be exported. **Return to live results** requests fresh study data.
+3. For **Pattern replay**, choose **City or municipality**, pick an area and select **Review permission**. Check the comparison months and the longer period of records, then confirm only if authorized. This uses the existing Phase 15 procedure and creates its ordinary permission receipt. Switching studies, refreshing or closing clears these results. A new run requires a new confirmation. Use the original Phase 15 panel for crop, month and individual group inspection.
+4. **Export research CSV** appears when there are eligible live aggregates. Confirm **Save refreshed CSV** and, on Android, select a private folder. The server checks access again and rebuilds the export. A withdrawal between display and export may change the file or make it unavailable. Delete downloaded copies in line with the office retention process. The app cannot recall a saved file.
+
+### Interpreting evidence
+
+| Study | What the comparison measures | When results appear |
+|---|---|---|
+| 13 · Rice questions | Standard versus model-selected questions. Missing-evidence contacts divided by reviewed submissions, completion per start, required inspections, time, and held-out question agreement. | Five distinct farmers per arm at each stage. Language breakdowns follow the Phase 13 suppression rules. The three pilot targets are goals. A zero baseline has no relative reduction. |
+| 14 · Repeat photos | Comparable and aligned shares over the same reviewed sets, uncertain ratings and median time. The time difference uses paired differences. | Reviewed sets from at least five distinct farmers. Unsure responses remain in the denominator. |
+| 15 · Pattern replay | Monthly count and seasonal share rules on common eligible groups. The support rate includes only flags with a later field verdict. Missed and unscored groups are shown separately. | Explicit permission, sufficient group history and eligible subsequent field checks. A group may have no verdict. |
+| 16 · Photo matches | Usefulness of Phase 8 retrieval versus the latest same-sign review on the same clear pairs. | Five distinct farmers with clear rated reports. Uncertain pairs are excluded. A shared suggestion contributes to both methods. |
+| 17 · Independent review | Original reviewer agreement across paired examples and later-farmer agreement with the final labels. Reviewers' votes survive administrator decisions. | Progress is available to the office. Evaluation waits for all votes and decisions and the Phase 13 minimum of 30 distinct farmer codes with at least two training labels. |
+
+**Study off** means a source or dependency is disabled. **Awaiting evidence** includes samples below the privacy floor. **Partial results** indicates that a stage is incomplete. **Unavailable** signals a retrieval error. A dash indicates a missing or inapplicable measure. Separate studies may include the same farmers, so do not add their sample sizes together.
+
+The Phase 13 missing-evidence intervals use the existing approximate 95% farmer-cluster calculation, which needs at least 20 reviewed farmers per arm and nonzero variation. Model scores use a 95% Wilson score interval (z = 1.96) on the number of correct choices out of distinct held-out farmers, one earliest eligible observation per farmer. Those intervals describe each score separately. They do not test differences between models, account for tuning or show that a model improved outcomes. Repeated reports, photo pairs and area groups are not treated as independent farmers. No overall accuracy score combines the five studies.
+
+### Access, export and rollout
+
+- Enable `CROPWATCH_FIELDLENS_RESEARCH=1` with `CROPWATCH_FIELDLENS_REVIEW=1` after deploying matching code. The new flag defaults to off. Existing study flags still apply independently. Phase 18 reuses the Phase 13–17 migrations, identities and service-only procedures. It adds no schema, storage bucket, background task or new permission for client database roles.
+- Both `/api` and `/api/mobile` expose administrator-only GET paths `/analytics/fieldlens/research` and `/analytics/fieldlens/research/export`. They reject arbitrary filters and use private, no-store responses. The standard analytics endpoint advertises availability without fetching research data. A denied session blocks the whole response. A study outage leaves the others usable. The four independent reads can complete at slightly different times.
+- The dedicated export uses fixed English headers, generated UTC time, phase, study, status, language, comparison, metric, numerator, denominator, value, unit, bounds and interval method. Percentages are on a 0–100 scale, `pp` means percentage points, `s` means seconds and empty cells are unavailable. Rows without released results carry status only. Incomplete independent reviews, replay results, identifiers, examples, raw labels and photos stay out of the file. The ordinary CSV and print summary omit the research dashboard.
+- Turn off the new flag and redeploy to remove the dashboard and export while retaining all prior workflows. Test with `node --test test/fieldlens-research.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-research-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --research` using the QA dependencies below. For device acceptance, verify the Android folder picker, cancellation, account switching, offline transition, study withdrawal, empty data and a fresh export on a test account.
+
 ## Phase 17 · Independent question review
 
 CropWatch 2.1.27 and Android Build 42 add this optional, online staff workflow. It brings the Phase 13 independent label check into the web and Android apps. It asks which follow-up question would have helped for a rice observation. Farmers keep their existing report, permissions and study choices. No review sends a question to a farmer or changes a case, advisory, assignment or live model.

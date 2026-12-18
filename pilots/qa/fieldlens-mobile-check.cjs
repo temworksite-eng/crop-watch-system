@@ -98,6 +98,11 @@ modules['./MatchStudy']=screen('MatchStudy');
 const questions=modules['../../public/assets/fieldlens-question-review.js']=require('../../public/assets/fieldlens-question-review.js');
 const qCopy=modules['../../public/assets/fieldlens-question-copy.js']=require('../../public/assets/fieldlens-question-copy.js');
 modules['./QuestionReview']=screen('QuestionReview');
+const research=require('../../public/assets/fieldlens-research.js');
+const dashboardCopy=modules['../../public/assets/fieldlens-research-copy.js']=require('../../public/assets/fieldlens-research-copy.js');
+modules['../../public/assets/fieldlens-research-session.js']=require('../../public/assets/fieldlens-research-session.js');
+modules['expo-file-system']={Directory:{}};
+modules['./ResearchDashboard']=screen('ResearchDashboard');
 const {Analytics}=screen('Analytics');
 modules['../../public/assets/fieldlens-study.js']=require('../../public/assets/fieldlens-study.js');
 modules['./FieldLens']=screen('FieldLens');
@@ -115,6 +120,72 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--research'){
+    const c=dashboardCopy.researchCopy('en');
+    const props={owner:'admin',admin:true,online:true,openCase:()=>{}};
+    const texts=()=>items('text').flatMap(x=>x.children).join(' ');
+    const mock=research.researchExample(), path=research.researchPath;
+    const snapshot={...mock,sample:false,asOf:'2026-12-18T09:00:00Z'};
+    delete snapshot.history;
+    const calls=[],written=[];
+    let failed=true;
+    modules['./api'].api=async(owner,url,options)=>{
+      assert.equal(owner,'admin');
+      calls.push(url);
+      if(failed){failed=false;throw Error('retry');}
+      if(url===path)return snapshot;
+      if(url===path+'/export')return {csv:'metric,value'};
+      assert.equal(url,replay.replayPath);
+      assert.deepEqual(options.body,replay.replayRequest('1630400000',mock.replay.data.through));
+      return replay.practiceReplay(mock.replay.data.through);
+    };
+    modules['expo-file-system'].Directory.pickDirectoryAsync=async()=>({
+      createFile(name,type){
+        assert.match(name,/^cropwatch-research-.*\.csv$/);
+        assert.equal(type,'text/csv');
+        return {write:csv=>written.push(csv)};
+      },
+    });
+    record.fieldlensResearch=true;
+    await mount(Analytics,props);
+    await press(c.title);
+    assert.ok(texts().includes(c.loadError));
+    await press(c.retry);
+    assert.ok(texts().includes('10 / 40 (25.0%)'));
+    await press(c.demo);
+    assert.ok(texts().includes(c.example) && !button(c.export));
+    await press('14 · '+c.framing);
+    assert.ok(texts().includes('16 / 20 (80.0%)'));
+    await press('15 · '+c.replay);
+    assert.ok(texts().includes(c.supported) && !button(c.r.run));
+    assert.equal(calls.length,2);
+    await press(c.live);
+    await press(c.r.area);
+    await select(c.r.area,'1630400000');
+    await press(c.r.confirm);
+    await press(c.cancel);
+    assert.equal(calls.length,3);
+    await press(c.r.confirm);
+    await press(c.r.run);
+    assert.ok(texts().includes(c.supported));
+    await press('16 · '+c.matches);
+    assert.ok(texts().includes('16 / 24 (66.7%)'));
+    await press('17 · '+c.labels);
+    assert.ok(texts().includes('26 / 32 (81.3%)'));
+    await press(c.export);
+    await press(c.saveCsv);
+    assert.deepEqual(written,['metric,value']);
+    assert.ok(texts().includes(c.exported));
+    await press(c.title);await unmount();
+    for(const options of [{admin:false},{online:false}]){
+      await mount(Analytics,{...props,...options});
+      assert.ok(!button(c.title));await unmount();
+    }
+    delete record.fieldlensResearch;
+    await mount(Analytics,props);assert.ok(!button(c.title));await unmount();
+    console.log('Android research dashboard, studies, privacy, replay confirmation, practice and CSV passed.');
+    return;
+  }
   if(process.argv[2]==='--questions'){
     const c=qCopy.questionCopy('en'),base=questions.reviewRoot;
     const texts=()=>items('text').flatMap(x=>x.children).join(' ');
