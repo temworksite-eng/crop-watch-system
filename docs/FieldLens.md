@@ -1,5 +1,30 @@
 # FieldLens
 
+## Phase 23 · Admin evidence dashboard
+
+CropWatch 2.1.33 and Android Build 48 add the admin evidence dashboard.
+
+On the web or Android, sign in as an administrator and open **Report analytics → FieldLens · Evidence dashboard**. The panel loads on demand. Choose 30, 90 or 365 days in **Reporting period** and reopen the panel to see that period. **Refresh evidence** reads the current data. **View example** shows fictional results without contacting the server. Choose **Show office results** to return to live data. English, Filipino and Cebuano are supported.
+
+### Reading the numbers
+
+- **Requests answered** counts technician requests sent during the selected period that received a matching reply from the reporting farmer. The denominator is all eligible requests sent during that period, including pending requests. Phase 21 pairing checks the roles, farmer visibility, investigation status transitions and time order. Staff notes do not interrupt a pair. A newer request prevents an older one from claiming the same reply.
+- **Median reply time** measures elapsed hours between each matched request and its reply. **Replies within 24 hours** uses only matched replies as its denominator. These measures describe time since a request was recorded. They cannot establish when someone read a notification.
+- **Cases with repeat requests** counts cases with at least two eligible requests in the selected period, divided by cases with at least one. A second request may be about a different topic.
+- **Remaining evidence gaps** checks the latest answered round on each case still under investigation. The request must fall in the selected period. Each bar shows how many cases still lack the requested detail out of those asked about that topic. A case can appear in several bars. The Phase 20–22 checks consider earlier farmer text, even before the period, and photos the reporting farmer attached to this specific reply. They exclude unknown questions. A language cue can be incomplete or incorrect. Read the case before drawing conclusions.
+
+The dashboard uses ordinary case history, including eligible exchanges before rollout. It does not track who used a suggestion or measure the effect of enabling FieldLens. No new messages, research labels, decisions or notifications are created.
+
+### Privacy and rollout
+
+The server always excludes Rice, Palay and Humay, even if the study switch is later turned off. It does not read study participation or group assignment. The database checks an active administrator and session. Only the backend service can call the snapshot function. It processes eligible text in memory and returns aggregate measures to the apps. No farmer names, case references, messages, individual times, photos or account identifiers appear in the dashboard response.
+
+Each nonempty side of a displayed fraction needs at least five distinct farmers. This includes the complementary group that could be inferred by subtraction. A dash means the measure has no sample or is withheld. A visible zero has a qualifying denominator. The panel clears on close or period change, stays out of printed summaries and adds nothing to either CSV export.
+
+1. Apply `supabase/migrations/20261218095232_cropwatch_fieldlens_evidence.sql` before activation. It adds a read-only service function and a partial index. It does not change existing case rows or storage policies.
+2. Enable `CROPWATCH_FIELDLENS_EVIDENCE=1` with `CROPWATCH_FIELDLENS_REVIEW=1`, `CROPWATCH_FIELDLENS_COACH=1`, `CROPWATCH_FIELDLENS_REPLIES=1` and `CROPWATCH_FIELDLENS_REPLY_ASSISTANT=1`. Restart the server and reopen analytics in the updated clients. Set just the evidence switch to `0` and restart to disable the panel.
+3. Run `node --test test/fieldlens-evidence.test.js test/fieldlens-replies.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-evidence-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --evidence` with the QA dependencies below. On a test phone, check large text, reconnection, account changes and the distinction between live and example data.
+
 ## Phase 22 · Technician follow-up assistant
 
 CropWatch 2.1.32 and Android Build 47 add the technician follow-up assistant.

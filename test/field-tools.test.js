@@ -1504,6 +1504,72 @@ test('Phase 16 enforces two independent permissions, time and farmer exclusions,
   assert.equal((await q('select count(*)::int n from cropwatch_private.comparison_feedback')).rows[0].n,0);
 });
 
+test('Phase 23 evidence is service-only, session checked, scoped by request date and excludes rice',async t=>{
+  const {evidenceSummary}=await import('../src/routes/fieldlens-evidence.js');
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const admin=await identity('administrator','Evidence office');
+  const tech=await identity('technician','Evidence technician');
+  const rpc=(actor,days=30)=>q('select cw_fieldlens_evidence($1,$2,$3) result',[actor.id,actor.session,days]);
+  const read=(actor,days)=>as('service_role',null,async()=>(await rpc(actor,days)).rows[0].result);
+  for(const role of ['authenticated','anon'])await as(role,admin,()=>assert.rejects(rpc(admin),{code:'42501'}));
+  await assert.rejects(read(tech),{code:'42501'});
+  await assert.rejects(read({...admin,session:tech.session}),{code:'42501'});
+  await assert.rejects(read(admin,7),{code:'22023'});
+  async function report(farmer,crop,older,offset=0){
+    const id=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Yellow leaves by the fence.','Under Investigation',$4,$5,'1630400000',$6,'Ampayon')`,
+      [id,farmer.id,crop,randomUUID(),'b'.repeat(64),area]);
+    async function action(ask,message,hours,visibility='farmer'){
+      const actor=ask?tech:farmer;
+      const active='Under Investigation',waiting='Needs More Information';
+      await q(`insert into case_actions(incident_id,actor_id,actor_role,action_key,payload_hash,action_type,
+        visibility,message,status_before,status_after,created_at)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()-make_interval(hours=>$11))`,
+        [id,actor.id,ask?'technician':'farmer',randomUUID(),'c'.repeat(64),ask?'request_info':'clarify',
+          visibility,message,ask?active:waiting,ask?waiting:active,hours+offset]);
+    }
+    await action(true,'Private staff note',150,'staff');
+    if(older){
+      await action(true,'How many rows?',120);
+      await action(false,'Two rows.',72);
+    }
+    await action(true,'Which part? When? How many rows? Send a photo.',60);
+    await action(false,older?'It was yesterday.':'I will check.',older?48:24);
+    // Only a photo from this reporting farmer on the latest reply qualifies.
+    const owner=older?farmer:tech,photo=randomUUID(),path=owner.id+'/'+photo+'.webp';
+    await q(`insert into cropwatch_private.staged_media(id,owner_id,scope_key,object_path,digest,original_name,content_type,size_bytes)
+      values ($1,$2,$3,$4,$5,'private.webp','image/webp',99)`,[photo,owner.id,randomUUID(),path,'a'.repeat(64)]);
+    await q(`insert into case_attachments(id,incident_id,action_id,uploaded_by,object_path,original_name,content_type,size_bytes)
+      select $1,$2,id,$3,$4,'private.webp','image/webp',99 from case_actions
+      where incident_id=$2 and action_type='clarify' order by created_at desc limit 1`,[photo,id,owner.id,path]);
+    return id;
+  }
+  const first=await identity('farmer','First farmer');
+  for(const crop of ['Rice',' PALAY ','humay','\tRiCe\n'])await report(first,crop,true);
+  const id=await report(first,'Corn',true);
+  await report(first,'Corn',false,24*40);
+  for(let i=1;i<10;i++){
+    if(i===4)assert.deepEqual(await read(admin),[]);
+    await report(await identity('farmer','Farmer '+i),'Corn',i<5);
+  }
+  const rows=await read(admin);
+  assert.equal(rows.length,10);
+  assert.equal((await read(admin,90)).length,11);
+  assert.doesNotMatch(JSON.stringify(rows),new RegExp([first.id,id,tech.id,'Private staff note','private.webp'].join('|')));
+  const summary=evidenceSummary(rows,30);
+  assert.deepEqual(summary.response,{n:15,total:15});
+  assert.equal(summary.medianHours,36);
+  assert.deepEqual(summary.withinDay,{n:5,total:15});
+  assert.deepEqual(summary.repeat,{n:5,total:10});
+  assert.deepEqual(summary.gaps,{part:{n:0,total:10},change:null,extent:{n:5,total:10},time:{n:5,total:10},photo:{n:5,total:10}});
+  assert.doesNotMatch(JSON.stringify(summary),/farmer|yesterday|photo\.|subject|reporter|fence|created_at/i);
+  await q('delete from auth.sessions where id=$1',[admin.session]);
+  await assert.rejects(read(admin),{code:'42501'});
+});
+
 test('Phase 18 protects dashboard and CSV while Phase 19 shares the office plan across web and mobile',async t=>{
   const {fieldRoutes}=await import('../src/routes/field-tools.js');
   const {researchPath}=await import('../public/assets/fieldlens-research.js');

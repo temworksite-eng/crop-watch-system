@@ -103,6 +103,8 @@ const dashboardCopy=modules['../../public/assets/fieldlens-research-copy.js']=re
 modules['../../public/assets/fieldlens-research-session.js']=require('../../public/assets/fieldlens-research-session.js');
 modules['expo-file-system']={Directory:{}};
 modules['./ResearchDashboard']=screen('ResearchDashboard');
+const evidence=modules['../../public/assets/fieldlens-evidence.js']=require('../../public/assets/fieldlens-evidence.js');
+modules['./EvidenceDashboard']=screen('EvidenceDashboard');
 const {Analytics}=screen('Analytics');
 modules['../../public/assets/fieldlens-study.js']=require('../../public/assets/fieldlens-study.js');
 modules['./FieldLens']=screen('FieldLens');
@@ -373,6 +375,50 @@ async function exercise() {
     assert.ok(refreshed);
     await unmount();
     console.log('Android coach, optional edits, local photos, queued submission, study exclusion and technician request passed.');
+    return;
+  }
+  if(process.argv[2]==='--evidence'){
+    const c=evidence.evidenceCopy('en');
+    const props={owner:'admin',admin:true,online:true,openCase:()=>{}};
+    const text=()=>items('text').flatMap(x=>x.children).join(' ');
+    const calls=[];
+    modules['./api'].api=async(owner,path,options)=>{
+      assert.equal(owner,'admin');
+      assert.ok(options.signal && !options.method);
+      calls.push(path);
+      if(calls.length===1)throw Error('private message');
+      if(path.endsWith('days=30'))return {days:30,state:'limited'};
+      return {...evidence.evidenceExample(90),medianHours:8};
+    };
+    await mount(Analytics,props);
+    assert.ok(!button(c.title));
+    await unmount();
+    record.fieldlensEvidence=true;
+    for(const patch of [{admin:false},{online:false}]){
+      await mount(Analytics,{...props,...patch});
+      assert.ok(!button(c.title));
+      await unmount();
+    }
+    await mount(Analytics,props);
+    assert.deepEqual(calls,[]);
+    await press(c.title);
+    assert.ok(text().includes(c.failure) && !text().includes('private message'));
+    await press(c.refresh);
+    assert.ok(text().includes('8 hours') && text().includes('12 / 24') && text().includes(c.privacy));
+    await press(c.example);
+    assert.ok(text().includes(c.practice) && text().includes('12.5 hours'));
+    assert.equal(calls.length,2);
+    await press(c.back);
+    assert.ok(!text().includes(c.practice) && text().includes('8 hours'));
+    await select('Reporting period','30');
+    assert.ok(!text().includes('8 hours'));
+    await press(c.title);
+    assert.ok(text().includes(c.limited) && !text().includes('12 / 24'));
+    assert.deepEqual(calls,[90,90,90,30].map(days=>evidence.evidencePath+'?days='+days));
+    await press(c.close);
+    assert.ok(!text().includes(c.limited));
+    await unmount();
+    console.log('Android admin evidence, retries, period changes, privacy, practice, offline and role guards passed.');
     return;
   }
   if(process.argv[2]==='--research'){

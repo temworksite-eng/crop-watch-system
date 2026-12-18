@@ -90,6 +90,7 @@ export function readConfig(env = process.env) {
   const fieldLensCoach = fieldLensReview && env.CROPWATCH_FIELDLENS_COACH === '1'
     ? (env.CROPWATCH_FIELDLENS_STUDY === '1' ? 'non-rice' : 'all') : false;
   const fieldLensReplies = Boolean(fieldLensCoach) && env.CROPWATCH_FIELDLENS_REPLIES === '1';
+  const fieldLensReplyAssistant = fieldLensReplies && env.CROPWATCH_FIELDLENS_REPLY_ASSISTANT === '1';
   const fieldLensInvestigations = fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' &&
     env.CROPWATCH_FIELDLENS_INVESTIGATIONS === '1';
   const fieldLensPatterns = fieldLensReview && env.CROPWATCH_FIELDLENS_PATTERNS === '1';
@@ -104,7 +105,8 @@ export function readConfig(env = process.env) {
     fieldLensReview, fieldLensPatterns, fieldLensAdvisories,
     fieldLensCoach,
     fieldLensReplies,
-    fieldLensReplyAssistant: fieldLensReplies && env.CROPWATCH_FIELDLENS_REPLY_ASSISTANT === '1',
+    fieldLensReplyAssistant,
+    fieldLensEvidence: fieldLensReplyAssistant && env.CROPWATCH_FIELDLENS_EVIDENCE === '1',
     fieldLensResearch: fieldLensReview && env.CROPWATCH_FIELDLENS_RESEARCH === '1',
     fieldLensPilot: fieldLensReview && env.CROPWATCH_FIELDLENS_RESEARCH === '1' &&
       env.CROPWATCH_FIELDLENS_STUDY === '1' && env.CROPWATCH_FIELDLENS_PILOT === '1',

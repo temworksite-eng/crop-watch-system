@@ -2,6 +2,18 @@ import { coachCopy, evidenceCues } from './fieldlens-coach.js';
 
 const isExchange=action=>action.action_type==='request_info' || action.action_type==='clarify';
 
+export function technicianRequest(action){
+  return action?.action_type==='request_info' && action.visibility==='farmer' &&
+    action.actor_role==='technician' && action.status_before==='Under Investigation' &&
+    action.status_after==='Needs More Information';
+}
+
+export function matchesReply(request,reply){
+  return reply?.action_type==='clarify' && reply.visibility==='farmer' && reply.actor_role==='farmer' &&
+    reply.status_before==='Needs More Information' && reply.status_after==='Under Investigation' &&
+    Date.parse(reply.created_at)>Date.parse(request.created_at);
+}
+
 // The case API orders actions newest first. A farmer reply returns a case to
 // the stage that requested it. Never search past a newer request or a reply.
 export function replyRound({incident,assignment,actions=[],fieldlens},profile){
@@ -14,15 +26,10 @@ export function replyRound({incident,assignment,actions=[],fieldlens},profile){
 
   const relevant=actions.filter(isExchange);
   const request=relevant[farmer?0:1];
-  if(!request?.id || !request.actor_id || request.action_type!=='request_info' || request.visibility!=='farmer' ||
-     request.actor_role!=='technician' || request.status_before!=='Under Investigation' ||
-     request.status_after!=='Needs More Information' || !request.message?.trim())return null;
+  if(!request?.id || !request.actor_id || !technicianRequest(request) || !request.message?.trim())return null;
   if(farmer)return {request,reply:null,photos:0};
   const reply=relevant[0];
-  if(!reply?.id || reply.action_type!=='clarify' || reply.visibility!=='farmer' ||
-     reply.actor_role!=='farmer' || reply.actor_id!==incident.farmer_id ||
-     reply.status_before!=='Needs More Information' || reply.status_after!=='Under Investigation' ||
-     !(Date.parse(reply.created_at)>Date.parse(request.created_at)))return null;
+  if(!reply?.id || reply.actor_id!==incident.farmer_id || !matchesReply(request,reply))return null;
   const photos=(fieldlens?.views||[]).filter(view=>view.reply && view.actionId===reply.id).length;
   return {request,reply,photos};
 }
@@ -98,9 +105,15 @@ function answersCount(answer,topics){
 // request for a new picture. Keep the source label only, never copy a reply
 // or report into a draft. Ignore staff notes, timestamps and quoted prompts.
 function earlierMentions({incident,actions,history=[]},request){
+  const exchanges=actions.filter(isExchange).map(a=>({...a,reporter:a.actor_id===incident.farmer_id}));
+  const legacy=history.filter(h=>!h.case_action_id && h.from_status==='Needs More Information' &&
+    h.actor_role==='farmer' && h.changed_by===incident.farmer_id);
+  return priorCues(incident,exchanges,legacy,request);
+}
+
+export function priorCues(incident,exchanges,legacy,request){
   const earlier={};
   const before=item=>Date.parse(item.created_at)<Date.parse(request.created_at);
-  const exchanges=actions.filter(isExchange);
   const prompts=new Set(exchanges.filter(a=>a.action_type==='request_info' && a.visibility==='farmer')
     .flatMap(a=>sentences(a.message||'')));
   function inspect(text,source){
@@ -112,17 +125,14 @@ function earlierMentions({incident,actions,history=[]},request){
   }
   for(const [i,a] of exchanges.entries()){
     if(a.action_type!=='clarify' || a.visibility!=='farmer' || a.actor_role!=='farmer' ||
-       a.actor_id!==incident.farmer_id || !before(a))continue;
+       !a.reporter || !before(a))continue;
     inspect(a.message,'priorReply');
     const previous=exchanges[i+1];
     if(previous?.action_type==='request_info' && previous.visibility==='farmer' &&
        previous.actor_role==='technician' && Date.parse(previous.created_at)<Date.parse(a.created_at) &&
        answersCount((a.message||'').trim(),replyTopics(previous.message||'')))earlier.extent='priorReply';
   }
-  for(const h of history){
-    if(!h.case_action_id && h.from_status==='Needs More Information' && h.actor_role==='farmer' &&
-       h.changed_by===incident.farmer_id && before(h))inspect(h.remarks,'priorReply');
-  }
+  for(const h of legacy)if(before(h))inspect(h.remarks,'priorReply');
   inspect(incident.description,'inReport');
   inspect(incident.symptoms,'inReport');
   return earlier;
