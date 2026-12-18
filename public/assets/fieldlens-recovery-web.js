@@ -74,7 +74,7 @@ function editor(action,plan) {
     <p role="alert" class="notice error" hidden></p></form>`;
 }
 
-export function mountRecovery(root,data,profile) {
+export function mountRecovery(root,data,profile,onPlan) {
   const path='/api/incidents/'+encodeURIComponent(data.incident.id)+'/recovery';
   const reload=button('reload',r.reload,'quiet');
   let match=null,activePlan,check,blocked=false;
@@ -88,16 +88,20 @@ export function mountRecovery(root,data,profile) {
     if (open) box.querySelector('details').open=true;
   }
   async function load(){
+    onPlan?.(undefined);
     root.hidden=false;
     root.innerHTML=loading(tr(r.title),'line');
     try {const result=await api(path); if (root.isConnected) draw(result);}
     catch {
+      if (!root.isConnected) return;
+      onPlan?.('error');
       root.innerHTML=`<section class="panel padded"><h2>${label(r.title)}</h2>
         <p role="alert">${label(r.failed)}</p>${reload}</section>`;
       root.querySelector('button').onclick=load;
     }
   }
   function draw(plan,saved=false) {
+    onPlan?.(plan);
     if (profile.role==='technician') plan.baseline=latestBaseline(plan,check);
     activePlan=plan;
     blocked=false;
@@ -162,6 +166,7 @@ export function mountRecovery(root,data,profile) {
         } catch(error) {
           if(!form.isConnected) return;
           if([401,403,404].includes(error.status)){void load();return;}
+          if(error.status!==422)onPlan?.('error');
           if(error.status===409){form.dataset.stale='true';refresh.hidden=false;}
           alert.hidden=false;alert.textContent=tr(error.status===409?r.stale:error.message);
         } finally {

@@ -77,7 +77,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit) {
         if (root.isConnected) draw(result.visit,true);
       } catch (error) {
         conflict=error.status===409;
-        if (conflict) onBriefVisit?.('error');
+        if (error.status!==422 && root.isConnected) onBriefVisit?.('error');
         status.hidden=false; status.className='notice error';
         status.textContent=tr(conflict?visitConflict:error.message);
       } finally {busy=false;if (reload.isConnected) sync();}

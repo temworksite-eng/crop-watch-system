@@ -1,5 +1,27 @@
 # FieldLens
 
+## Phase 25 · Farmer next steps
+
+CropWatch 2.1.35 and Android Build 50 add the farmer next steps panel.
+
+Sign in as the reporting farmer and open **My Reports → a report → FieldLens · Your next steps**. The panel brings together the current question, visit and recovery task on that report. It works in English, Filipino and Cebuano on web and Android. It stays out of print and disappears when there is nothing to show.
+
+### Responding to a request
+
+- **Reply to MAO** opens the existing reply form. The panel shows the most recent valid request while a reply is needed. An administrator can ask a question before assignment. For an eligible technician request, Phase 21 still provides its checklist and photo guidance in the form. If the question cannot be matched, check the original timeline before replying.
+- **Review the proposed date** opens the Phase 7 visit controls. Confirm the date or ask to reschedule there. A missed date offers rescheduling. A pending reschedule displays the farmer’s preferred date if supplied. Confirmed visits remain visible for reference.
+- **Review task and update** opens the Phase 11 recovery plan. Check the technician’s instructions and use the normal review and send steps. After submission, the panel shows that the update awaits review. The plan retains its Phase 12 history and summary.
+
+Questions come first, followed by actions in date order. Confirmed visits and submitted updates appear below pending actions. Dates use Philippine calendar days from the server. Opening a link does not submit an answer, change a visit or replace a draft. If a read fails or a change cannot be confirmed, use the corresponding visit or recovery controls to refresh before retrying. Refresh the case to see changes made by other people.
+
+### Access and rollout
+
+Both case APIs and clients check the reporting farmer and the case status. Eligible states are **Assigned**, **Under Investigation**, **Needs More Information** and **Verified**. All Rice, Palay and Humay reports remain excluded even when the study is switched off. The panel uses the current farmer-visible records in memory. It adds no external model calls, offline copy, staff-only notes, new notification, database migration or write endpoint. The Phase 24 technician brief and Phase 23 administrator dashboard keep their own access rules.
+
+1. Set `CROPWATCH_FIELDLENS_NEXT_STEPS=1` with `CROPWATCH_FIELDLENS_REVIEW=1`, restart the server and open a report in an updated client. The existing visits, recovery and guided-reply flags continue to control those features separately.
+2. To disable the panel, set only `CROPWATCH_FIELDLENS_NEXT_STEPS=0`, restart and reopen the report. It defaults to off.
+3. Run `node --test test/fieldlens-next.test.js test/fieldlens-replies.test.js`, `python pilots/qa/fieldlens-next-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --next` using the QA dependencies below. On a test phone, check source jumps with enlarged text, start a reply, confirm a visit, send a recovery update, then finish the reply. Repeat with a changed assignment and a protected rice case.
+
 ## Phase 24 · Technician case brief
 
 CropWatch 2.1.34 and Android Build 49 add the technician case brief.

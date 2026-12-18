@@ -2,7 +2,9 @@ import { recoveryCheck } from '../../public/assets/fieldlens-recovery.js';
 import { StudyCenter, StudyReview } from './FieldStudy';
 import { QuestionReview } from './QuestionReview';
 import { FramingCase, FramingCenter, type FramingMemory } from './FieldFraming';
-import { RecoveryPlan, RecoveryQueue } from './field-recovery';
+import { RecoveryPlan, RecoveryQueue, type PlanSnapshot } from './field-recovery';
+import { FarmerSteps } from './FarmerSteps';
+import { showNextSteps } from '../../public/assets/fieldlens-next.js';
 import { Text } from './Typography';
 import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Linking, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
@@ -211,6 +213,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const [check,setCheck]=useState<ReturnType<typeof recoveryCheck>>();
   const [visit,setVisit]=useState<Visit|null>();
   const [snapshot,setSnapshot]=useState<BriefVisit>();
+  const [planSnapshot,setPlanSnapshot]=useState<PlanSnapshot>();
   const scroll=useRef<ComponentRef<typeof ScrollView>>(null);
   const positions=useRef<Record<string,number>>({});
   const lang=useContext(CopyLanguage);
@@ -223,7 +226,12 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const data = online ? detail.data : undefined;
   const brief=useMemo(()=>data?.incident.id===id && !detail.loading && !detail.error
     ? caseBrief(data,profile,lang) : null,[data,id,detail.loading,detail.error,profile,lang]);
-  useEffect(()=>{if(!brief){setSnapshot(undefined);positions.current={};}},[brief]);
+  const next=data?.incident.id===id && !detail.loading && !detail.error && showNextSteps(data,profile);
+  const links=!!brief || next;
+  useEffect(()=>{
+    if(!links){setSnapshot(undefined);positions.current={};}
+    if(!next)setPlanSnapshot(undefined);
+  },[links,next]);
   if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." />
     {profile.role==='technician' && <OfflineCheck key={profile.id+id} {...editor} />}</Page>;
   if (!data) return <Page><Title title="Report details" />
@@ -237,7 +245,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     ?? (data.photos.length ? apiUrl(base+'/photos/'+data.photos[0].id) : undefined);
   // Cards are direct children of the page. Timeline entries are measured
   // inside their card, so add its offset after any expansion or reflow.
-  const anchor=(source:string)=>brief?(event:LayoutChangeEvent)=>{
+  const anchor=(source:string)=>links?(event:LayoutChangeEvent)=>{
     positions.current[source]=event.nativeEvent.layout.y;
   }:undefined;
   function openSource(source:string){
@@ -247,7 +255,10 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
       scroll.current?.scrollTo({y:Math.max(0,parent+offsets[source]-12),animated:true});
   }
   const appointment=data.fieldlens?.visits && <FieldVisit onVisit={data.fieldlens.investigations?setVisit:undefined}
-    onBriefVisit={brief?setSnapshot:undefined} key={'visit:'+profile.id+id} profile={profile} id={id} />;
+    onBriefVisit={links?setSnapshot:undefined} key={'visit:'+profile.id+id} profile={profile} id={id} />;
+  const recovery=data.fieldlens?.recovery && !detail.loading && <RecoveryPlan key={'recovery:'+profile.id+id}
+    onPlan={next?setPlanSnapshot:undefined} data={review?{...data,fieldlens:{...data.fieldlens,review}}:data}
+    profile={profile} match={match} check={check} />;
   return <Page scrollRef={scroll}>
     <Card>
       <View style={{ flexDirection:'row',alignItems:'flex-start',gap:11 }}>
@@ -261,14 +272,16 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
+    {next && <FarmerSteps data={data} profile={profile} openSource={openSource} visit={snapshot} plan={planSnapshot}/>}
     {brief && <CaseBrief key={'brief:'+profile.id+id} model={brief} openSource={openSource}
       visit={data.fieldlens?.visits?snapshot:null} />}
     {data.fieldlens?.investigations && profile.role!=='farmer' && <FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
       data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)}
       onRecorded={data.fieldlens.recovery ? log=>setCheck(recoveryCheck(log)) : undefined} />}
-    {data.fieldlens?.recovery && !detail.loading && <RecoveryPlan key={'recovery:'+profile.id+id}
-      data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} profile={profile} match={match} check={check} />}
-    {brief && appointment?<View onLayout={anchor('case-visit')}>{appointment}</View>:appointment}
+    {next && recovery?<View onLayout={anchor('case-recovery')}
+      style={planSnapshot && planSnapshot!=='error' && !planSnapshot.items.length?{display:'none'}:undefined}>{recovery}</View>:recovery}
+    {links && appointment?<View onLayout={anchor('case-visit')}
+      style={snapshot===null?{display:'none'}:undefined}>{appointment}</View>:appointment}
     <Card title="Farmer’s observation" onLayout={anchor('case-report')}>
       <Text style={s.label}>{incident.location.label}</Text>
       <Text style={s.muted}>{t("Observed")} {dateText(incident.observed_on)}</Text>

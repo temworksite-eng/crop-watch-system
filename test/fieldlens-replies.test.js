@@ -181,7 +181,7 @@ test('assistant never drafts for disabled, protected, stale or read-only rounds'
 
 test('web and mobile serve the guide only for eligible rounds, preserving coach and rice-study access',async t=>{
   const config=readConfig({CROPWATCH_FIELDLENS_REVIEW:'1',CROPWATCH_FIELDLENS_STUDY:'1',
-    CROPWATCH_FIELDLENS_CASE_BRIEF:'1',
+    CROPWATCH_FIELDLENS_CASE_BRIEF:'1',CROPWATCH_FIELDLENS_NEXT_STEPS:'1',
     CROPWATCH_FIELDLENS_COACH:'1',CROPWATCH_FIELDLENS_REPLIES:'1',CROPWATCH_FIELDLENS_REPLY_ASSISTANT:'1'});
   assert.equal(config.fieldLensReplies,true);
   assert.equal(config.fieldLensReplyAssistant,true);
@@ -203,7 +203,8 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
   for(const prefix of ['/api/mobile','/api','/disabled','/previous']){
     app.use(prefix,incidentRoutes({service:db},session,()=>{},true,false,false,false,false,false,false,true,
       false,false,false,config.fieldLensCoach,prefix!=='/disabled' && config.fieldLensReplies,
-      prefix!=='/previous' && config.fieldLensReplyAssistant,config.fieldLensCaseBrief));
+      prefix!=='/previous' && config.fieldLensReplyAssistant,config.fieldLensCaseBrief,
+      prefix.startsWith('/api') && config.fieldLensNextSteps));
   }
   const server=app.listen(0,'127.0.0.1');
   t.after(()=>server.close());
@@ -217,7 +218,12 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
   for(const prefix of ['/api','/api/mobile']){
     rows.incidents[0]={...incident};
     rows.case_actions=[request];
-    assert.deepEqual((await read(prefix,farmer)).fieldlens,enabled);
+    assert.deepEqual((await read(prefix,farmer)).fieldlens,{...enabled,nextSteps:true});
+    assert.deepEqual((await read('/previous',farmer)).fieldlens,enabled);
+    for(const staff of [tech,admin])assert.equal((await read(prefix,staff)).fieldlens.nextSteps,undefined);
+    rows.incidents[0].farmer_id='different-farmer';
+    assert.equal((await read(prefix,farmer)).fieldlens.nextSteps,undefined);
+    rows.incidents[0].farmer_id=farmer.id;
     assert.equal((await read(prefix,tech)).fieldlens.caseBrief,true);
     assert.equal((await read(prefix,admin)).fieldlens.caseBrief,undefined);
     for(const actor of [admin,tech])assert.equal((await read(prefix,actor)).fieldlens.replies,undefined);
@@ -225,6 +231,7 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
     for(const crop of ['Rice',' PALAY ','humay']){
       rows.incidents[0].crop=crop;
       assert.equal((await read(prefix,farmer)).fieldlens.replies,undefined);
+      assert.equal((await read(prefix,farmer)).fieldlens.nextSteps,undefined);
     }
     rows.incidents[0].status=active;
     rows.case_actions=[reply,request];
@@ -261,6 +268,7 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
     assert.equal(verified.fieldlens.replyAssistant,undefined);
     assert.equal(verified.fieldlens.caseBrief,true);
     rows.incidents[0].status='Resolved';
+    assert.equal((await read(prefix,farmer)).fieldlens.nextSteps,undefined);
     assert.equal((await read(prefix,tech)).fieldlens.caseBrief,undefined);
     rows.incidents[0].status='Assigned';
     rows.assignment.technician_id='transferred';

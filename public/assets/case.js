@@ -15,6 +15,8 @@ import { mountReplyGuide } from './fieldlens-replies-web.js';
 import { mountInvestigation } from './fieldlens-investigations-web.js';
 import { mountVisit } from './fieldlens-visits-web.js';
 import { mountCaseBrief } from './fieldlens-brief-web.js';
+import { showNextSteps } from './fieldlens-next.js';
+import { mountNextSteps } from './fieldlens-next-web.js';
 import { mountCamera } from './camera.js';
 import { tr } from './i18n.js';
 
@@ -85,6 +87,7 @@ export async function renderCase(main, profile, id) {
     const reportingPerson = people.find(person => person.id === incident.farmer_id);
     document.title = `${incident.reference_number} | CropWatch`;
     const guidance = farmerGuidance(incident.status);
+    const nextSteps = showNextSteps(data,profile);
     const question = history.find((entry) => entry.to_status === 'Needs More Information');
     const updates = findings.filter((finding) => finding.kind !== 'assessment');
     const assessments = findings.filter((finding) => finding.kind === 'assessment');
@@ -106,10 +109,11 @@ export async function renderCase(main, profile, id) {
       </div><div class="case-heading-status">${statusBadge(incident.status)}
         ${farmer ? '' : '<a class="text-link case-actions-link" href="#case-actions">Go to case actions</a>'}
         <a class="text-link case-actions-link" href="/conversations?case=${encodeURIComponent(id)}">Report conversations</a></div></div>
-      ${farmer ? `<section class="status-guidance ${incident.status === 'Needs More Information' ? 'attention-urgent' : ''}" aria-label="What happens next">
+      ${farmer && !(nextSteps && incident.status==='Needs More Information') ? `<section class="status-guidance ${incident.status === 'Needs More Information' ? 'attention-urgent' : ''}" aria-label="What happens next">
         <h2>${escapeHtml(guidance.title)}</h2><p>${escapeHtml(guidance.message)}</p>
         ${incident.status === 'Needs More Information' ? `<blockquote class="long-text" data-user-content>${escapeHtml(question?.remarks || 'Read the latest request in the timeline below.')}</blockquote><a class="button primary" href="#case-actions">Reply to MAO ${icon('arrow')}</a>` : ''}
       </section>` : ''}
+      ${nextSteps?'<section class="panel farmer-next" translate="no" aria-live="polite" hidden></section>':''}
       <div class="detail-layout">
         <div class="detail-stack">
           <section class="panel padded" id="case-report" tabindex="-1">
@@ -145,7 +149,7 @@ export async function renderCase(main, profile, id) {
           ${assignment ? assignmentCard(assignment, people) : ''}
           ${!farmer && data.fieldlens?.investigations ? '<div id="case-investigation"></div>' : ''}
           ${data.fieldlens?.study ? '<div id="case-study"></div>' : ''}
-          ${data.fieldlens?.recovery ? '<div id="case-recovery"></div>' : ''}
+          ${data.fieldlens?.recovery ? '<div id="case-recovery" tabindex="-1"></div>' : ''}
           ${data.fieldlens?.visits ? '<div id="case-visit" tabindex="-1"></div>' : ''}
           <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
           ${actions(data, profile, assessments.length > 0)}
@@ -169,11 +173,13 @@ export async function renderCase(main, profile, id) {
     const framingRoot = main.querySelector('#case-framing');
     if (framingRoot) mountFramingCase(framingRoot,incident.id);
     const planRoot = main.querySelector('#case-recovery');
-    const plan = planRoot && mountRecovery(planRoot, data, profile);
+    const next = nextSteps && mountNextSteps(main.querySelector('.farmer-next'),data,profile);
+    if (next) pickers.push(next);
+    const plan = planRoot && mountRecovery(planRoot, data, profile, next?.plan);
     const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id, plan?.recorded);
     const brief = mountCaseBrief(main, data, profile);
     if (brief) pickers.push(brief);
-    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit, brief?.visit);
+    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit, brief?.visit || next?.visit);
     if (reviewRoot) mountReview(reviewRoot, data, profile, sign => { log?.comparison?.(sign); plan?.comparison(sign); });
     if (investigationRoot && location.hash==='#case-investigation') investigationRoot.scrollIntoView({block:'start'});
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);

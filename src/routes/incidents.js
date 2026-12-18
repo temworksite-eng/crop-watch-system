@@ -10,6 +10,7 @@ import { requireContact } from '../contact.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
 import { briefAllowed } from '../../public/assets/fieldlens-brief.js';
+import { nextStepsAllowed } from '../../public/assets/fieldlens-next.js';
 import { replyRound } from '../../public/assets/fieldlens-replies.js';
 import { registerStudy } from './fieldlens-study.js';
 import { registerQuestionReview } from './fieldlens-question-review.js';
@@ -71,7 +72,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -274,6 +275,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     if (fieldlens && fieldLensInvestigations && staff) fieldlens.investigations = true;
     if (fieldlens?.investigations && fieldLensKnowledge) fieldlens.knowledge = true;
     if (fieldlens && fieldLensRecovery) fieldlens.recovery = true;
+    if (fieldlens && fieldLensNextSteps && nextStepsAllowed(incident,req.actor)) fieldlens.nextSteps = true;
     if (fieldlens && canCoach(incident.crop,fieldLensCoach,fieldLensStudy)) {
       if (fieldLensCaseBrief && fieldLensReplyAssistant && fieldLensReplies && briefAllowed(incident,assignment,req.actor))
         fieldlens.caseBrief = true;

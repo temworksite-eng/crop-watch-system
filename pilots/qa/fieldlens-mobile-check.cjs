@@ -118,6 +118,8 @@ const replies=modules['../../public/assets/fieldlens-replies.js']=require('../..
 modules['./ReplyGuide']=screen('ReplyGuide');
 const caseBrief=modules['../../public/assets/fieldlens-brief.js']=require('../../public/assets/fieldlens-brief.js');
 modules['./CaseBrief']=screen('CaseBrief');
+const nextSteps=modules['../../public/assets/fieldlens-next.js']=require('../../public/assets/fieldlens-next.js');
+modules['./FarmerSteps']=screen('FarmerSteps');
 const {Report}=screen('Report');
 modules['./FieldComparison']=screen('FieldComparison');
 const {FieldLensReview}=screen('FieldLensReview');
@@ -130,7 +132,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--coach','--replies','--brief'].includes(process.argv[2])){
+  if(['--coach','--replies','--brief','--next'].includes(process.argv[2])){
     // Exercise the real CaseView actions. Substitute only unrelated sections and the API.
     for(const name of ['expo-video','./FieldFraming','./field-recovery','./FieldComparison','./FieldInvestigations',
       './FieldVisits','./Home','./Map','./sync'])modules[name]={};
@@ -138,6 +140,97 @@ async function exercise() {
     modules['./FieldLensReview']={FieldLensReview:'review'};
     modules['./CaseFields']={CaseFields:'case-fields'};
     modules['./ui'].StatusPill='status';
+  }
+  if(process.argv[2]==='--next'){
+    modules['../../public/assets/fieldlens-investigations.js']=require('../../public/assets/fieldlens-investigations.js');
+    modules['./FieldVisits']=screen('FieldVisits');
+    modules['./field-recovery']=screen('field-recovery');
+    const {CaseView}=screen('Case');
+    const c=nextSteps.nextCopy('en');
+    const request={id:'q',actor_id:'tech',actor_role:'technician',action_type:'request_info',visibility:'farmer',
+      status_before:'Under Investigation',status_after:'Needs More Information',message:'When did this start?'};
+    const data={incident:{id:'case',farmer_id:'farmer',crop:'Corn',location:{label:'Butuan'},
+      status:request.status_after,description:'Spots on the leaves.'},people:[],history:[],findings:[],
+      photos:[],attachments:[],actions:[request],fieldlens:{enabled:true,replies:true,visits:true,recovery:true,nextSteps:true}};
+    const today='2026-12-18';
+    const visit={state:'proposed',active:true,day:'2026-12-21',revision:1,today};
+    const task={action:'share',task:'count',current:true,message:'Check two rows.',due:today,revision:1,recorded:today};
+    const plan={state:'waiting',assignment:'active',revision:1,today,due:today,items:[task],active:true};
+    const appointment={data:{visit}};
+    let recovery={data:plan},detail={data};
+    const writes=[];
+    modules['./ui'].useResource=(_,deps)=>deps[1]==='/incidents/case/recovery'?recovery:
+      deps.length===2 && deps[1]==='case'?appointment:detail;
+    modules['./api'].api=async(owner,url,options)=>{
+      assert.equal(owner,'farmer');
+      if(url.startsWith('/media/stage?scope='))return {items:[]};
+      const body=options.body;
+      writes.push(body.action);
+      if(url==='/incidents/case/visit'){
+        if(body.action==='reschedule')throw Object.assign(new Error('Unable to confirm this change'),{status:503});
+        assert.deepEqual(body,{action:'confirm',day:null,revision:1});
+        return {visit:{...visit,revision:2,state:'confirmed'}};
+      }
+      if(url==='/incidents/case/recovery'){
+        assert.equal(body.message,'No new spots.');
+        if(writes.length===2)throw Object.assign(new Error('Task changed'),{status:409});
+        return {...plan,state:'review',revision:2,items:[{...body,revision:2,current:true,recorded:today},task]};
+      }
+      assert.equal(url,'/incidents/case/actions');
+      assert.equal(body.message,'Yesterday morning.');
+      return {};
+    };
+    const props={profile:{id:'farmer',role:'farmer'},id:'case',online:true,refreshVersion:0};
+    const update=async changes=>act(()=>instance.update(React.createElement(CaseView,{...props,...changes})));
+    const card=title=>items('card').find(e=>e.props.title===title);
+    const panel=()=>card(c.title);
+    const text=()=>panel().findAllByType('text').flatMap(n=>n.props.children);
+    const draft=()=>find('field','Message or reason');
+    await mount(CaseView,props);
+    assert.ok(text().includes(request.message) && text().includes(task.message));
+    await act(()=>draft().onChangeText('Yesterday morning.'));
+    const offsets=[];
+    items('page')[0].props.scrollRef.current={scrollTo:args=>offsets.push(args.y)};
+    const wrapper=title=>items('view').find(v=>v.props.onLayout && v.findAllByType('card').some(n=>n.props.title===title));
+    const layout=(node,y)=>node.props.onLayout({nativeEvent:{layout:{y}}});
+    layout(wrapper('FieldLens · Recovery plan'),640);
+    layout(wrapper('FieldLens · Field visit'),1120);
+    layout(card('Case actions'),2080);
+    for(const label of [c.taskLink,c.confirm,'Reply to MAO'])await press(label);
+    assert.deepEqual(offsets,[628,1108,2068]);
+    assert.equal(writes.length,0);
+    await press('Confirm visit');
+    assert.ok(text().some(value=>value.includes('Visit confirmed')) && !button(c.confirm));
+    async function sendUpdate(){
+      await press('Send field update');
+      await select('What changed since the last check?','same');
+      await act(()=>find('field','What did you notice?').onChangeText('No new spots.'));
+      await press('Review and share');
+      await press('Send field update');
+    }
+    await sendUpdate();
+    assert.ok(text().includes(c.retry) && !text().includes(task.message));
+    recovery={loading:true};await update({});
+    assert.ok(text().includes(c.checking));
+    recovery={data:plan};await update({});
+    await sendUpdate();
+    assert.ok(text().includes(c.submitted) && !button(c.taskLink));
+    assert.equal(draft().value,'Yesterday morning.');
+    assert.deepEqual(writes,['confirm','update','update']);
+    await press('Request another date');
+    assert.equal(writes.at(-1),'reschedule');
+    assert.ok(text().includes(c.retry) && !text().some(value=>value.includes('Visit confirmed')));
+    assert.equal(draft().value,'Yesterday morning.');
+    for(const changes of [{profile:{...props.profile,id:'other'}},{online:false},{id:'other'}]){
+      await update(changes);assert.ok(!panel());
+    }
+    for(const state of [{data,loading:true},{data,error:'forbidden'},{data:{...data,incident:{...data.incident,crop:'Palay'}}},
+      {data:{...data,fieldlens:{...data.fieldlens,nextSteps:false}}}]){
+      detail=state;await update({});assert.ok(!panel());
+    }
+    await unmount();
+    console.log('Android farmer next steps, source jumps, visit, task conflict, recovery update, draft and privacy passed.');
+    return;
   }
   if(process.argv[2]==='--brief'){
     modules['./FieldVisits']=screen('FieldVisits');

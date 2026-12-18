@@ -49,7 +49,8 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?
   const [picked,pick]=useState(initial.preferred && visitDates(initial).includes(initial.preferred) ? initial.preferred : '');
   const [busy,setBusy]=useState(false);
   const [conflict,setConflict]=useState(false);
-  useEffect(()=>{onBriefVisit?.(conflict?'error':visit);},[conflict,visit,onBriefVisit]);
+  const [uncertain,setUncertain]=useState(false);
+  useEffect(()=>{onBriefVisit?.(uncertain?'error':visit);},[uncertain,visit,onBriefVisit]);
   const [error,setError]=useState('');
   const [saved,setSaved]=useState(false);
   const can=visitControls(visit,profile.role);
@@ -59,9 +60,10 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?
     const day=action==='propose' || action==='reschedule' ? picked || null : null;
     try {
       const result=await api<{visit:Visit}>(profile.id,path,{method:'PUT',body:{action,day,revision:visit.revision}});
-      setVisit(result.visit);onVisit?.(result.visit);pick('');setSaved(true);
+      setVisit(result.visit);setUncertain(false);onVisit?.(result.visit);pick('');setSaved(true);
     } catch (problem) {
       const stale=problem instanceof Error && 'status' in problem && problem.status===409;
+      if(!(problem instanceof Error && 'status' in problem && problem.status===422))setUncertain(true);
       setConflict(stale);setError(stale?visitConflict:errorText(problem));
     } finally {setBusy(false);}
   }

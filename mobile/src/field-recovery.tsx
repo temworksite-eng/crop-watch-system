@@ -27,7 +27,8 @@ type Plan={
     extent:string;followup:string;evidence:string;
   }|null;
 };
-type Props={profile:Profile;data:Case;match?:string;check?:ReturnType<typeof recoveryCheck>};
+export type PlanSnapshot=Plan|'error'|undefined;
+type Props={profile:Profile;data:Case;match?:string;check?:ReturnType<typeof recoveryCheck>;onPlan?:(plan:PlanSnapshot)=>void};
 type Queue={total:number;items:{id:string;ref:string;crop:string;state:State;progress?:Update;overdue:boolean;due:string}[];
   counts:Record<string,number>};
 const options=(values:Record<string,string>)=>Object.entries(values).map(([value,label])=>({value,label}));
@@ -97,9 +98,13 @@ function StaffContext({plan,profile,data,match}:Props & {plan:Plan}) {
 }
 
 export function RecoveryPlan(props:Props) {
-  const {profile,data}=props;
+  const {profile,data,onPlan}=props;
   const path='/incidents/'+data.incident.id+'/recovery';
   const result=useResource(signal=>api<Plan>(profile.id,path,{signal}),[profile.id,path]);
+  useEffect(()=>{
+    if(result.loading)onPlan?.(undefined);
+    else if(!result.data)onPlan?.('error');
+  },[result.loading,result.data,onPlan]);
   if(result.loading) return <Busy label={r.title} />;
   if(!result.data) return <Card title={r.title}><Message text={r.failed} error />
     <Button label={r.reload} tone="quiet" onPress={result.refresh} /></Card>;
@@ -110,6 +115,7 @@ function RecoveryDetail(props:Props & {initial:Plan;path:string;refresh:()=>void
   const {profile,data,initial,path,refresh}=props;
   const t=useCopy(),date=useDates();
   const [record,setPlan]=useState(initial), [history,showHistory]=useState(false);
+  useEffect(()=>{props.onPlan?.(record);},[record,props.onPlan]);
   const plan:Plan=profile.role==='technician'?{...record,baseline:latestBaseline(record,props.check)}:record;
   const [action,setAction]=useState<Action>(),[saved,setSaved]=useState(false);
   const controls=recoveryControls(plan,profile.role);
@@ -135,6 +141,7 @@ function RecoveryDetail(props:Props & {initial:Plan;path:string;refresh:()=>void
     {controls.finish && <Text style={s.muted}>{t(r.next)}</Text>}
     <FieldGuide slug={slug} key={slug} />
     {action?<RecoveryForm plan={plan} action={action} path={path} owner={profile.id} refresh={refresh}
+      onStale={()=>props.onPlan?.('error')}
       cancel={()=>setAction(undefined)} done={next=>{setPlan(next);setAction(undefined);setSaved(true);}} />:
       (Object.keys(actions) as Action[]).filter(key=>controls[key]).map(key=>
         <Button key={key} label={key==='share'&&!latest?r.start:actions[key]}
@@ -147,8 +154,8 @@ function RecoveryDetail(props:Props & {initial:Plan;path:string;refresh:()=>void
   </Card>;
 }
 
-function RecoveryForm({plan,action,path,owner,refresh,cancel,done}:{
-  plan:Plan;action:Action;path:string;owner:string;refresh:()=>void;cancel:()=>void;done:(plan:Plan)=>void;
+function RecoveryForm({plan,action,path,owner,refresh,cancel,done,onStale}:{
+  plan:Plan;action:Action;path:string;owner:string;refresh:()=>void;cancel:()=>void;done:(plan:Plan)=>void;onStale:()=>void;
 }) {
   const t=useCopy(),date=useDates();
   const [task,setTask]=useState<string>(suggestTask(plan.baseline)),[due,setDue]=useState('');
@@ -174,6 +181,7 @@ function RecoveryForm({plan,action,path,owner,refresh,cancel,done}:{
       const status=e instanceof Error && 'status' in e?e.status:0;
       if(status===403 || status===401 || status===404){refresh();return;}
       setStale(status===409);
+      if(status!==422)onStale();
       setError(status===409?r.stale:errorText(e));setConfirm(false);
     }finally{
       pending.current=null;
