@@ -79,7 +79,7 @@ export function mountFieldLens(form,studyKey=null) {
   };
 }
 
-export function checkPhoto(image) {
+export function checkPhoto(image,raw=false) {
   try {
     const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
     const ratio = Math.min(1, photoEdge / Math.max(width, height));
@@ -89,7 +89,7 @@ export function checkPhoto(image) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     const message = photoHint(ctx.getImageData(0, 0, canvas.width, canvas.height));
-    return message && tr(message);
+    return raw ? message : message && tr(message);
   } catch {
     // Unsupported or unreadable previews never prevent a normal upload.
     return '';

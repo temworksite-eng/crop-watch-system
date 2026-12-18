@@ -207,7 +207,10 @@ export async function renderCase(main, profile, id) {
       draft ||= { key: newKey(), values: {}, media: [] };
       const editor = form.closest('.action-details');
       const attachments = form.querySelector('.case-attachments');
-      if (draft.attempted) recoveryEditor ??= editor;
+      if (draft.attempted) {
+        recoveryEditor ??= editor;
+        form.dataset.pending='true';
+      }
       if (draft.media?.length || Object.entries(draft.values || {}).some(([name, value]) => name !== 'related_action_id' && value)) {
         draftEditor ??= editor;
       }
@@ -254,7 +257,7 @@ export async function renderCase(main, profile, id) {
           if (!saved) {
             const decision = decisions[payload.action];
             if (decision && !await confirmAction(...decision)) return;
-            draft.attempted = true; persist();
+            draft.attempted = true; form.dataset.pending='true'; persist();
             payload.media_ids = await picker.upload();
             await api(`${base}/actions`, { method: 'POST', body: payload });
             saved = true;

@@ -80,12 +80,16 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
     const role=req.headers['x-test-role'];
     req.actor={id:{farmer,technician:tech,administrator:admin}[role],role}; req.db=db; next();
   };
-  for (const prefix of ['/api/mobile','/api','/off','/linked']) {
+  for (const prefix of ['/api/mobile','/api','/off','/linked','/coach','/coach/mobile','/protected']) {
     const config=readConfig({ CROPWATCH_FIELDLENS_REVIEW:prefix==='/off'?'0':'1',
       CROPWATCH_FIELDLENS_PATTERNS:prefix==='/linked'?'1':'0',CROPWATCH_FIELDLENS_ADVISORIES:prefix==='/linked'?'1':'0',
-      CROPWATCH_FIELDLENS_FOLLOWUPS:prefix==='/linked'?'1':'0' });
+      CROPWATCH_FIELDLENS_FOLLOWUPS:prefix==='/linked'?'1':'0',
+      CROPWATCH_FIELDLENS_COACH:prefix.startsWith('/coach')||prefix==='/protected'?'1':'0',
+      CROPWATCH_FIELDLENS_STUDY:prefix==='/protected'?'1':'0' });
     const clients={service:db};
-    app.use(prefix,incidentRoutes(clients,session,()=>{},config.fieldLensReview,config.fieldLensFollowups,prefix==='/linked',prefix==='/linked'),fieldRoutes(config,session,clients));
+    app.use(prefix,incidentRoutes(clients,session,()=>{},config.fieldLensReview,config.fieldLensFollowups,
+      prefix==='/linked',prefix==='/linked',false,false,false,config.fieldLensStudy,false,false,false,config.fieldLensCoach),
+      fieldRoutes(config,session,clients));
   }
   app.use((error,req,res,next)=>res.status(error.status || 500).json({error:error.message}));
   const server=app.listen(0,'127.0.0.1');
@@ -98,6 +102,16 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
   assert.equal((await call('/off'+path+'/fieldlens','technician',body)).status,404);
   const before=await call('/api'+path).then(r=>r.json());
   assert.equal(before.fieldlens.advisories,undefined);
+  assert.equal(before.fieldlens.coach,undefined);
+  for(const prefix of ['/coach','/coach/mobile']){
+    for(const role of ['farmer','administrator','technician']){
+      const result=await call(prefix+path,role).then(r=>r.json());
+      assert.equal(result.fieldlens.coach,role==='technician'?true:undefined);
+    }
+  }
+  const protectedCase=await call('/protected'+path).then(r=>r.json());
+  assert.equal(protectedCase.fieldlens.study,true);
+  assert.equal(protectedCase.fieldlens.coach,undefined);
   assert.equal(before.fieldlens.visits,undefined);
   assert.equal(before.fieldlens.comparison,undefined);
   for (const role of ['farmer','technician']) assert.equal((await call('/linked'+path,role).then(r=>r.json())).fieldlens.comparison,true);

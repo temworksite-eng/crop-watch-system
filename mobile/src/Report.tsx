@@ -11,6 +11,8 @@ import { FieldLens } from './FieldLens';
 import { StudyReport } from './FieldStudy';
 import { rice } from '../../public/assets/fieldlens-study.js';
 import { Files } from './Files';
+import { canCoach } from '../../public/assets/fieldlens-coach.js';
+import { FarmerCoach, ObservationGuide } from './evidence-coach';
 import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, errorText, s } from './ui';
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
@@ -69,8 +71,8 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount }
   </Page>;
 }
 
-export function Report({ owner, study, draft, online, progress, edit, close, sync, queue, discard, findServer, useServer, openCase }: {
-  owner: string; study?: boolean; draft: Draft; online: boolean; progress?: string;
+export function Report({ owner, study, coach, draft, online, progress, edit, close, sync, queue, discard, findServer, useServer, openCase }: {
+  owner: string; study?: boolean; coach?: 'all' | 'non-rice'; draft: Draft; online: boolean; progress?: string;
   edit: (changes: Partial<Pick<Draft, 'fields' | 'files'>>) => Promise<void>; close: () => void;
   sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
   discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
@@ -82,6 +84,9 @@ export function Report({ owner, study, draft, online, progress, edit, close, syn
   const [otherCrop, setOtherCrop] = useState(!!draft.fields.crop && !crops.includes(draft.fields.crop));
   const [fields, setFields] = useState<Fields>(draft.fields);
   const fieldsRef = useRef(fields);
+  const [guidedEdit,setGuidedEdit]=useState(false);
+  const checks=useRef(new Map<string,string>());
+  const coaching=!draft.attempted && canCoach(fields.crop,coach,!!study || !online);
   const [message, setMessage] = useState('');
   const [remote, setRemote] = useState<ServerDraft>();
   const [working, setBusy] = useState(false);
@@ -121,6 +126,7 @@ export function Report({ owner, study, draft, online, progress, edit, close, syn
   function next() {
     const error = validateStep(fields, 0) || validateStep(fields, 1);
     if (error) { setMessage(error); return; }
+    setGuidedEdit(false);
     setMessage(''); setStep(value => value + 1);
   }
   const set = (key: keyof Fields) => (value: string) => { void update({ [key]: value }); };
@@ -195,6 +201,7 @@ export function Report({ owner, study, draft, online, progress, edit, close, syn
               }} />
             <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
             <Message text={verificationNote} />
+            {guidedEdit && coaching && <ObservationGuide text={fields.description||''}/>}
             <VoiceNote description={fields.description || ''} change={set('description')} />
             {study && online && rice(fields.crop || '')
               ? <StudyReport owner={owner} id={draft.id} crop={fields.crop || ''} description={fields.description || ''} change={set('description')}/>
@@ -202,13 +209,16 @@ export function Report({ owner, study, draft, online, progress, edit, close, syn
             <FieldContext owner={owner} code={fields.municipality_code} online={online} />
           </>}
           {step === 1 && <>
-            <Files owner={owner} files={draft.files} change={changeFiles} fieldLens disabled={working} onBusyChange={setPreparingFile} />
+            <Files owner={owner} files={draft.files} change={changeFiles} fieldLens disabled={working} onBusyChange={setPreparingFile}
+              onPhotoCheck={coaching?(id,hint)=>checks.current.set(id,hint):undefined}/>
           </>}
           {step === 2 && <>
             <Text style={s.text}>{fields.crop} · {dateText(fields.observed_on)}</Text>
             <Text style={s.text}>{displayArea}</Text>
             <Message text={verificationNote} />
             <Text style={s.text}>{fields.description}</Text>
+            {coaching && <FarmerCoach owner={owner} text={fields.description||''} files={draft.files} checks={checks.current}
+              busy={busy} edit={()=>{setGuidedEdit(true);setStep(0);}} manage={()=>setStep(1)}/>}
             <Files owner={owner} files={draft.files} change={changeFiles} disabled />
             <Text style={s.muted}>{t("The agriculture office can review the report and its attachments after receiving them.")}</Text>
             <Message text={online ? 'CropWatch shows a reference number when the server receives the report.'

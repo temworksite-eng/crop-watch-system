@@ -1,6 +1,7 @@
 import { api, escapeHtml, icon, notice } from './ui.js';
 import { newKey } from './ids.js';
 import { checkPhoto } from './fieldlens-report.js';
+import { tr } from './i18n.js';
 
 const maxCount = 6, maxTotal = 40 * 1024 * 1024;
 export function mediaPickerMarkup(id) {
@@ -65,7 +66,8 @@ async function uploadParts(item, scope, progress, signal) {
 }
 
 export function mountMediaPicker(root, { scopeKey, incidentId = null, restored = [], recover = false,
-  versioned = false, photoHints = versioned, onChange = () => {} }) {
+  versioned = false, photoHints = versioned, onChange = () => {}, onPhotoCheck }) {
+  const checks=new WeakMap();
   const input=root.querySelector('input[type=file]'), list=root.querySelector('[data-media-list]'), feedback=root.querySelector('[data-media-feedback]');
   const status=root.querySelector('[data-upload-status]');
   let items=restored.map(item=>({...item,checked:false,localId:item.localId || newKey(),
@@ -83,15 +85,25 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
         : item.checked ? (item.ready ? 'Uploaded, ready to submit' : 'No local copy') : 'Checking for a saved copy';
       return `<figure class="media-selected">${source ? type.startsWith('video/') ? `<video src="${source}" controls playsinline preload="metadata" aria-label="Selected video"></video>` : `<img src="${source}" alt="Selected image" loading="lazy">` : ''}
         <figcaption><span data-user-content>${escapeHtml(name)}</span><small>${label}</small>
-        ${photoHints && item.file && type.startsWith('image/') ? '<small data-photo-hint></small>' : ''}
+        ${photoHints && item.file && type.startsWith('image/') ? '<small data-photo-hint="'+index+'"></small>' : ''}
         ${!item.file && navigator.onLine && !checkFailed && item.checked && !item.ready ? `<button class="button quiet" type="button" data-replace="${index}" ${busy?'disabled':''}>Replace file</button>` : ''}
         <button class="button quiet" type="button" data-remove="${index}" ${busy?'disabled':''} aria-label="Remove attachment">Remove</button></figcaption></figure>`;
     }).join('');
     for (const hint of list.querySelectorAll('[data-photo-hint]')) {
       const image = hint.closest('figure').querySelector('img');
-      const check = () => { if (image.naturalWidth && hint.isConnected) hint.textContent = checkPhoto(image); };
+      const file=items[Number(hint.dataset.photoHint)].file;
+      const check = () => {
+        if(disposed || !hint.isConnected)return;
+        const message=checks.get(file) ?? (image.naturalWidth?checkPhoto(image,true):'');
+        checks.set(file,message);
+        hint.textContent=message && tr(message);
+        onPhotoCheck?.();
+      };
       if (image.complete) check();
-      else image.addEventListener('load', check, { once: true });
+      else {
+        image.addEventListener('load',check,{once:true});
+        image.addEventListener('error',check,{once:true});
+      }
     }
     input.disabled=busy;
   }
@@ -155,6 +167,12 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
     get count(){return items.length;}, get files(){return items.map(item=>item.file||item);},
     get names(){return items.map(item=>item.file?.name||item.original_name);},
     get staged(){return snapshot();},
+    photoChecks(){
+      // Finish loading local previews even after the media step has been hidden.
+      for(const el of list.querySelectorAll('[data-photo-hint]'))el.closest('figure').querySelector('img').loading='eager';
+      return items.flatMap(item=>(item.file?.type || item.content_type || '').startsWith('image/')
+        ? [{name:item.file?.name||item.original_name,hint:item.file?(checks.get(item.file)??null):''}]:[]);
+    },
     async upload(){
       await restoredReady;
       if(busy)throw new Error('An upload is already in progress.');

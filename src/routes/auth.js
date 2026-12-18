@@ -39,7 +39,9 @@ export function authRoutes(config, clients, sessions) {
       : null;
     if (profile) { const card = dataOf(await req.db.rpc('cw_profile_card', {p_target:profile.id}))[0]; profile.avatar_updated_at = card?.avatar_updated_at || null; }
     const facebook = clients ? await clients.facebookAvailable() : false;
-    res.json({ profile, contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)),
+    res.json({ profile: profile?.role==='farmer' && config.fieldLensCoach
+      ? {...profile,fieldlensCoach:config.fieldLensCoach} : profile,
+      contactRequired: Boolean(profile && !normalizePhone(preferences?.phone)),
       ...(config.fieldLensKnowledge ? { fieldlensKnowledge:true } : {}),
       ...(profile && config.fieldLensAdvisories ? { fieldlensAdvisories:true } : {}),
       language: preferences?.language || 'en', facebook, facebookLinking: facebook && Boolean(config.facebookLinking),

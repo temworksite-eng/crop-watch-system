@@ -16,6 +16,7 @@ import { CaseFields } from './CaseFields';
 import { ComparisonPermission } from './FieldComparison';
 import { MatchStudy } from './MatchStudy';
 import { FieldLensReview } from './FieldLensReview';
+import { TechnicianCoach } from './evidence-coach';
 import { FieldInvestigations, InvestigationQueue, OfflineCheck, type FieldEditor } from './FieldInvestigations';
 import { FieldVisit, VisitSchedule, type Visit } from './FieldVisits';
 import { photoRequest } from '../../public/assets/fieldlens-review.js';
@@ -368,6 +369,9 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
     } finally { setBusy(false); setProgress(''); uploadAbort.current = null; }
   }
   return <Card title="Case actions">
+    {online && data.fieldlens?.coach && <TechnicianCoach key={profile.id+data.incident.id} data={data} profile={profile}
+      canDraft={available.includes('request_info')} occupied={busy||attempted||!!message||!!recommendations||!!files.length}
+      onDraft={text=>{setAction('request_info');setRelated('');setFeedback('');setMessage(text);}}/>}
     {data.fieldlens?.enabled && profile.role === 'technician' && available.includes('request_info') && !data.fieldlens.review &&
       <Button label="Request another photo" tone="secondary"
         disabled={busy || attempted || !!message || !!recommendations || !!files.length}

@@ -1,6 +1,7 @@
 import { caseGuidance } from './fieldlens-comparison.js';
 import { mountComparison } from './fieldlens-comparison-web.js';
 import { mountContext } from './fieldlens-context.js';
+import { mountEvidenceReview } from './fieldlens-coach-web.js';
 import { api, confirmAction, dateMarkup, escapeHtml as safe, notice } from './ui.js';
 import { tr } from './i18n.js';
 import { defaultViews, photoRequest, signs } from './fieldlens-review.js';
@@ -52,6 +53,7 @@ export function mountReview(root, data, profile, onComparison) {
       <p role="status" class="notice" hidden></p></form>` : ''}
     </section>`;
   mountContext(root.querySelector('[data-area-panel]'), incident.location?.municipalityCode);
+  mountEvidenceReview(root,data,profile,request);
   root.querySelector('[data-ask-view]')?.addEventListener('click', () => {
     const field = request.elements.message;
     request.closest('details').open = true;

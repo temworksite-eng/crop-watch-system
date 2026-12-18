@@ -4,6 +4,7 @@ import { loadCaraga } from './location-data.js';
 import { bindLocationPicker, locationFields } from './location-picker.js';
 import { mountCamera } from './camera.js';
 import { mountFieldLens } from './fieldlens-report.js';
+import { mountEvidenceCoach } from './fieldlens-coach-web.js';
 import { reportDefaults } from './fieldlens-followups.js';
 import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picker.js';
 import { resourceCrops } from './resource-catalog.js';
@@ -223,6 +224,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Observations and evidence</legend>
           <div class="field fieldlens-note" data-study translate="no" aria-live="polite" hidden></div>
+          <div class="evidence-coach" data-coach-guide translate="no" hidden></div>
           ${textArea('description', 'maxlength="2000" minlength="10" required placeholder="Describe what you noticed in your crops or farm."')}
           <div class="field fieldlens-note" data-fieldlens hidden>
             <span>FieldLens · Optional question</span>
@@ -244,6 +246,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Review your report</legend>
           <p class="muted">Check the information the agriculture office will receive.</p><div class="report-review" id="report-review"></div>
+          <section class="evidence-coach" data-coach translate="no" hidden></section>
         </fieldset>
         <div class="form-footer">
           <button type="button" class="button outline" id="step-back" hidden>Back</button>
@@ -261,8 +264,9 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   const form = main.querySelector('#report-form');
   const cancelDictation = mountDictation(form.querySelector('[data-dictation-button]'), form.querySelector('[data-dictation]'), form.elements.description);
   const feedback = main.querySelector('#report-message');
+  let coach;
   const mediaPicker = mountMediaPicker(main.querySelector('[data-picker]'), { scopeKey: draft.id, restored: draft.media || [],
-    recover: Boolean(draft.attempted), versioned: true,
+    recover: Boolean(draft.attempted), versioned: true, onPhotoCheck:()=>coach?.photos(),
     onChange: items => { draft.media = items; return save(); } });
   const closeCamera = mountCamera(form.querySelector('#show-camera-guide'), mediaPicker.add, mediaPicker.choose);
   const button = form.querySelector('#step-next');
@@ -279,6 +283,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   startDate.value = today;
   for (const name of Object.keys(fields)) if (typeof draft.values[name] === 'string') form.elements[name].value = draft.values[name];
   const disposeLens = mountFieldLens(form, studyEnabled ? draft.id : null);
+  if(profile.fieldlensCoach)coach=mountEvidenceCoach(form,profile.fieldlensCoach,studyEnabled,mediaPicker,()=>showStep(1));
   const updateEndMinimum = () => { endDate.min = startDate.value || startDate.min; };
   updateEndMinimum();
   startDate.addEventListener('input', updateEndMinimum);
@@ -295,7 +300,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     return save();
   }
 
-  function revokePreviews() { cancelDictation(); closeCamera(); disposeLens(); mediaPicker.dispose(); removeEventListener('online', resumeQueued); }
+  function revokePreviews() { cancelDictation(); closeCamera(); disposeLens(); coach?.dispose(); mediaPicker.dispose(); removeEventListener('online', resumeQueued); }
 
   function showStep(next, focus = true) {
     if (next !== 1) cancelDictation();
@@ -318,6 +323,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
         .map(([label,value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd' + (value === 'No attachments' ? '' : ' data-user-content') + '>' + escapeHtml(value) + '</dd></div>').join('') + '</dl>'
         + (note ? '<p class="notice warning">' + escapeHtml(note) + '</p>' : '');
     }
+    coach?.show(step,Boolean(draft.queued || submitting || draft.sentPayload));
     if (focus) sections[step].querySelector('legend').focus();
   }
 

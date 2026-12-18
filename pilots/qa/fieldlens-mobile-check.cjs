@@ -108,6 +108,10 @@ modules['../../public/assets/fieldlens-study.js']=require('../../public/assets/f
 modules['./FieldLens']=screen('FieldLens');
 modules['./FieldStudy']=screen('FieldStudy');
 const {FieldLens,FieldGuide}=modules['./FieldLens'];
+const coach=modules['../../public/assets/fieldlens-coach.js']=require('../../public/assets/fieldlens-coach.js');
+modules['./device']={};
+modules['./PhotoTools']={};
+modules['./evidence-coach']=screen('evidence-coach');
 const {Report}=screen('Report');
 modules['./FieldComparison']=screen('FieldComparison');
 const {FieldLensReview}=screen('FieldLensReview');
@@ -120,6 +124,106 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--coach'){
+    const fields={province_code:'1630400000',municipality_code:'1630400000',barangay_name:'Ampayon',
+      crop:'Corn',description:'Something is different.',observed_on:'2024-01-01'};
+    const draft={id:'draft',fields,status:'saved',files:[],version:0};
+    const sent=[],edits=[],scans=[];
+    const props={owner:'farmer',online:false,coach:'non-rice',draft,queue:async d=>sent.push(d),edit:async d=>edits.push(d)};
+    const text=()=>items('text').map(e=>e.props.children);
+    const c=coach.coachCopy('en');
+    const review=async p=>{await mount(Report,p);await press('Continue');await press('Continue');};
+    for(const options of [{coach:undefined},{draft:{...draft,attempted:true}},
+      {coach:'all',draft:{...draft,fields:{...fields,crop:'Humay'}}},
+      {online:true,coach:'non-rice',draft:{...draft,fields:{...fields,crop:'Rice'}}}]){
+      await review({...props,...options});
+      assert.ok(button(options.online?'Submit report':'Queue report'));
+      assert.equal(button(c.edit),undefined);await unmount();
+    }
+    await review(props);
+    assert.ok(text().includes(c.title) && text().includes(c.photoAsk));
+    await press('Queue report');assert.deepEqual(sent,[draft]);await unmount();
+
+    const files=[{id:'local',name:'dark.jpeg',type:'image/jpeg',local:true},
+      {id:'remote',name:'saved.jpeg',type:'image/jpeg'},
+      {id:'clip',name:'field.mp4',type:'video/mp4',local:true}];
+    modules['./device'].withPlainFile=async(owner,file,work)=>{
+      assert.equal(owner,'farmer');scans.push(file.id);return work({uri:'temporary'});
+    };
+    modules['./PhotoTools'].checkLocalPhoto=async uri=>{
+      assert.equal(uri,'temporary');return modules['../../public/assets/fieldlens.js'].photoTips.dark;
+    };
+    await review({...props,online:true,draft:{...draft,files}});
+    for(const line of [c.dark,c.manual,c.video,c.changeAsk,c.partAsk,c.extentAsk])assert.ok(text().includes(line),line);
+    await press(c.manage);
+    assert.equal(items('files')[0].props.fieldLens,true);
+    await press('Continue');
+    await press(c.edit);
+    assert.ok(text().includes(c.partAsk));
+    const description='Yellow spots on leaves in 2 rows.';
+    await act(async()=>items('voice')[0].props.change(description));
+    assert.equal(text().includes(c.partAsk),false);
+    assert.deepEqual(edits,[{fields:{...fields,description}}]);
+    await press('Continue');await press('Continue');
+    assert.equal(text().filter(t=>t===c.found).length,3);
+    assert.deepEqual(scans,['local']);
+    await press('Submit report');
+    assert.deepEqual(sent[1],{...draft,files,fields:{...fields,description}});await unmount();
+
+    const {TechnicianCoach}=modules['./evidence-coach'];
+    const data={incident:{id:'case',description:'Yellow leaves.',status:'Under Investigation'},
+      fieldlens:{enabled:true,coach:true,views:[]},assignment:{technician_id:'tech'}};
+    const requests=[];
+    const tech={data,profile:{role:'technician',id:'tech'},canDraft:true,occupied:false,onDraft:t=>requests.push(t)};
+    await mount(TechnicianCoach,tech);
+    assert.ok(button(c.draft).disabled);
+    await press(c.extentAsk);assert.deepEqual(requests,[]);
+    await press(c.draft);assert.deepEqual(requests,[c.request+' '+c.extentAsk]);
+    await unmount();
+    await mount(TechnicianCoach,{...tech,occupied:true});
+    await press(c.photoAsk);assert.ok(button(c.draft).disabled);
+    await press(c.draft);assert.equal(requests.length,1);
+    await unmount();
+    await mount(TechnicianCoach,{...tech,profile:{id:'other',role:'technician'}});
+    assert.equal(text().includes(c.staff),false);
+    await unmount();
+    // Exercise the real CaseView actions. Substitute only unrelated sections and the API.
+    for(const name of ['expo-video','./FieldFraming','./field-recovery','./FieldComparison','./FieldInvestigations',
+      './FieldVisits','./Home','./Map','./sync'])modules[name]={};
+    modules['../../public/assets/fieldlens-recovery.js']=require('../../public/assets/fieldlens-recovery.js');
+    modules['./FieldLensReview']={FieldLensReview:'review'};
+    modules['./CaseFields']={CaseFields:'case-fields'};
+    modules['./ui'].StatusPill='status';
+    modules['./ui'].useResource=()=>({data:{...data,incident:{...data.incident,crop:'Corn',location:{label:'Butuan'}},
+      people:[],attachments:[],photos:[],findings:[],history:[],actions:[]},refresh:()=>{refreshed=true;}});
+    const updates=[];
+    modules['./api'].api=async(owner,url,options)=>{
+      assert.equal(owner,'tech');
+      if(url.startsWith('/media/stage?scope='))return {items:[]};
+      assert.equal(url,'/incidents/case/actions');
+      updates.push(options.body);
+    };
+    const {CaseView}=screen('Case');
+    await mount(CaseView,{profile:tech.profile,id:'case',online:true,refreshVersion:0});
+    await press(c.extentAsk);
+    await press(c.draft);
+    const message=find('field','Message or reason');
+    assert.equal(find('select','Action').value,'request_info');
+    assert.equal(message.value,c.request+' '+c.extentAsk);
+    assert.equal(message.editable,true);
+    const revised=message.value+' Please include nearby rows.';
+    await act(()=>message.onChangeText(revised));
+    assert.equal(button(c.draft).disabled,true);
+    assert.deepEqual(updates,[]);
+    await press('Send case update');
+    assert.equal(updates.length,1);
+    assert.equal(updates[0].action,'request_info');
+    assert.equal(updates[0].message,revised);
+    assert.ok(refreshed);
+    await unmount();
+    console.log('Android coach, optional edits, local photos, queued submission, study exclusion and technician request passed.');
+    return;
+  }
   if(process.argv[2]==='--research'){
     const c=dashboardCopy.researchCopy('en');
     const props={owner:'admin',admin:true,online:true,openCase:()=>{}};

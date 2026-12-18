@@ -113,6 +113,7 @@ export function recordOfflineOwner(profile) {
   try {
     if (profile?.role === 'farmer') sessionStorage.setItem(ownerKey, JSON.stringify({
       id: profile.id, at: Date.now(), logout: localStorage.getItem(logoutKey),
+      ...(profile.fieldlensCoach ? {coach:true} : {}),
     }));
     else sessionStorage.removeItem(ownerKey);
   } catch { /* Private browsing may disable the report vault. */ }
@@ -130,7 +131,7 @@ export function offlineOwner() {
   try {
     const value = JSON.parse(sessionStorage.getItem(ownerKey));
     if (value && Date.now() - value.at < day && localStorage.getItem(logoutKey) === value.logout) {
-      return { id: value.id, role: 'farmer' };
+      return { id: value.id, role: 'farmer', ...(value.coach===true ? {fieldlensCoach:'non-rice'} : {}) };
     }
   } catch { /* A browser without a verified tab cannot open an offline workspace. */ }
   return null;

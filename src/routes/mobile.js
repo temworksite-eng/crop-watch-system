@@ -112,6 +112,7 @@ export function mobileRoutes(config, clients, requireSession) {
     res.json({ profile: { ...req.actor, language: preferences?.language || 'en', contactRequired: !normalizePhone(preferences?.phone),
       ...(config.fieldLensKnowledge ? { fieldlensKnowledge:true } : {}),
       ...(config.fieldLensStudy && req.actor.role==='farmer' ? { fieldlensStudy:true } : {}),
+      ...(config.fieldLensCoach && req.actor.role==='farmer' ? { fieldlensCoach:config.fieldLensCoach } : {}),
       ...(config.fieldLensAdvisories ? { fieldlensAdvisories:true } : {}) } });
   });
   router.get('/auth/providers', publicLimit, async (_req, res) => {

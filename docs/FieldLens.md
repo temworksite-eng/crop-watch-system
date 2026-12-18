@@ -1,5 +1,29 @@
 # FieldLens
 
+## Phase 20 · Farmer evidence coach
+
+CropWatch 2.1.30 and Android Build 45 add the evidence coach to report and case review.
+
+The final report review on web and Android offers an optional checklist in English, Filipino and Cebuano. The coach checks for mentions of the affected plant part, a visible change and how widespread the change is. It combines local word and quantity rules with the Phase 1 question model. It ignores CropWatch's own question text and reads answers the farmer added to the observation. A mention can be incomplete or describe something the farmer did not see. Farmers and technicians should check the actual report.
+
+### Farmer workflow
+
+- Choose **Edit observation** to return to the original description. The checklist updates while you type or use the existing voice input. Add only what you observed. You can submit or queue any report that meets the usual requirements, even with every suggestion outstanding.
+- **Add a photo** or **Review attachments** returns to the existing camera, gallery and removal controls. Local photos reuse the Phase 1 brightness and detail checks. These can flag a dark or very bright photo or suggest checking focus. Smooth surfaces can give a low detail warning. Videos, unreadable images and attachments with no local copy need manual inspection.
+- An eligible saved draft can be reopened offline in the existing verified browser tab or the Android account. Android checks restored local photos one at a time with its temporary decrypted file handler. The coach never downloads a remote attachment for analysis. The normal draft, queue and receipt protections still apply.
+
+### Technician workflow
+
+The assigned technician sees **Evidence review** on an assigned case or one under investigation. The checklist reads the submitted observation, symptoms, the reporting farmer's replies and the Phase 2 farmer photo list. It excludes staff notes. **Attached** confirms that a farmer photo is listed. Use the existing photo viewer to assess it.
+
+During investigation, select missing details and choose **Draft evidence request**. Edit the text in **Case actions** before sending. Drafting preserves existing text, attachments and pending requests. Only the normal send action contacts a farmer. There is no automatic case decision, diagnosis, label, extra upload or analytics event. The checklist, photo hints and selected items stay on the device. Edits and requests follow the ordinary report and case storage rules.
+
+### Research protection and release
+
+- With `CROPWATCH_FIELDLENS_STUDY=1`, both sides of the coach exclude every report classified by Phase 13 as rice, palay or humay, regardless of enrollment or group. Offline report review also excludes these crops. No study lookup is needed for coaching. Study questions, consent, first reviews, research results and the Phase 19 plan are unchanged. Administrator access stays unchanged.
+- Deploy the matching server, web assets and Android client. Set `CROPWATCH_FIELDLENS_REVIEW=1` and `CROPWATCH_FIELDLENS_COACH=1` and restart the server. No Phase 20 migration or new service is required. The flag defaults to off. To roll back, set it to `0` and restart. Refresh open pages and reconnect Android so cached session capabilities update. Older clients ignore the added capability.
+- Run `node --test test/fieldlens-coach.test.js test/fieldlens-review.test.js`, `python pilots/qa/fieldlens-coach-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --coach` with the QA dependencies below. Use the Android device acceptance pass to check camera and gallery photo replacement, offline encrypted drafts, queue recovery, long translations and manual technician sending on a test account.
+
 ## Phase 19 · Rice pilot readiness and decision support
 
 CropWatch 2.1.29 and Android Build 44 add pilot readiness to the research dashboard.

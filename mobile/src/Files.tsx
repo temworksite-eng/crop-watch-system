@@ -30,7 +30,8 @@ function PreviewVideo({ uri }: { uri: string }) {
   return <VideoView player={player} nativeControls style={{ height: 260, backgroundColor: colors.dark }} />;
 }
 
-export function Files({ owner, files, change, disabled, progress, onBusyChange, fieldLens = false }: {
+export function Files({ owner, files, change, disabled, progress, onBusyChange, fieldLens = false, onPhotoCheck }: {
+  onPhotoCheck?: (id:string,hint:string)=>void;
   owner: string; files: LocalFile[]; change: (files: LocalFile[]) => Promise<void>;
   disabled?: boolean; progress?: string; onBusyChange?: (busy: boolean) => void; fieldLens?: boolean;
 }) {
@@ -86,6 +87,7 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange, 
           added.push(item);
           if (fieldLens && type.startsWith('image/')) {
             const hint = await checkLocalPhoto(file.uri);
+            onPhotoCheck?.(item.id,hint);
             if (hint) setHints(current => ({ ...current, [item.id]: hint }));
           }
           total += size;
@@ -141,7 +143,10 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange, 
     await run(() => withPlainFile(owner, item, file => new Promise<void>(resolve => {
       release.current = resolve; setPreview({ uri: file.uri, file: item });
       if (fieldLens && item.type.startsWith('image/') && !hints[item.id]) {
-        void checkLocalPhoto(file.uri).then(hint => setHints(current => ({ ...current, [item.id]: hint })));
+        void checkLocalPhoto(file.uri).then(hint => {
+          onPhotoCheck?.(item.id,hint);
+          setHints(current => ({ ...current, [item.id]: hint }));
+        });
       }
     })));
   }
