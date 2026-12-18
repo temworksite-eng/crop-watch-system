@@ -11,11 +11,12 @@ export type Page<T> = { items: T[]; pages: number; page: number; unread?: number
 export type Incident = {
   id: string; reference_number: string; crop: string; status: string; observed_on: string; created_at: string;
   suspected_type: string; suspected_issue?: string; verified_at?: string; location: { label: string; municipalityCode?: string | null; match?: string; latitude?: number | null; longitude?: number | null };
-  barangay_code?:string|null; description?: string; symptoms?: string; location_notes?: string;
+  farmer_id?: string; barangay_code?:string|null; description?: string; symptoms?: string; location_notes?: string;
 };
 export type Attachment = { id: string; action_id: string | null; original_name: string; content_type: string };
 export type CaseAction = {
-  id: string; action_type: string; actor_name: string; message?: string; recommendations?: string;
+  id: string; actor_id?: string; actor_role?: Role; status_before?: string; status_after?: string;
+  action_type: string; actor_name: string; message?: string; recommendations?: string;
   visibility: string; created_at: string; target_id: string | null; related_action_id: string | null;
 };
 export type PhotoReview = {
@@ -24,7 +25,7 @@ export type PhotoReview = {
 };
 export type ReviewPhoto = { ref: string; reply: boolean; actionId?: string; created_at: string };
 export type Case = {
-  fieldlens?: { enabled: boolean; coach?: boolean; visits?: boolean; study?: boolean; framing?: boolean; recovery?: boolean; investigations?: boolean; knowledge?: boolean; comparison?: boolean; matchStudy?: boolean; unavailable?: boolean; review?: PhotoReview | null; views?: ReviewPhoto[];
+  fieldlens?: { enabled: boolean; coach?: boolean; replies?: boolean; visits?: boolean; study?: boolean; framing?: boolean; recovery?: boolean; investigations?: boolean; knowledge?: boolean; comparison?: boolean; matchStudy?: boolean; unavailable?: boolean; review?: PhotoReview | null; views?: ReviewPhoto[];
     advisories?: {title:string;publishedAt:string;observation:keyof typeof import('../../public/assets/fieldlens-followups.js').observations}[] };
   incident: Incident; people: Person[]; reporter?: string; photos: { id: string }[];
   attachments: Attachment[]; actions: CaseAction[];

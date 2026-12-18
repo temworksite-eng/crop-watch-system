@@ -9,6 +9,7 @@ import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
+import { replyRound } from '../../public/assets/fieldlens-replies.js';
 import { registerStudy } from './fieldlens-study.js';
 import { registerQuestionReview } from './fieldlens-question-review.js';
 import { registerFraming } from './fieldlens-framing.js';
@@ -69,7 +70,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -272,9 +273,11 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     if (fieldlens && fieldLensInvestigations && staff) fieldlens.investigations = true;
     if (fieldlens?.investigations && fieldLensKnowledge) fieldlens.knowledge = true;
     if (fieldlens && fieldLensRecovery) fieldlens.recovery = true;
-    if (fieldlens && canCoach(incident.crop,fieldLensCoach,fieldLensStudy) && req.actor.role==='technician' &&
-        assignment?.technician_id===req.actor.id && ['Assigned','Under Investigation'].includes(incident.status))
-      fieldlens.coach = true;
+    if (fieldlens && canCoach(incident.crop,fieldLensCoach,fieldLensStudy)) {
+      if (req.actor.role==='technician' && assignment?.technician_id===req.actor.id &&
+          ['Assigned','Under Investigation'].includes(incident.status)) fieldlens.coach = true;
+      if (fieldLensReplies && replyRound({incident,assignment,actions},req.actor)) fieldlens.replies = true;
+    }
     if (fieldlens && fieldLensStudy && req.actor.role==='technician' && assignment?.technician_id===req.actor.id &&
         /^(rice|palay|humay)$/i.test(incident.crop.trim())) fieldlens.study = true;
     if (fieldlens && fieldLensFraming && (req.actor.role==='farmer' ||

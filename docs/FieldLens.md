@@ -1,5 +1,29 @@
 # FieldLens
 
+## Phase 21 · Guided farmer replies
+
+CropWatch 2.1.31 and Android Build 46 add guided replies to the case workflow.
+
+Farmers can use **FieldLens · Reply guide** when the case is waiting for their response to a technician. The technician's message stays visible above the regular reply editor. The guide recognizes Phase 20 requests and looks for common questions about plant parts, visible changes, extent, timing and photos in English, Filipino and Cebuano. Read the original message for details the checklist might miss. A question outside the supported topics gets a manual review reminder.
+
+### Answering a request
+
+1. Open the case marked **Needs More Information** and choose **Reply to MAO** on the web or scroll to **Case actions** on Android. Type the response in your own words. Mention a quantity with a unit if asked how widespread the problem is. If you cannot tell, say so.
+2. The checklist updates as you type. Use the existing camera or gallery if a new photo would help. Only photos attached to this reply count. Local photo checks reuse the Phase 1 light and detail hints. Inspect the view and focus yourself. Video needs manual review. You can remove or replace a photo before sending.
+3. Send using the usual case action, even if a hint remains. The guide never sends a reply, changes a case decision or invents an observation. Normal message length, attachment, connection and retry requirements still apply.
+
+### Reviewing a reply
+
+The current assigned technician sees **FieldLens · Latest reply** during investigation or verification. Compare the original request with the farmer's response. The web link opens that response in the timeline. On Android the technician can open the linked image directly. The checklist considers only this reply and its Phase 2 farmer photos. The Phase 20 review continues to consider the whole case. **Mention found** is a language cue. **Attached** confirms the presence of an image. Neither establishes accuracy, image quality or that the technician's question was fully answered.
+
+CropWatch pairs the newest technician request and the following farmer clarification using the case's ordered action history, roles, visibility and status transitions. A newer request supersedes a previous round. Administrator requests, incomplete legacy actions and unrelated replies keep the regular case workflow. Submitted messages and attachments use the existing case API. Checklist state and photo hints are computed on the device and never become research labels, case fields or extra uploads.
+
+### Enable and test
+
+With the Phase 2 review and Phase 20 coach enabled, set `CROPWATCH_FIELDLENS_REPLIES=1` and restart the server with the updated clients. This flag defaults to off. Reset it to `0` and reload cases to remove the guide without changing the underlying history. No database migration is required. When the Phase 13 rice study is on, the server excludes both sides of every rice, palay or humay case regardless of participation. The study, administrator access and Phase 19 plan are unchanged.
+
+Run `node --test test/fieldlens-replies.test.js test/fieldlens-coach.test.js test/fieldlens-review.test.js`, `python pilots/qa/fieldlens-replies-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --replies` with the QA dependencies below. On a test phone, check gallery and camera permissions, removal and replacement, interrupted uploads, and sending an incomplete answer without a photo.
+
 ## Phase 20 · Farmer evidence coach
 
 CropWatch 2.1.30 and Android Build 45 add the evidence coach to report and case review.

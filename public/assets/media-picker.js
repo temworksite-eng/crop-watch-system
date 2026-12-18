@@ -167,10 +167,11 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
     get count(){return items.length;}, get files(){return items.map(item=>item.file||item);},
     get names(){return items.map(item=>item.file?.name||item.original_name);},
     get staged(){return snapshot();},
-    photoChecks(){
+    photoChecks({readyOnly=false}={}){
       // Finish loading local previews even after the media step has been hidden.
       for(const el of list.querySelectorAll('[data-photo-hint]'))el.closest('figure').querySelector('img').loading='eager';
-      return items.flatMap(item=>(item.file?.type || item.content_type || '').startsWith('image/')
+      return items.flatMap(item=>(!readyOnly || item.file || item.ready) &&
+        (item.file?.type || item.content_type || '').startsWith('image/')
         ? [{name:item.file?.name||item.original_name,hint:item.file?(checks.get(item.file)??null):''}]:[]);
     },
     async upload(){

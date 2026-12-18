@@ -17,6 +17,8 @@ import { ComparisonPermission } from './FieldComparison';
 import { MatchStudy } from './MatchStudy';
 import { FieldLensReview } from './FieldLensReview';
 import { TechnicianCoach } from './evidence-coach';
+import { ReplyGuide } from './ReplyGuide';
+import { guidedRound } from '../../public/assets/fieldlens-replies.js';
 import { FieldInvestigations, InvestigationQueue, OfflineCheck, type FieldEditor } from './FieldInvestigations';
 import { FieldVisit, VisitSchedule, type Visit } from './FieldVisits';
 import { photoRequest } from '../../public/assets/fieldlens-review.js';
@@ -267,7 +269,9 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
       {!!assignment && <Text style={s.text}>{t('Assigned to {technician} by {administrator}.', { technician: assignment.technician_name, administrator: assignment.administrator_name })}</Text>}
       <CasePeople owner={profile.id} people={data.people} />
     </Card>}
-    {choices(data, profile).length > 0 && <Actions profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
+    {choices(data, profile).length > 0 && <Actions
+      key={profile.role==='farmer' ? data.actions.find(item=>item.action_type==='request_info')?.id || id : id}
+      profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
       setSuccess('Case update recorded.'); detail.refresh();
     }} />}
     <Card title="Case timeline">
@@ -306,6 +310,9 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
   const [progress, setProgress] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const [replyHints,setReplyHints]=useState<Record<string,string>>({});
+  const [preparingReply,setPreparingReply]=useState(false);
+  const round=online && !attempted ? guidedRound(data,profile) : null;
   const retryKey = useRef(randomUUID());
   const fileRef = useRef(files);
   const uploadAbort = useRef<AbortController | null>(null);
@@ -369,6 +376,12 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
     } finally { setBusy(false); setProgress(''); uploadAbort.current = null; }
   }
   return <Card title="Case actions">
+    {round && <ReplyGuide round={round} text={message} files={files} hints={replyHints}>
+      {round.reply && <Evidence owner={profile.id} items={data.attachments.filter(item=>
+        item.action_id===round.reply?.id && item.content_type.startsWith('image/') &&
+        data.fieldlens?.views?.some(view=>view.actionId===round.reply?.id && view.ref==='media/'+item.id)
+      ).map(item=>({uri:apiUrl('/incidents/'+data.incident.id+'/media/'+item.id),name:item.original_name,type:item.content_type}))}/>}
+    </ReplyGuide>}
     {online && data.fieldlens?.coach && <TechnicianCoach key={profile.id+data.incident.id} data={data} profile={profile}
       canDraft={available.includes('request_info')} occupied={busy||attempted||!!message||!!recommendations||!!files.length}
       onDraft={text=>{setAction('request_info');setRelated('');setFeedback('');setMessage(text);}}/>}
@@ -376,7 +389,7 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
       <Button label="Request another photo" tone="secondary"
         disabled={busy || attempted || !!message || !!recommendations || !!files.length}
         onPress={() => { setAction('request_info'); setRelated(''); setFeedback(''); setMessage(t(photoRequest)); }} />}
-    {data.fieldlens?.enabled && action === 'clarify' &&
+    {!round && data.fieldlens?.enabled && action === 'clarify' &&
       <Text style={s.text}>{data.actions.find(item => item.action_type === 'request_info')?.message}</Text>}
     <Select label="Action" value={action} options={available.map(value => ({ value, label: actionNames[value] }))} disabled={busy || attempted}
       onChange={value => { setAction(value); setRelated(''); setFeedback(''); }} />
@@ -398,8 +411,10 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
     {action === 'assessment' && <Field label="Recommendations (optional)" multiline value={recommendations} onChangeText={setRecommendations}
       maxLength={2000} editable={!busy && !attempted} />}
     <Files owner={profile.id} files={files} change={change} disabled={busy || attempted} progress={progress}
-      fieldLens={data.fieldlens?.enabled && action === 'clarify'} />
+      fieldLens={data.fieldlens?.enabled && action === 'clarify'}
+      onBusyChange={round && action==='clarify'?setPreparingReply:undefined}
+      onPhotoCheck={round && action==='clarify'?(id,hint)=>setReplyHints(previous=>({...previous,[id]:hint})):undefined} />
     <Message text={feedback || (!online ? 'Connect to send a case update.' : '')} error={Boolean(feedback)} />
-    <Button label={busy ? 'Saving update…' : attempted ? 'Recover or retry update' : 'Send case update'} disabled={!online || busy} onPress={() => { void send(); }} />
+    <Button label={busy ? 'Saving update…' : attempted ? 'Recover or retry update' : 'Send case update'} disabled={!online || busy || preparingReply} onPress={() => { void send(); }} />
   </Card>;
 }

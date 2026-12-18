@@ -14,6 +14,13 @@
 .evidence-coach input[type=checkbox] { width:1.2rem; min-width:1.2rem; height:1.2rem; accent-color:#20563a; }
 .evidence-coach .button { justify-self:start; white-space:normal; max-width:100%; }
 .evidence-coach [role=status]:empty { display:none; }
+.case-actions .reply-guide { margin-inline:-.4rem; padding:.8rem; gap:.55rem; }
+.reply-guide .rg-quote { padding-inline-start:.65rem; border-inline-start:3px solid #85ae91; white-space:pre-wrap; }
+.reply-guide li div { gap:.45rem; }
+.reply-guide .ec-list li { padding:.6rem; }
+.reply-guide .rg-photo { background:#fffefa; border-radius:.7rem; padding:.7rem; }
+.reply-guide li { min-width:0; }
+.reply-guide .ec-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
 @media print { .evidence-coach { display:none !important; } }
 .field-measures { display: grid; gap: .65rem; margin: 1rem 0; padding: 0; list-style: none; }
 .field-measures li { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .7rem; justify-content: space-between; overflow-wrap: anywhere; }

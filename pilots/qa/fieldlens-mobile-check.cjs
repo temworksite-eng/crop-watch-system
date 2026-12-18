@@ -112,6 +112,8 @@ const coach=modules['../../public/assets/fieldlens-coach.js']=require('../../pub
 modules['./device']={};
 modules['./PhotoTools']={};
 modules['./evidence-coach']=screen('evidence-coach');
+const replies=modules['../../public/assets/fieldlens-replies.js']=require('../../public/assets/fieldlens-replies.js');
+modules['./ReplyGuide']=screen('ReplyGuide');
 const {Report}=screen('Report');
 modules['./FieldComparison']=screen('FieldComparison');
 const {FieldLensReview}=screen('FieldLensReview');
@@ -124,6 +126,104 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(['--coach','--replies'].includes(process.argv[2])){
+    // Exercise the real CaseView actions. Substitute only unrelated sections and the API.
+    for(const name of ['expo-video','./FieldFraming','./field-recovery','./FieldComparison','./FieldInvestigations',
+      './FieldVisits','./Home','./Map','./sync'])modules[name]={};
+    modules['../../public/assets/fieldlens-recovery.js']=require('../../public/assets/fieldlens-recovery.js');
+    modules['./FieldLensReview']={FieldLensReview:'review'};
+    modules['./CaseFields']={CaseFields:'case-fields'};
+    modules['./ui'].StatusPill='status';
+  }
+  if(process.argv[2]==='--replies'){
+    const farmer={id:'farmer',role:'farmer'},tech={id:'tech',role:'technician'};
+    const active='Under Investigation',waiting='Needs More Information';
+    const request={id:'request',actor_role:'technician',actor_id:'tech',visibility:'farmer',action_type:'request_info',
+      created_at:'2026-12-01T12:01:00Z',status_before:active,status_after:waiting,
+      message:'When did it start? How many rows? Send a photo.'};
+    const data={incident:{id:'case',farmer_id:farmer.id,crop:'Corn',location:{label:'Butuan'},status:waiting,
+      description:'Brown marks on leaves in two rows yesterday.'},assignment:{technician_id:'tech'},
+      fieldlens:{enabled:true,replies:true},people:[],photos:[],attachments:[],actions:[request],findings:[],history:[]};
+    const updates=[],uploads=[];
+    modules['./ui'].useResource=()=>({data,refresh:()=>{refreshed=true;}});
+    modules['./device'].eraseFile=()=>{};
+    modules['./sync'].uploadFile=async(owner,key,file,id)=>{
+      assert.equal(owner,'farmer');assert.equal(id,'case');
+      uploads.push(file.id);return 'photo-id';
+    };
+    modules['./api'].api=async(owner,url,options)=>{
+      assert.equal(owner,'farmer');
+      if(url.startsWith('/media/stage?scope='))return {items:[]};
+      assert.equal(url,'/incidents/case/actions');
+      updates.push(options.body);
+    };
+    const c=replies.replyCopy('en');
+    const {CaseView}=screen('Case');
+    const props={id:'case',online:true,refreshVersion:0};
+    const text=()=>items('text').map(e=>e.props.children);
+    const files=()=>items('files')[0].props;
+    await mount(CaseView,{...props,profile:farmer});
+    assert.ok(text().includes(c.guide));
+    assert.equal(text().filter(line=>line===c.check).length,3);
+    assert.ok(text().includes(c.timeHint));
+    assert.equal(find('select','Action').value,'clarify');
+    const refresh=async version=>act(()=>instance.update(React.createElement(CaseView,{...props,profile:farmer,refreshVersion:version})));
+    await act(()=>find('field','Message or reason').onChangeText('Earlier reply draft.'));
+    data.fieldlens.replies=false;
+    await refresh(1);
+    assert.equal(find('field','Message or reason').value,'Earlier reply draft.');
+    data.fieldlens.replies=true;
+    data.actions=[{...request,id:'next-request'}];
+    await refresh(2);
+    assert.equal(find('field','Message or reason').value,'');
+    const answer='Three rows.';
+    await act(()=>find('field','Message or reason').onChangeText(answer));
+    assert.equal(text().filter(line=>line===c.found).length,1);
+    const photo={id:'new',type:'image/png',name:'new.png',local:true};
+    await act(()=>files().onBusyChange(true));
+    assert.equal(button('Send case update').disabled,true);
+    await act(async()=>{
+      files().onPhotoCheck('new',modules['../../public/assets/fieldlens.js'].photoTips.dark);
+      await files().change([photo]);
+      files().onBusyChange(false);
+    });
+    assert.ok(text().includes(c.attached) && text().includes(c.dark));
+    await act(async()=>files().change([{id:'video',type:'video/mp4',local:true}]));
+    assert.ok(text().includes(c.video) && !text().includes(c.attached) && !text().includes(c.dark));
+    await act(async()=>files().change([photo]));
+    assert.deepEqual(uploads,[]);assert.deepEqual(updates,[]);
+    assert.equal(button('Send case update').disabled,false);
+    await press('Send case update');
+    assert.deepEqual(uploads,['new']);assert.equal(updates.length,1);
+    assert.deepEqual(updates[0],{action:'clarify',action_key:'fixed-draft',message:answer,recommendations:'',
+      technician_id:'',related_action_id:null,media_ids:['photo-id']});
+    assert.ok(refreshed);
+    await unmount();
+    data.incident.status=active;
+    data.actions.unshift({id:'reply',actor_role:'farmer',actor_id:'farmer',action_type:'clarify',visibility:'farmer',
+      status_before:waiting,status_after:active,created_at:'2026-12-02T12:01:00Z',message:answer});
+    data.attachments.push({id:'photo-id',action_id:'reply',content_type:'image/png',original_name:photo.name});
+    data.fieldlens.views=[{ref:'media/photo-id',actionId:'reply',reply:true}];
+    await mount(CaseView,{...props,profile:tech});
+    assert.ok(text().includes(c.review) && text().includes(c.attached));
+    assert.equal(text().filter(line=>line===c.check).length,1);
+    assert.ok(button('Open new.png'));
+    await unmount();
+    data.fieldlens.study=true;
+    modules['./FieldStudy'].StudyReview='study-review';
+    await mount(CaseView,{...props,profile:tech});
+    assert.ok(!text().includes(c.review));
+    assert.equal(items('study-review').length,1);
+    await unmount();
+    data.incident.status=waiting;
+    data.actions=[request];data.fieldlens={enabled:true};
+    await mount(CaseView,{...props,profile:farmer});
+    assert.ok(text().includes(request.message) && !text().includes(c.guide));
+    assert.equal(find('field','Message or reason').editable,true);
+    await unmount();
+    console.log('Android guided reply, photo checks, optional send, technician review, study exclusion and fallback passed.');
+    return;
+  }
   if(process.argv[2]==='--coach'){
     const fields={province_code:'1630400000',municipality_code:'1630400000',barangay_name:'Ampayon',
       crop:'Corn',description:'Something is different.',observed_on:'2024-01-01'};
@@ -187,13 +287,7 @@ async function exercise() {
     await mount(TechnicianCoach,{...tech,profile:{id:'other',role:'technician'}});
     assert.equal(text().includes(c.staff),false);
     await unmount();
-    // Exercise the real CaseView actions. Substitute only unrelated sections and the API.
-    for(const name of ['expo-video','./FieldFraming','./field-recovery','./FieldComparison','./FieldInvestigations',
-      './FieldVisits','./Home','./Map','./sync'])modules[name]={};
-    modules['../../public/assets/fieldlens-recovery.js']=require('../../public/assets/fieldlens-recovery.js');
-    modules['./FieldLensReview']={FieldLensReview:'review'};
-    modules['./CaseFields']={CaseFields:'case-fields'};
-    modules['./ui'].StatusPill='status';
+    // Confirm the prepared request reaches the existing case editor.
     modules['./ui'].useResource=()=>({data:{...data,incident:{...data.incident,crop:'Corn',location:{label:'Butuan'}},
       people:[],attachments:[],photos:[],findings:[],history:[],actions:[]},refresh:()=>{refreshed=true;}});
     const updates=[];

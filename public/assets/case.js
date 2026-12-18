@@ -10,6 +10,8 @@ import { farmerGuidance } from './report-guidance.js';
 import { mountPermission } from './fieldlens-comparison-web.js';
 import { mountMatchStudy } from './fieldlens-match-web.js';
 import { mountReview } from './fieldlens-case.js';
+import { guidedRound } from './fieldlens-replies.js';
+import { mountReplyGuide } from './fieldlens-replies-web.js';
 import { mountInvestigation } from './fieldlens-investigations-web.js';
 import { mountVisit } from './fieldlens-visits-web.js';
 import { mountCamera } from './camera.js';
@@ -197,6 +199,9 @@ export async function renderCase(main, profile, id) {
     bindMediaViewers(main.querySelector('.detail-layout'));
     const retry = main.querySelector('#retry-directory');
     if (retry) retry.addEventListener('click', () => renderCase(main, profile, id));
+    const round=guidedRound(data,profile);
+    const actionPanel=main.querySelector('#case-actions');
+    if(round?.reply && actionPanel)pickers.push(mountReplyGuide(actionPanel,round));
     let draftEditor;
     let recoveryEditor;
     for (const form of main.querySelectorAll('form[data-action]')) {
@@ -204,7 +209,11 @@ export async function renderCase(main, profile, id) {
       const storageKey = `cropwatch:case-action:${profile.id}:${id}:${form.dataset.action}:${related}`;
       let draft;
       try { draft = JSON.parse(sessionStorage.getItem(storageKey)); } catch { /* unavailable storage */ }
+      const guidedReply=round && form.dataset.action==='clarify';
+      // Never restore a previous request's reply into a new guided round.
+      if(guidedReply && draft?.requestId && draft.requestId!==round.request.id)draft=null;
       draft ||= { key: newKey(), values: {}, media: [] };
+      if(guidedReply)draft.requestId=round.request.id;
       const editor = form.closest('.action-details');
       const attachments = form.querySelector('.case-attachments');
       if (draft.attempted) {
@@ -223,8 +232,13 @@ export async function renderCase(main, profile, id) {
         try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch { /* Text remains in this open form. */ }
       };
       const replyPhotos = data.fieldlens?.enabled && form.dataset.action === 'clarify';
+      let guide;
       const picker = mountMediaPicker(form.querySelector('[data-picker]'), { scopeKey: draft.key, incidentId: id, photoHints: replyPhotos,
-        restored: draft.media || [], recover: Boolean(draft.attempted), onChange: media => { draft.media = media; persist(); } });
+        restored: draft.media || [], recover: Boolean(draft.attempted), onPhotoCheck:()=>guide?.refresh(),
+        onChange: media => {
+          draft.media = media; persist();
+          if(guide)queueMicrotask(guide.refresh);
+        } });
       pickers.push(picker);
       if (replyPhotos) {
         const camera = document.createElement('button');
@@ -233,6 +247,10 @@ export async function renderCase(main, profile, id) {
         camera.textContent = tr('Take a photo');
         attachments.querySelector('summary').after(camera);
         pickers.push({ dispose: mountCamera(camera, picker.add, picker.choose) });
+        if(guidedReply && !draft.attempted){
+          guide=mountReplyGuide(form,round,picker);
+          pickers.push(guide);
+        }
       }
       form.addEventListener('input', persist);
       form.addEventListener('submit', async event => {

@@ -87,6 +87,8 @@ export function readConfig(env = process.env) {
     messenger.ai = bantayAi;
   }
   const fieldLensReview = env.CROPWATCH_FIELDLENS_REVIEW === '1';
+  const fieldLensCoach = fieldLensReview && env.CROPWATCH_FIELDLENS_COACH === '1'
+    ? (env.CROPWATCH_FIELDLENS_STUDY === '1' ? 'non-rice' : 'all') : false;
   const fieldLensInvestigations = fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' &&
     env.CROPWATCH_FIELDLENS_INVESTIGATIONS === '1';
   const fieldLensPatterns = fieldLensReview && env.CROPWATCH_FIELDLENS_PATTERNS === '1';
@@ -99,8 +101,8 @@ export function readConfig(env = process.env) {
     fieldLensKnowledge: env.CROPWATCH_FIELDLENS_KNOWLEDGE === '1',
     fieldLensContext: env.CROPWATCH_FIELDLENS_CONTEXT !== '0',
     fieldLensReview, fieldLensPatterns, fieldLensAdvisories,
-    fieldLensCoach: fieldLensReview && env.CROPWATCH_FIELDLENS_COACH === '1'
-      ? (env.CROPWATCH_FIELDLENS_STUDY === '1' ? 'non-rice' : 'all') : false,
+    fieldLensCoach,
+    fieldLensReplies: Boolean(fieldLensCoach) && env.CROPWATCH_FIELDLENS_REPLIES === '1',
     fieldLensResearch: fieldLensReview && env.CROPWATCH_FIELDLENS_RESEARCH === '1',
     fieldLensPilot: fieldLensReview && env.CROPWATCH_FIELDLENS_RESEARCH === '1' &&
       env.CROPWATCH_FIELDLENS_STUDY === '1' && env.CROPWATCH_FIELDLENS_PILOT === '1',
