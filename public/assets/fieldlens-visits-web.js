@@ -7,22 +7,26 @@ const label = key => safe(tr(key));
 const button = (action, style='outline') =>
   `<button type="button" class="button ${style}" data-visit-action="${action}">${label(visitActions[action])}</button>`;
 
-export function mountVisit(root, id, role, onVisit) {
+export function mountVisit(root, id, role, onVisit, onBriefVisit) {
   const path='/api/incidents/'+encodeURIComponent(id)+'/visit';
   const title=`<h2>${label(visitTitle)}</h2>`;
   const refresh=`<button type="button" class="button quiet" data-refresh-visit>${label('Refresh visit')}</button>`;
   async function load() {
+    onBriefVisit?.(undefined);
     root.innerHTML=loading(tr('Loading visit…'),'line');
     try {
       const {visit}=await api(path);
       if (root.isConnected) draw(visit);
     } catch {
+      if (!root.isConnected) return;
+      onBriefVisit?.('error');
       root.innerHTML=`<section class="panel padded lens-visit">${title}<p role="alert">${label(visitError)}</p>${refresh}</section>`;
       root.querySelector('[data-refresh-visit]').onclick=load;
     }
   }
   function draw(visit,saved=false) {
     onVisit?.(visit);
+    onBriefVisit?.(visit);
     root.hidden=!visit;
     if (!visit) {root.replaceChildren();return;}
     const {state,day,preferred}=visit;
@@ -73,6 +77,7 @@ export function mountVisit(root, id, role, onVisit) {
         if (root.isConnected) draw(result.visit,true);
       } catch (error) {
         conflict=error.status===409;
+        if (conflict) onBriefVisit?.('error');
         status.hidden=false; status.className='notice error';
         status.textContent=tr(conflict?visitConflict:error.message);
       } finally {busy=false;if (reload.isConnected) sync();}

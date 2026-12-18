@@ -1,6 +1,6 @@
 import { Text, TextInput } from './Typography';
-import { Children, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, type TextInputProps, useWindowDimensions } from 'react-native';
+import { Children, createContext, useContext, useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextInputProps, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCopy } from './copy';
 import { Icon, type IconName } from './Icons';
@@ -40,18 +40,18 @@ export const s = StyleSheet.create({
 
 export const FloatingControlSpace = createContext(false);
 
-export function Page({ children, scrollEnabled=true, centered=false }: { children: ReactNode; scrollEnabled?:boolean; centered?:boolean }) {
+export function Page({ children, scrollEnabled=true, centered=false, scrollRef }: { children: ReactNode; scrollEnabled?:boolean; centered?:boolean; scrollRef?:Ref<ComponentRef<typeof ScrollView>> }) {
   const floating = useContext(FloatingControlSpace);
-  return <ScrollView scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, floating && { paddingBottom: 82 }, centered && {flexGrow:1,justifyContent:'center',maxWidth:480}]}>{children}</ScrollView>;
+  return <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, floating && { paddingBottom: 82 }, centered && {flexGrow:1,justifyContent:'center',maxWidth:480}]}>{children}</ScrollView>;
 }
 export function Title({ title, subtitle, literal = false }: { title: string; subtitle?: string; literal?: boolean }) {
   const t = useCopy();
   return <View style={{ gap: 5 }}><Text accessibilityRole="header" style={s.heading}>{literal ? title : t(title)}</Text>
     {subtitle ? <Text style={s.muted}>{literal ? subtitle : t(subtitle)}</Text> : null}</View>;
 }
-export function Card({ title, children, literal = false }: { title?: string; children: ReactNode; literal?: boolean }) {
+export function Card({ title, children, literal = false, onLayout }: { title?: string; children: ReactNode; literal?: boolean; onLayout?:(event:LayoutChangeEvent)=>void }) {
   const t = useCopy();
-  return <View style={s.card}>{title ? <Text accessibilityRole="header" style={s.subhead}>{literal ? title : t(title)}</Text> : null}{children}</View>;
+  return <View style={s.card} onLayout={onLayout}>{title ? <Text accessibilityRole="header" style={s.subhead}>{literal ? title : t(title)}</Text> : null}{children}</View>;
 }
 export function Button({ label, onPress, disabled, icon, selected, tone = 'primary' }: {
   label: string; onPress: () => void; disabled?: boolean; selected?: boolean; tone?: Tone; icon?: IconName;

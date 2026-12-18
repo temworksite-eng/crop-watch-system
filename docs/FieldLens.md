@@ -1,5 +1,27 @@
 # FieldLens
 
+## Phase 24 · Technician case brief
+
+CropWatch 2.1.34 and Android Build 49 add the technician case brief.
+
+Open an assigned report online and look for **FieldLens · Case brief** below the case heading. On Android, tap **Open brief** to expand the records. The web panel starts open. Both clients support English, Filipino and Cebuano.
+
+- **Open report** jumps to the farmer’s original observation and attachments. Each excerpt is limited to 140 characters. Photo counts use the Phase 2 farmer photos attributed to that report or reply. Videos and staff uploads do not increase those counts.
+- **Open request** and **Open reply** jump to the corresponding timeline entries. **Earlier replies** includes attributable older farmer responses. If the technician has asked a new question, the brief shows the topics awaiting a reply and keeps previous answers separate.
+- **Still to check** highlights requested details for which the Phase 21–22 rules found no matching mention. An earlier farmer observation can supply a clue, but only a photo attached to the current reply counts toward a request for a new photo. Unrecognized questions need manual review. Before any exchange, the Phase 20 checks can highlight missing report details. Always inspect the originals. A match cannot establish that an answer is accurate or a photo is useful.
+- **Review in case actions** opens the existing workflow for a matched pair. The brief leaves drafts, review decisions, case status and notifications unchanged. Verified cases keep their existing read-only reply comparison.
+- **Open visit** goes to the Phase 7 visit controls when available. The brief uses the same visit read and reflects date changes. After a failed refresh or scheduling conflict, use **Refresh visit** to get the current date. Refresh the case to check for new replies or changes of assignment.
+
+### Access and rollout
+
+The web and mobile case APIs set `fieldlens.caseBrief` only for the assigned technician on **Assigned**, **Under Investigation**, **Needs More Information** and **Verified** cases. Both clients check the assignment and status again. Rice, Palay and Humay are always excluded, including when the study switch is off. No enrollment, study arm, administrator analytics, private staff notes or other cases are used to build the brief.
+
+The brief uses the loaded case and visit in memory. It adds no database migration, external model call, offline copy, print section or analytics export. It runs independently of the Phase 23 administrator dashboard.
+
+1. Set `CROPWATCH_FIELDLENS_CASE_BRIEF=1` with `CROPWATCH_FIELDLENS_REVIEW=1`, `CROPWATCH_FIELDLENS_COACH=1`, `CROPWATCH_FIELDLENS_REPLIES=1` and `CROPWATCH_FIELDLENS_REPLY_ASSISTANT=1`. The visit section uses the existing `CROPWATCH_FIELDLENS_VISITS=1` setting.
+2. Restart the server and reopen the case in an updated client. The switch defaults to off. To roll back, set only `CROPWATCH_FIELDLENS_CASE_BRIEF=0`, restart and reload.
+3. Run `node --test test/fieldlens-brief.test.js test/fieldlens-replies.test.js`, `python pilots/qa/fieldlens-brief-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --brief` with the QA dependencies below. On a phone, use a test corn report with two replies and a visit. Check each jump after changing text size, preserve an unsent draft, refresh the visit and confirm that a protected rice report has no brief.
+
 ## Phase 23 · Admin evidence dashboard
 
 CropWatch 2.1.33 and Android Build 48 add the admin evidence dashboard.

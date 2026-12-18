@@ -104,7 +104,7 @@ function answersCount(answer,topics){
 // An earlier mention can help avoid a repeat question, but cannot satisfy a
 // request for a new picture. Keep the source label only, never copy a reply
 // or report into a draft. Ignore staff notes, timestamps and quoted prompts.
-function earlierMentions({incident,actions,history=[]},request){
+export function earlierMentions({incident,actions,history=[]},request){
   const exchanges=actions.filter(isExchange).map(a=>({...a,reporter:a.actor_id===incident.farmer_id}));
   const legacy=history.filter(h=>!h.case_action_id && h.from_status==='Needs More Information' &&
     h.actor_role==='farmer' && h.changed_by===incident.farmer_id);

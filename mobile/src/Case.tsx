@@ -4,14 +4,16 @@ import { QuestionReview } from './QuestionReview';
 import { FramingCase, FramingCenter, type FramingMemory } from './FieldFraming';
 import { RecoveryPlan, RecoveryQueue } from './field-recovery';
 import { Text } from './Typography';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Linking, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { randomUUID } from 'expo-crypto';
 import { api, apiUrl, ApiError, getAccess } from './api';
 import { clearCache,eraseFile,loadCache,storeCache } from './device';
-import { useDates, useCopy } from './copy';
+import { CopyLanguage, useDates, useCopy } from './copy';
+import { caseBrief } from '../../public/assets/fieldlens-brief.js';
+import { CaseBrief } from './CaseBrief';
 import { CaseFields } from './CaseFields';
 import { ComparisonPermission } from './FieldComparison';
 import { MatchStudy } from './MatchStudy';
@@ -20,7 +22,7 @@ import { TechnicianCoach } from './evidence-coach';
 import { ReplyGuide } from './ReplyGuide';
 import { guidedRound } from '../../public/assets/fieldlens-replies.js';
 import { FieldInvestigations, InvestigationQueue, OfflineCheck, type FieldEditor } from './FieldInvestigations';
-import { FieldVisit, VisitSchedule, type Visit } from './FieldVisits';
+import { FieldVisit, VisitSchedule, type Visit, type BriefVisit } from './FieldVisits';
 import { photoRequest } from '../../public/assets/fieldlens-review.js';
 import { ReportRow } from './Home';
 import { caseStatuses } from './Map';
@@ -208,6 +210,10 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const [permissionVersion,bumpPermission]=useState(0);
   const [check,setCheck]=useState<ReturnType<typeof recoveryCheck>>();
   const [visit,setVisit]=useState<Visit|null>();
+  const [snapshot,setSnapshot]=useState<BriefVisit>();
+  const scroll=useRef<ComponentRef<typeof ScrollView>>(null);
+  const positions=useRef<Record<string,number>>({});
+  const lang=useContext(CopyLanguage);
   const [review,setReview]=useState<PhotoReview>();
   // A transient connection change can remount the case contents. Never persist study shots.
   const framingMemory=useMemo<FramingMemory>(()=>({}),[profile.id,id]);
@@ -215,6 +221,9 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   useEffect(()=>{setCheck(undefined);setMatch(undefined);setVisit(undefined);setReview(undefined);},[profile.id,profile.role,id,online,refreshVersion,detail.loading]);
   useEffect(()=>{edit(null);},[id,profile.id,profile.role]);
   const data = online ? detail.data : undefined;
+  const brief=useMemo(()=>data?.incident.id===id && !detail.loading && !detail.error
+    ? caseBrief(data,profile,lang) : null,[data,id,detail.loading,detail.error,profile,lang]);
+  useEffect(()=>{if(!brief){setSnapshot(undefined);positions.current={};}},[brief]);
   if (!online) return <Page><Title title="Report details" /><Message text="Connect to check access and open this report." />
     {profile.role==='technician' && <OfflineCheck key={profile.id+id} {...editor} />}</Page>;
   if (!data) return <Page><Title title="Report details" />
@@ -226,7 +235,20 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     ({ uri: apiUrl(base + '/media/' + item.id), name: item.original_name, type: item.content_type }));
   const thumbnail = media(null).find(row => row.type.startsWith('image/'))?.uri
     ?? (data.photos.length ? apiUrl(base+'/photos/'+data.photos[0].id) : undefined);
-  return <Page>
+  // Cards are direct children of the page. Timeline entries are measured
+  // inside their card, so add its offset after any expansion or reflow.
+  const anchor=(source:string)=>brief?(event:LayoutChangeEvent)=>{
+    positions.current[source]=event.nativeEvent.layout.y;
+  }:undefined;
+  function openSource(source:string){
+    const offsets=positions.current;
+    const parent=source.startsWith('case-')?0:offsets.timeline;
+    if(parent!=null && offsets[source]!=null)
+      scroll.current?.scrollTo({y:Math.max(0,parent+offsets[source]-12),animated:true});
+  }
+  const appointment=data.fieldlens?.visits && <FieldVisit onVisit={data.fieldlens.investigations?setVisit:undefined}
+    onBriefVisit={brief?setSnapshot:undefined} key={'visit:'+profile.id+id} profile={profile} id={id} />;
+  return <Page scrollRef={scroll}>
     <Card>
       <View style={{ flexDirection:'row',alignItems:'flex-start',gap:11 }}>
       {!!thumbnail && <CaseThumbnail owner={profile.id} uri={thumbnail} />}
@@ -239,13 +261,15 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
+    {brief && <CaseBrief key={'brief:'+profile.id+id} model={brief} openSource={openSource}
+      visit={data.fieldlens?.visits?snapshot:null} />}
     {data.fieldlens?.investigations && profile.role!=='farmer' && <FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
       data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)}
       onRecorded={data.fieldlens.recovery ? log=>setCheck(recoveryCheck(log)) : undefined} />}
     {data.fieldlens?.recovery && !detail.loading && <RecoveryPlan key={'recovery:'+profile.id+id}
       data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} profile={profile} match={match} check={check} />}
-    {data.fieldlens?.visits && <FieldVisit onVisit={data.fieldlens.investigations?setVisit:undefined} key={'visit:'+profile.id+id} profile={profile} id={id} />}
-    <Card title="Farmer’s observation">
+    {brief && appointment?<View onLayout={anchor('case-visit')}>{appointment}</View>:appointment}
+    <Card title="Farmer’s observation" onLayout={anchor('case-report')}>
       <Text style={s.label}>{incident.location.label}</Text>
       <Text style={s.muted}>{t("Observed")} {dateText(incident.observed_on)}</Text>
       <Text style={s.text}>{incident.description}</Text>
@@ -271,19 +295,19 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     </Card>}
     {choices(data, profile).length > 0 && <Actions
       key={profile.role==='farmer' ? data.actions.find(item=>item.action_type==='request_info')?.id || id : id}
-      guidance={detail.loading?null:guidedRound(data,profile)}
+      guidance={detail.loading?null:guidedRound(data,profile)} onLayout={anchor('case-actions')}
       profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
       setSuccess('Case update recorded.'); detail.refresh();
     }} />}
-    <Card title="Case timeline">
-      {data.actions.map(action => <View key={action.id} style={{ gap: 5, paddingVertical: 8, borderBottomColor: '#d8dfd1', borderBottomWidth: 1 }}>
+    <Card title="Case timeline" onLayout={anchor('timeline')}>
+      {data.actions.map(action => <View key={action.id} onLayout={anchor('action-'+action.id)} style={{ gap: 5, paddingVertical: 8, borderBottomColor: '#d8dfd1', borderBottomWidth: 1 }}>
         <Text style={s.label}>{t(actionNames[action.action_type] || 'Case update')}</Text>
         <Text style={s.muted}>{action.actor_name} · {dateText(action.created_at)}{action.visibility === 'staff' ? ' · ' + t('Staff only') : ''}</Text>
         {!!action.message && <Text style={s.text}>{action.message}</Text>}
         {!!action.recommendations && <Text style={s.muted}>{action.recommendations}</Text>}
         <Evidence owner={profile.id} items={media(action.id)} />
       </View>)}
-      {data.history.filter(item => !item.case_action_id).map((item, index) => <View key={item.created_at + index}>
+      {data.history.map((item, index) => !item.case_action_id && <View key={item.created_at + index} onLayout={anchor('history-'+index)}>
         <Text style={s.label}>{t(item.to_status)} · {dateText(item.created_at)}</Text>
         {(item.rejection_reason || item.remarks) && <Text style={s.text}>{item.rejection_reason || item.remarks}</Text>}
       </View>)}
@@ -296,7 +320,8 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   </Page>;
 }
 
-function Actions({ profile, data, guidance, online, onSuccess }: {
+function Actions({ profile, data, guidance, online, onSuccess, onLayout }: {
+  onLayout?:(event:LayoutChangeEvent)=>void;
   profile: Profile; data: Case; guidance: ReturnType<typeof guidedRound>; online: boolean; onSuccess: () => void;
 }) {
   const dateText = useDates();
@@ -384,7 +409,7 @@ function Actions({ profile, data, guidance, online, onSuccess }: {
       setFeedback(errorText(error));
     } finally { setBusy(false); setProgress(''); uploadAbort.current = null; }
   }
-  return <Card title="Case actions">
+  return <Card title="Case actions" onLayout={onLayout}>
     {online && data.fieldlens?.coach && <TechnicianCoach key={profile.id+data.incident.id} data={data} profile={profile}
       canDraft={canDraft} occupied={occupied} onDraft={draftRequest}/>}
     {round && <ReplyGuide key={round.request.id+':'+(round.reply?.id||'')} round={round}

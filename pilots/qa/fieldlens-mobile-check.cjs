@@ -116,6 +116,8 @@ modules['./PhotoTools']={};
 modules['./evidence-coach']=screen('evidence-coach');
 const replies=modules['../../public/assets/fieldlens-replies.js']=require('../../public/assets/fieldlens-replies.js');
 modules['./ReplyGuide']=screen('ReplyGuide');
+const caseBrief=modules['../../public/assets/fieldlens-brief.js']=require('../../public/assets/fieldlens-brief.js');
+modules['./CaseBrief']=screen('CaseBrief');
 const {Report}=screen('Report');
 modules['./FieldComparison']=screen('FieldComparison');
 const {FieldLensReview}=screen('FieldLensReview');
@@ -128,7 +130,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--coach','--replies'].includes(process.argv[2])){
+  if(['--coach','--replies','--brief'].includes(process.argv[2])){
     // Exercise the real CaseView actions. Substitute only unrelated sections and the API.
     for(const name of ['expo-video','./FieldFraming','./field-recovery','./FieldComparison','./FieldInvestigations',
       './FieldVisits','./Home','./Map','./sync'])modules[name]={};
@@ -136,6 +138,91 @@ async function exercise() {
     modules['./FieldLensReview']={FieldLensReview:'review'};
     modules['./CaseFields']={CaseFields:'case-fields'};
     modules['./ui'].StatusPill='status';
+  }
+  if(process.argv[2]==='--brief'){
+    modules['./FieldVisits']=screen('FieldVisits');
+    modules['./FieldInvestigations']={OfflineCheck:'offline-check'};
+    const {CaseView}=screen('Case');
+    const c=caseBrief.briefCopy('en');
+    const profile={id:'tech',role:'technician'};
+    const active='Under Investigation',waiting='Needs More Information';
+    const request={id:'q',actor_role:'technician',actor_id:'tech',visibility:'farmer',action_type:'request_info',
+      created_at:'2026-12-01T12:01:00Z',status_before:active,status_after:waiting,message:'When? How many rows?'};
+    const reply={id:'a',actor_role:'farmer',actor_id:'farmer',visibility:'farmer',action_type:'clarify',
+      created_at:'2026-12-02T12:01:00Z',status_before:waiting,status_after:active,message:'Two rows.'};
+    const data={incident:{id:'case',farmer_id:'farmer',crop:'Corn',location:{label:'Butuan'},status:active,
+      description:'Yellow leaves.',observed_on:'2026-11-30'},assignment:{technician_id:'tech'},
+      fieldlens:{enabled:true,coach:true,replies:true,replyAssistant:true,caseBrief:true,visits:true,views:[]},
+      people:[],photos:[],attachments:[],actions:[reply,request],findings:[],history:[
+        {actor_role:'farmer',changed_by:'farmer',from_status:waiting,created_at:'2026-11-30T12:01:00Z',remarks:'Near the path.'}]};
+    const visit={day:'2026-12-22',today:'2026-12-18',active:true,state:'confirmed',revision:1};
+    let resource={data:{visit}},detail={data},writes=0;
+    modules['./ui'].useResource=(_,deps)=>deps[1]==='case' && deps.length===2?resource:detail;
+    modules['./api'].api=async(owner,url,options)=>{
+      if(url.startsWith('/media/stage?scope='))return {items:[]};
+      assert.equal(url,'/incidents/case/visit');
+      assert.equal(options.method,'PUT');
+      writes++;
+      if(writes===2)throw Object.assign(new Error('Rescheduled'),{status:409});
+      return {visit:{...visit,day:options.body.day,state:'proposed',revision:2}};
+    };
+    const props={profile,id:'case',online:true,refreshVersion:0};
+    const update=async changes=>act(()=>instance.update(React.createElement(CaseView,{...props,...changes})));
+    const cards=title=>items('card').filter(e=>e.props.title===title);
+    const summary=()=>cards(c.title)[0].findAllByType('text').map(n=>n.props.children).flat();
+    await mount(CaseView,props);
+    assert.ok(summary().includes(c.time) && summary().includes('Visit confirmed · 2026-12-22'));
+    assert.ok(!button(c.original));
+    await press(c.show);
+    assert.ok(summary().includes(reply.message));
+    await select('Action','request_info');
+    const draft=()=>find('field','Message or reason');
+    await act(()=>draft().onChangeText('Keep this unsent request.'));
+    const scrolls=[];
+    items('page')[0].props.scrollRef.current={scrollTo:args=>scrolls.push(args.y)};
+    const layout=(item,y)=>item.props.onLayout({nativeEvent:{layout:{y}}});
+    layout(cards(c.report)[0],1200);
+    layout(cards('Case actions')[0],1800);
+    const timeline=cards('Case timeline')[0];
+    layout(timeline,3100);
+    const rows=timeline.findAllByType('view').filter(n=>n.props.onLayout);
+    rows.forEach((row,index)=>layout(row,100+index*150));
+    layout(items('view').find(n=>n.props.onLayout && n.findAllByType('card').some(card=>card.props.title==='FieldLens · Field visit')),900);
+    await press(c.original);await press(c.seeRequest);await press(c.seeReply);await press(c.seeVisit);
+    await press(c.actions);
+    assert.deepEqual(scrolls,[1188,3338,3188,888,1788]);
+    await press(c.older+' (1)');
+    assert.ok(summary().includes('Near the path.'));
+    await act(()=>cards(c.title)[0].findAllByType('button').filter(n=>n.props.label===c.seeReply)[1].props.onPress());
+    assert.equal(scrolls.at(-1),3488);
+    assert.equal(draft().value,'Keep this unsent request.');
+    assert.equal(writes,0);
+    await select('Visit date','2026-12-24');await press('Propose date');
+    assert.equal(writes,1);
+    assert.ok(summary().includes('Awaiting farmer confirmation · 2026-12-24'));
+    await select('Visit date','2026-12-25');await press('Propose date');
+    assert.equal(writes,2);
+    assert.ok(summary().includes('Field visits are temporarily unavailable.'));
+    assert.ok(!summary().includes('Awaiting farmer confirmation · 2026-12-24'));
+    resource={loading:true};await update({});
+    assert.ok(summary().includes('Loading visit…') && !button(c.seeVisit));
+    resource={error:'offline'};await update({});
+    assert.ok(summary().includes('Field visits are temporarily unavailable.') && button(c.seeVisit));
+    resource={data:{visit:null}};await update({});
+    assert.ok(!button(c.seeVisit));
+    await press(c.hide);
+    assert.equal(draft().value,'Keep this unsent request.');
+    assert.ok(!button(c.original));
+    for(const changes of [{id:'different'},{profile:{...profile,id:'other'}},{online:false}]){
+      await update(changes);assert.equal(cards(c.title).length,0);
+    }
+    for(const next of [{data,loading:true},{data,error:'denied'},{data:{...data,incident:{...data.incident,crop:'Palay'}}},
+      {data:{...data,fieldlens:{...data.fieldlens,caseBrief:false}}}]){
+      detail=next;await update({});assert.equal(cards(c.title).length,0);
+    }
+    await unmount();
+    console.log('Mobile case brief, source jumps, visit updates, access and study exclusions passed.');
+    return;
   }
   if(process.argv[2]==='--replies'){
     const farmer={id:'farmer',role:'farmer'},tech={id:'tech',role:'technician'};

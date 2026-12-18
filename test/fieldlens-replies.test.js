@@ -181,6 +181,7 @@ test('assistant never drafts for disabled, protected, stale or read-only rounds'
 
 test('web and mobile serve the guide only for eligible rounds, preserving coach and rice-study access',async t=>{
   const config=readConfig({CROPWATCH_FIELDLENS_REVIEW:'1',CROPWATCH_FIELDLENS_STUDY:'1',
+    CROPWATCH_FIELDLENS_CASE_BRIEF:'1',
     CROPWATCH_FIELDLENS_COACH:'1',CROPWATCH_FIELDLENS_REPLIES:'1',CROPWATCH_FIELDLENS_REPLY_ASSISTANT:'1'});
   assert.equal(config.fieldLensReplies,true);
   assert.equal(config.fieldLensReplyAssistant,true);
@@ -189,20 +190,20 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
     ['CROPWATCH_FIELDLENS_'+name,name===off?'0':'1']))).fieldLensReplyAssistant,false);
   assert.equal(readConfig({CROPWATCH_FIELDLENS_REVIEW:'1',CROPWATCH_FIELDLENS_REPLIES:'1'}).fieldLensReplies,false);
   assert.equal(readConfig({CROPWATCH_FIELDLENS_COACH:'1',CROPWATCH_FIELDLENS_REPLIES:'1'}).fieldLensReplies,false);
-  const rows={incidents:[{...incident}],case_actions:[request],profiles:[farmer,tech,admin]};
+  const rows={incidents:[{...incident}],case_actions:[request],profiles:[farmer,tech,admin],assignment:{...assignment}};
   const db={
     from(table){
       const q={data:rows[table]||[],select:()=>q,eq:()=>q,in:()=>q,order:()=>q,maybeSingle:()=>({data:q.data[0]||null})};
       return q;
     },
-    rpc(name){return {data:name==='cw_case_assignment'?[{...assignment}]:[]};},
+    rpc(name){return {data:name==='cw_case_assignment'?[{...rows.assignment}]:[]};},
   };
   const session=(req,res,next)=>{req.actor={farmer,technician:tech,administrator:admin}[req.headers.role];req.db=db;next();};
   const app=express();
   for(const prefix of ['/api/mobile','/api','/disabled','/previous']){
     app.use(prefix,incidentRoutes({service:db},session,()=>{},true,false,false,false,false,false,false,true,
       false,false,false,config.fieldLensCoach,prefix!=='/disabled' && config.fieldLensReplies,
-      prefix!=='/previous' && config.fieldLensReplyAssistant));
+      prefix!=='/previous' && config.fieldLensReplyAssistant,config.fieldLensCaseBrief));
   }
   const server=app.listen(0,'127.0.0.1');
   t.after(()=>server.close());
@@ -217,6 +218,8 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
     rows.incidents[0]={...incident};
     rows.case_actions=[request];
     assert.deepEqual((await read(prefix,farmer)).fieldlens,enabled);
+    assert.equal((await read(prefix,tech)).fieldlens.caseBrief,true);
+    assert.equal((await read(prefix,admin)).fieldlens.caseBrief,undefined);
     for(const actor of [admin,tech])assert.equal((await read(prefix,actor)).fieldlens.replies,undefined);
     assert.equal((await read('/disabled',farmer)).fieldlens.replies,undefined);
     for(const crop of ['Rice',' PALAY ','humay']){
@@ -227,6 +230,7 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
     rows.case_actions=[reply,request];
     const rice=await read(prefix,tech);
     assert.equal(rice.fieldlens.study,true);
+    assert.equal(rice.fieldlens.caseBrief,undefined);
     assert.equal(rice.fieldlens.replies,undefined);
     for(const crop of ['Rice',' PALAY ','humay']){
       rows.incidents[0].crop=crop;
@@ -236,20 +240,32 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
     const reviewed=await read(prefix,tech);
     assert.equal(reviewed.fieldlens.coach,true);
     assert.equal(reviewed.fieldlens.replyAssistant,true);
+    assert.equal(reviewed.fieldlens.caseBrief,true);
+    assert.equal((await read('/disabled',tech)).fieldlens.caseBrief,undefined);
     assert.equal((await read('/disabled',tech)).fieldlens.replyAssistant,undefined);
     const previous=await read('/previous',tech);
     assert.equal(previous.fieldlens.replies,true);
     assert.equal(previous.fieldlens.replyAssistant,undefined);
+    assert.equal(previous.fieldlens.caseBrief,undefined);
     assert.equal(guidedRound(reviewed,tech).reply.id,reply.id);
     assert.equal((await read('/disabled',tech)).fieldlens.coach,true);
     for(const actor of [admin,farmer]){
       const result=await read(prefix,actor);
       assert.equal(result.fieldlens.replies,undefined);
       assert.equal(result.fieldlens.replyAssistant,undefined);
+      assert.equal(result.fieldlens.caseBrief,undefined);
     }
     rows.incidents[0].status='Verified';
     const verified=await read(prefix,tech);
     assert.equal(verified.fieldlens.replies,true);
     assert.equal(verified.fieldlens.replyAssistant,undefined);
+    assert.equal(verified.fieldlens.caseBrief,true);
+    rows.incidents[0].status='Resolved';
+    assert.equal((await read(prefix,tech)).fieldlens.caseBrief,undefined);
+    rows.incidents[0].status='Assigned';
+    rows.assignment.technician_id='transferred';
+    assert.equal((await read(prefix,tech)).fieldlens.caseBrief,undefined);
+    rows.assignment.technician_id=tech.id;
+    assert.equal((await read(prefix,tech)).fieldlens.caseBrief,true);
   }
 });

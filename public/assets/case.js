@@ -14,6 +14,7 @@ import { guidedRound } from './fieldlens-replies.js';
 import { mountReplyGuide } from './fieldlens-replies-web.js';
 import { mountInvestigation } from './fieldlens-investigations-web.js';
 import { mountVisit } from './fieldlens-visits-web.js';
+import { mountCaseBrief } from './fieldlens-brief-web.js';
 import { mountCamera } from './camera.js';
 import { tr } from './i18n.js';
 
@@ -91,7 +92,8 @@ export async function renderCase(main, profile, id) {
     const eventMedia = eventId => attachments.filter(item => item.action_id === eventId);
     const replies = [...events.filter(event => event.action_type === 'clarify').map(event => ({ ...event, text: event.message })),
       ...history.filter(entry => !entry.case_action_id && entry.from_status === 'Needs More Information' && entry.actor_role === 'farmer').map(entry => ({ ...entry, text: entry.remarks, actor_name: reporter || 'Reporting farmer' }))];
-    const timeline = [...history.filter(entry => !entry.case_action_id), ...events.map(event => ({ ...event, to_status: actionTitles[event.action_type] || event.status_after, remarks: event.message, action_id: event.id, attachments: eventMedia(event.id) })), ...updates.filter(finding => !finding.case_action_id).map((finding) => ({
+    const legacy = history.flatMap((entry,index)=>entry.case_action_id?[]:[{...entry,source:'history-'+index}]);
+    const timeline = [...legacy, ...events.map(event => ({ ...event, to_status: actionTitles[event.action_type] || event.status_after, remarks: event.message, action_id: event.id, attachments: eventMedia(event.id) })), ...updates.filter(finding => !finding.case_action_id).map((finding) => ({
       to_status: outcomeLabels[finding.kind], created_at: finding.created_at, remarks: finding.farmer_message,
       actor_role: 'technician',
     }))].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -110,7 +112,7 @@ export async function renderCase(main, profile, id) {
       </section>` : ''}
       <div class="detail-layout">
         <div class="detail-stack">
-          <section class="panel padded">
+          <section class="panel padded" id="case-report" tabindex="-1">
             <h2>Report details</h2>
             <dl class="detail-facts">
               <div><dt>Date observed</dt><dd>${dateMarkup(incident.observed_on)}${incident.observed_to && incident.observed_to !== incident.observed_on ? ' – ' + dateMarkup(incident.observed_to) : ''}</dd></div>
@@ -144,7 +146,7 @@ export async function renderCase(main, profile, id) {
           ${!farmer && data.fieldlens?.investigations ? '<div id="case-investigation"></div>' : ''}
           ${data.fieldlens?.study ? '<div id="case-study"></div>' : ''}
           ${data.fieldlens?.recovery ? '<div id="case-recovery"></div>' : ''}
-          ${data.fieldlens?.visits ? '<div id="case-visit"></div>' : ''}
+          ${data.fieldlens?.visits ? '<div id="case-visit" tabindex="-1"></div>' : ''}
           <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
           ${actions(data, profile, assessments.length > 0)}
           <section class="panel padded"><h2>Case timeline</h2>
@@ -169,7 +171,9 @@ export async function renderCase(main, profile, id) {
     const planRoot = main.querySelector('#case-recovery');
     const plan = planRoot && mountRecovery(planRoot, data, profile);
     const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id, plan?.recorded);
-    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit);
+    const brief = mountCaseBrief(main, data, profile);
+    if (brief) pickers.push(brief);
+    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit, brief?.visit);
     if (reviewRoot) mountReview(reviewRoot, data, profile, sign => { log?.comparison?.(sign); plan?.comparison(sign); });
     if (investigationRoot && location.hash==='#case-investigation') investigationRoot.scrollIntoView({block:'start'});
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);
@@ -306,7 +310,8 @@ export async function renderCase(main, profile, id) {
 }
 
 function timelineItem(entry, media = '') {
-  return `<li ${entry.action_id ? `id="action-${escapeHtml(entry.action_id)}" tabindex="-1"` : ''}><span class="timeline-dot" aria-hidden="true"></span><div>
+  const source = entry.action_id ? 'action-'+entry.action_id : entry.source;
+  return `<li ${source ? `id="${escapeHtml(source)}" tabindex="-1"` : ''}><span class="timeline-dot" aria-hidden="true"></span><div>
     <strong>${escapeHtml(entry.to_status)}</strong>${dateMarkup(entry.created_at, true)}
     ${entry.actor_name || entry.actor_role ? `<p class="hint"><span data-user-content>${escapeHtml(entry.actor_name || roleLabels[entry.actor_role])}</span></p>` : ''}
     ${entry.rejection_reason || entry.remarks ? `<p class="long-text" data-user-content>${escapeHtml(entry.rejection_reason || entry.remarks)}</p>` : ''}${media}</div></li>`;

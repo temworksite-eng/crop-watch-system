@@ -21,26 +21,35 @@ type Schedule = {
   items:{id:string;ref:string;crop:string;day:string;state:State;overdue:boolean}[];
 };
 
-export function FieldVisit({profile,id,onVisit}:{profile:Profile;id:string;onVisit?:(visit:Visit|null)=>void}) {
+export type BriefVisit=Visit|null|undefined|'error';
+type SnapshotProps={onBriefVisit?:(visit:BriefVisit)=>void};
+
+export function FieldVisit({profile,id,onVisit,onBriefVisit}:{profile:Profile;id:string;onVisit?:(visit:Visit|null)=>void} & SnapshotProps) {
   const path='/incidents/'+id+'/visit';
   const resource=useResource(signal=>api<{visit:Visit|null}>(profile.id,path,{signal}),[profile.id,id]);
   useEffect(()=>{
     if (resource.data) onVisit?.(resource.data.visit);
   },[resource.data,onVisit]);
+  useEffect(()=>{
+    if(resource.loading)onBriefVisit?.(undefined);
+    else if(!resource.data)onBriefVisit?.('error');
+    else if(!resource.data.visit)onBriefVisit?.(null);
+  },[resource.loading,resource.data,onBriefVisit]);
   if (resource.loading) return <Busy label="Loading visit…" />;
   if (!resource.data) return <Card title={visitTitle}>
     <Message error text={visitError} /><Button label="Refresh visit" tone="quiet" onPress={resource.refresh} />
   </Card>;
   if (!resource.data.visit) return null;
-  return <VisitForm onVisit={onVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
+  return <VisitForm onVisit={onVisit} onBriefVisit={onBriefVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
 }
 
-function VisitForm({initial,path,profile,refresh,onVisit}:{onVisit?:(visit:Visit|null)=>void;initial:Visit;path:string;profile:Profile;refresh:()=>void}) {
+function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?:(visit:Visit|null)=>void;initial:Visit;path:string;profile:Profile;refresh:()=>void} & SnapshotProps) {
   const t=useCopy(), date=useDates();
   const [visit,setVisit]=useState(initial);
   const [picked,pick]=useState(initial.preferred && visitDates(initial).includes(initial.preferred) ? initial.preferred : '');
   const [busy,setBusy]=useState(false);
   const [conflict,setConflict]=useState(false);
+  useEffect(()=>{onBriefVisit?.(conflict?'error':visit);},[conflict,visit,onBriefVisit]);
   const [error,setError]=useState('');
   const [saved,setSaved]=useState(false);
   const can=visitControls(visit,profile.role);
