@@ -271,6 +271,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     </Card>}
     {choices(data, profile).length > 0 && <Actions
       key={profile.role==='farmer' ? data.actions.find(item=>item.action_type==='request_info')?.id || id : id}
+      guidance={detail.loading?null:guidedRound(data,profile)}
       profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
       setSuccess('Case update recorded.'); detail.refresh();
     }} />}
@@ -295,7 +296,9 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   </Page>;
 }
 
-function Actions({ profile, data, online, onSuccess }: { profile: Profile; data: Case; online: boolean; onSuccess: () => void }) {
+function Actions({ profile, data, guidance, online, onSuccess }: {
+  profile: Profile; data: Case; guidance: ReturnType<typeof guidedRound>; online: boolean; onSuccess: () => void;
+}) {
   const dateText = useDates();
   const available = choices(data, profile);
   const t = useCopy();
@@ -312,7 +315,13 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
   const [attempted, setAttempted] = useState(false);
   const [replyHints,setReplyHints]=useState<Record<string,string>>({});
   const [preparingReply,setPreparingReply]=useState(false);
-  const round=online && !attempted ? guidedRound(data,profile) : null;
+  const round=online && !attempted ? guidance : null;
+  const canDraft=available.includes('request_info');
+  const occupied=busy || attempted || !!message || !!recommendations || !!files.length || !!related;
+  function draftRequest(text:string){
+    if(!online || !canDraft || occupied || !text)return;
+    setAction('request_info');setFeedback('');setMessage(text);
+  }
   const retryKey = useRef(randomUUID());
   const fileRef = useRef(files);
   const uploadAbort = useRef<AbortController | null>(null);
@@ -376,15 +385,15 @@ function Actions({ profile, data, online, onSuccess }: { profile: Profile; data:
     } finally { setBusy(false); setProgress(''); uploadAbort.current = null; }
   }
   return <Card title="Case actions">
-    {round && <ReplyGuide round={round} text={message} files={files} hints={replyHints}>
+    {online && data.fieldlens?.coach && <TechnicianCoach key={profile.id+data.incident.id} data={data} profile={profile}
+      canDraft={canDraft} occupied={occupied} onDraft={draftRequest}/>}
+    {round && <ReplyGuide key={round.request.id+':'+(round.reply?.id||'')} round={round}
+      text={message} files={files} hints={replyHints} occupied={occupied} onDraft={canDraft?draftRequest:undefined}>
       {round.reply && <Evidence owner={profile.id} items={data.attachments.filter(item=>
         item.action_id===round.reply?.id && item.content_type.startsWith('image/') &&
         data.fieldlens?.views?.some(view=>view.actionId===round.reply?.id && view.ref==='media/'+item.id)
       ).map(item=>({uri:apiUrl('/incidents/'+data.incident.id+'/media/'+item.id),name:item.original_name,type:item.content_type}))}/>}
     </ReplyGuide>}
-    {online && data.fieldlens?.coach && <TechnicianCoach key={profile.id+data.incident.id} data={data} profile={profile}
-      canDraft={available.includes('request_info')} occupied={busy||attempted||!!message||!!recommendations||!!files.length}
-      onDraft={text=>{setAction('request_info');setRelated('');setFeedback('');setMessage(text);}}/>}
     {data.fieldlens?.enabled && profile.role === 'technician' && available.includes('request_info') && !data.fieldlens.review &&
       <Button label="Request another photo" tone="secondary"
         disabled={busy || attempted || !!message || !!recommendations || !!files.length}

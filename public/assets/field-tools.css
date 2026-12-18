@@ -15,6 +15,10 @@
 .evidence-coach .button { justify-self:start; white-space:normal; max-width:100%; }
 .evidence-coach [role=status]:empty { display:none; }
 .case-actions .reply-guide { margin-inline:-.4rem; padding:.8rem; gap:.55rem; }
+.reply-guide h4 { margin:.3rem 0 0; padding-top:.8rem; border-top:1px solid #c7dec7; color:#15422d; }
+.reply-guide .ec-list li:has(input:checked) { box-shadow:inset 0 0 0 2px #286747; }
+.reply-guide label:has(input:focus-visible) { outline:2px solid #286747; outline-offset:2px; }
+.reply-guide [data-draft-follow-up] { justify-self:stretch; }
 .reply-guide .rg-quote { padding-inline-start:.65rem; border-inline-start:3px solid #85ae91; white-space:pre-wrap; }
 .reply-guide li div { gap:.45rem; }
 .reply-guide .ec-list li { padding:.6rem; }

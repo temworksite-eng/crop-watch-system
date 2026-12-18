@@ -1,5 +1,32 @@
 # FieldLens
 
+## Phase 22 · Technician follow-up assistant
+
+CropWatch 2.1.32 and Android Build 47 add the technician follow-up assistant.
+
+In **Case actions → FieldLens · Latest reply**, the assigned technician can compare a request with the farmer’s response and draft a shorter follow-up. The assistant works in English, Filipino and Cebuano on the web and Android.
+
+### Review a reply and draft a follow-up
+
+1. Open an **Under Investigation** case after the reporting farmer has replied to a technician’s **Request more information**. Read the original question and reply, then check the photos. The assistant uses the latest valid Phase 21 pair. A newer request replaces the previous pair.
+2. Check the five supported topics where requested. These cover plant part, visible change, extent, timing and a new photo. **Mention found** refers to the latest reply. **Mentioned in the report** and **Mentioned in an earlier reply** tell you where else to look. **Attached** counts a farmer photo linked to this specific reply through Phase 2. An older photo cannot stand in for a new one.
+3. Select only the questions you still need. No question is selected by default. The assistant skips topics with an existing mention and leaves unfamiliar requests for manual review. A mention can be incomplete or mistaken. Read the original evidence and use the regular request editor for anything the checklist missed.
+4. Choose **Draft follow-up**. Review and edit the message under **Request more information**. Only the normal send button contacts the farmer. Finish an existing draft or recover a pending send before drafting another request. A successful send starts a fresh Phase 21 reply round.
+
+For example, a technician asks how many rows are affected, when the farmer first noticed the change and whether they can attach a photo. The farmer replies “Two rows” with a new photo. If there is no earlier timing mention, the only suggested follow-up is “When did you first notice it?”
+
+### Availability and privacy
+
+The web and mobile case APIs require the active assignment, the investigation status and a farmer-visible technician request with a subsequent reply from the reporting farmer. The assistant uses the Phase 20 evidence checks and Phase 21 topic rules on the device. It checks only the farmer’s submitted description, symptoms and attributable clarifications for earlier mentions. Staff notes, record timestamps and study responses never supply answers. The checklist does not verify facts, diagnose a case, send a message, or create research labels. The ordinary case editor handles draft storage, retries and sending.
+
+Enable `CROPWATCH_FIELDLENS_REPLY_ASSISTANT=1` with `CROPWATCH_FIELDLENS_REVIEW=1`, `CROPWATCH_FIELDLENS_COACH=1` and `CROPWATCH_FIELDLENS_REPLIES=1`. Restart the server and reload the case in an updated client. While the Phase 13 study is enabled, every Rice, Palay and Humay case is excluded regardless of enrollment. Administrators retain their existing workflow. Verified cases retain the read-only Phase 21 comparison.
+
+The flag defaults to off. Set it to `0`, restart and reload to turn off only the assistant. No database migration, model download or new device permission is needed.
+
+### Verification
+
+Run `node --test test/fieldlens-replies.test.js test/fieldlens-coach.test.js test/fieldlens-review.test.js`, `python pilots/qa/fieldlens-replies-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --replies` with the QA dependencies below. For a device check, use a test corn case, edit the suggested request before sending, and verify the farmer sees only the new request. Repeat with an existing unsent draft, a complete reply, a transferred case, and a protected rice case.
+
 ## Phase 21 · Guided farmer replies
 
 CropWatch 2.1.31 and Android Build 46 add guided replies to the case workflow.

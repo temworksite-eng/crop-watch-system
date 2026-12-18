@@ -25,7 +25,7 @@ export type PhotoReview = {
 };
 export type ReviewPhoto = { ref: string; reply: boolean; actionId?: string; created_at: string };
 export type Case = {
-  fieldlens?: { enabled: boolean; coach?: boolean; replies?: boolean; visits?: boolean; study?: boolean; framing?: boolean; recovery?: boolean; investigations?: boolean; knowledge?: boolean; comparison?: boolean; matchStudy?: boolean; unavailable?: boolean; review?: PhotoReview | null; views?: ReviewPhoto[];
+  fieldlens?: { enabled: boolean; coach?: boolean; replies?: boolean; replyAssistant?: boolean; visits?: boolean; study?: boolean; framing?: boolean; recovery?: boolean; investigations?: boolean; knowledge?: boolean; comparison?: boolean; matchStudy?: boolean; unavailable?: boolean; review?: PhotoReview | null; views?: ReviewPhoto[];
     advisories?: {title:string;publishedAt:string;observation:keyof typeof import('../../public/assets/fieldlens-followups.js').observations}[] };
   incident: Incident; people: Person[]; reporter?: string; photos: { id: string }[];
   attachments: Attachment[]; actions: CaseAction[];

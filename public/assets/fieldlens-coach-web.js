@@ -61,6 +61,18 @@ export function mountEvidenceCoach(form,scope,study,picker,edit){
   }};
 }
 
+// Both the whole-case coach and the latest reply use the regular editor.
+export function fillEvidenceRequest(request,message){
+  const field=request.elements.message;
+  if(!message || !field || field.value || field.matches(':disabled') || request.dataset.pending ||
+     request.querySelector('[type=submit]:disabled,[data-media-list] figure'))return false;
+  request.closest('details').open=true;
+  field.value=message;
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  field.focus();
+  return true;
+}
+
 // A refreshed case replaces the previous review and its language listener.
 let previousReview;
 // No action is sent here. Reuse the existing request editor and its draft handling.
@@ -88,19 +100,8 @@ export function mountEvidenceReview(root,data,profile,request){
     panel.onchange=()=>{button.disabled=!selected().length;};
     button.disabled=!prior.length;
     button.onclick=()=>{
-      const field=request.elements.message;
-      if(!field || field.value || field.matches(':disabled') || request.dataset.pending ||
-          request.querySelector('[data-media-list] figure')){
-        panel.querySelector('[role=status]').textContent=c.keep;
-        return;
-      }
       const message=evidenceRequest(cues,selected(),getLanguage());
-      if(!message)return;
-      request.closest('details').open=true;
-      field.value=message;
-      field.dispatchEvent(new Event('input',{bubbles:true}));
-      field.focus();
-      panel.querySelector('[role=status]').textContent=c.ready;
+      panel.querySelector('[role=status]').textContent=fillEvidenceRequest(request,message)?c.ready:c.keep;
     };
   }
   draw();

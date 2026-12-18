@@ -1,5 +1,7 @@
 import { coachCopy, evidenceCues } from './fieldlens-coach.js';
 
+const isExchange=action=>action.action_type==='request_info' || action.action_type==='clarify';
+
 // The case API orders actions newest first. A farmer reply returns a case to
 // the stage that requested it. Never search past a newer request or a reply.
 export function replyRound({incident,assignment,actions=[],fieldlens},profile){
@@ -10,7 +12,7 @@ export function replyRound({incident,assignment,actions=[],fieldlens},profile){
     ['Under Investigation','Verified'].includes(incident.status);
   if(!farmer && !technician)return null;
 
-  const relevant=actions.filter(a=>a.action_type==='request_info'||a.action_type==='clarify');
+  const relevant=actions.filter(isExchange);
   const request=relevant[farmer?0:1];
   if(!request?.id || !request.actor_id || request.action_type!=='request_info' || request.visibility!=='farmer' ||
      request.actor_role!=='technician' || request.status_before!=='Under Investigation' ||
@@ -26,7 +28,12 @@ export function replyRound({incident,assignment,actions=[],fieldlens},profile){
 }
 
 export function guidedRound(data,profile){
-  return data.fieldlens?.enabled && data.fieldlens.replies ? replyRound(data,profile) : null;
+  const {fieldlens,incident}=data;
+  if(!fieldlens?.enabled || !fieldlens.replies)return null;
+  const round=replyRound(data,profile);
+  if(!round)return null;
+  const assist=round.reply && fieldlens.coach && fieldlens.replyAssistant && incident.status==='Under Investigation';
+  return {...round,earlier:assist?earlierMentions(data,round.request):null};
 }
 
 const rules={
@@ -71,26 +78,81 @@ export function replyTopics(message){
 const timeMention=[
   /\b(today|yesterday|tonight|this morning|last (?:night|week|month)|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/iu,
   /\b(ngayon|kahapon|kanina|noong|kagabi|nakaraang|karon|gahapon|kagahapon|ganina|kagabii|miaging|lunes|martes|miyerkules|huwebes|biyernes|sabado|linggo|domingo)\b/iu,
-  /\b(\d+|one|two|three|four|five|isa|dalawa|tatlo|apat|lima|usa|duha|tulo|upat)(ng|g)?\s+(ka\s+)?(days?|hours?|weeks?|months?|oras|araw|linggo|buwan|adlaw|semana|bulan)\b/iu,
-  /\b(\d{1,4}[/-]\d{1,2}[/-]\d{1,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/iu,
+  /\b(\d+|a|an|one|two|three|four|five|isa|dalawa|tatlo|apat|lima|usa|duha|tulo|upat)(ng|g)?\s+(ka\s+)?(days?|hours?|weeks?|months?|oras|araw|linggo|buwan|adlaw|semana|bulan)\b/iu,
+  /\b\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b/iu,
+  // In Filipino, "May 3 halaman" gives a quantity, not a date.
+  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(?:0?[1-9]|[12]\d|3[01])\b(?!\s+(?:(?:na|mga|ka)\s+)*(?:halaman|tanim|tanom|hanay|laray|hilera|dahon|punla|puno|punoan|bunga|plants?|rows?|trees?)\b)/iu,
 ];
 
-export function replyChecklist(request,text,photos,lang){
+function textCues(answer){
+  return {...evidenceCues(answer),time:timeMention.some(pattern=>pattern.test(answer))};
+}
+
+// Interpret a bare number only if the matching question has one text topic.
+function answersCount(answer,topics){
+  return /^\d{1,6}[.!]?$/u.test(answer) && topics.includes('extent') &&
+    topics.every(key=>key==='extent' || key==='photo');
+}
+
+// An earlier mention can help avoid a repeat question, but cannot satisfy a
+// request for a new picture. Keep the source label only, never copy a reply
+// or report into a draft. Ignore staff notes, timestamps and quoted prompts.
+function earlierMentions({incident,actions,history=[]},request){
+  const earlier={};
+  const before=item=>Date.parse(item.created_at)<Date.parse(request.created_at);
+  const exchanges=actions.filter(isExchange);
+  const prompts=new Set(exchanges.filter(a=>a.action_type==='request_info' && a.visibility==='farmer')
+    .flatMap(a=>sentences(a.message||'')));
+  function inspect(text,source){
+    if(!text)return;
+    const answer=sentences(text).filter(line=>!prompts.has(line)).join(' ');
+    for(const [topic,present] of Object.entries(textCues(answer))){
+      if(present)earlier[topic]??=source;
+    }
+  }
+  for(const [i,a] of exchanges.entries()){
+    if(a.action_type!=='clarify' || a.visibility!=='farmer' || a.actor_role!=='farmer' ||
+       a.actor_id!==incident.farmer_id || !before(a))continue;
+    inspect(a.message,'priorReply');
+    const previous=exchanges[i+1];
+    if(previous?.action_type==='request_info' && previous.visibility==='farmer' &&
+       previous.actor_role==='technician' && Date.parse(previous.created_at)<Date.parse(a.created_at) &&
+       answersCount((a.message||'').trim(),replyTopics(previous.message||'')))earlier.extent='priorReply';
+  }
+  for(const h of history){
+    if(!h.case_action_id && h.from_status==='Needs More Information' && h.actor_role==='farmer' &&
+       h.changed_by===incident.farmer_id && before(h))inspect(h.remarks,'priorReply');
+  }
+  inspect(incident.description,'inReport');
+  inspect(incident.symptoms,'inReport');
+  return earlier;
+}
+
+export function replyChecklist(request,text,photos,lang,earlier){
   const c=replyCopy(lang);
   // Quoting the technician's own question is not evidence in the reply.
   const asked=new Set(sentences(request));
   const answer=sentences(text).filter(line=>!asked.has(line)).join(' ');
   const topics=replyTopics(request);
-  const cues={...evidenceCues(answer),time:timeMention.some(pattern=>pattern.test(answer)),photo:photos>0};
-  // Interpret an unqualified count only if there is just one possible text topic.
-  if(topics.includes('extent') && topics.every(k=>k==='extent'||k==='photo') && /^\d{1,6}[.!]?$/u.test(answer)){
-    cues.extent=true;
-  }
+  const cues={...textCues(answer),photo:photos>0};
+  if(answersCount(answer,topics))cues.extent=true;
   return topics.map(key=>{
     const present=cues[key]===true;
-    return {key,present,title:c[key],hint:c[key+'Hint'],
-      status:key==='manual'?c.manualReview:present?(key==='photo'?c.attached:c.found):c.check};
+    const prior=earlier?.[key];
+    const question=earlier && !present && !prior && key!=='manual'?c[key+'Ask']:'';
+    let status=c.check;
+    if(key==='manual')status=c.manualReview;
+    else if(present)status=key==='photo'?c.attached:c.found;
+    else if(prior)status=c[prior];
+    return {key,present,title:c[key],hint:c[key+'Hint'],question,status};
   });
+}
+
+// Recheck the current eligible rows so stale selections or arbitrary keys
+// cannot insert an answered topic or a technician's free text.
+export function followUpDraft(rows,selected,lang){
+  const questions=rows.filter(row=>row.question && selected.includes(row.key)).map(row=>row.question);
+  return questions.length?[coachCopy(lang).request,...questions].join(' '):'';
 }
 
 const labels={
@@ -104,6 +166,17 @@ const labels={
   compare:['Only this reply and its new photos are checked. Read both messages and inspect the photos before deciding.',
     'Ang sagot na ito at mga bagong larawan lang ang sinuri. Basahin ang dalawang mensahe at suriin ang mga larawan bago magpasya.',
     'Kini nga tubag ug bag-ong mga litrato ra ang gisusi. Basaha ang duha ka mensahe ug susiha ang mga litrato sa dili pa mohukom.'],
+  assistant:['Follow-up assistant','Gabay sa muling pagtatanong','Giya sa dugang pangutana'],
+  selectGaps:['Select only questions you still need to ask. Check earlier mentions and the latest photos yourself.',
+    'Piliin lang ang kailangan pang itanong. Suriin ang mga naunang banggit at pinakabagong larawan.',
+    'Pilia lang ang kinahanglan pang ipangutana. Susiha ang mga nahisgotan kaniadto ug ang bag-ong mga litrato.'],
+  noGaps:['No suggested questions remain. Check both messages and any photos before deciding.',
+    'Wala nang mungkahing tanong. Suriin ang dalawang mensahe at mga larawan bago magpasya.',
+    'Wala nay gisugyot nga pangutana. Susiha ang duha ka mensahe ug mga litrato una mohukom.'],
+  priorReply:['Mentioned in an earlier reply','Nabanggit sa naunang sagot','Nahisgotan sa miaging tubag'],
+  inReport:['Mentioned in the report','Nabanggit sa ulat','Nahisgotan sa taho'],
+  followUp:['Draft follow-up','Gumawa ng kasunod na tanong','Paghimo og dugang pangutana'],
+  timeAsk:['When did you first notice it?','Kailan mo ito unang napansin?','Kanus-a nimo kini unang namatikdan?'],
   timeline:['View reply in timeline','Tingnan ang sagot sa talaan','Tan-awa ang tubag sa talaan'],
   partHint:['Name the part you checked, such as the leaf, stem or fruit.',
     'Sabihin kung dahon, tangkay, bunga o iba pang bahagi ang sinuri mo.',

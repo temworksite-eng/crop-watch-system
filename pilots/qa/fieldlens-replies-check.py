@@ -31,6 +31,10 @@ reply = dict(id='00000000-0000-4000-8000-000000000052', actor_id=actors['farmer'
 photo = dict(id='00000000-0000-4000-8000-000000000053', action_id=reply['id'], content_type='image/png',
              original_name='field.png', size_bytes=3200, created_at=reply['created_at'])
 errors, uploads, writes = [], [], []
+follow_up = 'Please clarify what you observed. When did you first notice it?'
+edited = follow_up.removesuffix('?') + ' near the entrance?'
+second = dict(request, id='00000000-0000-4000-8000-000000000055', message=edited,
+              created_at='2026-12-02T01:02:03Z')
 
 
 def handle(route, role, enabled):
@@ -43,10 +47,17 @@ def handle(route, role, enabled):
                                   administrator_name='Office', assigned_by=actors['administrator']['id'],
                                   assigned_at=qa['STAMP'])
         data['actions'] = ([reply] if writes else []) + [request]
+        if enabled == 'assistant':
+            data['incident']['description'] = 'Yellow leaves.'
+            data['actions'][-1] = dict(request, message=question + ' Which part? Which variety?')
+        if len(writes) == 2:
+            data['actions'].insert(0, second)
         data['attachments'] = [photo] if writes else []
         data['fieldlens'] = dict(enabled=True)
-        if enabled and ((role == 'farmer' and not writes) or (role == 'technician' and writes)):
+        if enabled and ((role == 'farmer' and len(writes) != 1) or (role == 'technician' and len(writes) == 1)):
             data['fieldlens']['replies'] = True
+            if enabled == 'assistant' and role == 'technician':
+                data['fieldlens']['replyAssistant'] = True
         if role == 'technician':
             data['fieldlens'].update(coach=True, views=[
                 dict(ref='photos/'+qa['PHOTO'], reply=False, created_at=qa['STAMP']),
@@ -62,9 +73,17 @@ def handle(route, role, enabled):
         uploads.append(image_bytes)
         return route.fulfill(json=dict(media=photo))
     if path == '/api' + case_path + '/actions':
-        assert role == 'farmer' and req.method == 'POST' and not writes
+        assert req.method == 'POST'
         payload = req.post_data_json
         assert payload.pop('action_key')
+        if role == 'technician':
+            assert enabled == 'assistant' and len(writes) == 1
+            assert payload == dict(action='request_info', message=edited, media_ids=[]), payload
+            writes.append(payload)
+            qa['STATE']['status'] = waiting
+            qa['case_record'].__globals__['CLARIFICATION'] = edited
+            return route.fulfill(json=dict(action_id=second['id'], status=waiting))
+        assert role == 'farmer' and not writes
         assert payload == dict(action='clarify', message=answer, media_ids=[photo['id']]), payload
         writes.append(payload)
         qa['STATE']['status'] = active
@@ -149,6 +168,7 @@ def check(browser, output):
     expect(review).to_contain_text(answer)
     expect(review.locator('.ec-found')).to_have_count(2)
     expect(review.locator('[data-topic=time] .ec-look')).to_have_count(1)
+    expect(review.locator('[data-draft-follow-up]')).to_have_count(0)
     expect(page.locator('[data-coach-review]')).to_have_count(1)
     preview(page, review, output, 'technician')
     review.locator('a').click()
@@ -160,6 +180,71 @@ def check(browser, output):
     assert not errors, errors
     assert len(writes) == len(uploads) == 1
     print('Guided reply, draft recovery, live checks, photo removal, languages, optional send, technician review and timeline passed.')
+
+    page = open_page(browser, 'technician', 'assistant')
+    review = page.locator('[data-reply-guide=review]')
+    draft = review.locator('[data-draft-follow-up]')
+    choice = review.get_by_role('checkbox')
+    field = page.locator('#request_info-message')
+    expect(review).to_contain_text('Follow-up assistant')
+    expect(review.locator('[data-topic=part]')).to_contain_text('Mentioned in the report')
+    expect(review.locator('[data-topic=manual]')).to_contain_text('Review manually')
+    expect(review.locator('.ec-found')).to_have_count(2)
+    expect(choice).to_have_count(1)
+    expect(choice).to_have_value('time')
+    expect(draft).to_be_disabled()
+    choice.check()
+    for lang, title in [('fil', 'Gabay sa muling pagtatanong'), ('ceb', 'Giya sa dugang pangutana'),
+                        ('en', 'Follow-up assistant')]:
+        language(page, lang)
+        expect(review).to_contain_text(title)
+        expect(choice).to_be_checked()
+        assert review.evaluate('el => el.scrollWidth <= el.clientWidth')
+    preview(page, review, output, 'assistant')
+    choice.uncheck()
+    expect(draft).to_be_disabled()
+    choice.check()
+    form = page.locator('form[data-action=request_info]')
+    page.locator('details:has(> .action-editor > form[data-action=request_info]) > summary').click()
+    form.locator('.case-attachments > summary').click()
+    page.locator('#media-request_info-files').set_input_files(image)
+    expect(form.locator('[data-remove]')).to_have_count(1)
+    draft.click()
+    expect(field).to_have_value('')
+    expect(review).to_contain_text('Finish your current draft')
+    form.locator('[data-remove]').click()
+    form.evaluate("el=>el.dataset.pending='true'")
+    draft.click()
+    expect(field).to_have_value('')
+    form.evaluate("el=>delete el.dataset.pending")
+    form.evaluate("el=>el.closest('details').open=false")
+    draft.click()
+    expect(field).to_be_focused()
+    expect(field).to_have_value(follow_up)
+    field.fill(edited)
+    draft.click()
+    expect(field).to_have_value(edited)
+    expect(review).to_contain_text('Finish your current draft')
+    page.reload()
+    expect(field).to_have_value(edited)
+    expect(choice).not_to_be_checked()
+    assert len(writes) == len(uploads) == 1
+    form.locator('[type=submit]').click()
+    expect(page.locator('#case-feedback')).to_contain_text('The clarification request was shared')
+    expect(review).to_have_count(0)
+    page.context.close()
+
+    page = open_page(browser, 'farmer', 'assistant')
+    guide = page.locator('[data-reply-guide=farmer]')
+    expect(guide).to_contain_text(edited)
+    expect(guide.locator('[data-topic=time]')).to_have_count(1)
+    expect(guide.locator('li')).to_have_count(1)
+    expect(guide.locator('[data-draft-follow-up]')).to_have_count(0)
+    expect(page.locator('#clarify-message')).to_be_editable()
+    preview(page, guide, output, 'follow-up')
+    page.context.close()
+    assert len(writes) == 2 and len(uploads) == 1 and not errors, errors
+    print('Follow-up selection, translation, protected drafts, attachments, edit, send and new farmer round passed.')
 
 
 if __name__ == '__main__':

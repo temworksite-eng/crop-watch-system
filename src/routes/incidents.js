@@ -70,7 +70,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -277,6 +277,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       if (req.actor.role==='technician' && assignment?.technician_id===req.actor.id &&
           ['Assigned','Under Investigation'].includes(incident.status)) fieldlens.coach = true;
       if (fieldLensReplies && replyRound({incident,assignment,actions},req.actor)) fieldlens.replies = true;
+      if (fieldLensReplyAssistant && fieldlens.replies && fieldlens.coach && incident.status==='Under Investigation')
+        fieldlens.replyAssistant = true;
     }
     if (fieldlens && fieldLensStudy && req.actor.role==='technician' && assignment?.technician_id===req.actor.id &&
         /^(rice|palay|humay)$/i.test(incident.crop.trim())) fieldlens.study = true;
