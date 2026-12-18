@@ -1,5 +1,6 @@
 import { recoveryCheck } from '../../public/assets/fieldlens-recovery.js';
 import { StudyCenter, StudyReview } from './FieldStudy';
+import { QuestionReview } from './QuestionReview';
 import { FramingCase, FramingCenter, type FramingMemory } from './FieldFraming';
 import { RecoveryPlan, RecoveryQueue } from './field-recovery';
 import { Text } from './Typography';
@@ -75,7 +76,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   const result = useResource(async signal => {
     if (!online) return;
     try {
-      const value = await api<{ incidents: Incident[]; pages: number; fieldlensStudy?: boolean; fieldlensFraming?: boolean; fieldlensRecovery?: boolean; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
+      const value = await api<{ incidents: Incident[]; pages: number; fieldlensStudy?: boolean; fieldlensQuestionReview?: boolean; fieldlensFraming?: boolean; fieldlensRecovery?: boolean; fieldlensVisits?: boolean; fieldlensInvestigations?: boolean }>(profile.id,
         '/incidents?' + new URLSearchParams({ page:String(page), status, q:query, ...(work ? { work } : {}) }).toString(), { signal });
       if (useCache && !signal.aborted) await storeCache(profile.id,'farmer-reports',value.incidents.map(({id,reference_number,crop,status,created_at,location}) =>
         ({id,reference_number,crop,status,created_at,location:{label:location.label}}))).catch(() => undefined);
@@ -89,6 +90,8 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
     {online && result.data?.fieldlensStudy && <StudyCenter key={'study:'+profile.id} owner={profile.id} farmer={profile.role==='farmer'}/>}
+    {online && result.data?.fieldlensQuestionReview && profile.role!=='farmer' &&
+      <QuestionReview key={'question:'+profile.id} owner={profile.id} admin={profile.role==='administrator'}/>}
     {online && result.data?.fieldlensFraming && <FramingCenter key={'framing:'+profile.id} owner={profile.id} open={open}/>}
     {online && result.data?.fieldlensRecovery && <RecoveryQueue key={profile.id} owner={profile.id} open={open} />}
     {online && result.data?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}

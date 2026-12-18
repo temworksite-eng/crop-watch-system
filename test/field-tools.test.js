@@ -1503,3 +1503,105 @@ test('Phase 16 enforces two independent permissions, time and farmer exclusions,
   await assert.rejects(allow(peer,a,true,2,1),{code:'CW409'});
   assert.equal((await q('select count(*)::int n from cropwatch_private.comparison_feedback')).rows[0].n,0);
 });
+
+test('Phase 17 keeps two reviews independent through the web and Android APIs and evaluates only complete examples',async t=>{
+  const {db,identity,as}=await database(t);
+  const {reviewRoot}=await import('../public/assets/fieldlens-question-review.js');
+  const {observation}=await import('../public/assets/fieldlens-study.js');
+  const {calibrate}=await import('../scripts/validate-fieldlens-study.js');
+  const q=db.query.bind(db),users={};
+  for(const [name,role] of Object.entries({office:'administrator',a:'technician',b:'technician',c:'technician',farmer:'farmer'}))
+    users[name]={...await identity(role,'Person '+name),role};
+  const query=(actor,ref,a)=>q('select cw_fieldlens_question_review($1,$2,$3,$4) as result',[actor.id,actor.session,ref,a]);
+  const call=(actor,ref,a)=>as('service_role',null,async()=>(await query(actor,ref,a)).rows[0].result);
+  const service={async rpc(name,{p_actor:id,p_session:session,p_ref,a}){
+    assert.equal(name,'cw_fieldlens_question_review');
+    try{return {data:await call({id,session},p_ref,a)}}catch(error){return {error}}
+  }};
+  const auth=(req,res,next)=>{
+    const user=users[req.get('who')];
+    if(!user)return res.sendStatus(401);
+    req.actor=user;req.authSession={token:'a.'+Buffer.from(JSON.stringify({session_id:user.session})).toString('base64url')+'.b'};
+    next();
+  };
+  const app=express();
+  app.use(express.json());
+  for(const prefix of ['/api/mobile','/api','/off'])
+    app.use(prefix,incidentRoutes({service},auth,()=>{},true,false,false,false,false,false,false,true,false,false,prefix!=='/off'));
+  app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>server.close());
+  async function request(who,id='',body=null,status=200,prefix='/api'){
+    const r=await fetch('http://127.0.0.1:'+server.address().port+prefix+reviewRoot+(id?'/'+id:''),{
+      method:body?'PUT':'GET',headers:{who,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+    const raw=await r.text();
+    assert.equal(r.status,status,raw.slice(0,180));
+    if(status===200){assert.match(r.headers.get('cache-control'),/no-store/);return JSON.parse(raw);}
+  }
+  const {a,b,c,office,farmer}=users;
+  const payload={action:'approve',order:1,subject:302,lang:'en',note:'Brown spots on several rice leaves.',
+    one:a.id,two:b.id,approved:true};
+  await as('authenticated',office,async()=>{
+    await assert.rejects(query(office,null,{action:'list'}),{code:'42501'});
+    await assert.rejects(q('select * from cropwatch_private.question_examples'),{code:'42501'});
+  });
+  await assert.rejects(call(farmer,null,{action:'list'}),{code:'42501'});
+  await request('unknown','',null,401);
+  await request('farmer','',null,403);
+  await request('office','',null,404,'/off');
+  await request('a','',payload,403);
+  for(const invalid of [{approved:false},{one:b.id},{two:farmer.id},{lang:'xx'},{subject:0},
+    {note:'Call 0917 222 3333'},{note:'Leaf spots near Brgy. North'},{note:'Where on the leaf do you see the marks?'}])
+    await request('office','',{...payload,...invalid},422);
+  const {id}=await request('office','',{...payload,topic:'wilt',first:'other',actor:farmer.id});
+  await request('office','',payload,409);
+  await request('office','',{...payload,order:3},409);
+  const example=async()=> (await q('select * from cropwatch_private.question_examples where id=$1',[id])).rows[0];
+  const row=await example();
+  assert.equal(row.topic,observation(null,payload.note,'en').topic);
+  assert.equal(row.approved_by,office.id);
+  assert.equal(row.label_a,null);
+  assert.deepEqual(await request('a'),{items:[{id,lang:'en'}]});
+  assert.deepEqual(await request('c'),{items:[]});
+  await request('c',id,null,403);
+  await request('b',id,{action:'resolve',choice:'spots'},403);
+  const label={action:'label',choice:'spots'};
+  await request('a',id,label);
+  await request('a',id,label);
+  await request('a',id,{...label,choice:'other'},409);
+  assert.deepEqual(await request('a'),{items:[]});
+  assert.deepEqual(await request('b',id,null,200,'/api/mobile'),{id,note:payload.note,lang:'en'});
+  assert.equal((await request('office',id)).first,undefined);
+  await request('office',id,{action:'resolve',choice:'spots'},409);
+  await request('b',id,{...label,choice:'none'},200,'/api/mobile');
+  assert.equal((await request('office')).summary.unresolved,1);
+  assert.equal((await request('office',id)).second,'none');
+  const rows=[{order:1,subject:302,lang:'en',detail:row.detail,topic:row.topic,first:'spots',second:'none',resolution:'spots'}];
+  let last;
+  for(let i=2;i<=30;i++){
+    const topic=i%2?'holes':'spots';
+    const args={...payload,order:i,subject:301+i,topic,detail:'medium',note:'An approved rice leaf observation '+i};
+    last=(await call(office,null,args)).id;
+    await call(a,last,{action:'label',choice:topic});
+    await call(b,last,{action:'label',choice:topic});
+    rows.push({order:i,subject:args.subject,lang:'en',detail:'medium',topic,first:topic,second:topic});
+  }
+  const waiting=(await request('office')).summary;
+  assert.equal(waiting.paired,30);assert.equal(waiting.evaluation,null);
+  await request('office',last,{action:'resolve',choice:'holes'},409);
+  await request('office',id,{action:'resolve',choice:'spots'},200,'/api/mobile');
+  await request('office',id,{action:'resolve',choice:'none'},409);
+  const result=await request('office');
+  assert.equal(result.summary.agreements,29);
+  assert.equal(result.summary.evaluation.test,6);
+  assert.deepEqual(result.summary.evaluation,calibrate(rows).evaluation);
+  assert.doesNotMatch(JSON.stringify(result.items),/note|first|second|topic|subject|detail/);
+  await request('office',id,{action:'erase',received:1,resolution:null},409);
+  await request('office',id,{action:'erase',received:2,resolution:'spots'});
+  assert.equal(await example(),undefined);
+  assert.equal((await request('office')).summary.evaluation,null);
+  await request('b',id,label,409);
+  await q('delete from auth.sessions where id=$1',[a.session]);
+  await request('a','',null,403);
+});

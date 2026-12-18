@@ -1,5 +1,33 @@
 # FieldLens
 
+## Phase 17 · Independent question review
+
+CropWatch 2.1.27 and Android Build 42 add this optional, online staff workflow. It brings the Phase 13 independent label check into the web and Android apps. It asks which follow-up question would have helped for a rice observation. Farmers keep their existing report, permissions and study choices. No review sends a question to a farmer or changes a case, advisory, assignment or live model.
+
+### Try a review
+
+1. Open **FieldLens · Independent question review** under **Review Reports** on the web, or **Assignments** (technician) or **Case records** (administrator) on Android. **Try a fictional example** lets you practice without saving. Close the panel to clear the current example. Choose **Refresh** to check for work completed elsewhere.
+2. **Administrator** — Choose **Add example**. Use only a separately authorized, de-identified observation from before any question or answer. Enter the observation language and 10–400 characters of text. Give older observations a lower unique chronological number. Assign a random code per farmer and reuse it for that farmer's other observations. Both numbers range from 1 to 999999. Choose two distinct active technicians, check the preview and select **Confirm and assign**. Duplicate numbers for order and duplicate normalized observations are rejected.
+3. **Technicians** — Work separately without discussing the example. Open an assignment and choose one of five questions in the observation language or **No further question**. **Save final choice** removes it from your queue. Each technician sees only their pending examples. The other review, farmer code, other reviewer's identity and model prediction stay hidden. A saved choice cannot be changed.
+4. **Administrator** — Open a paired example. Before both reviews arrive, only the count is shown for the responses. Matching choices become final automatically. For **Needs a decision**, read both choices and save the best option, which can differ from both. The original votes remain available. A stale or conflicting action requires a refresh.
+
+### Reading the comparison
+
+- Independent agreement counts equal first and second choices across all pairs, before any decisions. The model comparison waits for both reviews on every example and a decision on every difference.
+- The server derives the Phase 1 topic and Phase 13 length band on the approved text. It runs the same coded evaluator as `scripts/validate-fieldlens-study.js`. Only the earliest example for each farmer code contributes. At least 30 distinct codes are required. The first 80% (rounded down) must supply at least 24 training examples with two or more final labels.
+- On the later farmers, each score counts exact matches to the final choice over the same denominator. The three approaches are a standard generic question, the Phase 1 selector and trial multinomial logistic regression. The trial uses the topic, length band and observation language. Weights are discarded after evaluation.
+- The results describe this set of examples and reviewers. They cannot establish crop diagnosis accuracy or farmer benefit. Incorrect farmer codes or ordering can bias the comparison. Enter the full approved set before interpreting results. Adding or removing an example changes eligibility and can change the split.
+
+### Data handling and activation
+
+Remove names, contact details, places, identifiers, questions and replies **before** entering any text. Automated checks reject some common identifiers but cannot guarantee de-identification. The office must verify permission and redaction. Never paste a live report, upload photos or put a code-to-identity key into CropWatch. This workflow does not import cases or inherit a Phase 13 consent decision.
+
+The private table retains approved text, codes, reviewer assignments and decisions. For a withdrawal, find each affected example using the office's separate records and select **Remove example → Delete example and reviews**. Removal includes both labels and any decision. Deleting an assigned technician's profile also removes the linked examples. For an incorrect entry or an unavailable reviewer, remove the example and repeat approval and both reviews if still authorized. There is no automatic link to a farmer account or a live-study withdrawal.
+
+Apply [the question review migration](../supabase/migrations/20261218060701_cropwatch_fieldlens_question_review.sql) after Phase 16. Deploy the matching server and clients. With `CROPWATCH_FIELDLENS_REVIEW=1` and `CROPWATCH_FIELDLENS_STUDY=1`, set `CROPWATCH_FIELDLENS_QUESTION_REVIEW=1` and restart. The new flag defaults to off. Turning it off and restarting hides the panel and disables its endpoints while retaining saved examples. Staff use `/fieldlens/question-review` and `/fieldlens/question-review/:id` under `/api` and `/api/mobile`. Review content stays out of offline queues, exports and the web print view.
+
+Run `node --test test/fieldlens-question-review.test.js test/fieldlens-study.test.js test/field-tools.test.js` for protocol, SQL and API coverage. With the browser and React test dependencies described below, run `python pilots/qa/fieldlens-question-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --questions` for the synthetic staff workflows.
+
 ## Phase 16 · Photo-match validation
 
 CropWatch 2.1.26 and Android Build 41 add **FieldLens · Photo-match study**. It asks which suggested field check an assigned technician finds useful. It compares the first Phase 8 result with an earlier review chosen by crop, recorded sign and recency. The study is optional and works online on web and Android. It never publishes an advisory, edits a review, trains a model, notifies a farmer or changes a case decision.

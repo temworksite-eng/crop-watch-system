@@ -31,7 +31,27 @@
 .lens-match-study dl div { display: flex; gap: .75rem; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid #d6e2d4; }
 .lens-match-study dd { font-weight: 800; }
 .lens-match-study [role=status]:empty { display: none; }
-@media print { #analytics-out .lens-replay, .lens-match-study { display: none !important; } }
+.question-review { margin-block: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.question-review summary { color: #164c36; font-weight: 800; cursor: pointer; }
+.question-review :is(.qr-content,.qr-grid,.qr-fields,.qr-grid section) { display: grid; gap: .8rem; min-width: 0; }
+.question-review .qr-content { padding-top: 1rem; }
+.question-review .qr-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+.question-review .qr-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+.question-review .qr-note,.question-review .qr-grid section,.question-review .qr-sample {
+  padding: 1rem; background: #edf6ed; border: 1px solid #c6dcc9; border-radius: 12px; align-content: start;
+}
+.question-review .qr-note { font-size: 1.1rem; border-left: 4px solid #347344; }
+.question-review .qr-fields .qr-note { grid-column: 1 / -1; font-size: 1rem; }
+.question-review :is(p,dl,h3,dd,.field) { margin: 0; min-width: 0; }
+.question-review :is(select,input,textarea,.button) { min-width: 0; max-width: 100%; }
+.question-review dl div { display: flex; gap: 1rem; justify-content: space-between; padding-block: .4rem; border-bottom: 1px solid #d5e3d6; }
+.question-review dd { font-weight: 700; text-align: right; }
+.question-review meter { width: 100%; height: 1rem; accent-color: #235937; }
+.question-review .button { white-space: normal; height: auto; }
+.question-review .qr-grid button { justify-content: flex-start; text-align: left; padding-block: .8rem; }
+.question-review .button[aria-pressed=true] { background: #144c34; color: white; }
+.question-review [role=alert] { color: #9d3025; }
+@media print { #analytics-out .lens-replay, .lens-match-study, .question-review { display: none !important; } }
 .field-form { display: grid; gap: 1rem; max-width: 38rem; margin-block: 1rem; }
 .field-form fieldset { display: grid; gap: .65rem; }
 .field-form button { justify-self: start; }

@@ -95,6 +95,9 @@ const replayText=modules['../../public/assets/fieldlens-replay-copy.js']=require
 modules['./FieldReplay']=screen('FieldReplay');
 const matches=modules['../../public/assets/fieldlens-match-study.js']=require('../../public/assets/fieldlens-match-study.js');
 modules['./MatchStudy']=screen('MatchStudy');
+const questions=modules['../../public/assets/fieldlens-question-review.js']=require('../../public/assets/fieldlens-question-review.js');
+const qCopy=modules['../../public/assets/fieldlens-question-copy.js']=require('../../public/assets/fieldlens-question-copy.js');
+modules['./QuestionReview']=screen('QuestionReview');
 const {Analytics}=screen('Analytics');
 modules['../../public/assets/fieldlens-study.js']=require('../../public/assets/fieldlens-study.js');
 modules['./FieldLens']=screen('FieldLens');
@@ -112,6 +115,79 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--questions'){
+    const c=qCopy.questionCopy('en'),base=questions.reviewRoot;
+    const texts=()=>items('text').flatMap(x=>x.children).join(' ');
+    const people=[{id:'one',full_name:'Reviewer A'},{id:'two',full_name:'Reviewer B'}];
+    const note='Small spots on lower rice leaves.';
+    const spot=questions.questionOptions('en',c).find(x=>x.value==='spots').label;
+    const open=async owner=>{
+      await mount(modules['./QuestionReview'].QuestionReview,{owner,admin:owner==='administrator'});
+      await press(c.title);
+    };
+    let tries=0,exists=false,voted=false,resolution=null;
+    modules['./api'].api=async(owner,path,{method,body})=>{
+      tries++;
+      if(tries===1)throw Error('Temporary failure');
+      if(path==='/technicians')return {technicians:people};
+      const admin=owner==='administrator';
+      if(method==='PUT'){
+        if(path===base){
+          assert.ok(admin);
+          assert.deepEqual(body,{action:'approve',approved:true,order:3,subject:7,lang:'en',note,one:'one',two:'two'});
+          exists=true;
+        }else{
+          assert.equal(path,base+'/sample');
+          if(!admin){assert.deepEqual(body,{action:'label',choice:'spots'});voted=true;}
+          else if(!resolution){assert.deepEqual(body,{action:'resolve',choice:'none'});resolution='none';}
+          else{assert.deepEqual(body,{action:'erase',received:2,resolution});exists=false;}
+        }
+        return {};
+      }
+      const row={id:'sample',lang:'en'};
+      if(path===base+'/sample')return admin?{...row,note,order:3,subject:7,one:'Reviewer A',two:'Reviewer B',
+        first:'none',second:'spots',received:2,resolution}:{...row,note};
+      assert.equal(path,base);
+      if(!admin)return {items:exists&&!voted?[row]:[]};
+      return {items:exists?[{...row,order:3,state:resolution?'resolved':voted?'disputed':'waiting'}]:[],
+        summary:{total:30,subjects:30,pending:voted?0:1,paired:voted?30:29,agreements:29,unresolved:voted&&!resolution?1:0,
+          evaluation:resolution&&exists?{train:24,test:6,fixed:1,current:3,candidate:4}:null}};
+    };
+    await open('administrator');
+    assert.ok(texts().includes(c.failure));
+    await press(c.retry);
+    await press(c.new);
+    await press(c.preview);
+    assert.ok(texts().includes(c.invalid));
+    for(const [label,value] of [[c.order,'3'],[c.subject,'7'],[c.note,note]])
+      await act(()=>find('field',label).onChangeText(value));
+    await select(c.one,'one');await select(c.two,'two');
+    await press(c.preview);await press(c.edit);await press(c.preview);await press(c.approve);
+    assert.ok(exists && texts().includes(c.approved));
+    await unmount();
+    await open('technician');
+    const before=tries;
+    await press(c.practice);await press(c.none);await press(c.finishPractice);
+    assert.equal(tries,before);
+    await press(c.open);
+    assert.ok(texts().includes(note) && !texts().includes('Reviewer A') && button(c.submit).disabled);
+    await press(spot);await press(c.submit);
+    assert.ok(voted && texts().includes(c.empty));
+    await unmount();
+    await open('administrator');
+    assert.ok(!texts().includes(c.current));
+    await press(c.open);
+    assert.ok(texts().includes(spot) && texts().includes(c.none) && button(c.resolve).disabled);
+    await press(c.none);await press(c.resolve);
+    assert.ok(texts().includes('4 / 6 (66.7%)'));
+    await press(c.open);
+    assert.ok(!button(c.resolve) && texts().includes(c.final));
+    await press(c.erase);await press(c.cancel);await press(c.erase);await press(c.confirmErase);
+    assert.ok(!exists && texts().includes(c.deleted));
+    await unmount();
+    console.log('Android independent review, practice, approval, retry, decisions and results passed.');
+    return;
+  }
   if(process.argv[2]==='--matches'){
     const c=matches.studyText('en'),calls=[],base='/incidents/sample';
     const texts=()=>items('text').flatMap(x=>x.children).join(' ');

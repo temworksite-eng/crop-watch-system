@@ -9,6 +9,7 @@ import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { registerStudy } from './fieldlens-study.js';
+import { registerQuestionReview } from './fieldlens-question-review.js';
 import { registerFraming } from './fieldlens-framing.js';
 import { registerInvestigations } from './fieldlens-investigations.js';
 import { registerVisits } from './fieldlens-visits.js';
@@ -67,7 +68,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -83,6 +84,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
 
   if (fieldLensRecovery) registerRecovery(router, requireSession, clients.service, limitActions, notify);
   if (fieldLensStudy && fieldLensReview) registerStudy(router, requireSession, clients.service, limitActions);
+  const questionReview=fieldLensQuestionReview && fieldLensStudy && fieldLensReview;
+  if (questionReview) registerQuestionReview(router, requireSession, clients.service, limitActions);
   if (fieldLensFraming && fieldLensReview) registerFraming(router, requireSession, clients?.service, limitActions);
   if (fieldLensInvestigations) registerInvestigations(router, requireSession, clients.service, limitActions);
   if (fieldLensVisits) registerVisits(router, requireSession, limitActions, notify);
@@ -151,6 +154,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     res.json({ ...(fieldLensVisits ? {fieldlensVisits:true} : {}),
       ...(fieldLensRecovery ? {fieldlensRecovery:true} : {}),
       ...(fieldLensStudy && fieldLensReview && req.actor.role!=='technician' ? {fieldlensStudy:true} : {}),
+      ...(questionReview && req.actor.role!=='farmer' ? {fieldlensQuestionReview:true} : {}),
       ...(fieldLensFraming && fieldLensReview && req.actor.role!=='farmer' ? {fieldlensFraming:true} : {}),
       ...(fieldLensInvestigations && req.actor.role!=='farmer' ? {fieldlensInvestigations:true} : {}),
       incidents: incidents.map((incident) => ({ ...incident, location: reportLocation(incident) })),

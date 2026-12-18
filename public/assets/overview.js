@@ -1,4 +1,5 @@
 import { mountStudyCenter } from './fieldlens-study-web.js';
+import { mountQuestionReview } from './fieldlens-question-web.js';
 import { mountFramingCenter } from './fieldlens-framing-web.js';
 import { mountRecoveryQueue } from './fieldlens-recovery-web.js';
 import { mountGuide } from './support.js';
@@ -162,6 +163,7 @@ async function workAttention(main, role, loadAdminSummary = requestAdminSummary)
 }
 
 export function renderOverview(main, profile, reportsOnly = false) {
+  let closeQuestionReview;
   const view = roleView[profile.role];
   const farmer = profile.role === 'farmer';
   const defaultHeading = reportsOnly ? farmer ? 'My Reports' : 'Review Reports' : view.headline;
@@ -180,6 +182,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     <div id="study-center" hidden></div>
+    ${farmer?'':'<details id="question-review" hidden></details>'}
     <div id="framing-center" hidden></div>
     <div id="recovery-queue" hidden></div>
     <div id="visit-schedule" hidden></div>
@@ -296,6 +299,16 @@ export function renderOverview(main, profile, reportsOnly = false) {
       if (queue && result.fieldlensInvestigations) {
         queue.hidden=false;
         mountInvestigationQueue(queue);
+      }
+      const questionReview=main.querySelector('#question-review');
+      if (questionReview) {
+        questionReview.hidden=!result.fieldlensQuestionReview;
+        if (!questionReview.hidden && !closeQuestionReview)
+          closeQuestionReview=mountQuestionReview(questionReview,profile.role==='administrator');
+        if (questionReview.hidden && closeQuestionReview) {
+          closeQuestionReview();
+          closeQuestionReview=undefined;
+        }
       }
       if (result.fieldlensFraming) {
         const framing=main.querySelector('#framing-center');
