@@ -2,6 +2,7 @@ import { HttpError, mutationData } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { sessionId } from './mobile.js';
 import { studyResults } from '../fieldlens/study.js';
+import { validatePlan } from '../../public/assets/fieldlens-pilot.js';
 import { reviewQueue } from './fieldlens-question-review.js';
 import { csvRows } from './report-filters.js';
 import { replayWindow } from '../../public/assets/fieldlens-replay.js';
@@ -29,9 +30,16 @@ function matches(data){
   return {state:'results',...numbers(data,['paired','total','shared','both','aiOnly','recentOnly','neither'])};
 }
 
+function pilotPlan(data){
+  if(data?.revision===0)return {revision:0};
+  const plan=numbers(data,['revision','target','retention','baseline']);
+  if(!validatePlan(plan)||typeof data.updated!=='string'||!Number.isFinite(Date.parse(data.updated)))throw failure();
+  return {...plan,updated:new Date(data.updated).toISOString()};
+}
+
 // Each existing study authenticates the admin and enforces its own release rules.
 // A temporary source outage leaves the other studies usable. A denied session ends the request.
-export async function researchSnapshot(config,service,actor){
+export async function researchSnapshot(config,service,actor,includePilot=true){
   if(!service)throw failure();
   async function read(enabled,fn,args,project){
     if(!enabled)return off;
@@ -47,15 +55,18 @@ export async function researchSnapshot(config,service,actor){
     }
   }
   const a={action:'summary'};
-  const [rice,photos,ratings,labels]=await Promise.all([
-    read(config.fieldLensStudy,'study',{p_ref:null,a},studyResults),
+  const enabled=includePilot && config.fieldLensPilot && config.fieldLensStudy && config.fieldLensResearch && config.fieldLensReview;
+  const [rice,photos,ratings,labels,pilot]=await Promise.all([
+    read(config.fieldLensStudy,'study',{p_ref:null,a},rows=>studyResults(rows,!!enabled)),
     read(config.fieldLensFraming,'framing',{p_case:null,a},framing),
     read(config.fieldLensMatchStudy && config.fieldLensComparison,'match_study',{p_case:null,op:'summary',a:{}},matches),
     read(config.fieldLensQuestionReview && config.fieldLensStudy,'question_review',
       {p_ref:null,a:{action:'list'}},rows=>reviewQueue(rows,true).summary),
+    read(enabled,'pilot',{a:null},pilotPlan),
   ]);
   const replay=config.fieldLensReplay && config.fieldLensPatterns && config.fieldLensInvestigations;
-  return {asOf:new Date().toISOString(),rice,framing:photos,matches:ratings,labels,replay:replay?ok(replayWindow()):off};
+  return {asOf:new Date().toISOString(),rice,framing:photos,matches:ratings,labels,replay:replay?ok(replayWindow()):off,
+    ...(enabled?{pilot}:{})};
 }
 
 // Fixed English columns and numeric measures only. No private replay, unresolved
@@ -83,13 +94,26 @@ export function researchCsv(data){
 
 export function registerResearch(router,config,requireSession,service,limit){
   const admin=roleRequired('administrator');
+  if(config.fieldLensPilot && config.fieldLensStudy){
+    router.put(researchPath+'/pilot',requireSession,admin,limit,async(req,res)=>{
+      res.set('Cache-Control','private, no-store');
+      if(Object.keys(req.query).length || !validatePlan(req.body))throw new HttpError(422,'Check the pilot plan.');
+      if(!service)throw failure();
+      const result=await service.rpc('cw_fieldlens_pilot',{
+        p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),a:req.body,
+      });
+      if(result.error?.code==='CW409')throw new HttpError(409,'Refresh the office plan before saving.');
+      if(result.error?.code==='42501')throw new HttpError(403,'Check your research access.');
+      res.json(pilotPlan(mutationData(result)));
+    });
+  }
   for(const exporting of [false,true]){
     router.get(researchPath+(exporting?'/export':''),requireSession,admin,limit,async(req,res)=>{
       res.set('Cache-Control','private, no-store');
       if(Object.keys(req.query).length)throw new HttpError(422,'Research uses the complete study periods.');
       const data=await researchSnapshot(config,service,{
         p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
-      });
+      },!exporting);
       res.json(exporting?{csv:researchCsv(data)}:data);
     });
   }

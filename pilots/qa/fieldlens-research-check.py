@@ -13,9 +13,10 @@ base = '/api/analytics/fieldlens/research'
 calls, errors = [], []
 state = dict(enabled=True,small=True)
 snapshot = json.loads(subprocess.check_output(['node','--input-type=module','-e',
-    "import {researchExample} from './public/assets/fieldlens-research.js';console.log(JSON.stringify(researchExample()))"],
+    "import {researchExample} from './public/assets/fieldlens-research.js';console.log(JSON.stringify(researchExample(true)))"],
     cwd=qa['APP']))
 snapshot.update(sample=False,asOf='2026-12-18T09:00:00Z')
+snapshot['pilot']['data'] = dict(revision=0)
 history = snapshot.pop('history')
 history['rows'] = [{}] * history.pop('total')
 
@@ -35,6 +36,14 @@ def handle(route,role):
                     'matches':dict(state='ok',data=dict(state='small')),'framing':dict(state='unavailable'),
                     'labels':dict(state='off')})
             return route.fulfill(json=snapshot)
+        if path==base+'/pilot':
+            assert req.method=='PUT'
+            assert req.post_data_json==dict(revision=0,target=48,retention=75,baseline=20)
+            if calls.count(path)==1:
+                return route.fulfill(status=503,json=dict(error='Retry'))
+            plan = dict(req.post_data_json,revision=1,updated='2026-12-18T09:10:00Z')
+            snapshot['pilot']['data']=plan
+            return route.fulfill(json=plan)
         if path==base+'/export':
             assert req.method=='GET'
             return route.fulfill(json=dict(csv='metric,value'))
@@ -66,8 +75,9 @@ def exercise(browser):
         assert panel.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
     def shot(name):
         if os.getenv('CROPWATCH_RESEARCH_PREVIEW'):
-            p.set_viewport_size({'width':1510,'height':1300})
+            p.set_viewport_size({'width':1510,'height':1850})
             p.evaluate('document.fonts.ready')
+            panel.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
             panel.screenshot(path=str(Path(os.environ['CROPWATCH_RESEARCH_PREVIEW'])/(name+'.png')))
             p.set_viewport_size({'width':360,'height':840})
 
@@ -77,11 +87,46 @@ def exercise(browser):
     expect(panel).to_contain_text('Unavailable')
     expect(button('export')).to_have_count(0)
     fits()
+    button('pilot').click()
+    expect(panel).to_contain_text('First reviews needed')
+    expect(panel.locator('.rp-metric')).to_have_count(0)
+    button('editPlan').click()
+    button('previewPlan').click()
+    expect(panel.locator('[role=alert]')).to_contain_text('20–1,000,000')
+    for key,value in [('target','48'),('retention','75'),('baseline','20')]:
+        panel.locator(f'[data-pilot-field="{key}"]').fill(value)
+    fits()
+    button('previewPlan').click()
+    expect(panel).to_contain_text('Private preview')
+    expect(panel.locator('.rp-plan')).to_contain_text('64')
+    expect(panel.locator('.rp-plan')).to_contain_text('16%')
+    assert calls==[base]
+    button('savePlan').click()
+    expect(panel.locator('[role=alert]')).to_contain_text('Save unconfirmed')
+    button('savePlan').click()
+    expect(panel).to_contain_text('Office plan saved')
+    assert calls==[base,base+'/pilot',base+'/pilot']
+    calls.clear()
     button('demo').click()
     expect(panel).to_contain_text('Fictional data')
     expect(panel).to_contain_text('10 / 40 (25.0%)')
     expect(button('export')).to_have_count(0)
     shot('questions')
+    button('pilot').click()
+    expect(panel).to_contain_text('32 / 40')
+    expect(panel).to_contain_text('Pending reviews could change')
+    expect(panel.locator('.rp-met')).to_have_count(3)
+    expect(panel.locator('.rp-grid meter')).to_have_count(2)
+    fits()
+    shot('pilot')
+    button('editPlan').click()
+    panel.locator('[data-pilot-field=target]').fill('50')
+    button('previewPlan').click()
+    expect(panel.locator('.rp-plan')).to_contain_text('63')
+    expect(button('savePlan')).to_have_count(0)
+    button('discardPlan').click()
+    expect(panel).to_contain_text('32 / 40')
+    button('pilot').click()
     for lang,label in [('fil','Pagsusuri'),('ceb','Pagsusi'),('en','Research validation')]:
         p.evaluate("async lang => (await import('/assets/i18n.js')).setLanguage(lang)",lang)
         expect(panel.locator('summary')).to_contain_text(label)
@@ -89,7 +134,18 @@ def exercise(browser):
             choose(key)
             fits()
             assert 'undefined' not in panel.inner_text()
-    assert calls==[base]
+            if key=='rice':
+                button('pilot').click()
+                expect(panel.locator('.rp-metric')).to_have_count(3)
+                assert 'undefined' not in panel.inner_text()
+                fits()
+                button('editPlan').click()
+                fits()
+                button('discardPlan').click()
+                button('pilot').click()
+            else:
+                expect(button('pilot')).to_have_count(0)
+    assert calls==[]
     choose('labels')
     expect(panel).to_contain_text('26 / 32 (81.3%)')
     shot('agreement')
@@ -100,13 +156,18 @@ def exercise(browser):
     state['small']=False
     button('refresh').click()
     expect(button('export')).to_be_visible()
+    choose('rice')
+    button('pilot').click()
+    expect(panel).to_contain_text('32 / 48')
+    expect(panel).to_contain_text('Office plan · v1')
+    fits()
     choose('replay')
     button('areas').click()
     panel.locator('[data-rv-area]').select_option('1630400000')
     button('confirm').click()
     expect(panel).to_contain_text('office has permission')
     button('cancel').click()
-    assert calls==[base,base]
+    assert calls==[base]
     button('confirm').click()
     button('run').click()
     expect(button('clear')).to_be_visible()
@@ -121,7 +182,7 @@ def exercise(browser):
         button('saveCsv').click()
     assert download.value.suggested_filename.startswith('cropwatch-research-')
     assert download.value.path().read_text()=='metric,value'
-    assert calls==[base,base,'/api/analytics/fieldlens/replay',base+'/export']
+    assert calls==[base,'/api/analytics/fieldlens/replay',base+'/export']
     p.emulate_media(media='print')
     expect(panel).to_be_hidden()
     p.emulate_media(media='screen')

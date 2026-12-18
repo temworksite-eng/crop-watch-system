@@ -1,9 +1,11 @@
 import { canExport, historicalSummary, researchExample, researchPath, studies } from './fieldlens-research.js';
 import { replayPath, replayRequest } from './fieldlens-replay.js';
 
-// One panel, one in-flight action. No persistence, background replay or automatic file writes.
+import { pilotKeys, planInput } from './fieldlens-pilot.js';
+
+// One panel, one in-flight action. No background writes or device persistence.
 export function researchSession(request,loadAreas,pickFile,draw){
-  const initial=()=>({data:null,selected:'rice',history:null,areas:[],area:'',confirm:'',notice:'',busy:false});
+  const initial=()=>({data:null,selected:'rice',history:null,areas:[],area:'',confirm:'',notice:'',busy:false,pilot:null});
   let state=initial(),current;
   function clear(){
     current?.abort();
@@ -24,9 +26,14 @@ export function researchSession(request,loadAreas,pickFile,draw){
     }catch(e){
       if(job.signal.aborted)return;
       if([401,403,404].includes(e.status))set({...initial(),notice:'denied'});
+      else if(action==='savePlan')set({busy:false,pilot:{...state.pilot,message:e.status===409?'conflict':'retryPlan'}});
       else if(e.status===409)set({...initial(),notice:action==='run'?'stale':'loadError'});
       else set({busy:false,notice:action==='saveCsv'?'exportError':'loadError'});
     }finally{if(current===job)current=undefined;}
+  }
+  function field(key,value){
+    // Web inputs keep focus without rebuilding the panel on each keystroke.
+    if(!current && state.pilot?.editing && pilotKeys.includes(key))state.pilot.fields[key]=value;
   }
   function run(action,value=''){
     if(current)return;
@@ -41,13 +48,35 @@ export function researchSession(request,loadAreas,pickFile,draw){
       });
     }
     if(action==='demo'){
-      const sample=researchExample();
+      const sample=researchExample(!!data?.pilot);
       return set({...initial(),selected,data:sample,history:sample.history});
     }
     if(!data)return;
     if(action==='select' && studies.includes(value)){
       // Historical permission and results apply only while viewing this study.
-      return set({selected:value,confirm:'',notice:'',area:'',history:data.sample?data.history:null});
+      return set({selected:value,pilot:null,confirm:'',notice:'',area:'',history:data.sample?data.history:null});
+    }
+    if(selected==='rice' && data.pilot){
+      const pilot=state.pilot,plan=data.pilot.state==='ok'?data.pilot.data:null;
+      const show=next=>set({pilot:next,notice:'',confirm:''});
+      if(action==='pilot')return show(pilot?null:{});
+      if(pilot && plan && pilot.message!=='conflict'){
+        if(action==='editPlan')return show({editing:true,fields:pilot.fields||
+          Object.fromEntries(pilotKeys.map(k=>[k,String(plan[k]??'')]))});
+        if(action==='discardPlan')return show({});
+        if(action==='previewPlan' && pilot.editing){
+          const preview=planInput(pilot.fields,plan.revision);
+          return show(preview?{fields:pilot.fields,preview}:{...pilot,message:'invalid'});
+        }
+        if(action==='savePlan' && pilot.preview && !data.sample && pilotKeys.some(k=>pilot.preview[k]!==plan[k])){
+          return task(action,async signal=>{
+            const result=await request(researchPath+'/pilot',{method:'PUT',body:pilot.preview,signal});
+            if(result?.revision!==plan.revision+1 || pilotKeys.some(k=>result[k]!==pilot.preview[k]))
+              throw Error('Unconfirmed plan');
+            return {data:{...data,pilot:{state:'ok',data:result}},pilot:{message:'saved'}};
+          });
+        }
+      }
     }
     if(action==='cancel')return set({confirm:'',notice:''});
     if(data.sample)return;
@@ -74,5 +103,5 @@ export function researchSession(request,loadAreas,pickFile,draw){
       return {history:historicalSummary(result)};
     });
   }
-  return {run,clear,get state(){return state;}};
+  return {run,field,clear,get state(){return state;}};
 }

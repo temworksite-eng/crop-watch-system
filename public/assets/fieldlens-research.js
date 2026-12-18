@@ -114,12 +114,14 @@ export function canExport(data){
     (s.status==='partial' && s.key==='rice')));
 }
 
-export function researchExample(){
-  const arm={farmers:40,starts:50,submitted:45,reviewed:40,mandatory:3,prompted:38,agreed:25};
+export function researchExample(pilot=false){
+  const arm={farmers:40,starts:50,submitted:45,reviewed:40,mandatory:3,prompted:38,agreed:25,
+    ...(pilot?{reviewedFarmers:32}:{})};
   const evaluation={train:48,test:12,fixed:3,current:7,candidate:8};
   const ok=data=>({state:'ok',data});
   const period=replayWindow();
   return {sample:true,asOf:null,replay:ok(period),history:historicalSummary(practiceReplay(period.through)),
+    ...(pilot?{pilot:ok({revision:1,target:40,retention:80,baseline:25})}:{}),
     rice:ok({groups:[{lang:'all',fixed:{...arm,seconds:104,missing:10,interval:[11.4,38.6]},
       model:{...arm,seconds:117,missing:8,interval:[7.5,32.5],agreed:29},
       change:{completion:0,seconds:13,reduction:20}}],evaluation}),

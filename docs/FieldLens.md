@@ -1,5 +1,39 @@
 # FieldLens
 
+## Phase 19 · Rice pilot readiness and decision support
+
+CropWatch 2.1.29 and Android Build 44 add pilot readiness to the research dashboard.
+
+Administrators on the web or Android can open **Report analytics → FieldLens · Research validation → 13 · Rice questions → Pilot readiness** while online. The plan covers the same office-wide, all-dates population as the Phase 18 rice results. The usual reporting-period filter does not narrow the sample. Farmers and technicians continue to use Phase 13 consent, assignment and first review. This feature cannot assign participants, change live questions, close cases or promote a model.
+
+### Plan or rehearse
+
+1. To rehearse, select **Try sample dashboard** before opening **Pilot readiness**. All study values and the sample plan are fictional. Preview changes locally, then use **Discard changes** or **Return to live results**. Sample plans cannot be saved or exported.
+2. For a live study, agree on the design, permissions, recruitment, analysis and sample size with the study lead. Select **Plan the study** or **Edit plan**. Enter the target number of distinct farmers with a first review in **each** group, the estimated percentage of volunteers who will reach first review, and the expected percentage of standard-question reviewed reports needing another contact for missing evidence. The last two inputs take whole percentages from 1 to 100. The target accepts 20 to 1,000,000 farmers. Twenty is the minimum for the existing cluster interval calculation. The office must assess statistical power separately.
+3. **Preview plan** estimates volunteers per group by rounding the target divided by expected review coverage up to the next whole volunteer. It multiplies the assumed standard contact rate by 0.8 to illustrate the planned ceiling. For example, a target of 40, expected coverage of 80% and a standard rate of 25% yield 50 volunteers per group and a 20% model contact ceiling. Actual random assignment and follow-through can differ. Changing these estimates never changes observed outcomes.
+4. **Save office plan** updates the shared plan only after preview. The current revision and last change time in UTC appear in the panel. Agree on targets before recruitment. Keep the rationale for any later changes in the study protocol. CropWatch retains the current plan only. A retry of the same revision and values is safe after an uncertain save. If another admin saved a different plan, refresh and compare before editing again.
+5. Use **Refresh** for updated outcomes after reviews, withdrawals or a plan change. Closing, refreshing, changing studies, changing reporting period or leaving the screen discards the local preview. A save already received by the server may finish. Refresh after reconnecting to verify the saved revision.
+
+### Read the comparison
+
+Only the all-language Phase 13 result contributes to the readiness check. Both arms need a reviewed submission from at least five distinct farmers before their reviewed counts appear. Repeated submissions count toward report outcomes while each farmer counts once toward their group's target. There is no participant list, location filter or reconstruction of withheld language counts. The ordinary research results remain available via **Back to rice results**.
+
+| Observed measure | Comparison | Goal |
+|---|---|---|
+| Missing evidence | One minus the model contact rate divided by the standard contact rate. Each rate uses reviewed submissions. Required inspections remain separate from missing evidence. | At least 20% relative reduction |
+| Completion | Model submissions per start minus standard submissions per start, in percentage points | At least −2 percentage points |
+| Submission time | Model median seconds minus standard median seconds using the existing Phase 13 medians, including offline waits | At most +30 seconds |
+
+Threshold checks use counts before display rounding. A zero observed standard contact rate leaves the relative change undefined. The planned rate never replaces it. When reviews remain, the panel checks two extremes assuming all outstanding submissions eventually receive reviews. One counts every pending standard submission and no pending model submission as needing evidence. The other reverses the assignment. This checks sensitivity to missing reviews. It supplies no probability or confidence interval.
+
+The assessment flags a missing plan, insufficient distinct farmers, outstanding reviews, a zero baseline and missing per-group intervals. Interval estimates reuse Phase 13's approximate 95% farmer-cluster method and require nonzero variation. They are separate estimates for each group. They do not quantify uncertainty in the relative reduction. Check the available language groups, withdrawals, selection effects and uncertainty with staff even when all three observed goals are met. Results and goals are descriptive. No recommendation activates a model.
+
+### Rollout and verification
+
+- Apply `supabase/migrations/20261218074800_cropwatch_fieldlens_pilot.sql` before enabling `CROPWATCH_FIELDLENS_PILOT=1`. Keep `CROPWATCH_FIELDLENS_REVIEW`, `CROPWATCH_FIELDLENS_STUDY` and `CROPWATCH_FIELDLENS_RESEARCH` at `1`. Phase 19 defaults to off. Disable its flag and redeploy to hide the planner and remove the write route while retaining the saved plan and older features.
+- Both `/api` and `/api/mobile` use the administrator research GET for a private, noncached snapshot. The pilot adds one independent service-only plan read and the released all-group reviewed farmer counts. A temporary plan outage preserves the study cards. Denied access blocks the request. `PUT /analytics/fieldlens/research/pilot` accepts exactly `revision`, `target`, `retention` and `baseline`. The server checks session and role again in the database and serializes updates. Direct table access is revoked. The existing CSV and print summary omit plan assumptions and distinct reviewed counts.
+- Run `node --test test/fieldlens-pilot.test.js test/fieldlens-research.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-research-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --research` using the dependencies below. On a test deployment, check a web save and Android refresh, stale simultaneous edits, the numeric keyboard and large text, loss of connectivity, account switching, and withdrawal below the release threshold.
+
 ## Phase 18 · Integrated research validation dashboard
 
 CropWatch 2.1.28 and Android Build 43 add this dashboard. An administrator can open **Report analytics → FieldLens · Research validation** online on web and Android. It shows five studies with their own units, release rules and time windows. The ordinary reporting-period filter does not limit the pilot data. Changing that filter closes the panel and clears its results. The dashboard has no effect on farmer questions, case decisions, advisory publication, technician assignments or model deployment.

@@ -23,6 +23,31 @@ function cards(groups){
     (r.interval?'<small>'+safe(r.interval)+'</small>':'')+'</div>').join('')+'</section>').join('');
 }
 
+function pilotPanel(v,button){
+  const {c}=v;
+  const row=(label,value)=>'<div class="rv-row"><span>'+safe(label)+'</span><b>'+safe(value)+'</b></div>';
+  const lead='<div class="rp-title"><h3>'+safe(c.open)+'</h3>'+button('pilot',v.toggle)+'</div>';
+  const actions='<div class="rv-actions">'+v.actions.map(a=>button(a.key,a.label,a.primary)).join('')+'</div>';
+  let plan='<section class="rp-plan'+(v.fields.length?' rp-edit':'')+'"><h3>'+safe(v.heading)+'</h3>';
+  if(v.message)plan+='<strong role="'+(v.error?'alert':'status')+'">'+safe(v.message)+'</strong>';
+  if(v.fields.length)return lead+plan+'<p>'+safe(c.help)+'</p><div class="rp-grid">'+v.fields.map(f=>
+    '<label class="field">'+safe(f.label)+'<input type="text" inputmode="numeric" autocomplete="off" data-pilot-field="'+
+    f.key+'" value="'+safe(f.value)+'"></label>').join('')+'</div><small>'+safe(c.limits)+'</small>'+actions+'</section>';
+  if(v.summary)plan+='<p>'+safe(v.summary)+'</p><div class="rp-grid">'+v.forecast.map(x=>row(x.label,x.value)).join('')+'</div>';
+  if(v.sharing)plan+='<p>'+safe(c.share)+'</p>';
+  const guidance='<div class="rp-notes"><strong>'+safe(v.status)+'</strong>'+
+    (v.notes.length?'<ul>'+v.notes.map(t=>'<li>'+safe(t)+'</li>').join('')+'</ul>':'')+'</div>';
+  const arms=v.arms.map(a=>'<section><h3>'+safe(a.title)+'</h3>'+row(c.target,a.progress)+
+    (a.percent==null?'':'<meter max="100" value="'+a.percent+'" aria-label="'+safe(a.title)+'"></meter>')+
+    a.lines.map(t=>'<small>'+safe(t)+'</small>').join('')+'</section>').join('');
+  const outcomes=v.metrics.length?'<h3>'+safe(c.observed)+'</h3><small>'+safe(c.fixed+' → '+c.model)+
+    '</small><div class="rp-grid">'+v.metrics.map(t=>
+    '<section class="rp-metric"><strong>'+safe(t.label)+'</strong><small>'+safe(t.comparison)+'</small><b>'+safe(t.value)+'</b><span class="'+
+    (t.met?'rp-met':'rp-check')+'">'+safe(t.outcome)+' · '+safe(t.limit)+'</span></section>').join('')+
+    '</div><small>'+safe(c.change)+'</small>':'';
+  return lead+plan+actions+'</section>'+guidance+outcomes+'<div class="rp-grid">'+arms+'</div><small>'+safe(c.caution)+'</small>';
+}
+
 export function mountResearch(root){
   const session=researchSession((path,opts)=>api('/api'+path,opts),
     async()=>areaChoices(await loadCaraga()),()=>save,draw);
@@ -63,9 +88,20 @@ export function mountResearch(root){
         }
         html+='</div>';
       }
-      html+='<div class="rv-groups">'+cards(v.groups)+'</div>'+v.notes.map(line).join('');
+      if(v.pilot)html+='<div class="rv-pilot">'+(v.pilot.open?pilotPanel(v.pilot,button):button('pilot',v.pilot.toggle))+'</div>';
+      if(!v.pilot?.open)html+='<div class="rv-groups">'+cards(v.groups)+'</div>'+v.notes.map(line).join('');
     }
+    const fromPilot=body.contains(document.activeElement)&&document.activeElement.closest('.rv-pilot');
     body.innerHTML=html;
+    if(fromPilot || v.pilot?.message){
+      const panel=body.querySelector('.rv-pilot');
+      const target=panel?.querySelector('[role=alert],[role=status],input') || panel?.querySelector('.rp-plan h3') || panel?.querySelector('button');
+      if(target && !busy){
+        if(!target.matches('button,input'))target.tabIndex=-1;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'nearest',behavior:'instant'});
+      }
+    }
   }
   body.onclick=e=>{
     const b=e.target.closest('button');
@@ -74,6 +110,9 @@ export function mountResearch(root){
       session.run('select',b.dataset.study);
       body.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     }else void session.run(b.dataset.rv);
+  };
+  body.oninput=e=>{
+    if(e.target.dataset.pilotField)session.field(e.target.dataset.pilotField,e.target.value);
   };
   body.onchange=e=>{if(e.target.matches('[data-rv-area]'))session.run('area',e.target.value);};
   function close(){

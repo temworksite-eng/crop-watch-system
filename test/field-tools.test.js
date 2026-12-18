@@ -1504,7 +1504,7 @@ test('Phase 16 enforces two independent permissions, time and farmer exclusions,
   assert.equal((await q('select count(*)::int n from cropwatch_private.comparison_feedback')).rows[0].n,0);
 });
 
-test('Phase 18 protects both dashboard and CSV across web and mobile with the deployed study procedures',async t=>{
+test('Phase 18 protects dashboard and CSV while Phase 19 shares the office plan across web and mobile',async t=>{
   const {fieldRoutes}=await import('../src/routes/field-tools.js');
   const {researchPath}=await import('../public/assets/fieldlens-research.js');
   const {db,identity,as}=await database(t);
@@ -1517,6 +1517,7 @@ test('Phase 18 protects both dashboard and CSV across web and mobile with the de
     cw_fieldlens_framing:['p_actor','p_session','p_case','a'],
     cw_fieldlens_match_study:['p_actor','p_session','p_case','op','a'],
     cw_fieldlens_question_review:['p_actor','p_session','p_ref','a'],
+    cw_fieldlens_pilot:['p_actor','p_session','a'],
   };
   const service={async rpc(name,args){
     const keys=names[name];
@@ -1536,8 +1537,9 @@ test('Phase 18 protects both dashboard and CSV across web and mobile with the de
     req.db={rpc:async name=>({data:name==='cw_case_analytics'?{geography:[],groups:[],counts:{},timing:{}}:[]})};
     next();
   };
-  for(const base of ['/api/mobile','/api','/off']){
-    app.use(base,fieldRoutes({fieldLensReview:true,fieldLensStudy:true,fieldLensQuestionReview:true,
+  app.use(express.json());
+  for(const base of ['/api/mobile','/api','/off','/legacy']){
+    app.use(base,fieldRoutes({fieldLensReview:true,fieldLensStudy:true,fieldLensQuestionReview:true,fieldLensPilot:base!=='/legacy',
       fieldLensResearch:base!=='/off',fieldLensFraming:true,fieldLensMatchStudy:true,fieldLensComparison:true,
       fieldLensReplay:true,fieldLensPatterns:true,fieldLensInvestigations:true},auth,{service}));
   }
@@ -1554,6 +1556,49 @@ test('Phase 18 protects both dashboard and CSV across web and mobile with the de
       return response.json();
     }
   }
+  // Phase 19 shares the real administrator session and research endpoint on both clients.
+  const plan={revision:0,target:32,retention:75,baseline:25};
+  async function save(base,body,expected,who='administrator'){
+    const res=await fetch(origin+base+researchPath+'/pilot',{method:'PUT',
+      headers:{who,'content-type':'application/json'},body:JSON.stringify(body)});
+    assert.equal(res.status,expected);
+    if(expected===200){
+      assert.match(res.headers.get('cache-control'),/no-store/);
+      return res.json();
+    }
+  }
+  const rpc=(actor,a)=>db.query('select cw_fieldlens_pilot($1,$2,$3)',[actor.id,actor.session,a]);
+  for(const role of ['anon','authenticated'])await as(role,admin,async()=>{
+    await assert.rejects(db.query('select * from cropwatch_private.fieldlens_pilot'),{code:'42501'});
+    await assert.rejects(rpc(admin,null),{code:'42501'});
+  });
+  await as('service_role',null,async()=>{
+    await assert.rejects(db.query('select * from cropwatch_private.fieldlens_pilot'),{code:'42501'});
+    for(const actor of [farmer,technician,{...admin,session:farmer.session}])
+      await assert.rejects(rpc(actor,plan),{code:'42501'});
+    for(const body of [{...plan,target:19},{...plan,baseline:101},{...plan,retention:0},{...plan,note:'PII'},
+      {...plan,revision:null},{...plan,target:'25'},{...plan,retention:52.1},{}]){
+      await assert.rejects(rpc(admin,body),{code:'22023'});
+      await save('/api',body,422);
+    }
+    await save('/legacy',plan,404);
+    await save('/off',plan,404);
+    await save('/api',plan,401,'unknown');
+    for(const role of ['farmer','technician'])await save('/api/mobile',plan,403,role);
+    assert.equal((await get('/legacy')).pilot,undefined);
+    assert.deepEqual((await get('/api')).pilot,{state:'ok',data:{revision:0}});
+    const first=await save('/api',plan,200);
+    assert.deepEqual(first,{...plan,revision:1,updated:first.updated});
+    assert.ok(Date.parse(first.updated));
+    assert.deepEqual(await save('/api/mobile',plan,200),first);
+    assert.deepEqual((await get('/api/mobile')).pilot.data,first);
+    await save('/api/mobile',{...plan,target:24},409);
+    const second=await save('/api/mobile',{...plan,revision:1,target:40},200);
+    assert.equal(second.revision,2);
+    assert.equal(second.target,40);
+    assert.deepEqual((await get('/api')).pilot.data,second);
+    await save('/api',plan,409);
+  });
   await get('/off',researchPath,'administrator',404);
   await get('/api',researchPath,'none',401);
   await get('/api',researchPath+'?days=90','administrator',422);
@@ -1573,8 +1618,10 @@ test('Phase 18 protects both dashboard and CSV across web and mobile with the de
     assert.ok(d.replay.data.through);
     await get('/api/mobile',researchPath+'/export','administrator',409);
   });
+  const participants=[];
   for(let i=0;i<10;i++){
     const user=await identity('farmer','Research '+i);
+    participants.push(user);
     await db.query('insert into cropwatch_private.fieldlens_trials(farmer,draft,arm,lang) values($1,$2,$3,$4)',
       [user.id,randomUUID(),i%2?'fixed':'model','en']);
   }
@@ -1582,15 +1629,43 @@ test('Phase 18 protects both dashboard and CSV across web and mobile with the de
     const d=await get('/api/mobile');
     assert.equal(d.rice.data.groups[0].model.starts,5);
     assert.equal(d.rice.data.groups[0].model.submitted,undefined);
+    assert.equal(d.rice.data.groups[0].model.reviewedFarmers,undefined);
     for(const base of ['/api','/api/mobile']){
       const file=await get(base,researchPath+'/export');
       assert.match(file.csv,/"starts"/);
       assert.doesNotMatch(file.csv,/replay|submitted|[a-f0-9]{8}-[a-f0-9]{4}-/);
     }
   });
+  // Release both groups, then exercise a real Phase 13 withdrawal at the privacy boundary.
+  await db.query(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+    submission_hash,municipality_code,barangay_code,barangay_name)
+    select gen_random_uuid(),farmer,'Rice',current_date,'Possible disease','Leaves have spots.','Under Investigation',
+      draft,repeat('a',64),'1630400000',$1,'Ampayon' from cropwatch_private.fieldlens_trials`,[area]);
+  await db.query(`update cropwatch_private.fieldlens_trials set reviewer=$1,reviewed=clock_timestamp(),
+    outcome=case when arm='fixed' then 'missing' else 'mandatory' end,best='holes'`,[technician.id]);
+  await as('service_role',null,async()=>{
+    const snapshot=await get('/api/mobile');
+    const {fixed,model}=snapshot.rice.data.groups[0];
+    assert.equal(fixed.reviewedFarmers,5);
+    assert.equal(model.reviewedFarmers,5);
+    assert.equal(model.mandatory,5);
+    assert.equal(model.missing,0);
+    assert.equal((await get('/legacy')).rice.data.groups[0].model.reviewedFarmers,undefined);
+    const member=participants[0];
+    await db.query('select cw_fieldlens_study($1,$2,null,$3)',[member.id,member.session,{action:'withdraw'}]);
+    for(const base of ['/api','/api/mobile']){
+      const fresh=await get(base);
+      assert.deepEqual(fresh.rice.data.groups,[]);
+      assert.equal(fresh.pilot.data.revision,2);
+      await get(base,researchPath+'/export','administrator',409);
+    }
+  });
   assert.equal((await db.query('select count(*)::int n from cropwatch_private.fieldlens_replay_runs')).rows[0].n,0);
   await db.query('delete from auth.sessions where id=$1',[admin.session]);
-  await as('service_role',null,async()=>get('/api',researchPath,'administrator',403));
+  await as('service_role',null,async()=>{
+    await get('/api',researchPath,'administrator',403);
+    await save('/api/mobile',{...plan,revision:2},403);
+  });
 });
 
 test('Phase 17 keeps two reviews independent through the web and Android APIs and evaluates only complete examples',async t=>{

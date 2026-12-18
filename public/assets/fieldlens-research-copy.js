@@ -1,5 +1,6 @@
 import { questionCopy } from './fieldlens-question-copy.js';
 import { studyCopy } from './fieldlens-study.js';
+import { pilotView } from './fieldlens-pilot-copy.js';
 import { studyText } from './fieldlens-match-study.js';
 import { replayCopy } from './fieldlens-replay-copy.js';
 import { canExport, researchSections } from './fieldlens-research.js';
@@ -119,6 +120,7 @@ export function researchView(state,lang){
   const dates=period?[c.r.window+' · '+period.from+' – '+period.through,c.r.scope+' · '+period.baseline+' – '+period.followup]:[];
   const badge=data?.sample?c.example:data?c.updated+' · '+data.asOf.slice(0,16).replace('T',' ')+' UTC':'';
   return {c,groups,notes,badge,dates,areaName,areas,area,confirm,busy,selected,history:!!history,
+    pilot:pilotView(state,lang,c),
     tabs:sections.map(s=>({key:s.key,title:s.phase+' · '+c[s.key],status:c[s.status],tone:s.status,
       coverage:coverage(s,data,history,c)})),
     message:busy?c.busy:notice==='stale'?c.r.stale:c[notice]||'',

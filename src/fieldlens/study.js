@@ -65,7 +65,7 @@ function median(seconds){
   return Math.round((seconds[Math.floor((seconds.length-1)/2)]+seconds[Math.floor(seconds.length/2)])/2);
 }
 
-function armStats(rows,showCompleted,showReviewed) {
+function armStats(rows,showCompleted,showReviewed,pilot) {
   const complete=rows.filter(r=>r.seconds!=null);
   const reviewed=complete.filter(r=>r.outcome);
   const result={starts:rows.length, farmers:distinct(rows)};
@@ -85,17 +85,18 @@ function armStats(rows,showCompleted,showReviewed) {
   for(const row of reviewed) clusters.set(row.subject,
     (clusters.get(row.subject)||0)+Number(row.outcome==='missing')-rate);
   const n=clusters.size;
+  if(pilot) result.reviewedFarmers=n;
   const se=Math.sqrt(n/(n-1)*[...clusters.values()].reduce((s,e)=>s+e*e,0))/reviewed.length;
   result.interval=n>=20 && se>0 ? [round(100*Math.max(0,rate-1.96*se)),round(100*Math.min(1,rate+1.96*se))] : null;
   return result;
 }
 
-function compare(rows,lang){
+function compare(rows,lang,pilot=false){
   const arms=['fixed','model'].map(arm=>rows.filter(r=>r.arm===arm));
   if(arms.some(group=>distinct(group)<5)) return null;
   const completed=arms.every(group=>distinct(group.filter(r=>r.seconds!=null))>=5);
   const reviewed=completed && arms.every(group=>distinct(group.filter(r=>r.outcome && r.seconds!=null))>=5);
-  const [fixed,model]=arms.map(group=>armStats(group,completed,reviewed));
+  const [fixed,model]=arms.map(group=>armStats(group,completed,reviewed,pilot));
   const change={};
   if(completed){
     change.completion=round(100*(model.submitted/model.starts-fixed.submitted/fixed.starts));
@@ -107,8 +108,8 @@ function compare(rows,lang){
 }
 
 // Fixed slices only. Do not disclose a suppressed language through subtraction.
-export function studyResults(rows){
-  const all=compare(rows,'all');
+export function studyResults(rows,pilot=false){
+  const all=compare(rows,'all',pilot);
   if(!all) return {groups:[],evaluation:null};
   const groups=['en','fil','ceb'].filter(lang=>rows.some(r=>r.lang===lang))
     .map(lang=>compare(rows.filter(r=>r.lang===lang),lang));
