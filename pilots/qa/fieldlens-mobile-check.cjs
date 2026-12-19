@@ -132,6 +132,41 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--priorities'){
+    const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
+    const {Priorities}=screen('Priorities');
+    let active,open,loads=0,removed=false;
+    modules['react-native'].AppState={addEventListener:(_,fn)=>{active=fn;return {remove:()=>{removed=true;}};}};
+    const snapshot={today:'2026-12-20',asOf:'2026-12-19T23:01:00Z',counts:{action:4,waiting:1},page:1,brief:true};
+    const c=shared.priorityCopy('en');
+    modules['./api'].api=async(owner,path)=>{
+      assert.equal(owner,'tech');loads++;
+      const waiting=path.includes('waiting');
+      return {...snapshot,items:Array.from({length:waiting?1:4},(_,i)=>({id:'id'+i,ref:'CW-'+i,
+        reasons:(waiting?['answerDue']:['help','reschedule','reply']).map(code=>({code,date:null,count:1}))}))};
+    };
+    modules['./ui'].useResource=(load,deps)=>{
+      const [data,write]=React.useState();
+      React.useEffect(()=>{load(new AbortController().signal).then(write);},deps);
+      return {data,refresh:()=>{refreshed=true;}};
+    };
+    await mount(Priorities,{owner:'tech',open:(...args)=>{open=args;},refreshVersion:0});
+    assert.equal(items('button').filter(b=>b.props.label===c.help).length,3);
+    await press(c.more);
+    assert.equal(items('button').filter(b=>b.props.label===c.help).length,4);
+    for(const [key,source] of [['help','recovery'],['reschedule','visit'],['reply','actions'],['brief','brief']]){
+      await press(c[key]);assert.deepEqual(open,['id0','case-'+source,{filter:'action',page:1,expanded:true}]);
+    }
+    await press(c.waiting+' (1)');
+    assert.equal(button(c.help),undefined);
+    await press(c.waiting+' · '+c.answerDue);
+    assert.equal(open[2].filter,'waiting');
+    await act(()=>active('active'));assert.equal(loads,3);
+    await press(c.refresh);assert.equal(refreshed,true);
+    await unmount();assert.equal(removed,true);
+    console.log('Android priorities, links, filters, expansion, foreground refresh and cleanup passed.');
+    return;
+  }
   if(['--coach','--replies','--brief','--next'].includes(process.argv[2])){
     // Exercise the real CaseView actions. Substitute only unrelated sections and the API.
     for(const name of ['expo-video','./FieldFraming','./field-recovery','./FieldComparison','./FieldInvestigations',

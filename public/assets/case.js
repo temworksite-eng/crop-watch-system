@@ -181,7 +181,10 @@ export async function renderCase(main, profile, id) {
     if (brief) pickers.push(brief);
     if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit, brief?.visit || next?.visit);
     if (reviewRoot) mountReview(reviewRoot, data, profile, sign => { log?.comparison?.(sign); plan?.comparison(sign); });
-    if (investigationRoot && location.hash==='#case-investigation') investigationRoot.scrollIntoView({block:'start'});
+    if (profile.role==='technician' && ['#case-investigation','#case-visit','#case-recovery','#case-brief'].includes(location.hash)) {
+      const target=main.querySelector(location.hash==='#case-brief'?'.case-brief':location.hash);
+      if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
+    } else if (investigationRoot && location.hash==='#case-investigation') investigationRoot.scrollIntoView({block:'start'});
     void import('./field-tools.js').then(({ renderCaseFieldTools }) => renderCaseFieldTools(fieldToolsRoot, data, profile)).catch(() => undefined);
     const feedback = main.querySelector('#case-feedback');
     if (message) {

@@ -1,5 +1,37 @@
 # FieldLens
 
+## Phase 26 · Technician daily priorities
+
+CropWatch 2.1.36 and Android Build 51 add **FieldLens · Today’s priorities** to the technician dashboard on the web and **Home** on Android. English, Filipino and Cebuano are available. Connect to see current assignments. The ordinary report, investigation, visit and recovery lists remain available independently.
+
+### Work through the list
+
+1. Choose **Your work** for cases that need your attention or have scheduled work. Choose **Waiting for farmer** for cases with only pending replies, confirmations or farmer recovery updates. Each count represents distinct reports. A case with both types appears once in **Your work** with the waiting reason alongside the other reasons.
+2. The first three reports are visible. Choose **Show all on this page** to see up to 15, then **Next** to continue. The server ranks the full assignment list before paging.
+3. Open a reason to go to case actions, visits, field investigation or the recovery plan. **Open case brief** opens the Phase 24 summary where enabled. Otherwise use **Open report**. Opening a link leaves the record and any draft unchanged. Review the original evidence and use the existing controls to record an action.
+4. Return to the list to see remaining tasks. Use **Refresh priorities** for a fresh read. Check the update time before acting. The list refreshes on foregrounding and at the change of Philippine calendar day. Reconnect if offline. A failed read offers retry. When only some sources are enabled, the panel indicates limited coverage.
+
+### Ordering and access
+
+| Order | Reason |
+|---|---|
+| 1 | Latest recovery update requests help or reports worse conditions |
+| 2–3 | Past due, then today’s confirmed visits, missing field checks after completed visits and dated investigation follow-ups |
+| 4 | Rescheduling requested, farmer replied to the current technician question or another recovery update needs review |
+| 5 | Upcoming confirmed visits or dated follow-ups |
+| Waiting | Farmer question, proposed visit or recovery task still awaiting the farmer |
+
+The earliest task determines the report’s position. Ties use due date with undated tasks last, then oldest outstanding event and case ID. Matching checks on one due day share a link and count. The Phase 9 window for recording a check after a completed visit applies. **Farmer replied** describes a matching exchange while under investigation. It makes no claim about whether anyone has read it. Opening a record never acknowledges a reply. A later question supersedes that exchange.
+
+Only the active assigned technician can fetch this snapshot. Assignment time, active profiles and case status are checked on the server. Eligible cases are Assigned, Under Investigation, Needs More Information and Verified, subject to the normal rules for each action. Transfers invalidate previous tasks. Rice, Palay and Humay stay excluded before counting regardless of study settings. Phase 23 administrator metrics, Phase 25 farmer next steps and study records are unchanged. There is no diagnosis, model call, automated reminder, private note, photo, offline queue copy or export of this list.
+
+### Deployment and regression checks
+
+- Apply `supabase/migrations/20261219235622_cropwatch_fieldlens_priorities.sql` before enabling `CROPWATCH_FIELDLENS_PRIORITIES=1`. Keep `CROPWATCH_FIELDLENS_REVIEW=1`. Visits, investigations, recovery, guided replies and the case brief follow their own switches and prerequisites. Disable only the priorities flag and redeploy to remove the panel and routes. The additive read functions can remain.
+- The server advertises availability to technicians via `/work-summary`. Both `GET /api/fieldlens/priorities` and `GET /api/mobile/fieldlens/priorities` take `filter=action` or `filter=waiting` and a positive page number. The server supplies the actor, session and enabled sources. Only the backend service can execute the database functions.
+- Run `node --test --test-name-pattern="Phase 26|priority" test/field-tools.test.js test/fieldlens-priorities.test.js`, then the full suite. For browser and React screen checks run `python pilots/qa/fieldlens-priorities-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --priorities` with the existing QA dependencies. Use `CROPWATCH_PRIORITIES_PREVIEW` for optional browser screenshots.
+- Verify on a test phone by updating Build 50 in place, signing in as a designated technician and opening a non-rice case with multiple reasons. Complete one task and check the others remain. Check Back, reconnect, account switching, large text and TalkBack. Use isolated test records for transfer and role changes. Confirm ordinary access to rice reports and the absence of rice in both new lists.
+
 ## Phase 25 · Farmer next steps
 
 CropWatch 2.1.35 and Android Build 50 add the farmer next steps panel.

@@ -1,3 +1,4 @@
+import { mountPriorities } from './fieldlens-priorities-web.js';
 import { mountStudyCenter } from './fieldlens-study-web.js';
 import { mountQuestionReview } from './fieldlens-question-web.js';
 import { mountFramingCenter } from './fieldlens-framing-web.js';
@@ -144,7 +145,8 @@ async function workAttention(main, role, loadAdminSummary = requestAdminSummary)
   const root = role === 'administrator' ? '/administrator' : role === 'technician' ? '/technician' : '/farmer';
   area.innerHTML = loading('Checking next actions…', 'tiles');
   try {
-    const { totals } = await api('/api/work-summary');
+    const { totals, fieldlensPriorities } = await api('/api/work-summary');
+    if(role==='technician' && fieldlensPriorities) mountPriorities(main.querySelector('#priorities'));
     const entries = role === 'farmer'
       ? [['needs-info', 'Your reply needed', 'Read the office’s question and send a response.']]
       : role === 'administrator'
@@ -181,6 +183,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
+    ${!reportsOnly && profile.role==='technician'?'<section id="priorities" class="panel daily" translate="no" hidden></section>':''}
     <div id="study-center" hidden></div>
     ${farmer?'':'<details id="question-review" hidden></details>'}
     <div id="framing-center" hidden></div>
@@ -282,7 +285,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
     main.querySelector('#filter-count').textContent = applied ? '(' + applied + ' applied)' : '';
     const params = new URLSearchParams(filters);
     if (page > 1) params.set('page', page);
-    history.replaceState(null, '', location.pathname + (params.size ? '?' + params : '') + location.hash);
+    history.replaceState(history.state, '', location.pathname + (params.size ? '?' + params : '') + location.hash);
   }
 
   async function load() {

@@ -181,7 +181,8 @@ function Auth({ available, begin, message, language, changeLanguage }: {
   </View>);
 }
 
-type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'newConversation'
+type Screen = { name:'home'; priorities?:import('./Priorities').PriorityView }
+  | { name: 'drafts' | 'profile' | 'accounts' | 'audit' | 'newConversation'
   | 'map' | 'privacy' | 'terms' | 'analytics' }
   | {name:'resources';guide?:string}
   | { name: 'cases'; work?: 'unassigned' | 'unmatched'; status?: 'Submitted' }
@@ -189,11 +190,12 @@ type Screen = { name: 'home' | 'drafts' | 'profile' | 'accounts' | 'audit' | 'ne
   | { name: 'advisories'; id?:string; fromInbox?:boolean }
   | { name: 'conversations' | 'assistant'; incident?: string }
   | { name: 'conversation'; id: string; incident?: string }
-  | { name: 'draft' | 'case'; id: string };
+  | { name:'draft'; id:string }
+  | { name:'case'; id:string; source?:string };
 type WorkspaceProps = { profile: Profile; online: boolean; signOut: () => Promise<void>; refreshIdentity: () => Promise<void>; changeLanguage: (language: Language) => Promise<void> };
 function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }: WorkspaceProps) {
   const owner = profile.id;
-  const [screen, setScreen] = useState<Screen>({ name: profile.contactRequired && online ? 'profile' : 'home' });
+  const [screen, setScreen] = useState<Screen>(profile.contactRequired && online ? {name:'profile'} : {name:'home'});
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const draftsRef = useRef<Draft[]>([]);
   const [message, setMessage] = useState('');
@@ -546,7 +548,10 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     </View>}
     <View style={{ flex: 1 }}>
     {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
-      openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
+      priorities={screen.priorities} openPriority={(id,source,priorities)=>{
+        caseReturn.current={name:'home',priorities};
+        show({name:'case',id,source});
+      }} openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
       refreshVersion={accessVersion} />}
     {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics openCase={openCase} owner={owner} online={online}
@@ -562,7 +567,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
         initialGuide={screen.name==='resources'?screen.guide:undefined} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion + ':' + (screen.work || screen.status || '')}
       profile={profile} online={online} open={openCase} work={screen.work} initialStatus={screen.status} />}
-    {screen.name === 'case' && <CaseView key={screen.id} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion}
+    {screen.name === 'case' && <CaseView key={screen.id} source={screen.source} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion}
       openConversations={() => show({ name: 'conversations', incident: screen.id })} />}
     {screen.name === 'conversations' && <ConversationList key={screen.incident || 'all'} profile={profile} online={online} incident={screen.incident}
       ask={() => show({name:'assistant', incident:screen.incident})}

@@ -198,7 +198,8 @@ function CaseThumbnail({ owner, uri }: { owner:string; uri:string }) {
     style={{ width:76,height:76,borderRadius:13,backgroundColor:colors.sage }} />;
 }
 
-export function CaseView({ profile, id, online, refreshVersion, openConversations }: {
+export function CaseView({ profile, id, online, refreshVersion, openConversations, source:destination }: {
+  source?:string;
   profile: Profile; id: string; online: boolean; refreshVersion: number; openConversations: () => void;
 }) {
   const dateText = useDates();
@@ -227,7 +228,15 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const brief=useMemo(()=>data?.incident.id===id && !detail.loading && !detail.error
     ? caseBrief(data,profile,lang) : null,[data,id,detail.loading,detail.error,profile,lang]);
   const next=data?.incident.id===id && !detail.loading && !detail.error && showNextSteps(data,profile);
-  const links=!!brief || next;
+  const jump=profile.role==='technician' && destination;
+  const links=!!brief || next || !!jump;
+  const pending=useRef(jump);
+  useEffect(()=>{
+    if(!pending.current || !data || detail.loading)return;
+    // Wait for the surrounding cards to settle before focusing the requested section.
+    const timer=setTimeout(()=>{pending.current=false;},3000);
+    return ()=>clearTimeout(timer);
+  },[data,detail.loading]);
   useEffect(()=>{
     if(!links){setSnapshot(undefined);positions.current={};}
     if(!next)setPlanSnapshot(undefined);
@@ -247,6 +256,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   // inside their card, so add its offset after any expansion or reflow.
   const anchor=(source:string)=>links?(event:LayoutChangeEvent)=>{
     positions.current[source]=event.nativeEvent.layout.y;
+    if(pending.current===source)scroll.current?.scrollTo({y:Math.max(0,positions.current[source]-12),animated:false});
   }:undefined;
   function openSource(source:string){
     const offsets=positions.current;
@@ -273,12 +283,12 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
     {next && <FarmerSteps data={data} profile={profile} openSource={openSource} visit={snapshot} plan={planSnapshot}/>}
-    {brief && <CaseBrief key={'brief:'+profile.id+id} model={brief} openSource={openSource}
-      visit={data.fieldlens?.visits?snapshot:null} />}
-    {data.fieldlens?.investigations && profile.role!=='farmer' && <FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
+    {brief && <View onLayout={anchor('case-brief')}><CaseBrief initiallyOpen={jump==='case-brief'} key={'brief:'+profile.id+id} model={brief} openSource={openSource}
+      visit={data.fieldlens?.visits?snapshot:null} /></View>}
+    {data.fieldlens?.investigations && profile.role!=='farmer' && <View onLayout={anchor('case-investigation')}><FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
       data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)}
-      onRecorded={data.fieldlens.recovery ? log=>setCheck(recoveryCheck(log)) : undefined} />}
-    {next && recovery?<View onLayout={anchor('case-recovery')}
+      onRecorded={data.fieldlens.recovery ? log=>setCheck(recoveryCheck(log)) : undefined} /></View>}
+    {(next || jump) && recovery?<View onLayout={anchor('case-recovery')}
       style={planSnapshot && planSnapshot!=='error' && !planSnapshot.items.length?{display:'none'}:undefined}>{recovery}</View>:recovery}
     {links && appointment?<View onLayout={anchor('case-visit')}
       style={snapshot===null?{display:'none'}:undefined}>{appointment}</View>:appointment}

@@ -1,3 +1,4 @@
+import { Priorities, type OpenPriority, type PriorityView } from './Priorities';
 import { Text } from './Typography';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { WorkspaceGuide } from './Help';
@@ -30,7 +31,8 @@ export function ReportRow({ item, open }: { item: Incident; open: (id: string) =
   </Pressable>;
 }
 
-export function Home({ profile, online, drafts, start, openCase, go, refreshVersion }: {
+export function Home({ profile, online, drafts, start, openCase, go, refreshVersion, openPriority, priorities }: {
+  openPriority: OpenPriority; priorities?:PriorityView;
   profile: Profile; online: boolean; drafts: Draft[]; start: () => void; openCase: (id: string) => void;
   go: (name: Destination) => void; refreshVersion: number;
 }) {
@@ -40,11 +42,11 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
     if (!online) return;
     const [overview, work, reports, inbox] = await Promise.all([
       api<Summary>(profile.id, '/overview', { signal }),
-      api<{ totals: Record<string, number> }>(profile.id, '/work-summary', { signal }),
+      api<{ totals: Record<string, number>; fieldlensPriorities?: boolean }>(profile.id, '/work-summary', { signal }),
       api<{ incidents: Incident[] }>(profile.id, '/incidents', { signal }),
       api<{ unread: number }>(profile.id, '/notifications?compact=1', { signal }),
     ]);
-    return { overview, work: work.totals, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
+    return { overview, work: work.totals, priorities:work.fieldlensPriorities, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
   }, [profile.id, online, refreshVersion]);
   const data = result.data;
   const farmer = profile.role === 'farmer';
@@ -100,6 +102,8 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
       {technician && overview && <Badge warm={overview.more_info > 0}>{overview.more_info} {t("awaiting Farmer information")}</Badge>}
       {farmer && overview && overview.more_info > 0 && <Message text={t('{count} reports are waiting for your reply.', { count: overview.more_info })} />}
     </Card>
+    {technician && online && data?.priorities && <Priorities key={profile.id} owner={profile.id}
+      initial={priorities} open={openPriority} refreshVersion={refreshVersion}/>}
     <WorkspaceGuide profile={profile} />
     {farmer && <Card title="Drafts and uploads">
       <View style={s.row}><Badge>{saved} {t('Saved drafts')}</Badge><Badge warm={queued > 0}>{queued} {t('Waiting to upload')}</Badge></View>

@@ -8,11 +8,12 @@ import { Button, Card, colors, s } from './ui';
 
 type Brief=NonNullable<ReturnType<typeof caseBrief>>;
 
-export function CaseBrief({model,visit,openSource}:{
+export function CaseBrief({model,visit,openSource,initiallyOpen=false}:{
+  initiallyOpen?:boolean;
   model:Brief;visit:BriefVisit;openSource:(source:string)=>void;
 }){
   const date=useDates(),t=useCopy();
-  const [expanded,expand]=useState(false);
+  const [expanded,expand]=useState(initiallyOpen);
   const [earlier,showEarlier]=useState(false);
   const {c,focus,topics,records,older}=model;
   const appointment=briefVisit(visit,c,t,date);
