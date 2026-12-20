@@ -1,7 +1,7 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
-import { expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
+import { offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionPrompt, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
@@ -27,14 +27,20 @@ function guideMarkup({guide,guideNotice:notice,followup:m,due,preferred},c,role)
 
 function preferredMarkup({comparison:result,comparisonNotice:notice,followup:m,preferred},lang,draft) {
   if (!m.preferredDates || !m.dateRequest?.request || notice==='hidden') return '';
-  const c=preferredCopy(lang),recovery=m.dateRequest.elapsed && dateRequestCopy(lang);
+  const c=preferredCopy(lang),compare=m.dateRequest.suggestionCompare;
+  const recovery=(m.dateRequest.elapsed || compare) && dateRequestCopy(lang);
+  const action=compare?c.compareOffer:recovery?recovery.recover:c.compare;
   const button='<button type="button" class="button outline" data-compare-preferred>'+
-    safe(result?c.refresh:recovery?recovery.recover:c.compare)+'</button>';
+    safe(result?c.refresh:action)+'</button>';
   if (!result) return (notice?'<small role="status">'+safe(c[notice])+'</small>':'')+
     (notice==='loading' || notice==='stale'?'':button);
   const rows=preferredRows(result,m,preferred,lang,dateText);
-  return `<div class="preferred-dates" role="group" aria-label="${safe(c.compare)}">
-    <strong>${safe(recovery?recovery.recover:result.fresh?c.fresh:c.title)}</strong><small>${safe(recovery?recovery.ranked:c.why)}</small>
+  return `<div class="preferred-dates" role="group" aria-label="${safe(action)}">
+    ${compare?`<div role="status">${offerRows(result,m,lang,dateText).map(row=>
+      '<strong>'+safe(row.title)+'</strong><span>'+safe(row.summary)+'</span>'+
+      (row.note?'<small>'+safe(row.note)+'</small>':'')).join('')}</div>`:''}
+    <strong>${safe(compare?c.otherDays:recovery?recovery.recover:result.fresh?c.fresh:c.title)}</strong>
+    <small>${safe(compare?c.alternatives:recovery?recovery.ranked:c.why)}</small>
     ${result.fresh?'<small>'+safe(c.exclusions)+'</small>':''}
     <div class="preferred-options">${result.suggestions.map(row=>
       `<button type="button" class="button ${preferred===row.date?'primary':'outline'}" data-use-date="${row.date}"
@@ -86,6 +92,8 @@ function dateRequestMarkup(state,lang) {
     ${item.alternative?`<div class="date-offer" role="status">
       <small>${safe(c.pending+' · '+dateText(item.date))}</small>
       <strong>${safe(c.offered+' · '+dateText(item.alternative))}</strong>
+      ${item.suggestionCompare?'<small>'+safe([item.alternative===m.today?c.today:'',
+        suggestionTiming(item.alternative,m.due,c)].filter(Boolean).join(' · '))+'</small>':''}
       <small>${safe(item.alternative<m.today?c.passed:item.request?c.farmerOffer:c.offerHelp)}</small>
       ${item.request && item.choices.includes(item.alternative) && preferred!==item.alternative?
         '<button type="button" class="button outline" data-use-offer '+(draft?'disabled':'')+'>'+safe(c.useOffer)+'</button>':''}

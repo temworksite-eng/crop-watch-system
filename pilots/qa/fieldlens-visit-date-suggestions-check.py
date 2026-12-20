@@ -16,7 +16,7 @@ qa['STATE'].update(assigned=True, status='Under Investigation')
 case = '/incidents/' + qa['CASE']
 
 
-def check(browser, width, role):
+def check(browser, width, role, compare=False):
     ctx = browser.new_context(viewport={'width': width, 'height': 850}, reduced_motion='reduce',
                               service_workers='block', timezone_id='America/Los_Angeles')
     errors, reads = [], []
@@ -60,7 +60,7 @@ def check(browser, width, role):
                                  requested='2026-12-18', due='2026-12-21',
                                  updated='2026-12-18T05:30:00Z', **({'crop': 'Corn'} if farmer else {})))
             return route.fulfill(json={**base, 'page': number, 'filter': bucket, 'role': role,
-                                       'counts': counts, 'items': rows})
+                                       'counts': counts, 'items': rows, 'suggestionCompare': compare})
         return qa['handle'](route, qa['ACTORS'][role])
 
     ctx.route('**/*', handle)
@@ -84,6 +84,21 @@ def check(browser, width, role):
     expect(panel).to_contain_text('Official deadline · Dec 21, 2026')
     expect(panel).to_contain_text('Requested · Dec 18, 2026')
     expect(panel).to_contain_text('Suggested · Dec 20, 2026 · Today')
+    if compare:
+        expect(panel).to_contain_text('1 day before deadline')
+        expect(panel).to_contain_text('2 days after deadline')
+        expect(panel).not_to_contain_text('Other tasks')
+        expect(panel.locator(f'a[href="{case}#case-visit"]').first).to_be_visible()
+        assert panel.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        if os.getenv('CROPWATCH_RESOLUTION_PREVIEW'):
+            page.set_viewport_size({'width': width, 'height': 2000})
+            panel.screenshot(path=Path(os.environ['CROPWATCH_RESOLUTION_PREVIEW']) / f'compare-home-{role}.png')
+        button('passed').click()
+        expect(panel).to_contain_text('2 days before deadline')
+        expect(panel).to_contain_text('Suggested · Dec 19, 2026 · Passed')
+        assert not errors, errors
+        ctx.close()
+        return
     expect(panel).to_contain_text({'technician': 'Review follow-up', 'administrator': 'View decision',
                                    'farmer': 'Review suggestion'}[role])
     expect(panel.locator(f'a[href="{case}#case-visit"]').first).to_be_visible()

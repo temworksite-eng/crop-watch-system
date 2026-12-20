@@ -1,5 +1,24 @@
 # FieldLens
 
+## Phase 49 · Suggested date comparison
+
+CropWatch 2.1.59 and Android Build 74 help a farmer check a technician’s suggestion before replying. Open **Home → After visits → Suggested dates**. Each suggestion shows how many calendar days it falls before or after the official follow-up deadline. The **Available**, **Today** and **Passed** filters use Philippine dates. Refresh the report after midnight or another person’s update.
+
+### Compare and respond as a farmer
+
+1. Choose **Review suggestion** and open **Compare suggested date**. The comparison shows your other CropWatch tasks on the official deadline and on the suggested day. It counts confirmed and proposed visits, follow-ups and recovery updates. It excludes the current follow-up.
+2. Check the difference. For example, if the deadline has three other tasks and the proposed day has one, the suggestion has two fewer tasks. **Outside the 31-day schedule** means the day falls outside today through 30 days ahead. CropWatch leaves the difference blank if either count is unavailable. Check your availability before responding.
+3. Choose **Use suggested date**, one of the three **Other dates**, or another eligible day in the picker. The three shortcuts skip the official deadline, the original request and the technician’s suggestion. They favor days before the deadline, then fewer tasks, then earlier dates. A passed suggestion cannot be selected.
+4. Review the technician’s suggestion, your selected date, the difference in days and the unchanged deadline in the confirmation. **Request a different date** sends a preference for technician approval. Cancel to keep the draft. Clear the selection to **Decline suggestion** instead.
+
+**Assigned technicians** can review timing and a replacement request through the existing approval workflow. **Administrators** can inspect suggestion timing and the recorded decision. Neither role sees the farmer’s comparison. The lists, visit and comparison support English, Filipino and Cebuano. No automatic reply, reminder, visit booking or change to the weekly planner occurs.
+
+### Release controls and verification
+
+- Set `CROPWATCH_FIELDLENS_SUGGESTION_COMPARE=1` with Phase 48 and its prerequisites enabled. No database migration or backfill is required. The server adds `suggestionCompare` to the existing suggested dates response and forms with an active technician suggestion. The farmer loads the private Phase 41 schedule only on demand. Both API roots retain the existing authorization, revision and rice-study checks.
+- If the schedule changed, refresh feedback before sending. A temporary comparison failure still allows the original date picker. To roll back, set only `CROPWATCH_FIELDLENS_SUGGESTION_COMPARE=0` and redeploy. Refresh the visit to verify that **Compare my dates** and the previous suggestion workflow remain available. No records need to change.
+- Run `node --test test/fieldlens-visit-suggestion-compare.test.js`, `python pilots/qa/fieldlens-visit-suggestion-compare-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-suggestion-compare`. Verify visibility for each role, a passed date, an unavailable schedule, cancellation, a stale revision and a confirmed request.
+
 ## Phase 48 · Expired request recovery
 
 In CropWatch 2.1.58 and Android Build 73, open **Home → After visits → Date requests → Date passed**. Open the report to see the official follow-up deadline beside the expired preference. The screens are available in English, Filipino and Cebuano.

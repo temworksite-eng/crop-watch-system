@@ -61,14 +61,27 @@ export function expiredText(elapsed,c) {
 /** @param {{date:string,count:number}[]} days */
 export function recoveryOptions(item,days,due) {
   if (!item?.elapsed || !(item.request || item.suggest) || !days) return [];
-  return days.filter(d=>item.choices.includes(d.date) && d.date!==item.previous?.date)
-    .sort((a,b)=>Number(a.date>due)-Number(b.date>due) || a.count-b.count || a.date.localeCompare(b.date))
-    .slice(0,3);
+  return rankDates(days.filter(d=>item.choices.includes(d.date) && d.date!==item.previous?.date),due);
+}
+
+/** @param {{date:string,count:number}[]} days */
+export function rankDates(days,due) {
+  return days.slice().sort((a,b)=>Number(a.date>due)-Number(b.date>due) ||
+    a.count-b.count || a.date.localeCompare(b.date)).slice(0,3);
 }
 
 export function recoveryLabel(row,plan,c) {
   const relation=row.date<plan.due?c.before:c.after;
   return row.date===plan.today?c.today+' · '+relation:relation;
+}
+
+// Dates have already passed the visit or list projection. These are calendar
+// days in the server's Philippine date range, independent of device time.
+export function suggestionTiming(day,due,c) {
+  const delta=(Date.parse(day)-Date.parse(due))/86400000;
+  if (!Number.isInteger(delta) || !delta) return '';
+  return delta===1?c.dayAfter:delta===-1?c.dayBefore:
+    (delta<0?c.daysBefore:c.daysAfter).replace('{n}',String(Math.abs(delta)));
 }
 
 export function dateRequestModel(data,role) {
@@ -93,7 +106,8 @@ export function dateRequestModel(data,role) {
   const previous=previousDeclineData(data.previousDecline,item,data.due);
   const timing=pending && data.dateReview===true && requestTiming(data.today,data.due,item.date,item.updated);
   const elapsed=expired && timing && data.expiredRequests===true?(start-Date.parse(item.date))/86400000:0;
-  return {...item,...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const compare=!!alternative && !data.suggestionReply && data.suggestionCompare===true;
+  return {...item,...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
@@ -116,6 +130,10 @@ export function alternativeOption(item,guide) {
 }
 
 const labels={
+  dayBefore:['1 day before deadline','1 araw bago ang takda','1 ka adlaw sa dili pa ang takda'],
+  dayAfter:['1 day after deadline','1 araw matapos ang takda','1 ka adlaw human sa takda'],
+  daysBefore:['{n} days before deadline','{n} araw bago ang takda','{n} ka adlaw sa dili pa ang takda'],
+  daysAfter:['{n} days after deadline','{n} araw matapos ang takda','{n} ka adlaw human sa takda'],
   yesterday:['Requested date passed yesterday','Kahapon lumipas ang hiniling na petsa','Kagahapon nilabay ang gihangyo nga petsa'],
   elapsed:['Requested date passed {n} days ago','{n} araw nang lumipas ang hiniling na petsa','{n} ka adlaw na ang milabay sukad sa gihangyo nga petsa'],
   recover:['Compare replacement dates','Ihambing ang mga kapalit na petsa','Itandi ang mga petsa nga ikapuli'],
@@ -209,6 +227,10 @@ export function dateRequestLabel(c,plan,date) {
 
 export function dateRequestPrompt(c,action,plan,choice,date) {
   const item=plan.dateRequest;
+  if (item.suggestionCompare && action==='request') {
+    return [c.offered+' · '+date(item.alternative),c.date+' · '+date(choice),
+      suggestionTiming(choice,plan.due,c),c.unchanged+' · '+date(plan.due),c.help,c.confirm].join('\n');
+  }
   if (item.elapsed) {
     const replacing=action==='request' || action==='suggest';
     return [c.pending+' · '+date(item.date),c.unchanged+' · '+date(plan.due),

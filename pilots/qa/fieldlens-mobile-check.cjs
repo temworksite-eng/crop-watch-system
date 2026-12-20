@@ -144,7 +144,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[],prompt;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -218,6 +218,42 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-suggestion-compare'){
+      const compare='Compare suggested date',use='Use suggested date',decline='Decline suggestion';
+      record.dateRequest={state:'kept',revision:2,date:'2027-01-04',updated:stamp};
+      record.alternative='2027-01-03';record.preferredDates=true;record.canDeclineSuggestion=true;
+      record.due='2027-01-06';
+      await show('farmer');assert.ok(!button(compare) && button('Compare my dates'));await unmount();
+      record.suggestionCompare=true;
+      for(const role of ['administrator','technician']){
+        await show(role);assert.ok(has('3 days before deadline'));
+        assert.ok(!button(compare) && !button(use) && !button(decline));await unmount();
+      }
+      assert.equal(reads,0);
+      await show('farmer');error=503;await press(compare);
+      assert.ok(button(compare) && button(use) && button(decline));error=null;await press(compare);
+      assert.equal(find('select','Preferred date (Other tasks)').value,'');
+      assert.ok(has('1 more task than on the due date'));
+      assert.ok(has('Official deadline · 2027-01-06'));
+      assert.ok(has('Technician suggested · 2027-01-03'));
+      for(const day of ['03','04','06'])assert.ok(!items('button').some(x=>x.props.label.startsWith('Use 2027-01-'+day)));
+      await press('Use 2027-01-05 · Other tasks · 0 · Before deadline');
+      assert.ok(button(decline).disabled);confirm=false;await press(send);
+      for(const day of ['03','05','06'])assert.ok(prompt.includes('2027-01-'+day));
+      assert.deepEqual(writes,[]);await press(use);await press(send);
+      assert.ok(prompt.includes('3 days before deadline'));
+      await unmount();
+      record.alternative='2027-01-01';await show('farmer');await press(compare);
+      assert.ok(!button(use) && has('Outside the 31-day schedule'));
+      assert.ok(!has('1 more task than on the due date'));
+      await unmount();
+      record.alternative='2027-01-03';await show('farmer');await press(compare);await press(use);
+      confirm=true;await press(send);assert.equal(record.dateRequest.date,'2027-01-03');
+      assert.equal(record.due,'2027-01-06');assert.ok(!button(compare));assert.deepEqual(writes,['request']);
+      await unmount();
+      console.log('Android Phase 49 date comparison, privacy, fallback, draft, passed dates, confirmation and request passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-suggestion-reply'){
       record.dateRequest={state:'kept',revision:2,date:'2027-01-04',updated:stamp};
       record.alternative='2027-01-03';record.preferredDates=true;

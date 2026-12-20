@@ -1,4 +1,4 @@
-import { previousDeclineData, requestTiming, reviewText, expiredText, dateRequestCopy } from './fieldlens-date-request.js';
+import { suggestionTiming, previousDeclineData, requestTiming, reviewText, expiredText, dateRequestCopy } from './fieldlens-date-request.js';
 
 // Home is a live, read-only index. All decisions stay on the visit form.
 export const dateInboxPath='/fieldlens/date-inbox';
@@ -167,7 +167,8 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,re
   const result=dateInboxData(data,role,filter,page,suggestions,replacements,review);
   if(!result)throw new Error('Invalid date requests.');
   const {today,asOf,counts}=result,t=dateInboxCopy(c.timeLanguage,suggestions);
-  const timingCopy=review && dateRequestCopy(c.timeLanguage);
+  const compare=suggestions && data.suggestionCompare===true;
+  const timingCopy=(review || compare) && dateRequestCopy(c.timeLanguage);
   const rows=result.items.map(({id,ref,crop,due,requested,state,updated,suggested,previousDecline})=>{
     const pending=state==='pending',expired=pending && requested<today;
     const timing=review && pending && requestTiming(today,due,requested,updated);
@@ -181,7 +182,7 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,re
     return {id,ref:role==='farmer'?crop+' · '+ref:ref,visitDate:deadline,
       suggestion:previousDecline?(previousDecline.date===requested?t.sameDay:t.previous)+' · '+date(previousDecline.date,'date'):
         suggestions?[t.suggested,date(suggested,'date'),passed?t.passed:suggested===today?t.today:''].filter(Boolean).join(' · '):undefined,
-      ...(timing?{timing:reviewText(timing,timingCopy)}:{}),
+      ...(compare?{timing:suggestionTiming(suggested,due,timingCopy)}:timing?{timing:reviewText(timing,timingCopy)}:{}),
       preference:state==='accepted'?undefined:choice,changed:c.refreshed+' · '+date(updated,'both'),
       reasons:[{source:'case-visit',title:pending || suggestions?label:t[state],urgent:due<today || expired || passed || !!timing?.reason}]};
   });

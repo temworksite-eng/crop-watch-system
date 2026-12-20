@@ -61,11 +61,15 @@ export function registerVisitTasks(router,requireSession,service,roles) {
   });
 }
 
-export function registerDateInbox(router,requireSession,service,roles,suggestions=false) {
+export function registerDateInbox(router,requireSession,service,roles,suggestions=false,suggestionCompare=false) {
   const filters=suggestions?suggestionFilters:inboxFilters;
   const rpc=suggestions?'cw_fieldlens_date_suggestions':'cw_fieldlens_date_inbox';
   registerDateList(router,requireSession,service,roles,suggestions?suggestionPath:dateInboxPath,filters,rpc,
-    (data,role,filter,page)=>dateInboxData(data,role,filter,page,suggestions));
+    (data,role,filter,page)=>{
+      const result=dateInboxData(data,role,filter,page,suggestions);
+      if (result && suggestions && suggestionCompare) result.suggestionCompare=true;
+      return result;
+    });
 }
 
 export function registerDeclinedDates(router,requireSession,service,roles,replacements=false,review=false,expiredRequests=false) {

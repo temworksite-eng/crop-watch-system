@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
-import { expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
+import { offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
@@ -36,16 +36,22 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
   if (notice==='hidden') return null;
   function myDates(draft:boolean) {
     if (!plan?.preferredDates || !plan.dateRequest?.request || comparisonNotice==='hidden') return null;
-    const p=preferredCopy(lang),recovery=plan.dateRequest.elapsed && dateRequestCopy(lang);
-    const check=<Button label={comparison?p.refresh:recovery?recovery.recover:p.compare} disabled={busy}
+    const p=preferredCopy(lang),compare=plan.dateRequest.suggestionCompare;
+    const recovery=(plan.dateRequest.elapsed || compare) && dateRequestCopy(lang);
+    const check=<Button label={comparison?p.refresh:compare?p.compareOffer:recovery?recovery.recover:p.compare} disabled={busy}
       tone={comparison?'quiet':'secondary'} onPress={()=>void ref.current?.comparePreferred()}/>;
     if (!comparison) return <>
       {!!comparisonNotice && <Text accessibilityLiveRegion="polite" style={s.muted}>{p[comparisonNotice]}</Text>}
       {comparisonNotice!=='stale' && comparisonNotice!=='loading' && check}
     </>;
     return <View style={{gap:9,padding:12,backgroundColor:'white',borderRadius:10}}>
-      <Text style={s.subhead}>{recovery?recovery.recover:comparison.fresh?p.fresh:p.title}</Text>
-      <Text style={s.muted}>{recovery?recovery.ranked:p.why}</Text>
+      {offerRows(comparison,plan,lang,date).map(row=><View key={row.title}>
+        <Text accessibilityLiveRegion="polite" style={s.label}>{row.title}</Text>
+        <Text style={s.text}>{row.summary}</Text>
+        {!!row.note && <Text style={s.muted}>{row.note}</Text>}
+      </View>)}
+      <Text style={s.subhead}>{compare?p.otherDays:recovery?recovery.recover:comparison.fresh?p.fresh:p.title}</Text>
+      <Text style={s.muted}>{compare?p.alternatives:recovery?recovery.ranked:p.why}</Text>
       {comparison.fresh && <Text style={s.muted}>{p.exclusions}</Text>}
       {comparison.suggestions.map(row=><Button key={row.date}
         label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count+(recovery?' · '+recoveryLabel(row,plan,recovery):'')}
@@ -116,6 +122,8 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {!!item.alternative && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{c.pending+' · '+date(item.date)}</Text>
         <Text accessibilityLiveRegion="polite" style={s.label}>{c.offered+' · '+date(item.alternative)}</Text>
+        {!!item.suggestionCompare && <Text style={s.muted}>{[item.alternative===plan.today?c.today:'',
+          suggestionTiming(item.alternative,plan.due,c)].filter(Boolean).join(' · ')}</Text>}
         <Text style={s.muted}>{item.alternative<plan.today?c.passed:item.request?c.farmerOffer:c.offerHelp}</Text>
         {item.request && item.choices.includes(item.alternative) && preferred!==item.alternative &&
           <Button label={c.useOffer} tone="secondary" disabled={busy || draft}
