@@ -1936,3 +1936,77 @@ test('Phase 26 ranks a complete, private, assignment-scoped snapshot before pagi
   await q('delete from auth.sessions where id=$1',[tech.session]);
   await assert.rejects(read(tech),{code:'42501'});
 });
+test('Phase 27 compares completed Manila periods, pairs only the next exchange and suppresses both sides',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const admin=await identity('administrator','Trends office'),tech=await identity('technician','Trends tech');
+  const rpc=(actor,days=30)=>q('select cw_fieldlens_trends($1,$2,$3) result',[actor.id,actor.session,days]);
+  const read=(actor=admin,days)=>as('service_role',null,async()=>(await rpc(actor,days)).rows[0].result);
+  for(const role of ['anon','authenticated'])await as(role,admin,()=>assert.rejects(rpc(admin),{code:'42501'}));
+  await assert.rejects(read(tech),{code:'42501'});
+  await assert.rejects(read({...admin,session:tech.session}),{code:'42501'});
+  await assert.rejects(read(admin,29),{code:'22023'});
+  const empty=await read();
+  const stop=Date.parse(empty.through+'T00:00:00+08:00')+86400000;
+  assert.equal(empty.reply,null);assert.equal(empty.follow,null);assert.equal(empty.repeat,null);
+  assert.equal(empty.through,(await q("select ((now() at time zone 'Asia/Manila')::date-10)::text as d")).rows[0].d);
+  const active='Under Investigation',waiting='Needs More Information';
+  async function report(farmer,crop='Corn'){
+    const id=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Private note','Under Investigation',$4,$5,'1630400000',$6,'Ampayon')`,
+      [id,farmer.id,crop,randomUUID(),'b'.repeat(64),area]);
+    return async(type,hours,actor=type==='clarify'?farmer:tech)=>{
+      const staff=type==='assessment'||type==='staff_message';
+      await q(`insert into case_actions(incident_id,actor_id,actor_role,action_key,payload_hash,action_type,
+        visibility,message,status_before,status_after,created_at)
+        values ($1,$2,$3,$4,$5,$6,$7,'Private action',$8,$9,$10)`,
+        [id,actor.id,actor===tech?'technician':'farmer',randomUUID(),'e'.repeat(64),type,staff?'staff':'farmer',
+          type==='clarify'?waiting:active,type==='request_info'?waiting:active,new Date(stop+hours*3600000).toISOString()]);
+    };
+  }
+  const farmers=[];
+  for(let i=0;i<15;i++)farmers.push(await identity('farmer','Trends '+i));
+  const duplicate=await report(farmers[0]);
+  await duplicate('request_info',0);
+  await duplicate('request_info',-60*24-1);
+  for(const crop of ['Rice',' PALAY ','\u00a0Humay\u00a0']){
+    const rice=await report(farmers[0],crop);
+    await rice('request_info',-1);await rice('request_info',-32*24);
+  }
+  for(const start of [-60*24,-30*24]){
+    for(const [i,farmer] of farmers.entries()){
+      const event=await report(farmer);
+      await event('request_info',start);
+      await event('staff_message',start+1);
+      const elapsed=i<5?24:i<10?168:169;
+      await event('clarify',start+elapsed);
+      await event('assessment',start+elapsed+(i<5?48:49));
+    }
+  }
+  const result=await read();
+  for(const period of ['previous','recent']){
+    assert.deepEqual(result.reply[period],{n:10,total:15,median:96});
+    assert.deepEqual(result.follow[period],{n:5,total:10});
+    assert.deepEqual(result.repeat[period],{n:0,total:15});
+  }
+  assert.deepEqual(Object.keys(result).sort(),['days','follow','repeat','reply','through']);
+  assert.doesNotMatch(JSON.stringify(result),new RegExp(['Private',tech.id,farmers[0].id].join('|')));
+  assert.equal((await read(admin,365)).reply,null);
+  // A single farmer making five requests cannot clear the privacy threshold.
+  for(let i=0;i<5;i++)await duplicate('request_info',-200+i);
+  const protectedPair=await read();
+  assert.equal(protectedPair.repeat,null);
+  assert.equal(protectedPair.reply.recent.total,20);
+  await duplicate('clarify',-195);
+  assert.equal((await read()).reply.recent.n,11);
+  // A change on just one side can withhold a pair. Never leak the reply
+  // count through the follow-up denominator after suppressing replies.
+  await q("update case_actions set visibility='staff' where actor_id=any($1::uuid[]) and created_at>$2",
+    [farmers.slice(0,7).map(f=>f.id),new Date(stop-30*86400000).toISOString()]);
+  const small=await read();
+  assert.equal(small.reply,null);assert.equal(small.follow,null);
+  await q('delete from auth.sessions where id=$1',[admin.session]);
+  await assert.rejects(read(),{code:'42501'});
+});

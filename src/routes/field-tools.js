@@ -1,6 +1,7 @@
 import { registerKnowledge } from './knowledge.js';
 import { registerReplay } from './fieldlens-replay.js';
 import { registerResearch } from './fieldlens-research.js';
+import { registerTrends } from './fieldlens-trends.js';
 import { registerEvidence } from './fieldlens-evidence.js';
 import { replayWindow } from '../../public/assets/fieldlens-replay.js';
 import { Router } from 'express';
@@ -49,6 +50,8 @@ export function fieldRoutes(config, requireSession, clients) {
   const evidence=config.fieldLensEvidence && config.fieldLensReview && config.fieldLensCoach &&
     config.fieldLensReplies && config.fieldLensReplyAssistant;
   if(evidence)registerEvidence(router,requireSession,clients?.service,fieldLimit());
+  const trends=evidence && config.fieldLensTrends;
+  if(trends)registerTrends(router,requireSession,clients?.service,fieldLimit());
   const replay=config.fieldLensReplay && config.fieldLensPatterns && config.fieldLensInvestigations && config.fieldLensReview;
   if (replay) registerReplay(router,requireSession,clients?.service);
   if (config.fieldLensResearch && config.fieldLensReview)
@@ -104,6 +107,7 @@ export function fieldRoutes(config, requireSession, clients) {
       if (matchStudy) result.fieldlensMatchStudy = true;
       if (config.fieldLensResearch) result.fieldlensResearch = true;
       if (evidence) result.fieldlensEvidence = true;
+      if (trends) result.fieldlensTrends = true;
     }
     // Older installed apps still read historical metrics. Current screens and exports omit them.
     result.geography = result.geography.map(row => ({ ...row, label: municipalities.get(row.label)?.name || row.label }));

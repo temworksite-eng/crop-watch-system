@@ -5,6 +5,7 @@ import { mountPatterns } from './fieldlens-analytics.js';
 import { mountReplay } from './fieldlens-replay-web.js';
 import { mountMatchStudy } from './fieldlens-match-web.js';
 import { mountResearch } from './fieldlens-research-web.js';
+import { mountTrends } from './fieldlens-trends-web.js';
 import { mountEvidence } from './fieldlens-evidence-web.js';
 import { signs } from './fieldlens-review.js';
 
@@ -46,9 +47,11 @@ export function renderAnalytics(main, profile) {
   const exportLink = main.querySelector('#analytics-export');
   const admin = profile.role === 'administrator';
   let version = 0;
-  let translatePatterns,replay,matchStudy,research,evidence;
+  let translatePatterns,replay,matchStudy,research,evidence,trends;
   window.addEventListener('cropwatch:language', () => {translatePatterns?.();replay?.draw();});
   async function draw() {
+    trends?.destroy();
+    trends=undefined;
     evidence?.destroy();
     evidence=undefined;
     research?.destroy();
@@ -71,6 +74,7 @@ export function renderAnalytics(main, profile) {
       const patterns = admin ? data.fieldlensPatterns : undefined;
       output.innerHTML = `${patterns === undefined ? '' : '<section class="panel padded lens-patterns" data-patterns></section>'}
       ${admin && data.fieldlensEvidence ? '<details class="panel padded lens-evidence" data-evidence translate="no"></details>' : ''}
+      ${admin && data.fieldlensTrends ? '<details class="panel padded lens-evidence" data-trends translate="no"></details>' : ''}
       ${admin && data.fieldlensResearch ? '<details data-research></details>' : ''}
       ${admin && data.fieldlensReplay ? '<details data-replay class="panel padded lens-replay" translate="no"></details>' : ''}
       ${admin && data.fieldlensMatchStudy ? '<details data-match-study></details>' : ''}
@@ -104,6 +108,7 @@ export function renderAnalytics(main, profile) {
         </section>` : ''}
       </div>`;
       if(admin && data.fieldlensEvidence) evidence=mountEvidence(output.querySelector('[data-evidence]'),Number(days));
+      if(admin && data.fieldlensTrends) trends=mountTrends(output.querySelector('[data-trends]'),Number(days));
       if(admin && data.fieldlensResearch) research=mountResearch(output.querySelector('[data-research]'));
       if(admin && data.fieldlensReplay) replay=mountReplay(output.querySelector('[data-replay]'),data.fieldlensReplay,draw);
       if(admin && data.fieldlensMatchStudy) matchStudy=mountMatchStudy(output.querySelector('[data-match-study]'),'administrator');

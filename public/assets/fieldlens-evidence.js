@@ -78,8 +78,16 @@ function validResult(data,days){
 // Every period or account has its own session. Closing or switching to a
 // fictional example invalidates any slower response from the previous view.
 export function evidenceSession(days,read,draw){
+  return periodSession(days,read,draw,evidencePath,evidenceExample,validResult);
+}
+
+/**
+ * @template T
+ * @param {(days:number)=>T} example
+ */
+export function periodSession(days,read,draw,path,example,valid){
   let controller;
-  const state={open:false,busy:false,example:false,failed:false,data:/** @type {Evidence|null} */(null)};
+  const state={open:false,busy:false,example:false,failed:false,data:/** @type {T|null} */(null)};
   function clear(){
     controller?.abort();
     controller=null;
@@ -91,7 +99,7 @@ export function evidenceSession(days,read,draw){
     state.open=true;
     if(action==='example'){
       state.example=true;
-      state.data=evidenceExample(days);
+      state.data=example(days);
       draw();
       return;
     }
@@ -99,9 +107,9 @@ export function evidenceSession(days,read,draw){
     state.busy=true;
     draw();
     try{
-      const data=await read(evidencePath+'?days='+days,{signal:current.signal});
+      const data=await read(path+'?days='+days,{signal:current.signal});
       if(current.signal.aborted)return;
-      if(!validResult(data,days))throw Error('Invalid evidence result');
+      if(!valid(data,days))throw Error('Invalid evidence result');
       state.data=data;
     }catch{
       if(current.signal.aborted)return;

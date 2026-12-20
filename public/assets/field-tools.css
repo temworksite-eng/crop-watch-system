@@ -404,3 +404,14 @@
 .daily svg { flex: none; width: 1.1rem; }
 @media(max-width: 680px) { .daily li { grid-template-columns: minmax(0,1fr); } .daily small { width: 100%; } }
 @media print { .daily { display: none !important; } }
+.trend-grid, .trend-ranges { display:grid; gap:.85rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.trend-ranges div { display:grid; gap:.2rem; border-left:4px solid #8caa95; background:#f2f5f2; border-radius:.5rem; padding:.75rem 1rem; }
+.trend-ranges div + div { border-color:#19724a; background:#e5f4e7; }
+.trend-grid section { min-width:0; border:1px solid #c9ddd0; padding:1rem; display:flex; gap:.65rem; flex-direction:column; border-radius:.85rem; }
+.trend-grid h3 { font-family:inherit; font-weight:750; letter-spacing:normal; font-size:1rem; line-height:1.4; color:#184c34; }
+.trend-grid b { color:#185537; margin-top:auto; }
+.trend-value { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .75rem; font-variant-numeric:tabular-nums; }
+.trend-value strong { font-size:1.25rem; margin-left:auto; }
+.trend-value small { color:#445948; min-width:5rem; text-align:right; }
+.trend-value + .trend-value { border-top:1px solid #dce7dd; padding-top:.6rem; }
+@media(max-width:800px) { .trend-grid, .trend-ranges { grid-template-columns:minmax(0,1fr); } }

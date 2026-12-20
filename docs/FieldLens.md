@@ -1,5 +1,38 @@
 # FieldLens
 
+## Phase 27 · Admin evidence trends
+
+CropWatch 2.1.37 and Android Build 52 add **Report analytics → FieldLens · Evidence trends** for administrators. Choose 30, 90 or 365 days in **Reporting period** and open the panel. It loads only when opened. The two date ranges are inclusive and shown in Philippine time. **View example** uses fictional numbers without making a request. **Show office results** returns to the current data. Use **Refresh trends** after a change. Web and Android support English, Filipino and Cebuano.
+
+### Interpret the comparison
+
+Each period contains the selected number of full days. The later period ends ten calendar days before today. The nine full intervening days allow seven days to receive a reply and two more days for a recorded technician action. This gives requests on the last day the same time to produce outcomes as requests on the first. The earlier period immediately precedes the later one. Each request belongs to the period when it was sent, even if its reply comes after that period.
+
+| Measure | How to read it |
+|---|---|
+| Farmer replied within 7 days | Of eligible requests, the share answered by the reporting farmer within 168 hours. A later request blocks a reply from being paired with an earlier one. |
+| Median reply time | Median elapsed hours for those matched replies. The median is withheld if either period has no matching replies. |
+| Technician action within 48 hours of reply | Of those matched replies, the share followed on the same case by a technician assessment, released update, new request, verification, resolution or rejection within 48 hours. Staff chat and read receipts do not count. |
+| Another request within 7 days | Of eligible requests, the share followed by another eligible request on the same report within 168 hours. The next request can cover a different topic. |
+
+Changes subtract earlier from later. A move from 60% to 80% is an increase of 20 percentage points. Reply time changes use hours. Compare the denominators and review the **Evidence dashboard** for remaining gaps before revising a question. These historical measures cannot establish model impact, notification delivery or individual staff performance.
+
+Phase 23 uses a different time window. Its repeat measure counts cases, while Phase 27 counts requests. The two panels can legitimately differ. Phase 24’s case brief, Phase 25’s farmer steps and Phase 26’s technician priorities continue to guide work on individual reports. This comparison makes no case changes, sends no messages and exposes no case links.
+
+### Privacy and access
+
+Only active administrators with a valid session can request trends. The database uses farmer-visible technician requests moving a case from Under Investigation to Needs More Information and the next matching farmer clarification. It excludes Rice, Palay and Humay regardless of study settings. No research participation, study allocation, photos or message content is returned. There are no individual, area or custom date filters.
+
+Each nonempty outcome group and its complement need at least five distinct farmers in each period. Repeated activity from one farmer cannot satisfy that threshold. If either period is ineligible, both values for that measure are withheld. Hiding the reply measure also hides the median and follow-up rate. A protected comparison is different from a measured zero. Closing the panel, going offline or changing the period clears its data. It stays out of printed reports and CSV exports.
+
+### Deployment and checks
+
+1. Apply `supabase/migrations/20261220001852_cropwatch_fieldlens_trends.sql` on the linked project. Only the backend service may execute `cw_fieldlens_trends`. This additive read function changes no stored reports.
+2. Set `CROPWATCH_FIELDLENS_TRENDS=1` and redeploy with the existing Phase 23 evidence settings enabled. The evidence, reply assistant, replies, coach and review switches remain prerequisites. To roll back, disable only the trends switch and redeploy. Retain the additive database function.
+3. Check the administrator-only `fieldlensTrends` analytics flag and the read-only `/api/analytics/fieldlens/trends` and `/api/mobile/analytics/fieldlens/trends` routes. The only parameter is `days`, defaulting to 90. Without sign-in the enabled routes return 401. Disabled routes return 404.
+4. Run `node --test test/fieldlens-trends.test.js test/fieldlens-evidence.test.js`, `node --test --test-name-pattern="Phase 27" test/field-tools.test.js`, `python pilots/qa/fieldlens-trends-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --trends` with the established QA dependencies. Set `CROPWATCH_TRENDS_PREVIEW` to a local folder for optional synthetic browser screenshots.
+5. On a test phone update Build 51 in place. Check the example and office results, change periods, reconnect and switch accounts. Verify administrators see the new panel and the farmer and technician experiences stay separate. Use designated test accounts and isolated records for changes.
+
 ## Phase 26 · Technician daily priorities
 
 CropWatch 2.1.36 and Android Build 51 add **FieldLens · Today’s priorities** to the technician dashboard on the web and **Home** on Android. English, Filipino and Cebuano are available. Connect to see current assignments. The ordinary report, investigation, visit and recovery lists remain available independently.
