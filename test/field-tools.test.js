@@ -2515,3 +2515,102 @@ test('Phase 33 limits updates to today’s confirmed visit, with independent par
   await denied(next,'arrived',0,2,[moved]);
   for(const user of [admin,owner,tech,next])assert.deepEqual((await call(user,'read',null,2,[...blocked,id,moved])).items,[]);
 });
+
+test('Phase 34 isolates post-visit feedback and pages outstanding requests before slicing',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const [owner,other,tech,next,admin]=await Promise.all(
+    ['farmer','farmer','technician','technician','administrator'].map((role,i)=>identity(role,'Visit feedback '+i)));
+  const add=async (farmer=owner,worker=tech,crop='Corn')=>{
+    const id=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Private note','Assigned',$4,$5,'1630400000',$6,'Ampayon')`,
+      [id,farmer.id,crop,randomUUID(),'a'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,worker.id,admin.id]);
+    return id;
+  };
+  const id=await add();
+  const today=(await q("select ((now() at time zone 'Asia/Manila')::date)::text as d")).rows[0].d;
+  const date=(user,op,revision,day,ref=id)=>as('authenticated',user,()=>q('select cw_fieldlens_visits($1,$2)',[op,{id:ref,revision,day}]));
+  const confirm=async(ref,farmer=owner,worker=tech)=>{
+    await date(worker,'propose',0,today,ref);
+    await date(farmer,'confirm',1,null,ref);
+  };
+  const rpc=(actor,action='read',revision=null,visit=3,ids=[id],page=null)=>q(
+    'select cw_fieldlens_visit_feedback($1,$2,$3,$4,$5,$6,$7) result',[actor.id,actor.session,ids,action,visit,revision,page]);
+  const call=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const list=(actor,page=null,ids=[id])=>call(actor,'list',null,null,ids,page);
+  const denied=(...args)=>assert.rejects(call(...args),{code:'42501'});
+  const stale=(...args)=>assert.rejects(call(...args),{code:'CW409'});
+  const complete=async(ref,farmer=owner,worker=tech)=>{
+    await confirm(ref,farmer,worker);await date(worker,'complete',2,null,ref);
+  };
+  await confirm(id);
+  await denied(owner,'confirmed',0);
+  await date(tech,'complete',2);
+  for(const role of ['anon','authenticated']){
+    await as(role,owner,()=>assert.rejects(rpc(owner),{code:'42501'}));
+    for(const name of ['completed_visit_feedback','fieldlens_visit_feedback'])
+      await as(role,owner,()=>assert.rejects(q('select * from cropwatch_private.'+name),{code:'42501'}));
+  }
+  for(const user of [other,next,{...owner,session:other.session}])await denied(user);
+  await denied(owner,'acknowledge',0);await denied(tech,'confirmed',0);await denied(admin,'acknowledge',0);
+  for(const args of [[owner,'bad',0],[owner,'confirmed',-1],[owner,'confirmed',null],
+    [owner,'list',null,null,Array(16).fill(id)],[owner,'list',null,null,[],0],[owner,'confirmed',0,3,[id,id]]])
+    await assert.rejects(call(...args),{code:'22023'});
+  assert.equal((await call(admin)).revision,0);
+  await stale(tech,'acknowledge',0);await stale(owner,'withdraw',0);await stale(owner,'confirmed',0,2);
+  assert.equal((await call(owner,'confirmed',0)).changed,true);
+  assert.equal((await call(owner,'confirmed',0)).changed,false);
+  await stale(tech,'acknowledge',1);
+  await call(owner,'follow_up',1);
+  const first=(await call(admin));
+  assert.equal(first.response,'follow_up');
+  assert.equal(first.acknowledged,null);
+  for(const value of [id,tech.id,owner.id,'Private note'])assert.ok(!JSON.stringify(first).includes(value));
+  assert.deepEqual(await list(tech),{total:1,items:[{id,day:today,response:'follow_up',seen:false}]});
+  assert.deepEqual(await list(other),{total:0,items:[]});
+  assert.deepEqual(await list(next,1),{total:0,items:[]});
+  await call(owner,'wrong_date',2);await stale(tech,'acknowledge',2);
+  const ack=await call(tech,'acknowledge',3);
+  assert.ok(ack.acknowledged);assert.equal(ack.response,'wrong_date');
+  assert.equal((await call(tech,'acknowledge',3)).changed,false);
+  await stale(tech,'acknowledge',4);
+  await stale(owner,'wrong_date',3);
+  assert.equal((await list(admin)).items[0].seen,true);
+  assert.deepEqual(await list(admin,1),{total:0,items:[]});
+  assert.equal((await call(owner,'not_visited',4)).acknowledged,null);
+  assert.equal((await list(admin,1)).items[0].response,'not_visited');
+  await call(owner,'withdraw',5);await stale(tech,'acknowledge',5);
+  assert.deepEqual(await list(owner),{total:0,items:[]});
+  assert.equal((await call(owner,'withdraw',5)).changed,false);
+  const alerts=(await q("select * from notifications where incident_id=$1 and event_key like 'visit-feedback:%'",[id])).rows;
+  assert.equal(alerts.length,6);
+  assert.equal(alerts.filter(row=>row.recipient_id===owner.id).length,1);
+  assert.doesNotMatch(JSON.stringify(alerts),/wrong_date|not_visited|follow_up/);
+  assert.equal((await q("select * from audit_events where action='fieldlens_visit_feedback'")).rows.length,6);
+  assert.deepEqual((await q('select state,revision from cropwatch_private.fieldlens_visits where incident_id=$1',[id])).rows,
+    [{state:'completed',revision:3}]);
+  for(const crop of ['Rice',' PALAY ','hUmAy','\u00a0Rice\u00a0']){
+    const ref=await add(owner,tech,crop);await complete(ref);
+    for(const actor of [owner,tech,admin])await denied(actor,'read',null,3,[ref]);
+    await denied(owner,'follow_up',0,3,[ref]);
+  }
+  await call(owner,'follow_up',6);
+  for(let i=0;i<15;i++){
+    const ref=await add(other);await complete(ref,other);await call(other,'wrong_date',0,3,[ref]);
+  }
+  const a=await list(admin,1,[]),b=await list(tech,2,[]);
+  assert.equal(a.total,16);assert.equal(a.items.length,15);assert.equal(a.items[0].id,id);
+  assert.equal(b.total,16);assert.equal(b.items.length,1);
+  assert.ok(a.items.every(row=>row.id!==b.items[0].id));
+  assert.equal((await list(owner,1)).total,1);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[next.id,id]);
+  for(const actor of [owner,tech,next,admin])await denied(actor);
+  assert.equal((await list(admin,1)).total,15);
+  await q("update incidents set status='Closed' where id=$1",[b.items[0].id]);
+  assert.equal((await list(admin,1)).total,14);
+  await q('update profiles set active=false where id=$1',[other.id]);
+  assert.deepEqual(await list(admin,1),{total:0,items:[]});
+});

@@ -89,6 +89,8 @@ modules['../../public/assets/fieldlens-visit-time.js']=require('../../public/ass
 modules['./VisitTime']=screen('VisitTime');
 modules['../../public/assets/fieldlens-visit-checkin.js']=require('../../public/assets/fieldlens-visit-checkin.js');
 modules['./VisitCheckin']=screen('VisitCheckin');
+modules['../../public/assets/fieldlens-visit-feedback.js']=require('../../public/assets/fieldlens-visit-feedback.js');
+modules['./VisitFeedback']=screen('VisitFeedback');
 modules['./KnowledgeDesk']=screen('KnowledgeDesk');
 const {ContentPage}=screen('Content');
 modules['./FieldContext']=screen('FieldContext');
@@ -138,6 +140,68 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--visit-feedback'){
+    const {FieldVisit,VisitSchedule}=screen('FieldVisits');
+    let activate,error,reads=0,confirm=true,writes=[];
+    modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
+    modules['react-native'].Alert={alert:(_,message,options)=>{if(confirm)options[1].onPress();}};
+    const visit={today:'2027-01-02',day:'2027-01-01',state:'completed',revision:3,active:true};
+    let record={day:visit.day,visitRevision:3,revision:0,submitted:null,response:null,acknowledged:null};
+    modules['./ui'].useResource=()=>({data:{visit},refresh(){}});
+    modules['./api'].api=async(role,path,options)=>{
+      assert.equal(path,'/incidents/report/visit/feedback');
+      if(options.method==='PUT'){
+        const body=options.body;
+        assert.equal(body.visitRevision,3);
+        assert.equal(body.revision,record.revision);
+        writes.push(body);
+        const stamp='2027-01-01T01:00:00Z';
+        if(!error)record={...record,revision:body.revision+1,...(role==='technician'?{acknowledged:stamp}:
+          {response:body.action,submitted:stamp,acknowledged:null})};
+      }else reads++;
+      if(error)throw Object.assign(new Error(),{status:error});
+      return record;
+    };
+    const show=(role,feedback=true)=>act(async()=>{
+      instance=Test.create(React.createElement(FieldVisit,{profile:{id:role,role},id:'report',feedback}));
+    });
+    const has=copy=>items('text').some(x=>x.props.children===copy);
+    await show('technician',false);assert.equal(reads,0);await unmount();
+    await show('farmer');
+    assert.ok(button('Send feedback').disabled);assert.ok(!button('Acknowledge request'));
+    await press('I need a follow-up');confirm=false;await press('Send feedback');assert.equal(writes.length,0);
+    confirm=true;await press('Send feedback');
+    assert.deepEqual(writes.at(-1),{action:'follow_up',revision:0,visitRevision:3});
+    assert.ok(has('Awaiting review'));
+    await unmount();await show('administrator');
+    assert.ok(has('Farmer feedback · Follow-up requested'));
+    assert.ok(!button('Acknowledge request'));assert.ok(!button('Withdraw feedback'));
+    await unmount();await show('technician');assert.ok(!button('Send feedback'));
+    error=409;await press('Acknowledge request');assert.ok(!button('Acknowledge request'));
+    error=null;await press('Refresh feedback');await press('Acknowledge request');
+    assert.ok(record.acknowledged);assert.ok(!button('Acknowledge request'));
+    await unmount();await show('farmer');await press('Visit did not happen');
+    assert.ok(button('Withdraw feedback').disabled);await press('Send feedback');
+    assert.equal(record.acknowledged,null);assert.ok(has('Awaiting review'));
+    await press('Withdraw feedback');assert.ok(has('No farmer feedback yet'));
+    const before=reads;await act(async()=>activate('active'));assert.equal(reads,before+1);
+    error=503;await press('Refresh feedback');assert.ok(button('Refresh feedback'));
+    error=404;await press('Refresh feedback');assert.ok(!button('Refresh feedback'));
+    assert.ok(button('Refresh visit'));
+    await unmount();visit.state='confirmed';await show('farmer');assert.ok(!button('Refresh feedback'));await unmount();
+    const item={id:'report',day:visit.day,state:'completed',ref:'CW-34',crop:'Corn',
+      visitFeedback:{response:'wrong_date',seen:false}};
+    modules['./ui'].useResource=()=>({data:{counts:{},items:[item],total:1,feedbackPending:1},refresh(){}});
+    let opened;
+    await mount(VisitSchedule,{owner:'administrator',open:id=>{opened=id;}});
+    await press('FieldLens · Visit schedule');
+    await press('Awaiting review (1)');assert.ok(button('Awaiting review (1)').selected);
+    await press('2027-01-01 · CW-34 · Corn · Visit completed · Farmer feedback · Date is incorrect · Awaiting review');
+    assert.equal(opened,'report');
+    await unmount();
+    console.log('Android post-visit feedback, confirmation, conflict, acknowledgment, withdrawal, schedule and rollback passed.');
+    return;
+  }
   if(process.argv[2]==='--visit-checkin'){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,writes=[];

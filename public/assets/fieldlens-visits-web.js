@@ -2,6 +2,8 @@ import { api, confirmAction, dateMarkup, dateText, escapeHtml as safe, loading }
 import { getLanguage, tr } from './i18n.js';
 import { canTime, visitTimeLabel } from './fieldlens-visit-time.js';
 import { canCheckin, checkinLabel } from './fieldlens-visit-checkin.js';
+import { canGiveFeedback, feedbackCopy, feedbackLabel } from './fieldlens-visit-feedback.js';
+import { mountVisitFeedback } from './fieldlens-visit-feedback-web.js';
 import { mountVisitCheckin } from './fieldlens-visit-checkin-web.js';
 import { mountVisitTime } from './fieldlens-visit-time-web.js';
 import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } from './fieldlens-visits.js';
@@ -93,7 +95,7 @@ function mountDateGuide(box,path,visit,role,select,sync,life) {
   draw();
 }
 
-export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, time=false, checkin=false) {
+export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, time=false, checkin=false, feedback=false) {
   let life;
   const path='/api/incidents/'+encodeURIComponent(id)+'/visit';
   const title=`<h2>${label(visitTitle)}</h2>`;
@@ -133,6 +135,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, t
         ${can.overdue?`<b>${label('Past due')}</b>`:''}
         ${preferred?`<span>${label('Farmer’s preferred date')} · ${dateMarkup(preferred)}</span>`:''}</div>` : ''}
       ${!visit.active || state==='completed' ? '' : `<p class="hint">${label(visitHelp)}</p>`}
+      ${feedback && canGiveFeedback(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-feedback></fieldset>':''}
       ${checkin && canCheckin(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-checkin></fieldset>':''}
       ${time && canTime(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-time></fieldset>':''}
       ${guide && canCompareDates(visit,role)?'<div class="visit-pick" data-visit-guide></div>':''}
@@ -148,7 +151,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, t
     const reload=root.querySelector('[data-refresh-visit]');
     reload.onclick=load;
     const clock=root.querySelector('[data-visit-time]');
-    const updates=root.querySelector('[data-visit-checkin]');
+    const updates=root.querySelector('[data-visit-checkin],[data-visit-feedback]');
     let busy=false, conflict=false, timing=false, sharing=false;
     function sync() {
       if (clock) clock.disabled=busy || conflict || sharing;
@@ -164,7 +167,10 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, t
     const box=root.querySelector('[data-visit-guide]');
     if (box || clock || updates) life=new AbortController();
     if (box) mountDateGuide(box,path,visit,role,select,sync,life.signal);
-    if (updates) mountVisitCheckin(updates,path,visit,role,life.signal,value=>{sharing=value;sync();});
+    if (updates) {
+      const mount=updates.hasAttribute('data-visit-feedback')?mountVisitFeedback:mountVisitCheckin;
+      mount(updates,path,visit,role,life.signal,value=>{sharing=value;sync();});
+    }
     if (clock) mountVisitTime(clock,path,visit,role,life.signal,value=>{timing=value;sync();});
     sync();
     for (const control of root.querySelectorAll('[data-visit-action]')) control.onclick=async()=>{
@@ -204,31 +210,38 @@ export function mountVisitSchedule(root) {
     try {
       const result=await api('/api/fieldlens/visits?'+new URLSearchParams({filter,page}));
       if (current!==request || !list.isConnected) return;
-      const {items,counts,total}=result;
+      const {items,counts,total,feedbackPending}=result;
+      const pending=Number.isInteger(feedbackPending)?`<button type="button" class="button outline" data-filter="feedback"
+        aria-pressed="${filter==='feedback'}">${safe(feedbackCopy(getLanguage()).pending)} (${feedbackPending})</button>`:'';
       if (!items.length && page>1) {page=1;return load();}
       list.innerHTML=`<div class="visit-totals">${['confirmed','requested','overdue','completed'].map(key=>
         `<button type="button" data-filter="${key}" aria-pressed="${filter===key}"><strong>${counts[key]}</strong>${label(visitFilters[key])}</button>`).join('')}</div>
-        <label class="field">${label('Visit status')}<select>${Object.entries(visitFilters).map(([key,name])=>
+        ${pending}
+        <label class="field">${label('Visit status')}<select>
+          ${filter==='feedback'?'<option value="feedback" selected>'+safe(feedbackCopy(getLanguage()).pending)+'</option>':''}
+          ${Object.entries(visitFilters).map(([key,name])=>
           `<option value="${key}" ${key===filter?'selected':''}>${label(name)} (${counts[key]})</option>`).join('')}</select></label>
         ${items.length?items.map(row=>`<a class="visit-row" href="/incidents/${encodeURIComponent(row.id)}">
           <strong>${dateMarkup(row.day)}</strong>
           <span><b data-user-content>${safe(row.ref)}</b> · ${label(row.crop)}</span>
           <span>${label(visitStates[row.state])}${row.overdue?' · '+label('Past due'):''}
             ${row.visitTime?' · '+safe(visitTimeLabel(row.visitTime,getLanguage())):''}</span>
-          ${row.visitCheckin?'<span>'+safe(checkinLabel(row.visitCheckin,getLanguage()))+'</span>':''}</a>`).join('')
+          ${row.visitCheckin?'<span>'+safe(checkinLabel(row.visitCheckin,getLanguage()))+'</span>':''}
+          ${row.visitFeedback?'<span>'+safe(feedbackLabel(row.visitFeedback,getLanguage()))+'</span>':''}</a>`).join('')
           : `<p>${label(visitEmpty)}</p>`}
         <div class="button-row">
           ${page>1?`<button class="button outline" data-turn="-1">${label('Previous')}</button>`:''}
           ${page*15<total?`<button class="button outline" data-turn="1">${label('Next')}</button>`:''}
           <button class="button quiet" data-reload>${label('Refresh visits')}</button>
         </div>`;
-      function choose(value){filter=value;page=1;void load();}
+      function choose(value){filter=value==='feedback' && filter===value?'all':value;page=1;void load();}
       list.querySelector('select').onchange=event=>choose(event.target.value);
       for (const el of list.querySelectorAll('[data-filter]')) el.onclick=()=>choose(el.dataset.filter);
       for (const el of list.querySelectorAll('[data-turn]')) el.onclick=()=>{page+=Number(el.dataset.turn);void load();};
     } catch {
       if(current!==request) return;
       list.innerHTML=`<p role="alert">${label(visitError)}</p><button class="button quiet" data-reload>${label('Refresh visits')}</button>`;
+      if (filter==='feedback') filter='all';
     }
     list.querySelector('[data-reload]').onclick=load;
   }

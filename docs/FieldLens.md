@@ -1,5 +1,32 @@
 # FieldLens
 
+## Phase 34 · Post-visit feedback
+
+CropWatch 2.1.44 and Android Build 59 add **Visit feedback** to completed field visits. A farmer can confirm the visit, ask for help or flag a mistake. The assigned technician can acknowledge requests. Administrators have a read-only view. Feedback works online in English, Filipino and Cebuano.
+
+### Send or review feedback
+
+1. Open a report with a completed visit, or go to **FieldLens · Visit schedule → Visit completed** and choose the report. The **Visit feedback** panel appears under **FieldLens · Field visit** when the case and original assignment are still active.
+2. As the farmer, select **Visit took place**, **I need a follow-up**, **Date is incorrect** or **Visit did not happen**. Tap the selection again to deselect it. Choose **Send feedback** and confirm. You can send a different response later or use **Withdraw feedback** and confirm. Changing feedback replaces the previous response and resets its acknowledgment.
+3. Use **Awaiting review** on the visit schedule to see unresolved requests for acknowledgment, oldest first. The count covers all accessible pages. Confirmations, withdrawals and acknowledged responses stay out of that count. Tap the filter again to return to all visits.
+4. As the technician, open a request and select **Acknowledge request** after reviewing it. Confirm to send a receipt to the farmer. Administrators and farmers can see the acknowledgment time. Use **Refresh feedback** or **Refresh visits** after a change.
+5. An acknowledgment means the technician received the request. Any follow-up work, date correction or investigation still needs separate action. The farmer’s feedback never edits the visit, field log, report outcome, evidence or recovery plan.
+
+### Privacy and integration
+
+- The visit must be completed with the same technician and assignment date. A closed report, reassignment or inactive participant removes feedback access. Rice, palay, humay and blank crops are excluded from the panel, feedback summaries and pending totals. The original visit history remains available under its existing rules.
+- No GPS, photos or free text are collected. The current response and its revision are kept in a private table. Withdrawal replaces the response with a withdrawal marker. Generic notices go to the other participant. Notification text and audit events omit the selected response.
+- Explicit confirmation is required on both clients. A different revision invalidates the old action. A retry of the last successful request will not send a duplicate alert. If saving is uncertain, refresh and review the response before trying again.
+- Date-only visits work without a time agreement or check-in. The Phase 33 panel remains available for confirmed visits today. Completion switches the report to feedback. Staff still record Phase 9 findings separately.
+
+### Enable and verify
+
+Apply `20261220031944_cropwatch_fieldlens_visit_feedback.sql` after Phase 33. Enable `CROPWATCH_FIELDLENS_VISIT_FEEDBACK=1` with review and visits enabled. Both `/api` and `/api/mobile` support authenticated `GET` and `PUT` at `/incidents/:id/visit/feedback`. Writes require a contact number and the current visit and feedback revisions. The existing schedule accepts `filter=feedback` with 15 rows per page. Optional feedback lookup failures leave the base schedule available.
+
+On a designated non-rice test report, request follow-up from Android. Check the pending list on the web, acknowledge as technician and refresh on Android. Check that the administrator sees the receipt without controls. Change the feedback to a date concern, confirm the new pending request and withdraw it. Verify the completed visit remains unchanged. Automated checks are in `test/fieldlens-visit-feedback.test.js`, the Phase 34 case in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-feedback-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-feedback`.
+
+To roll back, set only `CROPWATCH_FIELDLENS_VISIT_FEEDBACK=0` and redeploy. Retain the table, view, functions and existing data. Verify that both feedback routes return 404 and the normal visit schedule still works.
+
 ## Phase 33 · Visit-day check-ins
 
 CropWatch 2.1.43 and Android Build 58 add **Visit check-in** to an active, confirmed visit **on its scheduled day in Philippine time**. The feature works online in English, Filipino and Cebuano. A Phase 32 time agreement is optional.

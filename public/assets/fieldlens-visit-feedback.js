@@ -1,0 +1,121 @@
+// Shared language, transitions and request lifecycle for the two clients.
+const copy={
+  title:['Visit feedback','Tugon sa pagbisita','Tubag sa pagbisita'],
+  help:['Optional. The farmer, assigned technician and administrators can see this feedback. The visit record stays unchanged.',
+    'Opsyonal. Makikita ito ng magsasaka, nakatalagang tekniko at mga administrador. Mananatili ang tala ng pagbisita.',
+    'Opsyonal. Makita kini sa mag-uuma, giatas nga teknisyan ug mga administrador. Dili mausab ang rekord sa pagbisita.'],
+  choose:['What happened?','Ano ang nangyari?','Unsay nahitabo?'],
+  change:['Change your response','Baguhin ang tugon mo','Usba ang imong tubag'],
+  confirmed:['Visit took place','Natuloy ang pagbisita','Nadayon ang pagbisita'],
+  follow_up:['Follow-up requested','Humiling ng follow-up','Nangayo og follow-up'],
+  request:['I need a follow-up','Kailangan ko ng follow-up','Kinahanglan ko og follow-up'],
+  wrong_date:['Date is incorrect','Mali ang petsa','Sayop ang petsa'],
+  not_visited:['Visit did not happen','Hindi natuloy ang pagbisita','Wala madayon ang pagbisita'],
+  empty:['No farmer feedback yet','Wala pang tugon ang magsasaka','Wala pay tubag ang mag-uuma'],
+  farmer:['Farmer feedback','Tugon ng magsasaka','Tubag sa mag-uuma'],
+  pending:['Awaiting review','Para sa pagsusuri','Angay susihon'],
+  seen:['Technician acknowledged','Natanggap ng tekniko','Nadawat sa teknisyan'],
+  meaning:['Acknowledgment confirms receipt only. The concern may still need follow-up.',
+    'Patunay lang ito na natanggap ang tugon. Maaaring kailangan pa ng follow-up.',
+    'Pamatuod lang kini nga nadawat ang tubag. Mahimong kinahanglan pa og follow-up.'],
+  send:['Send feedback','Ipadala ang tugon','Ipadala ang tubag'],
+  acknowledge:['Acknowledge request','Kumpirmahin ang pagtanggap','Kumpirmaha ang pagdawat'],
+  withdraw:['Withdraw feedback','Bawiin ang tugon','Bawia ang tubag'],
+  confirm:['Send this update to the other participant?','Ipadala ang pagbabagong ito sa kausap?','Ipadala kini nga kausaban sa kauban?'],
+  refresh:['Refresh feedback','I-refresh ang tugon','I-refresh ang tubag'],
+  loading:['Checking feedback…','Sinusuri ang tugon…','Gisusi ang tubag…'],
+  saving:['Sending…','Ipinapadala…','Gipadala…'],
+  error:['Could not load feedback. Try again.','Hindi makuha ang tugon. Subukan muli.','Dili makuha ang tubag. Sulayi pag-usab.'],
+  uncertain:['Save not confirmed. Refresh before trying again.',
+    'Hindi tiyak kung naipadala. I-refresh muna bago subukan muli.','Dili sigurado kung napadala. I-refresh una sa dili pa mosulay pag-usab.'],
+  conflict:['Feedback changed. Refresh and review it again.',
+    'Nagbago ang tugon. I-refresh at suriin muli.','Nausab ang tubag. I-refresh ug susiha pag-usab.'],
+  stale:['Refresh the visit to see its current record.','I-refresh ang pagbisita para makita ang kasalukuyang tala.','I-refresh ang pagbisita aron makita ang bag-ong rekord.'],
+};
+
+export function feedbackCopy(lang) {
+  const index=Math.max(0,['en','fil','ceb'].indexOf(lang));
+  return Object.fromEntries(Object.entries(copy).map(([key,text])=>[key,text[index]]));
+}
+
+const requests=['follow_up','wrong_date','not_visited'];
+const responses=['confirmed',...requests];
+export function feedbackActions(role) {
+  return role==='farmer'?[...responses,'withdraw']:role==='technician'?['acknowledge']:[];
+}
+
+export function canGiveFeedback(visit) {
+  return !!visit?.active && visit.state==='completed' && !!visit.day && visit.day<=visit.today;
+}
+
+export function feedbackLabel(summary,lang) {
+  if (!responses.includes(summary?.response)) return '';
+  const c=feedbackCopy(lang);
+  return [c.farmer,c[summary.response],requests.includes(summary.response)?(summary.seen?c.seen:c.pending):'']
+    .filter(Boolean).join(' · ');
+}
+
+export function feedbackModel(data,visit,role) {
+  const {day,visitRevision,revision,response,submitted,acknowledged}=data;
+  const requested=requests.includes(response);
+  const active=responses.includes(response);
+  if (!canGiveFeedback(visit) || !['farmer','technician','administrator'].includes(role) ||
+      !Number.isSafeInteger(visitRevision) || visitRevision<1 || !Number.isSafeInteger(revision) || revision<0 ||
+      (revision===0 ? response!==null || submitted!==null :
+        (!active && response!=='withdraw') || !Number.isFinite(Date.parse(submitted))) ||
+      (acknowledged!==null && (!requested || !Number.isFinite(Date.parse(acknowledged)) ||
+        Date.parse(acknowledged)<Date.parse(submitted)))) throw new Error('Invalid visit feedback.');
+  if (day!==visit.day || visitRevision!==visit.revision) return null;
+  const farmer=role==='farmer';
+  return {revision,visitRevision,response,active,requested,submitted,acknowledged,
+    choices:farmer?responses.filter(value=>value!==response):[],
+    withdraw:farmer && active,acknowledge:role==='technician' && requested && !acknowledged};
+}
+
+export function feedbackRequest(model,action) {
+  if (!model || !(model.choices.includes(action) || (action==='withdraw' && model.withdraw) ||
+      (action==='acknowledge' && model.acknowledge))) return null;
+  return {action,visitRevision:model.visitRevision,revision:model.revision};
+}
+
+// No offline replay. A confirmation can send only the revision the user saw.
+export function feedbackController(visit,role,request,render,lock) {
+  let current,model,picked,saving=false,disposed=false;
+  const display=notice=>render({model,picked,notice});
+  async function load(body) {
+    if (disposed || saving) return;
+    current?.abort();
+    current=new AbortController();
+    const {signal}=current;
+    model=null;picked=null;saving=!!body;
+    if (saving) lock(true);
+    display(saving?'saving':'loading');
+    try {
+      const data=await request(signal,body);
+      if (signal.aborted) return;
+      model=feedbackModel(data,visit,role);
+      display(model?null:'stale');
+    } catch (error) {
+      if (signal.aborted) return;
+      display([401,403,404].includes(error.status)?'hidden':error.status===409?'conflict':body?'uncertain':'error');
+    } finally {
+      if (body) {saving=false;if (!disposed) lock(false);}
+    }
+  }
+  return {
+    refresh:()=>load(),
+    choose(value) {
+      if (!model?.choices.includes(value) || disposed) return;
+      picked=picked===value?null:value;display(null);
+    },
+    prepare(action) {
+      const snapshot=model;
+      const selection=picked;
+      if (action!=='send' && picked) return null;
+      const body=feedbackRequest(model,action==='send'?picked:action);
+      if (!body || disposed) return null;
+      return ()=>{if (snapshot===model && selection===picked) return load(body);};
+    },
+    dispose(){disposed=true;current?.abort();},
+  };
+}

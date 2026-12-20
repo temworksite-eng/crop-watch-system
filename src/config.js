@@ -133,6 +133,7 @@ export function readConfig(env = process.env) {
     fieldLensVisits: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1',
     fieldLensVisitTime: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' && env.CROPWATCH_FIELDLENS_VISIT_TIME === '1',
     fieldLensVisitCheckin: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' && env.CROPWATCH_FIELDLENS_VISIT_CHECKIN === '1',
+    fieldLensVisitFeedback: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' && env.CROPWATCH_FIELDLENS_VISIT_FEEDBACK === '1',
     fieldLensVisitGuide: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' && env.CROPWATCH_FIELDLENS_VISIT_GUIDE === '1',
     pushEnabled: env.CROPWATCH_PUSH_ENABLED === '1' && Boolean(env.EXPO_PUSH_ACCESS_TOKEN?.trim()),
     pushAccessToken: env.EXPO_PUSH_ACCESS_TOKEN?.trim(),

@@ -270,7 +270,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     if(parent!=null && offsets[source]!=null)
       scroll.current?.scrollTo({y:Math.max(0,parent+offsets[source]-12),animated:true});
   }
-  const appointment=data.fieldlens?.visits && <FieldVisit checkin={data.fieldlens.visitCheckin} time={data.fieldlens.visitTime} guide={data.fieldlens.visitGuide} onVisit={data.fieldlens.investigations?setVisit:undefined}
+  const appointment=data.fieldlens?.visits && <FieldVisit feedback={data.fieldlens.visitFeedback} checkin={data.fieldlens.visitCheckin} time={data.fieldlens.visitTime} guide={data.fieldlens.visitGuide} onVisit={data.fieldlens.investigations?setVisit:undefined}
     onBriefVisit={links?setSnapshot:undefined} key={'visit:'+profile.id+id} profile={profile} id={id} />;
   const recovery=data.fieldlens?.recovery && !detail.loading && <RecoveryPlan key={'recovery:'+profile.id+id}
     onPlan={next?setPlanSnapshot:undefined} data={review?{...data,fieldlens:{...data.fieldlens,review}}:data}

@@ -5,6 +5,7 @@ import { isCalendarDate, isUuid } from '../validation.js';
 import { visitFilters } from '../../public/assets/fieldlens-visits.js';
 import { visitHours } from '../../public/assets/fieldlens-visit-time.js';
 import { checkinChoices } from '../../public/assets/fieldlens-visit-checkin.js';
+import { addFeedback, registerVisitFeedback } from './fieldlens-visit-feedback.js';
 
 function visitCheckins(service,req,ids,update) {
   return service.rpc('cw_fieldlens_visit_checkins',{
@@ -57,7 +58,7 @@ export async function addVisitTimes(service,req,items) {
   } catch { /* Retain date-only behavior on an unavailable optional source. */ }
 }
 
-export function registerVisits(router, requireSession, limit, notify, guideService, timeService, checkinService) {
+export function registerVisits(router, requireSession, limit, notify, guideService, timeService, checkinService, feedbackService) {
   const route = '/incidents/:id/visit';
   const visit = async (req, op, a) => mutationData(await req.db.rpc('cw_fieldlens_visits',{op,a}));
   const idOf = req => {
@@ -66,11 +67,16 @@ export function registerVisits(router, requireSession, limit, notify, guideServi
   };
   router.get('/fieldlens/visits',requireSession,async(req,res)=>{
     const {filter='all',page='1'}=req.query;
-    if (typeof filter!=='string' || !Object.hasOwn(visitFilters,filter) ||
+    const pending=feedbackService && filter==='feedback';
+    if (typeof filter!=='string' || (!pending && !Object.hasOwn(visitFilters,filter)) ||
         typeof page!=='string' || !/^[1-9]\d{0,6}$/.test(page) || Number(page)>1000000)
       throw new HttpError(422,'Choose a valid visit filter and page.');
-    const schedule=await visit(req,'list',{filter,page:Number(page)});
-    await Promise.all([addVisitTimes(timeService,req,schedule?.items),addVisitCheckins(checkinService,req,schedule?.items)]);
+    const schedule=await visit(req,'list',pending?{filter:'all',page:1}:{filter,page:Number(page)});
+    if (pending) await addFeedback(feedbackService,req,schedule,Number(page));
+    else await Promise.all([
+      addVisitTimes(timeService,req,schedule?.items),addVisitCheckins(checkinService,req,schedule?.items),
+      addFeedback(feedbackService,req,schedule),
+    ]);
     res.set('Cache-Control','private, no-store').json(schedule);
   });
   if (guideService) router.get(route+'/dates',requireSession,async(req,res)=>{
@@ -86,6 +92,7 @@ export function registerVisits(router, requireSession, limit, notify, guideServi
     const {role,revision,today,asOf,days}=result;
     res.json({role,revision,today,asOf,days:days.map(({date,confirmed,proposed})=>({date,confirmed,proposed}))});
   });
+  if (feedbackService) registerVisitFeedback(router,route,requireSession,limit,notify,feedbackService,idOf);
   if (checkinService) {
     const handle=write=>async(req,res)=>{
       res.set('Cache-Control','private, no-store');
