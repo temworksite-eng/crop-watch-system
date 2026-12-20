@@ -1,3 +1,4 @@
+import { dateRequestBody } from './fieldlens-date-request.js';
 import { deadlineModel } from './fieldlens-deadline-guide.js';
 import { resolutionModel, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
 
@@ -84,8 +85,8 @@ export function feedbackRequest(model,action) {
 // No offline replay. A confirmation can send only the revision the user saw.
 export function feedbackController(visit,role,request,render,lock) {
   let current,model,picked,saving=false,disposed=false;
-  let followup,step,due,followupNotice,guide,guideNotice;
-  const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice});
+  let followup,step,due,followupNotice,guide,guideNotice,preferred;
+  const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice,preferred});
   async function load(body,isFollowup=false) {
     if (disposed || saving) return;
     current?.abort();
@@ -94,12 +95,12 @@ export function feedbackController(visit,role,request,render,lock) {
     const previous=model;
     model=null;picked=null;saving=!!body;
     followup=null;step='';due='';followupNotice=null;
-    guide=null;guideNotice=null;
+    guide=null;guideNotice=null;preferred='';
     if (saving) lock(true);
     display(saving?'saving':'loading');
     try {
       if (isFollowup) {
-        const data=await request(signal,body,'resolution');
+        const data=await request(signal,body,body.requestRevision===undefined?'resolution':'resolution/date-request');
         if (signal.aborted) return;
         followup=resolutionModel(data,previous,visit,role);
         if (followup) model=previous;
@@ -135,6 +136,7 @@ export function feedbackController(visit,role,request,render,lock) {
     refresh:()=>load(),
     choose(value) {
       if (!model?.choices.includes(value) || disposed || saving) return;
+      if (preferred) return;
       picked=picked===value?null:value;display(null);
     },
     async compareDates() {
@@ -154,6 +156,20 @@ export function feedbackController(visit,role,request,render,lock) {
         guideNotice=error.status===404?'hidden':'error';
       }
       display(null);
+    },
+    selectPreferred(value) {
+      if (disposed || saving || picked || !followup?.dateRequest?.request ||
+          (value && !followup.dateRequest.choices.includes(value))) return;
+      preferred=value;display(null);
+    },
+    prepareDateRequest(action) {
+      const snapshot=followup,choice=preferred;
+      if (disposed || saving || picked || step || due) return null;
+      const body=dateRequestBody(snapshot,action,choice);
+      if (!body) return null;
+      return ()=>{
+        if (snapshot===followup && preferred===choice && !picked && !step && !due) return load(body,true);
+      };
     },
     selectStep(value) {
       if (disposed || saving || !followup?.plan || !resolutionSteps.includes(value)) return;
@@ -175,7 +191,7 @@ export function feedbackController(visit,role,request,render,lock) {
     prepare(action) {
       const snapshot=model;
       const selection=picked;
-      if (action!=='send' && picked) return null;
+      if (preferred || (action!=='send' && picked)) return null;
       const body=feedbackRequest(model,action==='send'?picked:action);
       if (!body || disposed || saving) return null;
       return ()=>{if (snapshot===model && selection===picked) return load(body);};

@@ -89,6 +89,7 @@ modules['../../public/assets/fieldlens-visit-time.js']=require('../../public/ass
 modules['./VisitTime']=screen('VisitTime');
 modules['../../public/assets/fieldlens-visit-checkin.js']=require('../../public/assets/fieldlens-visit-checkin.js');
 modules['./VisitCheckin']=screen('VisitCheckin');
+modules['../../public/assets/fieldlens-date-request.js']=require('../../public/assets/fieldlens-date-request.js');
 modules['../../public/assets/fieldlens-deadline-guide.js']=require('../../public/assets/fieldlens-deadline-guide.js');
 modules['../../public/assets/fieldlens-visit-feedback.js']=require('../../public/assets/fieldlens-visit-feedback.js');
 modules['../../public/assets/fieldlens-visit-resolution.js']=require('../../public/assets/fieldlens-visit-resolution.js');
@@ -142,6 +143,75 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--visit-date-request'){
+    const {FieldVisit}=screen('FieldVisits');
+    let activate,error,reads=0,confirm=true,writes=[];
+    modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
+    modules['react-native'].Alert={alert:(_,message,options)=>{if(confirm)options[1].onPress();}};
+    const visit={today:'2027-01-02',day:'2027-01-01',state:'completed',revision:3,active:true};
+    const stamp='2027-01-01T01:00:00Z';
+    const feedback={day:visit.day,visitRevision:3,revision:2,submitted:stamp,response:'follow_up',
+      acknowledged:stamp,resolutionEnabled:true};
+    let record={day:visit.day,visitRevision:3,feedbackRevision:2,revision:1,stage:'planned',today:visit.today,
+      due:visit.today,step:"contact",updated:stamp,deadlineGuide:true};
+    modules['./ui'].useResource=()=>({data:{visit},refresh(){}});
+    modules['./api'].api=async(role,path,options)=>{
+      if(path.endsWith('/feedback')){assert.ok(!options.method);return feedback;}
+      if(path.endsWith('/resolution/dates')){
+        assert.ok(!options.method);reads++;
+        if(error)throw Object.assign(new Error(),{status:error});
+        const dates=role==='technician'?Array.from({length:31},(_,i)=>
+          new Date(Date.UTC(2027,0,2+i)).toISOString().slice(0,10)):[record.due];
+        return {...record,role,asOf:'2027-01-02T00:00:00Z',days:dates.map((date,i)=>({
+          date,confirmed:i===0?1:0,proposed:0,followups:1,checks:role==='farmer'?0:1,plans:0,
+        }))};
+      }
+      if(path.endsWith('/date-request')){
+        assert.equal(options.method,'PUT');
+        const body=options.body,previous=record.dateRequest;
+        assert.equal(body.visitRevision,3);assert.equal(body.feedbackRevision,2);
+        assert.equal(body.revision,record.revision);assert.equal(body.requestRevision,previous.revision);
+        writes.push(body.action);
+        if(error)throw Object.assign(new Error(),{status:error});
+        record.dateRequest={state:{request:'pending',withdraw:'withdrawn',keep:'kept',accept:'accepted'}[body.action],
+          date:body.action==='withdraw'?null:body.date||previous.date,revision:previous.revision+1,updated:stamp};
+        if(body.action==='accept'){record.due=previous.date;record.revision++;}
+      } else assert.equal(path,'/incidents/report/visit/resolution');
+      return record;
+    };
+    const show=role=>act(async()=>{
+      instance=Test.create(React.createElement(FieldVisit,{profile:{id:role,role},id:'report',feedback:true}));
+    });
+    const has=copy=>items('text').some(x=>x.props.children===copy);
+    const send='Request a different date',withdraw='Withdraw date request';
+    const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
+    await show('farmer');assert.ok(!button(send));await unmount();
+    record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    await show('farmer');assert.ok(button(send).disabled);
+    assert.ok(!find('select',field).options.some(x=>x.value===visit.today));
+    await select(field,'2027-01-04');assert.ok(button('Withdraw feedback').disabled);
+    confirm=false;await press(send);assert.equal(writes.length,0);
+    confirm=true;await press(send);assert.ok(button(withdraw));assert.ok(!button(accept));
+    await select(field,'2027-01-05');await press('Change requested date');
+    await press(withdraw);assert.ok(has('Date request withdrawn'));
+    await select(field,'2027-01-03');await press(send);await unmount();
+    await show('administrator');assert.ok(has('Requested date · 2027-01-03'));
+    for(const label of [accept,keep,withdraw,send])assert.ok(!button(label));
+    await unmount();await show('technician');
+    await press('Compare follow-up dates');assert.equal(reads,1);
+    await press('Review visit records');assert.ok(button(accept).disabled);await press('Review visit records');
+    await press(keep);assert.ok(has('Technician kept the original deadline · 2027-01-02'));
+    assert.equal(record.due,visit.today);await unmount();
+    await show('farmer');await select(field,'2027-01-06');await press(send);await unmount();
+    await show('technician');error=409;await press(accept);assert.ok(!button(accept));
+    error=null;await press('Refresh feedback');await press(accept);
+    assert.ok(has('New deadline confirmed · 2027-01-06'));assert.equal(record.due,'2027-01-06');
+    assert.equal(record.revision,2);assert.ok(button('Report step completed'));
+    await act(async()=>activate('active'));assert.ok(!button(accept));await unmount();
+    assert.deepEqual(writes,['request','request','withdraw','request','keep','request','accept','accept']);
+    console.log('Android Phase 39 change, withdrawal, comparison, keep, accept, conflict and role boundaries passed.');
+    return;
+  }
   if(process.argv[2]==='--visit-deadline-guide'){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[];

@@ -2938,3 +2938,67 @@ test('Phase 38 compares permitted commitments without exposing other farmers or 
   await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
   for(const actor of [tech,second,admin,farmer])await deny(actor);
 });
+
+test('Phase 39 binds requests to the current plan and atomically reschedules only on technician approval',async t=>{
+  const {q,as,farmer,tech,admin,other,second,today,current,deadline,add}=await deadlineFixture(t);
+  const date=async n=>(await q(`select (${today}+$1::int)::text as day`,[n])).rows[0].day;
+  const [now,tomorrow,later]=await Promise.all([date(0),date(1),date(30)]);
+  const rpc=(actor,action='read',revision=0,day=null,plan=1,id=current,feedback=2,visit=1)=>q(
+    'select cw_fieldlens_date_request($1,$2,$3,$4,$5,$6,$7,$8,$9) result',
+    [actor.id,actor.session,id,action,visit,feedback,plan,revision,day]);
+  const call=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const denied=(...args)=>assert.rejects(call(...args),{code:'42501'});
+  const stale=(...args)=>assert.rejects(call(...args),{code:'CW409'});
+  const planner=day=>as('service_role',null,async()=>(await q(
+    "select cw_fieldlens_visit_deadlines($1,$2,'farmer',$3,1,true,true,true) result",
+    [farmer.id,farmer.session,day])).rows[0].result.items.length);
+  const audit=async()=>(await q("select details from audit_events where action='fieldlens_date_request'")).rows;
+  await denied(tech);await deadline(current);
+  for(const role of ['anon','authenticated']){
+    await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+    await as(role,farmer,()=>assert.rejects(q('select * from cropwatch_private.visit_date_requests'),{code:'42501'}));
+  }
+  for(const actor of [other,second,{...farmer,session:tech.session}])await denied(actor);
+  for(const crop of [' Rice','PALAY ','\u00a0Humay']){
+    const rice=await deadline(await add(crop,'completed',-1));
+    for(const actor of [tech,farmer,admin])await denied(actor,'read',0,null,1,rice);
+    await denied(farmer,'request',0,tomorrow,1,rice);
+  }
+  for(const actor of [tech,admin])await denied(actor,'request',0,tomorrow);
+  for(const actor of [farmer,admin])await denied(actor,'accept',0);
+  for(const d of [now,await date(-1),await date(31)])await stale(farmer,'request',0,d);
+  await stale(farmer,'request',0,tomorrow,1,current,1);
+  await stale(farmer,'request',0,tomorrow,1,current,2,2);
+  await stale(tech,'accept');await stale(farmer,'withdraw');
+  assert.equal((await call(admin)).dateRequest.state,'none');
+  const pending=await call(farmer,'request',0,later);
+  assert.equal(pending.changed,true);assert.equal(pending.dateRequest.date,later);assert.equal(pending.due,now);
+  assert.equal((await call(farmer,'request',0,later)).changed,false);
+  assert.equal((await audit()).length,1);
+  assert.deepEqual((await call(admin)).dateRequest,pending.dateRequest);
+  assert.equal((await call(farmer,'request',1,tomorrow)).dateRequest.revision,2);
+  await stale(tech,'accept',1);
+  assert.equal((await call(farmer,'withdraw',2)).dateRequest.date,null);
+  await stale(tech,'accept',2);await stale(tech,'keep',3);
+  await call(farmer,'request',3,tomorrow);
+  const kept=await call(tech,'keep',4);assert.equal(kept.dateRequest.state,'kept');assert.equal(kept.due,now);
+  await stale(tech,'accept',5);
+  await call(farmer,'request',5,tomorrow);
+  assert.equal(await planner(0),1);assert.equal(await planner(1),0);
+  const accepted=await call(tech,'accept',6);
+  assert.equal(accepted.due,tomorrow);assert.equal(accepted.revision,2);assert.equal(accepted.step,'office');
+  assert.equal(accepted.dateRequest.state,'accepted');assert.equal((await call(tech,'accept',6)).changed,false);
+  assert.equal(await planner(0),0);assert.equal(await planner(1),1);
+  assert.equal((await audit()).length,7);assert.doesNotMatch(JSON.stringify(await audit()),/requested|pending|\d{4}-\d\d-\d\d/);
+  await stale(farmer,'withdraw',6);
+  await call(farmer,'request',7,later,2);
+  await q(`update cropwatch_private.visit_date_requests set requested=${today}-1 where incident_id=$1`,[current]);
+  await stale(tech,'accept',8,null,2);
+  await q('update cropwatch_private.fieldlens_visit_resolution set revision=3 where incident_id=$1',[current]);
+  assert.equal((await call(tech)).dateRequest.state,'none');await stale(tech,'accept',8,null,2);
+  await q("update cropwatch_private.fieldlens_visit_resolution set stage='reported' where incident_id=$1",[current]);
+  await denied(farmer);
+  await q("update cropwatch_private.fieldlens_visit_resolution set stage='planned' where incident_id=$1",[current]);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
+  for(const actor of [tech,farmer,admin,second])await denied(actor);
+});

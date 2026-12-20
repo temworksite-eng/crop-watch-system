@@ -1,5 +1,42 @@
 # FieldLens
 
+## Phase 39 · Follow-up date requests
+
+CropWatch 2.1.49 and Android Build 64 let a farmer ask for a different deadline on a shared visit follow-up. The existing deadline remains in effect until the technician changes it. Asking for a date does not schedule another visit or change the completed visit. English, Filipino and Cebuano are supported online.
+
+### Using a date request
+
+Open a planned follow-up from **Home → After visits**, **Weekly planner** or **Visit schedule → Open follow-ups**. On the completed visit, look under **Visit feedback → Visit follow-up**. The technician must have acknowledged the concern and shared a plan.
+
+| Role | Action |
+|---|---|
+| Farmer | Choose **Preferred date** and confirm **Request a different date**. Pick from today through 30 days ahead in Philippine time, excluding the current deadline and any pending date. Use **Change requested date** to replace a pending request or **Withdraw date request** to cancel just the request. Reset the picker to **Choose a date** before withdrawing or editing feedback. |
+| Assigned technician | Check the requested date against the current deadline. **Compare follow-up dates** shows the other tasks on the requested date and the usual Phase 38 suggestion. Confirm **Accept requested date** to move the deadline and retain the step, or **Keep current deadline** to give the farmer a decision without changing the plan. |
+| Administrator | Read the requested date and decision on the report. Check the official deadline in the weekly planner. The administrator cannot submit or decide a request. |
+
+- Changing or withdrawing a request preserves the original plan. The weekly planner and workload count only the official deadline. Approval uses the same transaction as the existing plan update. The next step and farmer confirmation workflow stay intact.
+- A request whose date has passed cannot be accepted. The farmer may replace or withdraw it. A technician can keep the current deadline or use **Share plan** to make a separate revision. Clear any draft plan edits before deciding on a request.
+- A new plan revision, completion, changed feedback or reassignment retires the previous request from view. Use **Refresh feedback** after someone acts or the Philippine date changes. A stale decision requires a refresh. If a save is uncertain, check the current state before trying again.
+- The other participant receives a generic field-visit alert on a committed change. No additional visit is booked. The comparison and administrator view are read-only.
+
+### Privacy and compatibility
+
+The private table stores a single current request per case, with visit, feedback, plan and request revisions. Row-level security is enabled. Direct client table access is denied. Only the service role among API roles can call the new functions. They verify the active account, session, permission, original assignment and matching completed visit. The Phase 35 view excludes closed cases, inactive participants, blank crops, rice, palay and humay. Requests do not read or modify research allocations.
+
+No additional text, photos, location or contact details are collected. Withdrawing clears the preferred date. Alert content and audit details omit the date. Repeating a committed request does not send a duplicate notification. Older apps can continue to use manual planning. A manual revision supersedes any pending date request.
+
+### Deployment and rollback
+
+Apply `20261220050754_cropwatch_fieldlens_date_request.sql` after Phase 38. Enable `CROPWATCH_FIELDLENS_DATE_REQUEST=1` with Phase 38 and the corresponding role’s Home panel enabled. Eligible planned resolutions include `dateRequest`. The dedicated authenticated `GET` and `PUT` endpoints are `/incidents/:id/visit/resolution/date-request` under `/api` and `/api/mobile`. Writes require a contact number and all four current revisions. If the optional lookup is unavailable, the existing plan remains usable.
+
+To roll back, set only `CROPWATCH_FIELDLENS_DATE_REQUEST=0` and redeploy. Keep the private table and functions. Verify that the dedicated routes return 404, date request controls disappear after refresh and Phase 38 comparisons and manual plan updates remain available. Existing deadlines and decisions are retained.
+
+### Verification
+
+Use designated test accounts and a non-rice report. Request a new date on Android, inspect it on the web, withdraw it, and test a stale decision. Request again and confirm that the week changes only on acceptance. Verify the retained-date response, read-only administrator view, normal completion and farmer confirmation.
+
+Automated cases are in `test/fieldlens-visit-date-request.test.js`, the Phase 39 section of `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-date-request-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-date-request`.
+
 ## Phase 38 · Compare follow-up dates
 
 CropWatch 2.1.48 and Android Build 63 let technicians compare their other scheduled work before sharing or changing a visit follow-up plan. The comparison runs on demand in English, Filipino or Cebuano. It uses the current Philippine date.

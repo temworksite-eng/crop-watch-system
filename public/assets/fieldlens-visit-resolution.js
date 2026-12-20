@@ -1,4 +1,6 @@
 // Philippine calendar days come from the server, even on a phone abroad.
+import { dateRequestModel } from './fieldlens-date-request.js';
+
 export const resolutionSteps=['contact','review','office'];
 const stages=['open','planned','reported','resolved','reopened'];
 const copy={
@@ -68,6 +70,8 @@ export function resolutionModel(data,feedback,visit,role) {
   const plan=tech && ['open','planned','reopened'].includes(stage);
   const dates=plan?Array.from({length:31},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10)):[];
   return {visitRevision,feedbackRevision,revision,stage,step,due,updated,today,dates,plan,
+    dateRequest:data.deadlineGuide===true?dateRequestModel(data,role):null,
+    dateRequestUnavailable:data.dateRequestUnavailable===true,
     deadlineGuide:data.deadlineGuide===true && (plan || stage==='planned'),
     report:tech && stage==='planned',resolve:farmer && stage==='reported',
     reopen:farmer && ['reported','resolved'].includes(stage)};

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
+import { dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
@@ -13,12 +14,12 @@ import { Button, colors, s, Select } from './ui';
 
 type Props={profile:Profile;visit:Visit;path:string;busy:boolean;lock:(value:boolean)=>void};
 type State={model?:ReturnType<typeof feedbackModel>;picked?:string|null;notice?:string|null;
-  guide?:ReturnType<typeof deadlineModel>;guideNotice?:string|null;
+  guide?:ReturnType<typeof deadlineModel>;guideNotice?:string|null;preferred?:string;
   followup?:ReturnType<typeof resolutionModel>;followupNotice?:string|null;step?:string;due?:string};
 
 export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
   const lang=useContext(CopyLanguage),c=feedbackCopy(lang),r=resolutionCopy(lang),t=useCopy(),date=useDates();
-  const [{model:m,picked,notice,followup:plan,followupNotice,step,due,guide,guideNotice},set]=useState<State>({notice:'loading'});
+  const [{model:m,picked,notice,followup:plan,followupNotice,step,due,guide,guideNotice,preferred},set]=useState<State>({notice:'loading'});
   const g=deadlineCopy(lang);
   const ref=useRef<ReturnType<typeof feedbackController>|null>(null);
   const {id,role}=profile;
@@ -31,6 +32,43 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     return ()=>{sub.remove();controller.dispose();ref.current=null;};
   },[id,role,path,visit,lock]);
   if (notice==='hidden') return null;
+  function dateRequest() {
+    const item=plan?.dateRequest,c=dateRequestCopy(lang);
+    if (!item) return plan?.dateRequestUnavailable?<Text style={s.muted}>{c.error}</Text>:null;
+    const draft=!!(picked || step || due);
+    const load=item.accept && guide?.days.find(row=>row.date===item.date);
+    function button(action:'request'|'withdraw'|'accept'|'keep',label:string,disabled=false) {
+      if (!item?.[action]) return null;
+      return <Button label={label} tone={action==='request' || action==='accept'?'primary':'secondary'}
+        disabled={busy || draft || disabled} onPress={()=>{
+          const send=ref.current?.prepareDateRequest(action);
+          if (!send || busy) return;
+          Alert.alert(label,dateRequestPrompt(c,action,plan,preferred,date),[
+            {text:t('Go back'),style:'cancel'},{text:label,onPress:()=>void send()},
+          ]);
+        }}/>;
+    }
+    return <View style={{gap:9,padding:12,backgroundColor:colors.sage,borderRadius:10}}>
+      <Text style={s.subhead}>{c.title}</Text>
+      {item.state!=='none' && <>
+        <Text accessibilityLiveRegion="polite" style={s.label}>
+          {dateRequestLabel(c,plan,date)}
+        </Text>
+        <Text style={s.muted}>{date(item.updated,'time')}</Text>
+      </>}
+      {item.expired && <Text style={s.label}>{c.expired}</Text>}
+      {(item.request || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}
+      {!!load && <Text style={s.text}>{deadlineSummary(g,load)}</Text>}
+      {draft && <Text style={s.muted}>{c.draft}</Text>}
+      {item.request && <Select label={c.date} value={preferred || ''} disabled={busy || draft} translateOptions={false}
+        options={[{value:'',label:r.date},...item.choices.map((value:string)=>({value,label:date(value)}))]}
+        onChange={value=>ref.current?.selectPreferred(value)}/>}
+      {button('request',item.withdraw?c.replace:c.request,!preferred)}
+      {button('withdraw',c.withdraw,!!preferred)}
+      {button('accept',c.accept)}
+      {button('keep',c.keep)}
+    </View>;
+  }
   function comparison() {
     if (!plan?.deadlineGuide || guideNotice==='hidden') return null;
     const best=guide?.best;
@@ -92,14 +130,15 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {!!plan.step && <Text style={s.text}>{(plan.stage==='reopened'?r.previous+' · ':'')+r[plan.step]}</Text>}
           <Text style={s.muted}>{date(plan.updated,'time')}</Text>
           <Text style={s.muted}>{plan.resolve?r.reply:r.help}</Text>
+          {dateRequest()}
           {plan.report && <Button label={r.report} disabled={busy || !!step || !!due} onPress={()=>followup('report')}/>}
-          {!plan.plan && comparison()}
+          {(!plan.plan || plan.dateRequest?.keep) && comparison()}
           {plan.plan && <>
             <Text style={s.label}>{r.choose}</Text>
             {resolutionSteps.map((key:string)=>
               <Button key={key} label={r[key]} selected={step===key} tone={step===key?'primary':'secondary'}
                 disabled={busy} onPress={()=>ref.current?.selectStep(key)}/>)}
-            {comparison()}
+            {!plan.dateRequest?.keep && comparison()}
             <Select label={r.due+(guide?' ('+g.tasks+')':'')} value={due || ''} disabled={busy} translateOptions={false}
               options={[{value:'',label:r.date},...plan.dates.map((value:string,i:number)=>({value,label:deadlineOption(guide,i,date(value))}))]}
               onChange={value=>ref.current?.selectDue(value)}/>
@@ -113,10 +152,10 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         <Text style={s.label}>{m.active?c.change:c.choose}</Text>
         {m.choices.map((key:string)=>
           <Button key={key} label={c[key==='follow_up'?'request':key]} selected={picked===key}
-            tone={picked===key?'primary':'secondary'} disabled={busy} onPress={()=>ref.current?.choose(key)}/>)}
+            tone={picked===key?'primary':'secondary'} disabled={busy || !!preferred} onPress={()=>ref.current?.choose(key)}/>)}
         <Button label={c.send} disabled={busy || !picked} onPress={()=>act('send')}/>
       </>}
-      {m.withdraw && <Button label={c.withdraw} tone="secondary" disabled={busy || !!picked} onPress={()=>act('withdraw')}/>}
+      {m.withdraw && <Button label={c.withdraw} tone="secondary" disabled={busy || !!picked || !!preferred} onPress={()=>act('withdraw')}/>}
       {m.acknowledge && <Button label={c.acknowledge} disabled={busy} onPress={()=>act('acknowledge')}/>}
     </>}
     {notice!=='loading' && notice!=='saving' && notice!=='stale' &&

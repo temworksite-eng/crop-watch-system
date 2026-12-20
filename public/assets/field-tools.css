@@ -262,7 +262,9 @@
 .deadline-guide [role="status"] strong { color:#164532; font-size:1rem; }
 .deadline-guide span + strong { margin-top:.45rem; }
 .visit-day:has(.deadline-guide) { grid-template-columns:minmax(0,1fr); }
-.visit-day [data-deadline] { min-width:0; width:100%; }
+.visit-day [data-deadline], .visit-day [data-preferred] { min-width:0; width:100%; }
+.visit-day .date-request { grid-template-columns:minmax(0,1fr); margin-block:.5rem; }
+.visit-day .date-request .button { white-space:normal; }
 .visit-day b { color: #914417; }
 .visit-pick { display: grid; gap: .6rem; }
 .visit-comparison { gap: .55rem; }

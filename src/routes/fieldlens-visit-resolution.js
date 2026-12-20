@@ -2,6 +2,7 @@ import { dataOf, HttpError } from '../errors.js';
 import { sessionId } from './mobile.js';
 import { requireContact } from '../contact.js';
 import { isCalendarDate } from '../validation.js';
+import { attachDateRequest, registerDateRequests } from './fieldlens-date-request.js';
 import { deadlineData } from '../../public/assets/fieldlens-deadline-guide.js';
 import { resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
 
@@ -48,6 +49,7 @@ export async function addResolution(service,req,schedule,page=null) {
 
 const validRevision=(n,min)=>Number.isInteger(n) && n>=min && n<=2147483647;
 export function registerVisitResolution(router,route,requireSession,limit,notify,service,idOf,guide) {
+  if (guide?.dateRequests) registerDateRequests(router,route,requireSession,limit,notify,service,idOf,guide.roles);
   if (guide) router.get(route+'/resolution/dates',requireSession,async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const role=req.actor.role;
@@ -84,8 +86,10 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
     if (write && data.changed) notify?.();
     const compare=guide?.roles.includes(req.actor.role) &&
       (stage==='planned' || (req.actor.role==='technician' && ['open','reopened'].includes(stage)));
-    res.json({day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today,
-      ...(compare?{deadlineGuide:true}:{})});
+    const plan={day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today,
+      ...(compare?{deadlineGuide:true}:{})};
+    if (compare && guide.dateRequests && stage==='planned') await attachDateRequest(service,req,id,plan);
+    res.json(plan);
   };
   router.get(route+'/resolution',requireSession,handle(false));
   router.put(route+'/resolution',requireSession,requireContact,limit,handle(true));
