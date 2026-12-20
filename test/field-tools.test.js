@@ -2719,3 +2719,75 @@ test('Phase 35 orders scoped follow-ups, preserves feedback and requires farmer 
   await q('update profiles set active=false where id=$1',[other.id]);
   assert.equal((await list(admin,1)).total,0);
 });
+
+test('Phase 36 scopes and orders live post-visit tasks across roles, feedback revisions and pages',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const [owner,other,tech,next,admin]=await Promise.all(
+    ['farmer','farmer','technician','technician','administrator'].map((role,i)=>identity(role,'Visit resolution '+i)));
+  const add=async (farmer=owner,worker=tech,crop='Corn')=>{
+    const id=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Private note','Assigned',$4,$5,'1630400000',$6,'Ampayon')`,
+      [id,farmer.id,crop,randomUUID(),'a'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,worker.id,admin.id]);
+    return id;
+  };
+  const rpc=(user,role,filter='all',page=1)=>q(
+    'select cw_fieldlens_visit_tasks($1,$2,$3,$4,$5) result',[user.id,user.session,role,filter,page]);
+  const list=(user,...args)=>as('service_role',null,async()=>(await rpc(user,...args)).rows[0].result);
+  for(const role of ['authenticated','anon'])
+    await as(role,owner,()=>assert.rejects(rpc(owner,'farmer'),{code:'42501'}));
+  await assert.rejects(list(owner,'administrator'),{code:'42501'});
+  await assert.rejects(list({...owner,session:other.session},'farmer'),{code:'42501'});
+  for(const args of [['bad'],['all',0],[null],['technician',1000001]])
+    await assert.rejects(list(admin,'administrator',...args),{code:'22023'});
+  const insert=async(stage,delta=0,farmer=owner,crop='Corn')=>{
+    const id=await add(farmer,tech,crop);
+    await q(`insert into cropwatch_private.fieldlens_visits
+      (incident_id,technician_id,assignment_time,visit_day,state,revision,updated_at)
+      select incident_id,technician_id,assigned_at,(now() at time zone 'Asia/Manila')::date,'completed',3,now()
+      from assignments where incident_id=$1`,[id]);
+    await q(`insert into cropwatch_private.fieldlens_visit_feedback
+      values($1,3,2,$2,now(),case when $3 then null else now() end)`,
+      [id,['withdraw','confirmed'].includes(stage)?stage:'wrong_date',['pending','withdraw','confirmed'].includes(stage)]);
+    if(['resolved','reopened','planned','reported'].includes(stage))
+      await q(`insert into cropwatch_private.fieldlens_visit_resolution values($1,3,2,4,$2,'office',
+        (now() at time zone 'Asia/Manila')::date+$3::int,now())`,[id,stage,delta]);
+    return id;
+  };
+  for(const stage of ['withdraw','confirmed','resolved'])await insert(stage);
+  for(const crop of ['Rice',' PALAY ','\u00a0huMaY '])await insert('pending',0,owner,crop);
+  assert.equal((await list(admin,'administrator')).counts.all,0);
+  const reported=await insert('reported',-2), late=await insert('planned',-1);
+  await insert('open');await insert('pending');await insert('reopened',-3);
+  await insert('planned',0);await insert('planned',4);
+  const farmer=await list(owner,'farmer');
+  assert.deepEqual(farmer.counts,{all:7,technician:6,farmer:1,overdue:1});
+  assert.equal(farmer.items[0].id,reported);assert.equal(farmer.items[0].crop,'Corn');
+  const staff=await list(tech,'technician');
+  assert.deepEqual(staff.items.map(x=>x.stage),['planned','planned','reopened','pending','open','planned','reported']);
+  assert.equal(staff.items[0].id,late);
+  assert.equal(staff.items[2].due,null);
+  for(const item of staff.items)assert.deepEqual(Object.keys(item).sort(),['day','due','id','ref','stage']);
+  for(const value of [tech.id,owner.id,'wrong_date','office','Private note'])assert.ok(!JSON.stringify(farmer).includes(value));
+  assert.equal((await list(next,'technician')).counts.all,0);
+  assert.equal((await list(other,'farmer')).counts.all,0);
+  for(let i=0;i<12;i++)await insert('pending',0,other);
+  const a=await list(admin,'administrator','technician'),b=await list(tech,'technician','technician',2);
+  assert.equal(a.items.length,15);assert.equal(b.items.length,3);
+  assert.equal(a.counts.all,19);assert.equal(a.counts.technician,18);
+  assert.equal(new Set([...a.items,...b.items].map(x=>x.id)).size,18);
+  assert.deepEqual((await list(admin,'administrator','farmer')).items.map(x=>x.id),[reported]);
+  await q('update cropwatch_private.fieldlens_visit_feedback set revision=revision+1 where incident_id=$1',[reported]);
+  assert.equal((await list(owner,'farmer')).counts.farmer,0);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[next.id,late]);
+  assert.equal((await list(admin,'administrator')).counts.overdue,0);
+  assert.equal((await list(next,'technician')).counts.all,0);
+  await q("update incidents set status='Closed' where id=$1",[reported]);
+  assert.equal((await list(owner,'farmer')).counts.all,5);
+  await q('update profiles set active=false where id=$1',[tech.id]);
+  assert.equal((await list(admin,'administrator')).counts.all,0);
+  await assert.rejects(list(tech,'technician'),{code:'42501'});
+});

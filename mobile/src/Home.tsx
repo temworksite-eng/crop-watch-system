@@ -42,11 +42,11 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
     if (!online) return;
     const [overview, work, reports, inbox] = await Promise.all([
       api<Summary>(profile.id, '/overview', { signal }),
-      api<{ totals: Record<string, number>; fieldlensPriorities?: boolean; fieldlensFarmerActions?: boolean; fieldlensAdminDesk?: boolean; fieldlensWeek?: boolean }>(profile.id, '/work-summary', { signal }),
+      api<{ totals: Record<string, number>; fieldlensPriorities?: boolean; fieldlensFarmerActions?: boolean; fieldlensAdminDesk?: boolean; fieldlensWeek?: boolean; fieldlensVisitTasks?: boolean }>(profile.id, '/work-summary', { signal }),
       api<{ incidents: Incident[] }>(profile.id, '/incidents', { signal }),
       api<{ unread: number }>(profile.id, '/notifications?compact=1', { signal }),
     ]);
-    return { overview, work: work.totals, priorities:work.fieldlensPriorities, farmerActions:work.fieldlensFarmerActions, adminDesk:work.fieldlensAdminDesk, week:work.fieldlensWeek, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
+    return { overview, work: work.totals, priorities:work.fieldlensPriorities, farmerActions:work.fieldlensFarmerActions, adminDesk:work.fieldlensAdminDesk, week:work.fieldlensWeek, visitTasks:work.fieldlensVisitTasks, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
   }, [profile.id, online, refreshVersion]);
   const data = result.data;
   const farmer = profile.role === 'farmer';
@@ -104,7 +104,7 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
     </Card>
     {online && ((technician && data?.priorities) || (farmer && data?.farmerActions) ||
       (profile.role==='administrator' && data?.adminDesk)) &&
-      <Priorities key={profile.role+profile.id+!!data.week} week={data.week} owner={profile.id} role={profile.role}
+      <Priorities key={profile.role+profile.id+!!data.week+!!data.visitTasks} week={data.week} visitTasks={data.visitTasks} owner={profile.id} role={profile.role}
       initial={priorities} open={openPriority} refreshVersion={refreshVersion}/>}
     <WorkspaceGuide profile={profile} />
     {farmer && <Card title="Drafts and uploads">

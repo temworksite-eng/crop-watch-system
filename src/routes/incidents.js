@@ -7,7 +7,7 @@ import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
-import { registerPriorities, registerFarmerActions, registerAdminDesk, registerWeek } from './fieldlens-priorities.js';
+import { registerPriorities, registerFarmerActions, registerAdminDesk, registerWeek, registerVisitTasks } from './fieldlens-priorities.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
 import { briefAllowed } from '../../public/assets/fieldlens-brief.js';
@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -95,6 +95,11 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
   if (farmerActions) registerFarmerActions(router, requireSession, clients.service, {
     visits: fieldLensVisits, plans: fieldLensRecovery,
   });
+  const taskRoles = fieldLensReview && fieldLensVisits && fieldLensVisitFeedback &&
+    fieldLensVisitResolution && fieldLensVisitTasks ? Object.entries({
+      farmer:farmerActions, technician:fieldLensPriorities, administrator:adminDesk,
+    }).filter(([,enabled])=>enabled).map(([role])=>role) : [];
+  if (taskRoles.length) registerVisitTasks(router, requireSession, clients.service, taskRoles);
   const weekRoles = fieldLensReview && fieldLensWeek ? Object.entries({
     farmer:farmerActions && (fieldLensVisits || fieldLensRecovery),
     technician:fieldLensPriorities && (fieldLensVisits || fieldLensRecovery || fieldLensInvestigations),
@@ -146,6 +151,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       return [work, result.count];
     }));
     res.json({ totals: Object.fromEntries(totals),
+      ...(taskRoles.includes(req.actor.role) ? {fieldlensVisitTasks:true} : {}),
       ...(weekRoles.includes(req.actor.role) ? {fieldlensWeek:true} : {}),
       ...(adminDesk && req.actor.role==='administrator' ? {fieldlensAdminDesk:true} : {}),
       ...(farmerActions && req.actor.role==='farmer' ? {fieldlensFarmerActions:true} : {}),

@@ -454,6 +454,57 @@ async function exercise() {
     console.log('Android visit date guide, role scope, selection, explicit save, background reset and flag passed.');
     return;
   }
+  if(process.argv[2]==='--visit-tasks'){
+    const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
+    const {Priorities}=screen('Priorities');
+    modules['react-native'].AppState={addEventListener:()=>({remove(){}})};
+    modules['./ui'].useResource=(load,deps)=>{
+      const [data,write]=React.useState();
+      React.useEffect(()=>{load(new AbortController().signal).then(write);},deps);
+      return {data,refresh(){}};
+    };
+    for(const role of ['farmer','technician','administrator']){
+      let open;
+      const c=shared.priorityCopy('en',role),t=shared.visitTaskCopy('en',role);
+      const base={today:'2026-12-20',asOf:'2026-12-19T23:01:00Z',page:1};
+      const id='00000000-0000-4000-8000-000000000029';
+      modules['./api'].api=async(owner,path)=>{
+        assert.equal(owner,role);
+        if(path.startsWith(shared.priorityPath(role)))return {...base,counts:{action:0,waiting:0},items:[]};
+        assert.ok(path.startsWith('/fieldlens/visit-tasks?filter='));
+        const params=new URLSearchParams(path.split('?')[1]);
+        const filter=params.get('filter'),page=Number(params.get('page'));
+        const counts={all:17,farmer:1,technician:16,overdue:1};
+        const items=Array.from({length:Math.min(15,counts[filter]-(page-1)*15)},(_,i)=>{
+          const stage=filter==='farmer'||(filter==='all' && i===1)?'reported':!i && page===1?'planned':'pending';
+          return {id:id.slice(0,-2)+String(29+i).padStart(2,'0'),ref:'CW-'+page+'-'+i,
+            stage,crop:'Corn',day:'2026-12-17',due:stage==='planned'?'2026-12-19':null};
+        });
+        return {...base,page,role,filter,counts,items};
+      };
+      const props={owner:role,role,visitTasks:true,week:true,refreshVersion:0,open:(...args)=>{open=args;}};
+      await mount(Priorities,props);
+      assert.ok(button(c.week));await press(t.title);
+      assert.ok(button(t.all+' (17)').selected);
+      assert.ok(items('button').some(b=>b.props.label?.includes(c.past)));
+      await press(t.farmer+' (1)');
+      await press(role==='farmer'?t.confirm:t.reported);
+      assert.equal(open[0],id);assert.equal(open[1],'case-visit');assert.equal(open[2].task,'farmer');
+      await press(t.technician+' (16)');
+      await press(c.more);await press(c.next);
+      await press(role==='technician'?t.review:t.pending);
+      assert.equal(open[2].page,2);assert.equal(open[2].task,'technician');
+      await unmount();await mount(Priorities,{...props,initial:open[2]});
+      assert.ok(button(c.previous));assert.ok(button(t.technician+' (16)').selected);
+      await press(c.back);assert.ok(button(c.week));assert.ok(button(c.action+' (0)'));
+      await unmount();
+      await mount(Priorities,{...props,initial:open[2],visitTasks:false});
+      assert.ok(!button(t.title) && button(c.action+' (0)'));
+      await unmount();
+    }
+    console.log('Android post-visit tasks, all roles, deadline, paging, links, Back and disabled flag passed.');
+    return;
+  }
   if(process.argv[2]==='--week'){
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     const {Priorities}=screen('Priorities');

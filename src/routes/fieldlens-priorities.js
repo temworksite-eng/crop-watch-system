@@ -38,6 +38,28 @@ function listHandler(service, rpc, sources, brief) {
     res.json({...result, brief, partial:!Object.values(sources).every(Boolean)});
   };
 }
+// After visits is on demand. An unavailable task source cannot block Home or the planner.
+export function registerVisitTasks(router,requireSession,service,roles) {
+  router.get('/fieldlens/visit-tasks',requireSession,roleRequired(...roles),async(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const {filter='all',page='1'}=req.query;
+    if (!['all','farmer','technician'].includes(filter) || typeof page!=='string' ||
+        !/^[1-9]\d{0,6}$/.test(page) || Number(page)>1000000 ||
+        Object.keys(req.query).some(key=>!['filter','page'].includes(key)))
+      throw new HttpError(422,'Choose a valid list and page.');
+    const result=await service.rpc('cw_fieldlens_visit_tasks',{
+      p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
+      p_role:req.actor.role,p_filter:filter,p_page:Number(page),
+    });
+    if(result.error?.code==='42501')throw new HttpError(403,'Check your access to this case.');
+    const data=dataOf(result);
+    if(data?.role!==req.actor.role || data.filter!==filter || data.page!==Number(page) ||
+        !data.counts || !Array.isArray(data.items) || data.items.length>15)
+      throw new HttpError(503,'Refresh the list.');
+    res.json(data);
+  });
+}
+
 export function registerWeek(router, requireSession, service, roles, sources, withTimes=false, withCheckins=false) {
   router.get('/fieldlens/week', requireSession, roleRequired(...roles), async (req,res)=>{
     res.set('Cache-Control','private, no-store');

@@ -1,5 +1,32 @@
 # FieldLens
 
+## Phase 36 · Post-visit tasks on Home
+
+In CropWatch 2.1.46 and Android Build 61, open **After visits** in your Home panel to see which completed visits still need attention. The list works online in English, Filipino and Cebuano. Select the task to open the visit or **Open report** to read the case. Opening either link leaves the record unchanged.
+
+| Home panel | What to check |
+|---|---|
+| Farmer action center | **Your turn** shows steps the technician has reported completing. Open the visit and decide whether your concern is resolved. Choose **I still need help** if it needs more work. **With technician** shows progress on your other open concerns. |
+| Today’s priorities | **Your turn** includes requests awaiting acknowledgment, plans to share, reopened concerns and steps to carry out. **With farmer** shows steps awaiting farmer confirmation. |
+| Admin follow-up desk | **With technician** and **With farmer** show who acts next. The administrator can review progress and overdue counts. Only the original participants can change the follow-up. |
+
+### Reading the list
+
+- **All open** combines Phase 34 requests awaiting review with Phase 35 follow-ups. The counts cover all eligible reports before pagination. A report appears once. Confirmed visits without a concern, withdrawals and resolved concerns are omitted. Reopening a concern puts it back with the technician.
+- Farmer confirmations come first on the farmer’s list. Staff see overdue plans first, then plans due today, reopened requests, pending reviews, requests needing plans, future plans and steps awaiting confirmation. Earlier deadlines come first within a group, then earlier updates. **Overdue plans** counts only unfinished steps with deadlines before today in the Philippines. The date under a report reference is the completed visit date.
+- The first three cards are visible. **Show all on this page** expands up to 15 reports. Use **Next** or **Previous** to change pages. Returning from a report refreshes the saved filter and page. Use **Back to list** for the original Home list and **Weekly planner**. The original totals and planner dates are unchanged.
+- Refresh after another person acts. The panel checks again on return to the foreground and at Philippine midnight. A failed read offers refresh and a way back to the usual list. Nothing is queued offline.
+
+### Access, release and rollback
+
+The read-only query uses existing feedback and resolution records. It checks the active session, role, report access, current original assignment, participants and visit revisions. Closed or reassigned reports, inactive participants, rice, palay, humay and blank crops stay out of cards and counts. The task response omits names, contact details, notes, feedback choices, selected steps, locations and photos. Only the farmer sees crop names in this list. No task table, automated messages or study changes are introduced.
+
+Apply `20261220040248_cropwatch_fieldlens_visit_tasks.sql` after Phase 35. Enable `CROPWATCH_FIELDLENS_VISIT_TASKS=1` with review, visits, visit feedback, visit resolution and the appropriate Home panel enabled. The farmer panel also requires next steps. The weekly planner is optional. The work summary advertises `fieldlensVisitTasks` only to eligible roles. The authenticated route is `GET /fieldlens/visit-tasks?filter=all&page=1` under both `/api` and `/api/mobile`. Filters are `all`, `technician` and `farmer`. It loads only when opened.
+
+Verify with designated test accounts on an active non-rice case. Send a request, acknowledge it, share a plan, report completion, confirm and reopen. Check Home after each action across both apps. Verify the administrator view and that a withdrawal removes the task. Automated checks include `test/fieldlens-visit-tasks.test.js`, the Phase 36 scenario in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-tasks-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-tasks`.
+
+For rollback set only `CROPWATCH_FIELDLENS_VISIT_TASKS=0` and redeploy. Keep the functions and all visit records. Verify the task routes return 404, Home no longer offers **After visits** on refresh and normal lists, weekly planning and visit feedback still work.
+
 ## Phase 35 · Visit follow-up and farmer confirmation
 
 CropWatch 2.1.45 and Android Build 60 help farmers and technicians follow a concern after acknowledgment. A technician shares the next step and a deadline. After the technician reports doing the work, the farmer decides whether the concern is resolved. Administrators can monitor progress. The workflow works online in English, Filipino and Cebuano.

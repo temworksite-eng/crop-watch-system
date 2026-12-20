@@ -1,13 +1,14 @@
-import { weekModel, weekPath, priorityPath, priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
+import { visitTaskCopy, visitTaskModel, visitTasksPath, taskFilters, weekModel, weekPath, priorityPath, priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
 import { getLanguage } from './i18n.js';
 import { api, dateText, escapeHtml as safe, icon } from './ui.js';
 
-export function mountPriorities(panel,role,week=false){
+export function mountPriorities(panel,role,week=false,visitTasks=false){
   if(!panel || panel.dataset.mounted)return;
   panel.dataset.mounted='true';
   const prior=history.state?.priorities;
   // A disabled planner must not restore its page number inside a different list.
-  const saved=prior?.role===role && (week || prior.day==null)?prior:null;
+  const saved=prior?.role===role && (week || prior.day==null) && (visitTasks || !prior.task)?prior:null;
+  let task=visitTasks && taskFilters.includes(saved?.task)?saved.task:null;
   let day=week && Number.isInteger(saved?.day) && saved.day>=-1 && saved.day<=6?saved.day:null;
   let filter=saved?.filter==='waiting'?'waiting':'action';
   let page=Number.isSafeInteger(saved?.page) && saved.page>0?saved.page:1;
@@ -15,16 +16,20 @@ export function mountPriorities(panel,role,week=false){
   const format=(v,style)=>dateText(v,style==='both'?'time':'date');
   const button=(key,text,selected)=>`<button type="button" class="button outline" data-key="${key}"
     ${selected==null?'':`aria-pressed="${selected}"`}>${safe(text)}</button>`;
-  const view=(data,c)=>day===null?priorityModel(data,filter,page,c,format,role):weekModel(data,day,page,c,format,role);
+  const view=(data,c)=>task?visitTaskModel(data,task,page,c,format,role):
+    day===null?priorityModel(data,filter,page,c,format,role):weekModel(data,day,page,c,format,role);
   function draw(focus){
-    const c=priorityCopy(getLanguage(),role);
+    const c=priorityCopy(getLanguage(),role),t=visitTaskCopy(getLanguage(),role);
     const model=snapshot && view(snapshot,c);
     panel.hidden=!model && !status;
     if(panel.hidden){panel.replaceChildren();return;}
     let body='';
     if(model){
       const {rows,pages,counts,partial,brief,updated}=model;
-      body=model.cells?`<p class="muted">${safe(c.weekHint)}</p>
+      body=task?`<div class="daily-controls">
+        ${taskFilters.map(key=>button(key,t[key]+' ('+counts[key]+')',key===task)).join('')}
+        </div><div class="daily-controls">${task==='farmer'?'':`<strong>${safe(t.overdue)} (${counts.overdue})</strong>`}
+        <small role="status">${safe(updated)}</small></div>`:model.cells?`<p class="muted">${safe(c.weekHint)}</p>
         <div class="week-days">${model.cells.map(cell=>button('day'+cell.offset,cell.label,day===cell.offset)).join('')}</div>
         <div class="daily-controls"><strong role="status">${safe(model.heading)}</strong><small>${safe(updated)}</small></div>`:
         `<div class="daily-controls">
@@ -36,18 +41,20 @@ export function mountPriorities(panel,role,week=false){
           const base='/incidents/'+encodeURIComponent(row.id);
           return `<li class="${row.reasons[0].urgent?'priority-high':''}">
             <div><strong>${safe(row.ref)}</strong>
+            ${row.visitDate?`<span class="muted">${safe(row.visitDate)}</span>`:''}
             <a href="${base}${brief?'#case-brief':''}" class="text-link">${safe(brief?c.brief:c.open)}</a></div>
             <div>${row.reasons.map(r=>`<a href="${base}#${r.source}" class="daily-reason">${safe(r.title)} ${icon('arrow')}</a>`).join('')}</div></li>`;
-        }).join('')}</ol>`:`<p role="status">${safe(model.cells?c.weekEmpty:c.empty)}</p>`}
+        }).join('')}</ol>`:`<p role="status">${safe(task?t.empty:model.cells?c.weekEmpty:c.empty)}</p>`}
         <div class="daily-controls">
           ${rows.length>3?button('expand',expanded?c.less:c.more,expanded):''}
           ${page>1?button('previous',c.previous):''}
           ${pages>1?`<span>${page} / ${pages}</span>`:''}
           ${page<pages?button('next',c.next):''}
         </div>`;
-    }else body=`<p role="status">${safe(day!==null && status==='error'?c.weekError:c[status])}</p>`;
-    panel.innerHTML=`<div class="daily-controls"><h2 tabindex="-1">${safe(day===null?c.title:c.week)}</h2>
-      ${week?button('week',day===null?c.week:c.back):''}
+    }else body=`<p role="status">${safe(status==='error' && task?t.error:day!==null && status==='error'?c.weekError:c[status])}</p>`;
+    panel.innerHTML=`<div class="daily-controls"><h2 tabindex="-1">${safe(task?t.title:day===null?c.title:c.week)}</h2>
+      ${visitTasks && day===null?button('tasks',task?c.back:t.title):''}
+      ${week && !task?button('week',day===null?c.week:c.back):''}
       ${status==='loading'?'':button('refresh',c.refresh)}</div>${body}`;
     if(focus)(panel.querySelector('[data-key="'+focus+'"]')||panel.querySelector('h2')).focus();
   }
@@ -66,7 +73,7 @@ export function mountPriorities(panel,role,week=false){
     const {signal}=controller;
     status='loading';draw();
     try{
-      const path=day===null?priorityPath(role)+'?filter='+filter:weekPath+'?day='+day;
+      const path=task?visitTasksPath+'?filter='+task:day===null?priorityPath(role)+'?filter='+filter:weekPath+'?day='+day;
       const data=await api('/api'+path+'&page='+page,{signal});
       if(signal.aborted || !panel.isConnected)return;
       snapshot=data;
@@ -79,6 +86,9 @@ export function mountPriorities(panel,role,week=false){
       draw(focus);
     }catch(error){
       if(signal.aborted)return;
+      if(task && [403,404].includes(error.status)){
+        visitTasks=false;task=null;page=1;expanded=false;return refresh();
+      }
       if(day!==null && [403,404].includes(error.status)){
         week=false;day=null;page=1;expanded=false;return refresh();
       }
@@ -88,12 +98,14 @@ export function mountPriorities(panel,role,week=false){
   }
   panel.addEventListener('click',event=>{
     if(event.target.closest('a')){
-      history.replaceState({...history.state,priorities:{role,page,filter,expanded,day}},'');
+      history.replaceState({...history.state,priorities:{role,page,filter,expanded,day,task}},'');
       return;
     }
     const key=event.target.closest('button')?.dataset.key;
     if(!key)return;
     if(key==='expand'){expanded=!expanded;draw(key);return;}
+    if(visitTasks && key==='tasks'){task=task?null:'all';page=1;}
+    if(task && taskFilters.includes(key)){task=key;page=1;}
     if(week && key==='week'){day=day===null?0:null;page=1;}
     if(week && /^day(-1|[0-6])$/.test(key)){day=Number(key.slice(3));page=1;}
     if(key==='action'||key==='waiting'){filter=key;page=1;}
