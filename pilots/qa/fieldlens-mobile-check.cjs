@@ -134,6 +134,71 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--visit-guide'){
+    const {FieldVisit}=screen('FieldVisits');
+    let appState;
+    modules['react-native'].AppState={addEventListener:(_,fn)=>{appState=fn;return {remove(){}};}};
+    modules['./api'].ApiError=class extends Error {};
+    modules['./ui'].useResource=(load,deps)=>{
+      const [data,write]=React.useState();
+      React.useEffect(()=>{load(new AbortController().signal).then(write);},deps);
+      return {data,loading:!data,refresh(){}};
+    };
+    const today='2026-12-30',asOf='2026-12-29T16:10:00Z';
+    const days=Array.from({length:31},(_,i)=>({date:new Date(Date.UTC(2026,11,30+i)).toISOString().slice(0,10),
+      confirmed:i===0?2:0,proposed:i===1?1:0}));
+    for(const role of ['technician','farmer','administrator']){
+      const farmer=role==='farmer',admin=role==='administrator';
+      const visit={today,active:true,revision:3,state:farmer?'proposed':'requested',day:today,preferred:farmer?null:days[30].date};
+      let reads=0,write,withdrawn=false;
+      modules['./api'].api=async(owner,path,options)=>{
+        assert.equal(owner,role);
+        if(path.endsWith('/dates')){
+          assert.equal(path,'/incidents/case/visit/dates');
+          assert.ok(!options.method);reads++;
+          if(withdrawn)throw Object.assign(new modules['./api'].ApiError(),{status:404});
+          return {days,role,revision:3,asOf,today};
+        }
+        assert.equal(path,'/incidents/case/visit');
+        if(options.method==='PUT') write=options.body;
+        return {visit:write?{...visit,revision:4,state:farmer?'requested':'proposed'}:visit};
+      };
+      const show=guide=>act(async()=>{
+        instance=Test.create(React.createElement(FieldVisit,{profile:{id:role,role},id:'case',guide}));
+      });
+      await show(false);
+      assert.ok(!button('Compare visit dates'));await unmount();
+      await show(true);
+      assert.equal(reads,0);
+      await press('Compare visit dates');assert.equal(reads,1);
+      const option='2027-01-01 · Confirmed 0 · Proposed 0';
+      if(admin){
+        assert.equal(items('select').length,0);assert.ok(!button(option));
+        assert.ok(items('text').some(x=>x.props.children===option));
+      }else{
+        const field=farmer?'Preferred date (optional)':'Visit date';
+        assert.equal(find('select',field).value,visit.preferred||'');
+        if(!farmer)assert.ok(button('2027-01-29 · Confirmed 0 · Proposed 0'));
+        await press(option);assert.equal(find('select',field).value,days[2].date);
+        if(farmer)assert.ok(button('Confirm visit').disabled);
+      }
+      await press('Show all alternative dates');
+      assert.equal(!!button('2027-01-29 · Confirmed 0 · Proposed 0'),!admin);
+      assert.equal(write,undefined);
+      await act(()=>appState('background'));
+      assert.ok(button('Compare visit dates'));
+      withdrawn=true;
+      await press('Compare visit dates');
+      assert.ok(!button('Compare visit dates'));
+      if(!admin){
+        await press(farmer?'Request another date':'Propose date');
+        assert.deepEqual(write,{day:days[2].date,revision:3,action:farmer?'reschedule':'propose'});
+      }
+      await unmount();
+    }
+    console.log('Android visit date guide, role scope, selection, explicit save, background reset and flag passed.');
+    return;
+  }
   if(process.argv[2]==='--week'){
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     const {Priorities}=screen('Priorities');

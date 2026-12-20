@@ -2276,3 +2276,60 @@ test('Phase 30 planner scopes every day, groups by case, excludes rice and follo
   await assert.rejects(read(tech),{code:'42501'});
   assert.deepEqual(counts(await read(admin)),Array(8).fill(0));
 });
+
+test('Phase 31 compares only the right schedule and rejects stale or protected targets',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const [owner,other,tech,second,admin]=await Promise.all(
+    ['farmer','farmer','technician','technician','administrator'].map((role,i)=>identity(role,'Visit guide '+i)));
+  const add=async (farmer=owner,worker=tech,state='confirmed',offset=0,crop='Corn')=>{
+    const id=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Private note','Assigned',$4,$5,'1630400000',$6,'Ampayon')`,
+      [id,farmer.id,crop,randomUUID(),'a'.repeat(64),area]);
+    await q("insert into assignments(incident_id,technician_id,assigned_by,assigned_at) values ($1,$2,$3,now()-interval '3 days')",[id,worker.id,admin.id]);
+    if(state) await q(`insert into cropwatch_private.fieldlens_visits(incident_id,technician_id,assignment_time,visit_day,state,revision)
+      select incident_id,technician_id,assigned_at,(now() at time zone 'Asia/Manila')::date+$2::int,$3,2 from assignments where incident_id=$1`,[id,offset,state]);
+    return id;
+  };
+  const target=await add();
+  const rpc=(actor,id=target)=>q('select cw_fieldlens_visit_guide($1,$2,$3) result',[actor.id,actor.session,id]);
+  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const denied=(...args)=>assert.rejects(read(...args),{code:'42501'});
+  for(const role of ['anon','authenticated'])await as(role,owner,()=>assert.rejects(rpc(owner),{code:'42501'}));
+  await denied(other);await denied(second);await denied({...owner,session:other.session});
+  const fresh=await add(owner,tech,null);
+  assert.equal((await read(tech,fresh)).revision,0);
+  await denied(owner,fresh);await denied(admin,fresh);
+  await add(other,tech,'proposed');
+  await add(owner,second,'confirmed');
+  await add(owner,tech,'confirmed',30);
+  await add(owner,tech,'confirmed',31);
+  await add(owner,tech,'confirmed',-1);
+  for(const state of ['completed','cancelled','requested'])await add(owner,tech,state);
+  for(const crop of ['Rice',' PALAY ','hUmAy','\u00a0Rice\u00a0']){
+    const id=await add(owner,tech,'confirmed',0,crop);
+    for(const actor of [owner,tech,admin])await denied(actor,id);
+  }
+  const moved=await add();
+  await q('update assignments set assigned_at=now() where incident_id=$1',[moved]);
+  await denied(owner,moved);await denied(admin,moved);
+  const closed=await add();
+  await q("update incidents set status='Closed' where id=$1",[closed]);
+  await denied(tech,closed);
+  for(const actor of [owner,tech,admin]){
+    const data=await read(actor);
+    assert.equal(data.days.length,31);
+    assert.equal(data.revision,2);
+    assert.deepEqual(data.days[0],{date:data.today,confirmed:actor===owner?1:0,proposed:actor===owner?0:1});
+    assert.equal(data.days[30].confirmed,1);
+    assert.equal(data.days.reduce((sum,d)=>sum+d.confirmed+d.proposed,0),2);
+    assert.deepEqual(Object.keys(data).sort(),['asOf','days','revision','role','today']);
+    for(const privateValue of [target,owner.id,other.id,tech.id,'Private note'])assert.ok(!JSON.stringify(data).includes(privateValue));
+  }
+  await q('update profiles set active=false where id=$1',[second.id]);
+  assert.equal((await read(owner)).days[0].confirmed,0);
+  await q('update profiles set active=false where id=$1',[owner.id]);
+  for(const actor of [owner,tech,admin])await denied(actor);
+});

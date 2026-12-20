@@ -1,5 +1,31 @@
 # FieldLens
 
+## Phase 31 · Visit date assistant
+
+CropWatch 2.1.41 and Android Build 56 add **Compare visit dates** to **FieldLens · Field visit**. Open a visit from **Home → Weekly planner**, the visit schedule or a report. The comparison loads only when opened. It works online in English, Filipino and Cebuano.
+
+| Role | Whose other visits count | What you can do |
+|---|---|---|
+| Farmer | Your visits on other eligible reports, including visits with different technicians | Compare a proposed or confirmed visit with alternatives. Select a preferred day and choose **Request another date**. Select **No preference** to restore confirmation of a valid proposal. |
+| Technician | Your current assignments | Check the farmer’s preference and other dates. Select a day, review the form and choose **Propose date**. A new proposal still requires farmer confirmation. |
+| Administrator | Other eligible visits for the technician assigned to the report | Review the comparison on a proposed, confirmed or change-requested visit. This view is read-only. |
+
+### Read the comparison
+
+- Counts show other **confirmed** and **proposed** visits separately. A proposed or confirmed date within the window shows its existing workload. A farmer’s valid preference is shown separately even when it falls outside the first week.
+- The assistant ranks up to three alternatives from today through the following six Philippine calendar days. It puts the fewest total visits first, then the fewest confirmed visits, then the earliest date. It skips the current appointment and avoids duplicating the preferred day. **Show all alternative dates** lists every eligible date from today through 30 days ahead.
+- Counts cover active non-rice reports only. A zero count does not guarantee availability. Check timing and travel separately. Several visits on one day may be appropriate. The ranking uses these counts and dates only.
+- Choosing a suggestion fills the existing field. Only the normal Phase 7 actions save a change or notify another person. The form retains its existing permissions, date rules, revision checks and confirmation workflow.
+- **Refresh comparison** requests new counts. If the visit changed or the Philippine day rolled over, use **Refresh visit**. Leaving the app closes the comparison. If the comparison cannot load, the original visit controls remain usable.
+
+### Privacy and deployment
+
+The new authenticated read route is `GET /incidents/:id/visit/dates` under both `/api` and `/api/mobile`. It accepts no query overrides. The server supplies the account and session. The database verifies access to the target and each counted report. Closed cases, inactive participants, superseded assignments, cancelled or completed visits and dates under change request do not contribute to the counts. Rice, palay, humay and blank crop labels are excluded from both the target and the totals. The functions do not read study membership or treatment arms.
+
+The private, uncached response contains date counts, role, visit revision, Philippine date and snapshot time. It includes no other report IDs, names, locations or messages. Nothing is saved offline. Apply `20261220020709_cropwatch_fieldlens_visit_guide.sql` before setting `CROPWATCH_FIELDLENS_VISIT_GUIDE=1`. Keep review and visits enabled. The weekly planner is an entry point and can be switched independently.
+
+To roll back, set only `CROPWATCH_FIELDLENS_VISIT_GUIDE=0` and redeploy. Keep both service-only read functions in place. Verify that both comparison routes return 404 and ordinary visits still work. Run `node --test test/fieldlens-visit-guide.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-visit-guide-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-guide` with the project QA dependencies. Include the existing visit and planner scenarios.
+
 ## Phase 30 · Weekly planner
 
 CropWatch 2.1.40 and Android Build 55 add **Weekly planner** to each role’s existing Home panel. The planner works online in English, Filipino and Cebuano. It opens on demand. The original lists remain the starting view.

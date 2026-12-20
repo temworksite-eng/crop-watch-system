@@ -1,5 +1,6 @@
 import { api, confirmAction, dateMarkup, dateText, escapeHtml as safe, loading } from './ui.js';
-import { tr } from './i18n.js';
+import { getLanguage, tr } from './i18n.js';
+import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } from './fieldlens-visits.js';
 import { completionHelp, scheduleHelp, scheduleTitle, visitActions, visitConflict, visitControls, visitDates,
   visitEmpty, visitError, visitFilters, visitHelp, visitStates, visitTitle } from './fieldlens-visits.js';
 
@@ -7,11 +8,94 @@ const label = key => safe(tr(key));
 const button = (action, style='outline') =>
   `<button type="button" class="button ${style}" data-visit-action="${action}">${label(visitActions[action])}</button>`;
 
-export function mountVisit(root, id, role, onVisit, onBriefVisit) {
+function mountDateGuide(box,path,visit,role,select,sync,life) {
+  let model, notice, request, expiry, all=false, open=false;
+  const listen={signal:life};
+  const control=(action,text,pressed)=>`<button type="button" class="button outline" data-guide="${action}"
+    ${pressed===undefined?'':'aria-pressed="'+pressed+'"'}>${safe(text)}</button>`;
+  function draw(focus) {
+    if (!box.isConnected) return;
+    const c=visitGuideCopy(getLanguage());
+    let body='';
+    if (open && model) {
+      const label=row=>visitLoadLabel(row,c,dateText);
+      const selected=model.alternatives.find(row=>row.date===select?.value);
+      const option=row=>{
+        const content=`<span>${safe(dateText(row.date))}</span><small>${safe(c.confirmed+' '+row.confirmed+' · '+c.proposed+' '+row.proposed)}</small>`;
+        return select?`<button type="button" class="button outline visit-option" data-guide="${row.date}" aria-pressed="${row===selected}">${content}</button>`
+          :`<div class="visit-option">${content}</div>`;
+      };
+      body=`<div class="visit-day visit-comparison">
+        <strong>${safe(role==='administrator'?c.team:c.mine)}</strong>
+        <small>${safe(c.scope)}</small>
+        ${model.current?`<p>${safe(c.current+' · '+label(model.current))}</p>`:''}
+        ${select?`<p>${safe(c.hint)}</p>`:''}
+        <div class="visit-selection" role="status">${selected?safe(c.chosen+' · '+label(selected)):''}</div>
+        ${!all && model.preferred?`<b>${safe(c.preferred)}</b>${option(model.preferred)}`:''}
+        <b>${safe(all?c.all:c.ideas)}</b>
+        ${(all?model.alternatives:model.suggestions).map(option).join('')}
+        <div class="button-row">${control('more',all?c.less:c.more)}${control('refresh',c.retry)}</div>
+        <small>${safe(dateText(model.asOf,'time'))}</small>
+      </div>`;
+    } else if (open) {
+      body=`<p role="status">${notice?safe(c[notice]):label('Loading visits…')}</p>`+
+        (notice==='error'?control('refresh',c.retry):'');
+    }
+    box.innerHTML=control('toggle',open?c.close:c.open,open)+body;
+    sync();
+    if (focus) (box.querySelector('[data-guide="'+focus+'"]')||box.firstElementChild).focus();
+  }
+  function reset() {
+    request?.abort();clearTimeout(expiry);model=null;notice=null;all=false;
+  }
+  function close() {reset();open=false;draw();}
+  async function load() {
+    reset();
+    request=new AbortController();
+    const {signal}=request;
+    draw('toggle');
+    try {
+      const data=await api(path+'/dates',{signal});
+      if (signal.aborted || !box.isConnected) return;
+      model=compareVisitDates(data,visit,role);
+      if (model) expiry=setTimeout(()=>{reset();notice='stale';draw();},model.expiresIn);
+      else notice='stale';
+    } catch (error) {
+      if (signal.aborted) return;
+      if ([401,403,404].includes(error.status)) {box.remove();return;}
+      notice='error';
+    }
+    draw();
+  }
+  box.onclick=event=>{
+    const button=event.target.closest('button');
+    if (!button || button.disabled) return;
+    const key=button.dataset.guide;
+    if (key==='toggle') {open=!open;if (!open) {reset();draw('toggle');return;}}
+    if (key==='toggle' || key==='refresh') return void load();
+    if (key==='more') {all=!all;draw(key);return;}
+    if (select && model?.alternatives.some(row=>row.date===key)) {
+      all=false;
+      select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));
+      select.focus();
+    }
+  };
+  select?.addEventListener('change',()=>{if (open) draw();},listen);
+  window.addEventListener('cropwatch:language',()=>draw(),listen);
+  window.addEventListener('offline',close,listen);
+  window.addEventListener('pagehide',close,listen);
+  document.addEventListener('visibilitychange',()=>{if (document.hidden) close();},listen);
+  life.addEventListener('abort',reset,{once:true});
+  draw();
+}
+
+export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false) {
+  let life;
   const path='/api/incidents/'+encodeURIComponent(id)+'/visit';
   const title=`<h2>${label(visitTitle)}</h2>`;
   const refresh=`<button type="button" class="button quiet" data-refresh-visit>${label('Refresh visit')}</button>`;
   async function load() {
+    life?.abort();
     onBriefVisit?.(undefined);
     root.innerHTML=loading(tr('Loading visit…'),'line');
     try {
@@ -25,6 +109,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit) {
     }
   }
   function draw(visit,saved=false) {
+    life?.abort();
     onVisit?.(visit);
     onBriefVisit?.(visit);
     root.hidden=!visit;
@@ -44,6 +129,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit) {
         ${can.overdue?`<b>${label('Past due')}</b>`:''}
         ${preferred?`<span>${label('Farmer’s preferred date')} · ${dateMarkup(preferred)}</span>`:''}</div>` : ''}
       ${!visit.active || state==='completed' ? '' : `<p class="hint">${label(visitHelp)}</p>`}
+      ${guide && canCompareDates(visit,role)?'<div class="visit-pick" data-visit-guide></div>':''}
       ${can.confirm?button('confirm','primary'):''}
       ${can.complete?`<p class="hint">${label(completionHelp)}</p>${button('complete','primary')}`:''}
       ${can.propose?`<div class="visit-pick">${picker(true)}${button('propose',can.complete?'outline':'primary')}</div>`:''}
@@ -64,6 +150,11 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit) {
       }
     }
     if (select) select.onchange=()=>{status.hidden=true;sync();};
+    const box=root.querySelector('[data-visit-guide]');
+    if (box) {
+      life=new AbortController();
+      mountDateGuide(box,path,visit,role,select,sync,life.signal);
+    }
     sync();
     for (const control of root.querySelectorAll('[data-visit-action]')) control.onclick=async()=>{
       if (busy || control.disabled) return;
@@ -77,6 +168,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit) {
         if (root.isConnected) draw(result.visit,true);
       } catch (error) {
         conflict=error.status===409;
+        if (error.status!==422) {life?.abort();box?.remove();}
         if (error.status!==422 && root.isConnected) onBriefVisit?.('error');
         status.hidden=false; status.className='notice error';
         status.textContent=tr(conflict?visitConflict:error.message);

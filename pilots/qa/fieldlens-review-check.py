@@ -9,7 +9,10 @@ from urllib.request import urlopen
 from playwright.sync_api import expect, sync_playwright
 
 QA = runpy.run_path(str(Path(__file__).with_name('role-web-check.py')))
-HOST, APP, CASE, PHOTO, STAMP = (QA[key] for key in ('HOST','APP','CASE','PHOTO','STAMP'))
+APP, CASE, PHOTO, STAMP = (QA[key] for key in ('APP','CASE','PHOTO','STAMP'))
+# Keep this longer workflow independent of the role and study test servers.
+HOST = 'http://127.0.0.1:3122'
+QA['handle'].__globals__['HOST'] = HOST
 ACTORS, STATE = QA['ACTORS'], QA['STATE']
 MEDIA = '00000000-0000-4000-8000-000000000035'
 ACTION = '00000000-0000-4000-8000-000000000036'
@@ -675,14 +678,19 @@ def exercise(browser):
 
 
 if __name__ == '__main__':
-    with subprocess.Popen(['node','src/server.js'],cwd=APP,env={**os.environ,'PORT':'3092'},stdout=subprocess.DEVNULL) as server:
+    env = {k: os.environ[k] for k in ('PATH', 'SystemRoot', 'TEMP', 'TMP') if k in os.environ}
+    with subprocess.Popen(['node','src/server.js'],cwd=APP,env={**env,'PORT':str(urlsplit(HOST).port)},stdout=subprocess.DEVNULL) as server:
         try:
-            for _ in range(60):
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError('Local review server exited.')
                 try:
                     with urlopen(HOST+'/healthz',timeout=1):
                         break
                 except OSError:
                     sleep(.1)
+            else:
+                raise RuntimeError('Local review server did not start.')
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=os.getenv('CROPWATCH_CHROMIUM','/usr/bin/chromium'))
                 exercise(browser)

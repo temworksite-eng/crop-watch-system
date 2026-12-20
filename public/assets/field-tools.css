@@ -259,6 +259,13 @@
 .visit-day strong { font-size: 1.25rem; }
 .visit-day b { color: #914417; }
 .visit-pick { display: grid; gap: .6rem; }
+.visit-comparison { gap: .55rem; }
+.visit-comparison .visit-option { display: grid; justify-items: start; justify-content: stretch; text-align: start; gap: .12rem; padding: .6rem .85rem; border-radius: .75rem; background: #fff; color: #174531; }
+.visit-option span { font-weight: 700; }
+.visit-option small { font-size: .84rem; font-weight: 500; }
+.visit-comparison button.visit-option:is(:hover,[aria-pressed="true"]) { background: #164532; color: white; }
+.visit-selection:not(:empty) { border-left: .22rem solid #31704e; padding-inline-start: .6rem; }
+@media print { [data-visit-guide] { display: none; } }
 .lens-visit .button, .visit-totals button { white-space: normal; min-height: 44px; height: auto; overflow-wrap: anywhere; }
 .lens-visit-board { margin-block: 1rem; }
 .visit-totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: .6rem; }

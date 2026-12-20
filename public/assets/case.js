@@ -179,7 +179,7 @@ export async function renderCase(main, profile, id) {
     const log = investigationRoot && mountInvestigation(investigationRoot, data, profile.id, plan?.recorded);
     const brief = mountCaseBrief(main, data, profile);
     if (brief) pickers.push(brief);
-    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit, brief?.visit || next?.visit);
+    if (visitRoot) mountVisit(visitRoot, incident.id, profile.role, log?.visit, brief?.visit || next?.visit, data.fieldlens?.visitGuide);
     if (reviewRoot) mountReview(reviewRoot, data, profile, sign => { log?.comparison?.(sign); plan?.comparison(sign); });
     if ((profile.role==='administrator' && ['#case-investigation','#case-visit','#case-recovery'].includes(location.hash)) ||
         (nextSteps && ['#case-visit','#case-recovery'].includes(location.hash)) ||

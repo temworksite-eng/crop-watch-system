@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { useContext, useEffect, useState } from 'react';
+import { Alert, AppState, View } from 'react-native';
+import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } from '../../public/assets/fieldlens-visits.js';
 import { completionHelp, scheduleHelp, scheduleTitle, visitActions, visitConflict, visitControls, visitDates,
   visitEmpty, visitError, visitFilters, visitHelp, visitStates, visitTitle } from '../../public/assets/fieldlens-visits.js';
 import { Text } from './Typography';
-import { api } from './api';
-import { useCopy, useDates } from './copy';
+import { api, ApiError } from './api';
+import { CopyLanguage, useCopy, useDates } from './copy';
 import type { Profile } from './contracts';
 import { Button, Busy, Card, colors, errorText, Message, Select, s, useResource } from './ui';
 
@@ -22,9 +23,9 @@ type Schedule = {
 };
 
 export type BriefVisit=Visit|null|undefined|'error';
-type SnapshotProps={onBriefVisit?:(visit:BriefVisit)=>void};
+type SnapshotProps={guide?:boolean;onBriefVisit?:(visit:BriefVisit)=>void};
 
-export function FieldVisit({profile,id,onVisit,onBriefVisit}:{profile:Profile;id:string;onVisit?:(visit:Visit|null)=>void} & SnapshotProps) {
+export function FieldVisit({profile,id,onVisit,onBriefVisit,guide}:{profile:Profile;id:string;onVisit?:(visit:Visit|null)=>void} & SnapshotProps) {
   const path='/incidents/'+id+'/visit';
   const resource=useResource(signal=>api<{visit:Visit|null}>(profile.id,path,{signal}),[profile.id,id]);
   useEffect(()=>{
@@ -40,10 +41,10 @@ export function FieldVisit({profile,id,onVisit,onBriefVisit}:{profile:Profile;id
     <Message error text={visitError} /><Button label="Refresh visit" tone="quiet" onPress={resource.refresh} />
   </Card>;
   if (!resource.data.visit) return null;
-  return <VisitForm onVisit={onVisit} onBriefVisit={onBriefVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
+  return <VisitForm guide={guide} onVisit={onVisit} onBriefVisit={onBriefVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
 }
 
-function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?:(visit:Visit|null)=>void;initial:Visit;path:string;profile:Profile;refresh:()=>void} & SnapshotProps) {
+function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide}:{onVisit?:(visit:Visit|null)=>void;initial:Visit;path:string;profile:Profile;refresh:()=>void} & SnapshotProps) {
   const t=useCopy(), date=useDates();
   const [visit,setVisit]=useState(initial);
   const [picked,pick]=useState(initial.preferred && visitDates(initial).includes(initial.preferred) ? initial.preferred : '');
@@ -54,6 +55,7 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?
   const [error,setError]=useState('');
   const [saved,setSaved]=useState(false);
   const can=visitControls(visit,profile.role);
+  const choose=(value:string)=>{pick(value);setError('');setSaved(false);};
   async function save(action:Action) {
     if (busy || conflict || !can[action]) return;
     setBusy(true);setError('');setSaved(false);
@@ -84,6 +86,8 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?
       {visit.preferred && <Text style={s.text}>{t('Farmer’s preferred date')} · {date(visit.preferred)}</Text>}
     </View>}
     {visit.active && visit.state!=='completed' && <Text style={s.muted}>{t(visitHelp)}</Text>}
+    {guide && !uncertain && canCompareDates(visit,profile.role) && <VisitGuide key={visit.revision}
+      owner={profile.id} role={profile.role} path={path} visit={visit} picked={picked} pick={choose} busy={busy}/>}
     {control('confirm',true)}
     {can.complete && <Text style={s.muted}>{t(completionHelp)}</Text>}
     {control('complete',true)}
@@ -91,7 +95,7 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?
       value={picked} translateOptions={false} disabled={busy || conflict}
       options={[{value:'',label:t(can.propose?'Choose a date':'No preference')},
         ...visitDates(visit).map(value=>({value,label:date(value)}))]}
-      onChange={value=>{pick(value);setError('');setSaved(false);}} />}
+      onChange={choose} />}
     {control('propose',!can.complete)}
     {control('reschedule')}
     <Message text={error} error />
@@ -99,6 +103,70 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit}:{onVisit?
     {control('cancel')}
     <Button label="Refresh visit" tone="quiet" disabled={busy} onPress={refresh} />
   </Card>;
+}
+
+type GuideProps={owner:string;role:Profile['role'];path:string;visit:Visit;busy:boolean;picked:string;pick:(date:string)=>void};
+type LoadDay={date:string;confirmed:number;proposed:number};
+
+function VisitGuide(props:GuideProps) {
+  const c=visitGuideCopy(useContext(CopyLanguage));
+  const [open,toggle]=useState(false);
+  const [hidden,hide]=useState(false);
+  useEffect(()=>{
+    const sub=AppState.addEventListener('change',state=>{if(state!=='active')toggle(false);});
+    return ()=>sub.remove();
+  },[]);
+  if (hidden) return null;
+  return <>
+    <Button label={open?c.close:c.open} selected={open} tone="secondary" disabled={props.busy} onPress={()=>toggle(!open)}/>
+    {open && <DateComparison {...props} unavailable={()=>hide(true)}/>}
+  </>;
+}
+
+function DateComparison({owner,role,path,visit,busy,picked,pick,unavailable}:GuideProps & {unavailable:()=>void}) {
+  const c=visitGuideCopy(useContext(CopyLanguage)),date=useDates();
+  const [all,expand]=useState(false);
+  const [expired,expire]=useState(false);
+  const result=useResource(async signal=>{
+    try {
+      const data=await api(owner,path+'/dates',{signal});
+      return compareVisitDates(data,visit,role);
+    } catch (error) {
+      if (!signal.aborted && error instanceof ApiError && [401,403,404].includes(error.status)) {
+        unavailable();return null;
+      }
+      throw error;
+    }
+  },[owner,role,path,visit]);
+  const model=result.data;
+  useEffect(()=>{
+    if (!model) return;
+    const timer=setTimeout(()=>expire(true),model.expiresIn);
+    return ()=>clearTimeout(timer);
+  },[model]);
+  const refresh=<Button label={c.retry} tone="quiet" onPress={result.refresh} disabled={busy}/>;
+  if (result.loading) return <Busy label="Loading visits…"/>;
+  if (result.error) return <><Message text={c.error} error/>{refresh}</>;
+  if (!model || expired) return <Message text={c.stale}/>;
+  const selected=model.alternatives.find((d:LoadDay)=>d.date===picked);
+  const label=(row:LoadDay)=>visitLoadLabel(row,c,date);
+  const option=(row:LoadDay)=>role==='administrator'
+    ?<Text key={row.date} style={s.text}>{label(row)}</Text>
+    :<Button key={row.date} label={label(row)} tone={row===selected?'primary':'secondary'}
+      disabled={busy} selected={row===selected} onPress={()=>{expand(false);pick(row.date);}}/>;
+  return <View style={{gap:8,padding:12,backgroundColor:colors.sage,borderRadius:12}}>
+    <Text style={s.subhead}>{role==='administrator'?c.team:c.mine}</Text>
+    <Text style={s.muted}>{c.scope}</Text>
+    {model.current && <Text style={s.label}>{c.current} · {label(model.current)}</Text>}
+    {role!=='administrator' && <Text style={s.text}>{c.hint}</Text>}
+    {selected && <Text style={s.label} accessibilityLiveRegion="polite">{c.chosen} · {label(selected)}</Text>}
+    {!all && model.preferred && <><Text style={s.label}>{c.preferred}</Text>{option(model.preferred)}</>}
+    <Text style={s.label}>{all?c.all:c.ideas}</Text>
+    {(all?model.alternatives:model.suggestions).map(option)}
+    <Button label={all?c.less:c.more} tone="secondary" onPress={()=>expand(!all)} disabled={busy}/>
+    {refresh}
+    <Text style={s.muted}>{date(model.asOf,'time')}</Text>
+  </View>;
 }
 
 export function VisitSchedule(props:ScheduleProps) {
