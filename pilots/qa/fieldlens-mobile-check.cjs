@@ -665,6 +665,87 @@ async function exercise() {
     console.log('Android visit date guide, role scope, selection, explicit save, background reset and flag passed.');
     return;
   }
+  if(process.argv[2]==='--visit-date-suggestions'){
+    const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
+    modules['./api'].ApiError=class extends Error {};
+    const {Priorities}=screen('Priorities');
+    const show=async props=>act(async()=>{instance=Test.create(React.createElement(Priorities,props));});
+    modules['react-native'].AppState={addEventListener:()=>({remove(){}})};
+    modules['./ui'].useResource=(load,deps)=>{
+      const [state,write]=React.useState({});
+      const [tick,refresh]=React.useState(0);
+      React.useEffect(()=>{
+        const ctl=new AbortController();
+        load(ctl.signal).then(data=>{if(!ctl.signal.aborted)write({data});},error=>{if(!ctl.signal.aborted)write({error});});
+        return ()=>ctl.abort();
+      },[...deps,tick]);
+      return {...state,refresh(){refresh(v=>v+1)}};
+    };
+    for(const role of ['farmer','technician','administrator']){
+      let open,requests=0,error=0,shrink=false;
+      const c=shared.priorityCopy('en',role),t=shared.visitTaskCopy('en',role);
+      const base={today:'2026-12-20',asOf:'2026-12-19T23:01:00Z',page:1};
+      const id='00000000-0000-4000-8000-000000000029';
+      modules['./api'].api=async(owner,path)=>{
+        assert.equal(owner,role);
+        if(path.startsWith(shared.priorityPath(role)))return {...base,counts:{action:0,waiting:0},items:[]};
+        if(path.startsWith('/fieldlens/visit-tasks?filter='))return {...base,role,filter:'all',items:[],
+          counts:{all:0,technician:0,farmer:0,overdue:0}};
+        if(path.startsWith('/fieldlens/date-inbox?filter='))return {...base,role,filter:'pending',items:[],
+          counts:{pending:0,expired:0,decisions:0}};
+        assert.ok(path.startsWith('/fieldlens/date-suggestions?filter='));requests++;
+        if(error)throw Object.assign(new modules['./api'].ApiError(),{status:error});
+        const params=new URLSearchParams(path.split('?')[1]);
+        const filter=params.get('filter'),page=Number(params.get('page'));
+        const counts={available:shrink?1:16,today:1,passed:2};
+        const items=Array.from({length:Math.min(15,counts[filter]-(page-1)*15)},(_,j)=>{
+          const suggested=filter==='passed'?'2026-12-18':!j && page===1?base.today:'2026-12-21';
+          return {id:id.slice(0,-2)+String(29+j),ref:'CW-'+page+'-'+j,
+            crop:'Corn',updated:base.asOf,state:'kept',due:'2026-12-22',requested:'2026-12-19',suggested};
+        });
+        return {...base,page,role,filter,counts,items};
+      };
+      const i=shared.dateInboxCopy('en',true);
+      const props={owner:role,role,dateInbox:true,dateSuggestions:true,visitTasks:true,week:true,refreshVersion:0,open:(...args)=>{open=args;}};
+      const has=copy=>items('text').some(x=>String(x.props.children).includes(copy));
+      await show(props);await press(t.title);assert.equal(requests,0);
+      await press('Date requests');assert.ok(button('Pending (0)'));
+      await press(i.title);assert.ok(button('Available (16)').selected);
+      assert.ok(has('Official deadline · 2026-12-22'));assert.ok(has('Requested · 2026-12-19'));
+      assert.ok(has('Suggested · 2026-12-20 · Today'));
+      await press('Today (1)');assert.ok(button('Today (1)').selected);
+      await press('Passed (2)');assert.ok(has('Suggested · 2026-12-18 · Passed'));
+      await press(role==='technician'?i.review:role==='farmer'?i.another:i.view);
+      assert.equal(open[1],'case-visit');assert.equal(open[2].task,'passed');
+      await press('Available (16)');await press(c.more);await press(c.next);
+      await press(role==='technician'?i.review:role==='farmer'?i.manage:i.view);
+      assert.equal(open[0],id);assert.equal(open[2].page,2);assert.equal(open[2].task,'available');
+      await unmount();await show({...props,initial:open[2]});
+      assert.ok(button(c.previous));assert.ok(button('Available (16)').selected);
+      await press(t.title);assert.ok(button(t.all+' (0)'));await press(c.back);assert.ok(button(c.week));
+      await unmount();
+      for (const code of [403,404]) {
+        error=code;
+        await show({...props,initial:open[2]});
+        assert.ok(button(t.all+' (0)'));assert.ok(!button(i.title));assert.ok(button('Date requests'));
+        await press('Date requests');assert.ok(button('Pending (0)'));await unmount();
+      }
+      error=503;
+      await show({...props,initial:open[2]});
+      assert.ok(items('message').some(m=>m.props.text===i.error));
+      error=0;await press(c.refresh);
+      assert.ok(button(c.previous));assert.ok(has('CW-2-0'));
+      shrink=true;await press(c.refresh);
+      assert.ok(has('CW-1-0'));assert.ok(!button(c.previous));assert.ok(button('Available (1)').selected);
+      await unmount();
+      const before=requests;
+      await show({...props,initial:open[2],dateSuggestions:false});
+      assert.ok(button(c.action+' (0)'));await press(t.title);assert.ok(!button(i.title));assert.ok(button('Date requests'));
+      assert.equal(requests,before);await unmount();
+    }
+    console.log('Android Phase 43 suggested dates, official deadlines, filters, decisions, links, restoration, 403, 404, 503, retry, disappearing page and rollback passed.');
+    return;
+  }
   if(process.argv[2]==='--visit-date-inbox'){
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     const {Priorities}=screen('Priorities');

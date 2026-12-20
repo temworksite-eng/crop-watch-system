@@ -3149,3 +3149,51 @@ test('Phase 42 keeps the deadline and technician suggestion atomic, scoped, and 
   await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
   for(const actor of [tech,second,admin,farmer])await deny(actor);
 });
+
+test('Phase 43 lists only current suggestions with scoped counts, Manila dates and stable pages',async t=>{
+  const {q,as,farmer,tech,admin,other,second,today,deadline,add}=await deadlineFixture(t);
+  const roles=new Map([[tech.id,'technician'],[second.id,'technician'],[farmer.id,'farmer'],[other.id,'farmer'],[admin.id,'administrator']]);
+  const rpc=(actor,filter='available',page=1,role=roles.get(actor.id))=>q(
+    'select cw_fieldlens_date_suggestions($1,$2,$3,$4,$5) result',[actor.id,actor.session,role,filter,page]);
+  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const create=async(offset,owner=farmer,crop='Corn',state='kept')=>{
+    const id=await deadline(await add(crop,'completed',-3,owner),3);
+    await q(`insert into cropwatch_private.visit_date_requests values($1,1,2,1,2,$2,${today}+4,now())`,[id,state]);
+    if(offset!==null)await q(`insert into cropwatch_private.visit_date_alternatives values($1,1,2,1,2,${today}+$2::int)`,[id,offset]);
+    return id;
+  };
+  for(const role of ['anon','authenticated'])await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+  await assert.rejects(read({...tech,session:farmer.session}),{code:'42501'});
+  await assert.rejects(read(farmer,'available',1,'administrator'),{code:'42501'});
+  for(const args of [['pending'],['available',0],[null],['today',1000001]])
+    await assert.rejects(read(tech,...args),{code:'22023'});
+  const empty={available:0,today:0,passed:0};
+  await create(null);await create(3);await create(4);await create(1,farmer,'Corn','pending');
+  for(const crop of ['Rice',' PALAY ','\u00a0Humay'])await create(1,farmer,crop);
+  assert.deepEqual((await read(tech)).counts,empty);
+  const later=await create(2),now=await create(0),next=await create(1),old=await create(-2),past=await create(-1);
+  for(const actor of [tech,farmer,admin]){
+    const list=await read(actor);
+    assert.deepEqual(list.counts,{available:3,today:1,passed:2});
+    assert.deepEqual(list.items.map(x=>x.id),[now,next,later]);
+    assert.equal(list.items[0].suggested,list.today);
+    assert.equal(list.items[0].crop,actor===farmer?'Corn':undefined);
+    assert.deepEqual((await read(actor,'today')).items.map(x=>x.id),[now]);
+    assert.deepEqual((await read(actor,'passed')).items.map(x=>x.id),[past,old]);
+    assert.doesNotMatch(JSON.stringify(list),/farmer_id|technician_id|session|office|Private|notes|feedback/i);
+  }
+  for(const actor of [other,second])assert.deepEqual((await read(actor)).counts,empty);
+  for(let i=0;i<16;i++)await create(2,other);
+  const first=await read(tech),last=await read(tech,'available',2);
+  assert.equal(first.items.length,15);assert.equal(last.items.length,4);
+  assert.equal(new Set([...first.items,...last.items].map(x=>x.id)).size,19);
+  assert.equal((await read(farmer)).counts.available,3);
+  await q('update profiles set active=false where id=$1',[other.id]);
+  await q('update cropwatch_private.visit_date_requests set revision=3 where incident_id=$1',[later]);
+  await q('update cropwatch_private.fieldlens_visit_resolution set revision=2 where incident_id=$1',[now]);
+  await q('update cropwatch_private.fieldlens_visit_feedback set revision=3 where incident_id=$1',[past]);
+  await q("update assignments set technician_id=$1,assigned_at=now() where incident_id=$2",[second.id,next]);
+  await q("update incidents set status='Closed' where id=$1",[old]);
+  assert.deepEqual((await read(admin)).counts,empty);
+  assert.deepEqual((await read(second)).counts,empty);
+});

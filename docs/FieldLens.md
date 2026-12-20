@@ -1,5 +1,29 @@
 # FieldLens
 
+## Phase 43 · Suggested dates
+
+CropWatch 2.1.53 and Android Build 68 bring the current Phase 42 suggestions together in **Home → After visits → Suggested dates**. You can also switch between **Date requests** and **Suggested dates**. A suggestion leaves the official deadline in place. It does not reserve a visit, change the weekly planner or send a notification.
+
+### Find a date and act on it
+
+- **Available** includes today and future suggestions, soonest first. **Today** shows the subset for the current Philippine date. **Passed** lists past suggestions with the most recent first. The counts cover all pages. Each row shows the suggestion, the official deadline and the original request. A passed suggestion and an overdue deadline are separate conditions.
+- **Farmers** choose **Review suggestion → Use suggested date** to fill the date picker. Use **Compare my dates** to check your own schedule. You can choose a different date or leave the current deadline in place. Confirm **Request a different date** to send a new request for technician approval. For a past suggestion, **Choose another date** opens the visit where you can pick a new date.
+- **Assigned technicians** use **Review follow-up** to open the current plan. When a farmer sends a new request, it leaves Suggested dates and appears in **Date requests → Pending**. Review the request there. Approval changes the deadline through the existing Phase 39 workflow.
+- **Administrators** use **View decision** for read-only review. All roles can open the full report. Return to the list to continue from the previous filter and page.
+
+The list is available online in English, Filipino and Cebuano. It starts with three rows and expands to 15 per page. Use **Refresh list** or, for technicians, **Refresh priorities** to check for changes. Reconnect if offline. The visit form always loads the current decision and checks its revision before updating it.
+
+### Privacy and release controls
+
+- The list includes only accessible, active follow-up plans that still match the visit, feedback, plan and kept request revisions. A keep without a suggestion is omitted. Reassignment, replacement, closure and completion retire stale entries. The existing rice, palay and humay study exclusions apply before counting or paging. Only farmers see the crop in this list. Staff see report references. The endpoint omits names, notes, photos, locations and private workload details.
+- Apply `supabase/migrations/20261220102455_cropwatch_fieldlens_date_suggestions.sql` before activation. It adds a stable, service-only lookup and wrapper over existing records. No tables, writes, data backfill or new device permissions are required.
+- Enable `CROPWATCH_FIELDLENS_DATE_SUGGESTIONS=1` with Phase 42 and its prerequisites active. Eligible roles discover `fieldlensDateSuggestions` in `/work-summary`. Both `/api` and `/api/mobile` serve `GET /fieldlens/date-suggestions?filter=available&page=1`. The filters are `available`, `today` and `passed`. No write route exists. Access comes from the signed-in session. Responses are private and uncached.
+- To roll back, set only `CROPWATCH_FIELDLENS_DATE_SUGGESTIONS=0` and redeploy. Keep the migration and existing data. Refresh Home and verify that both routes return 404 and **Date requests → Decisions** still opens Phase 42 suggestions. Older apps can continue using that path.
+
+### Verification
+
+Run `node --test test/fieldlens-visit-date-suggestions.test.js` and `node --test --test-name-pattern="Phase 43" test/field-tools.test.js`. The browser check is `python pilots/qa/fieldlens-visit-date-suggestions-check.py`. The Android component check is `node pilots/qa/fieldlens-mobile-check.cjs --visit-date-suggestions`. Use synthetic cases for cross-role checks. Confirm the deadline changes only after approval, and that an ordinary keep, an outdated decision and a protected study case never appear.
+
 ## Phase 42 · Technician date alternatives
 
 CropWatch 2.1.52 and Android Build 67 let the assigned technician keep a follow-up deadline and suggest another date in the same decision. The farmer chooses whether to make a new request. The official deadline stays in the weekly planner until the technician approves a change. English, Filipino and Cebuano are supported online.

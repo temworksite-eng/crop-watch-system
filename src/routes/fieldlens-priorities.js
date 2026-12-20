@@ -1,7 +1,7 @@
 import { dataOf, HttpError } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { sessionId } from './mobile.js';
-import { dateInboxData, dateInboxPath, inboxFilters } from '../../public/assets/fieldlens-date-inbox.js';
+import { dateInboxData, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters } from '../../public/assets/fieldlens-date-inbox.js';
 import { addVisitTimes, addVisitCheckins } from './fieldlens-visits.js';
 
 export function registerPriorities(router, requireSession, service, {brief, ...sources}) {
@@ -61,20 +61,22 @@ export function registerVisitTasks(router,requireSession,service,roles) {
   });
 }
 
-export function registerDateInbox(router,requireSession,service,roles) {
-  router.get(dateInboxPath,requireSession,roleRequired(...roles),async(req,res)=>{
+export function registerDateInbox(router,requireSession,service,roles,suggestions=false) {
+  const filters=suggestions?suggestionFilters:inboxFilters;
+  const rpc=suggestions?'cw_fieldlens_date_suggestions':'cw_fieldlens_date_inbox';
+  router.get(suggestions?suggestionPath:dateInboxPath,requireSession,roleRequired(...roles),async(req,res)=>{
     res.set('Cache-Control','private, no-store');
-    const {filter='pending',page='1'}=req.query;
-    if (!inboxFilters.includes(filter) || typeof page!=='string' || !/^[1-9]\d{0,6}$/.test(page) ||
+    const {filter=filters[0],page='1'}=req.query;
+    if (!filters.includes(filter) || typeof page!=='string' || !/^[1-9]\d{0,6}$/.test(page) ||
         Number(page)>1000000 || Object.keys(req.query).some(k=>!['filter','page'].includes(k)))
       throw new HttpError(422,'Choose a valid list and page.');
     const role=req.actor.role;
-    const result=await service.rpc('cw_fieldlens_date_inbox',{
+    const result=await service.rpc(rpc,{
       p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
       p_role:role,p_filter:filter,p_page:Number(page),
     });
     if(result.error?.code==='42501')throw new HttpError(403,'Check your access to this case.');
-    const data=dateInboxData(dataOf(result),role,filter,Number(page));
+    const data=dateInboxData(dataOf(result),role,filter,Number(page),suggestions);
     if(!data)throw new HttpError(503,'Refresh the list.');
     res.json(data);
   });

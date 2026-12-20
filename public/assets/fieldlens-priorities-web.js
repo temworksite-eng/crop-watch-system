@@ -1,18 +1,20 @@
-import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters } from './fieldlens-priorities.js';
+import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters } from './fieldlens-priorities.js';
 import { visitTaskCopy, visitTaskModel, visitTasksPath, taskFilters, weekModel, readWeek, priorityPath, priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
 import { getLanguage } from './i18n.js';
 import { api, dateText, escapeHtml as safe, icon } from './ui.js';
 
-export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines=false,dateInbox=false){
+export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines=false,dateInbox=false,dateSuggestions=false){
   if(!panel || panel.dataset.mounted)return;
   panel.dataset.mounted='true';
   const prior=history.state?.priorities;
   // A disabled planner must not restore its page number inside a different list.
-  const validTask=key=>taskFilters.includes(key) || (dateInbox && inboxFilters.includes(key));
+  const validTask=key=>taskFilters.includes(key) || (dateInbox && inboxFilters.includes(key)) ||
+    (dateInbox && dateSuggestions && suggestionFilters.includes(key));
   const saved=prior?.role===role && (week || prior.day==null) &&
     (!prior.task || (visitTasks && validTask(prior.task) && prior.day==null)) && (deadlines || !prior.only)?prior:null;
   let task=visitTasks && validTask(saved?.task)?saved.task:null;
-  const inInbox=()=>inboxFilters.includes(task);
+  const inSuggestions=()=>suggestionFilters.includes(task);
+  const inInbox=()=>inSuggestions() || inboxFilters.includes(task);
   let day=week && Number.isInteger(saved?.day) && saved.day>=-1 && saved.day<=6?saved.day:null;
   let only=deadlines && saved?.only===true;
   let filter=saved?.filter==='waiting'?'waiting':'action';
@@ -21,11 +23,11 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
   const format=(v,style)=>dateText(v,style==='both'?'time':'date');
   const button=(key,text,selected)=>`<button type="button" class="button outline" data-key="${key}"
     ${selected==null?'':`aria-pressed="${selected}"`}>${safe(text)}</button>`;
-  const view=(data,c)=>inInbox()?dateInboxModel(data,task,page,c,format,role):task?visitTaskModel(data,task,page,c,format,role):
+  const view=(data,c)=>inInbox()?dateInboxModel(data,task,page,c,format,role,inSuggestions()):task?visitTaskModel(data,task,page,c,format,role):
     day===null?priorityModel(data,filter,page,c,format,role):weekModel(data,day,page,c,format,role,deadlines?only:null);
   function draw(focus){
     const c=priorityCopy(getLanguage(),role),t=visitTaskCopy(getLanguage(),role);
-    const inbox=inInbox(),i=dateInboxCopy(getLanguage());
+    const inbox=inInbox(),suggestions=inSuggestions(),i=dateInboxCopy(getLanguage(),suggestions);
     const model=snapshot && view(snapshot,c);
     panel.hidden=!model && !status;
     if(panel.hidden){panel.replaceChildren();return;}
@@ -37,7 +39,7 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
     if(model){
       const {rows,pages,counts,partial,brief,updated}=model;
       body=inbox?`<div class="daily-controls">
-        ${inboxFilters.map(key=>button(key,i[key]+' ('+counts[key]+')',key===task)).join('')}
+        ${(suggestions?suggestionFilters:inboxFilters).map(key=>button(key,i[key]+' ('+counts[key]+')',key===task)).join('')}
         </div><small role="status">${safe(updated)}</small>`:task?`<div class="daily-controls">
         ${taskFilters.map(key=>button(key,t[key]+' ('+counts[key]+')',key===task)).join('')}
         </div><div class="daily-controls">${task==='farmer'?'':`<strong>${safe(t.overdue)} (${counts.overdue})</strong>`}
@@ -54,6 +56,7 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
           const base='/incidents/'+encodeURIComponent(row.id);
           return `<li class="${row.reasons[0].urgent?'priority-high':''}">
             <div class="priority-info"><strong>${safe(row.ref)}</strong>
+            ${row.suggestion?`<span class="suggestion-day">${safe(row.suggestion)}</span>`:''}
             ${row.visitDate?`<span class="muted">${safe(row.visitDate)}</span>`:''}
             ${row.preference?`<span class="request-day">${safe(row.preference)}</span>`:''}
             ${row.changed?`<small class="muted">${safe(row.changed)}</small>`:''}
@@ -69,7 +72,8 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
     }else body=`<p role="status">${safe(status==='error' && enhanced && only?c.deadlineError:status==='error' && inbox?i.error:status==='error' && task?t.error:day!==null && status==='error'?c.weekError:c[status])}</p>`;
     panel.innerHTML=`<div class="daily-controls"><h2 tabindex="-1">${safe(inbox?i.title:task?t.title:day===null?c.title:c.week)}</h2>
       ${visitTasks && day===null?button('tasks',inbox?t.title:task?c.back:t.title):''}
-      ${task && dateInbox && !inbox?button('inbox',i.title):''}
+      ${task && dateInbox && (!inbox || suggestions)?button('inbox',dateInboxCopy(getLanguage()).title):''}
+      ${task && dateInbox && dateSuggestions && !suggestions?button('suggestions',dateInboxCopy(getLanguage(),true).title):''}
       ${week && !task?button('week',day===null?c.week:c.back):''}
       ${status==='loading'?'':button('refresh',c.refresh)}</div>${modes}${body}
       ${enhanced && visitTasks?`<div class="daily-controls">${button('tasks',t.title)}</div>`:''}`;
@@ -92,7 +96,7 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
     try{
       const read=path=>api('/api'+path,{signal});
       const data=day!==null?await readWeek(read,day,page,deadlines?only:null,signal):
-        await read((inInbox()?dateInboxPath:task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
+        await read((inSuggestions()?suggestionPath:inInbox()?dateInboxPath:task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
       if(signal.aborted || !panel.isConnected)return;
       snapshot=data;
       status=null;
@@ -105,7 +109,8 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
     }catch(error){
       if(signal.aborted)return;
       if(task && [403,404].includes(error.status)){
-        if(inInbox()){dateInbox=false;task='all';}
+        if(inSuggestions()){dateSuggestions=false;task='all';}
+        else if(inInbox()){dateInbox=false;task='all';}
         else {visitTasks=false;task=null;}
         page=1;expanded=false;return refresh();
       }
@@ -126,7 +131,8 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
     if(key==='expand'){expanded=!expanded;draw(key);return;}
     if(visitTasks && key==='tasks'){task=task && !inInbox()?null:'all';day=null;only=false;page=1;}
     if(task && dateInbox && key==='inbox'){task='pending';page=1;}
-    if(inInbox() && inboxFilters.includes(key)){task=key;page=1;}
+    if(task && dateInbox && dateSuggestions && key==='suggestions'){task='available';page=1;}
+    if(inInbox() && (inSuggestions()?suggestionFilters:inboxFilters).includes(key)){task=key;page=1;}
     if(deadlines && day!==null && (key==='deadlines'||key==='allWork')){only=key==='deadlines';page=1;}
     if(task && taskFilters.includes(key)){task=key;page=1;}
     if(week && key==='week'){day=day===null?0:null;only=false;page=1;}

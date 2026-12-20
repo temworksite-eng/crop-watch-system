@@ -1,6 +1,8 @@
 // Home is a live, read-only index. All decisions stay on the visit form.
 export const dateInboxPath='/fieldlens/date-inbox';
 export const inboxFilters=['pending','expired','decisions'];
+export const suggestionPath='/fieldlens/date-suggestions';
+export const suggestionFilters=['available','today','passed'];
 
 const labels={
   title:['Date requests','Mga kahilingan sa petsa','Mga hangyo sa petsa'],
@@ -35,9 +37,37 @@ const labels={
     'Dili makuha ang mga hangyo sa petsa. Sulayi pag-usab o balik sa Human sa pagbisita.'],
 };
 
-export function dateInboxCopy(lang) {
+const suggestionsLabels={
+  title:['Suggested dates','Mga iminungkahing petsa','Mga gisugyot nga petsa'],
+  available:['Available','Maaari pa','Pwede pa'],
+  today:['Today','Ngayong araw','Karon'],
+  passed:['Passed','Lumipas na','Nilabay na'],
+  suggested:['Suggested','Iminungkahi','Gisugyot'],
+  farmer:['Available dates include today. Review a date and send a request if it works for you. Your deadline stays until approved.',
+    'Kasama ang araw na ito sa maaari pang piliin. Suriin ang petsa at magpadala ng kahilingan kung gusto mo ito. Hindi magbabago ang takda hangga’t walang pag-apruba.',
+    'Apil ang karon sa pwede pa. Susiha ang petsa ug ipadala ang hangyo kon angay nimo. Magpabilin ang takda hangtod maaprobahan.'],
+  technician:['Available dates include today. Suggestions do not change deadlines or reserve a visit.',
+    'Kasama ang araw na ito sa maaari pang piliin. Walang nababagong takda o naiiskedyul na pagbisita sa pagmumungkahi.',
+    'Apil ang karon sa pwede pa. Ang sugyot dili makausab sa takda o makaiskedyul og pagbisita.'],
+  administrator:['View only. Available dates include today. Official deadlines still apply.',
+    'Para sa pagtingin lang. Kasama ang araw na ito sa maaari pang piliin. Umiiral pa rin ang mga takdang petsa.',
+    'Alang lang sa pagtan-aw. Apil ang karon sa pwede pa. Ang takdang petsa gihapon ang sundon.'],
+  passedHint:['These suggestions have passed. The official deadline still applies.',
+    'Lumipas na ang mga mungkahing ito. Umiiral pa rin ang takdang petsa.',
+    'Nilabay na kini nga mga sugyot. Ang takdang petsa gihapon ang sundon.'],
+  review:['Review follow-up','Suriin ang susunod na hakbang','Susiha ang sunod nga lakang'],
+  manage:['Review suggestion','Suriin ang mungkahi','Susiha ang sugyot'],
+  another:['Choose another date','Pumili ng ibang petsa','Pagpili og laing petsa'],
+  view:['View decision','Tingnan ang desisyon','Tan-awa ang desisyon'],
+  empty:['No suggested dates in this view.','Walang iminungkahing petsa rito.','Walay gisugyot nga petsa dinhi.'],
+  error:['Could not load suggested dates. Retry or return to After visits.',
+    'Hindi makuha ang mga iminungkahing petsa. Subukang muli o bumalik sa Pagkatapos ng pagbisita.',
+    'Dili makuha ang mga gisugyot nga petsa. Sulayi pag-usab o balik sa Human sa pagbisita.'],
+};
+
+export function dateInboxCopy(lang,suggestions=false) {
   const i=Math.max(0,['en','fil','ceb'].indexOf(lang));
-  return Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]));
+  return Object.fromEntries(Object.entries(suggestions?{...labels,...suggestionsLabels}:labels).map(([k,v])=>[k,v[i]]));
 }
 
 function day(value){
@@ -48,45 +78,53 @@ function day(value){
 const time=v=>typeof v==='string' && /^\d{4}-\d\d-\d\dT/.test(v) && Number.isFinite(Date.parse(v));
 
 // Validate and project before exposing a row via either API or displaying it.
-export function dateInboxData(data,role,filter,page){
+export function dateInboxData(data,role,filter,page,suggestions=false){
+  const filters=suggestions?suggestionFilters:inboxFilters;
   const {asOf,today,counts,items}=data || {};
   if(!['technician','administrator','farmer'].includes(role) || data?.role!==role ||
-      !inboxFilters.includes(filter) || data.filter!==filter || data.page!==page ||
+      !filters.includes(filter) || data.filter!==filter || data.page!==page ||
       !Number.isSafeInteger(page) || page<1 || page>1000000 || !day(today) || !time(asOf) ||
       new Date(Date.parse(asOf)+8*3600000).toISOString().slice(0,10)!==today ||
-      !inboxFilters.every(k=>Number.isSafeInteger(counts?.[k]) && counts[k]>=0) ||
-      counts.expired>counts.pending || !Array.isArray(items) ||
+      !filters.every(k=>Number.isSafeInteger(counts?.[k]) && counts[k]>=0) ||
+      (suggestions?counts.today>counts.available:counts.expired>counts.pending) || !Array.isArray(items) ||
       items.length!==Math.max(0,Math.min(15,counts[filter]-(page-1)*15)) ||
       new Set(items.map(x=>x?.id)).size!==items.length)return null;
   const rows=[];
   for(const row of items){
-    const {id,ref,crop,due,requested,state,updated}=row || {};
+    const {id,ref,crop,due,requested,state,updated,suggested}=row || {};
     if(typeof id!=='string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id) ||
         typeof ref!=='string' || !ref.trim() || !day(due) || !day(requested) || !time(updated) ||
-        (filter==='decisions'?!['kept','accepted'].includes(state):state!=='pending') ||
+        (suggestions ? (state!=='kept' || !day(suggested) || suggested===due || suggested===requested ||
+          (filter==='passed')!==(suggested<today) || (filter==='today' && suggested!==today)) :
+          (filter==='decisions'?!['kept','accepted'].includes(state):state!=='pending')) ||
         (state==='accepted')!==(requested===due) || (filter==='expired' && requested>=today) ||
         (role==='farmer' && (typeof crop!=='string' || !crop.trim() || /^(rice|palay|humay)$/i.test(crop.trim()))))
       return null;
-    rows.push({id,ref,due,requested,state,updated,...(role==='farmer'?{crop}:{})});
+    rows.push({id,ref,due,requested,state,updated,...(suggestions?{suggested}:{}),...(role==='farmer'?{crop}:{})});
   }
-  const {pending,expired,decisions}=counts;
-  return {asOf,today,role,filter,page,counts:{pending,expired,decisions},items:rows};
+  if(suggestions && filter==='available'){
+    const todayOnPage=Math.max(0,Math.min(15,counts.today-(page-1)*15));
+    if(rows.some((row,index)=>(index<todayOnPage)!==(row.suggested===today)))return null;
+  }
+  return {asOf,today,role,filter,page,counts:Object.fromEntries(filters.map(k=>[k,counts[k]])),items:rows};
 }
 
-export function dateInboxModel(data,filter,page,c,date,role){
-  const result=dateInboxData(data,role,filter,page);
+export function dateInboxModel(data,filter,page,c,date,role,suggestions=false){
+  const result=dateInboxData(data,role,filter,page,suggestions);
   if(!result)throw new Error('Invalid date requests.');
-  const {today,asOf,counts}=result,t=dateInboxCopy(c.timeLanguage);
-  const rows=result.items.map(({id,ref,crop,due,requested,state,updated})=>{
+  const {today,asOf,counts}=result,t=dateInboxCopy(c.timeLanguage,suggestions);
+  const rows=result.items.map(({id,ref,crop,due,requested,state,updated,suggested})=>{
     const pending=state==='pending',expired=pending && requested<today;
     const deadline=[t.due,date(due,'date'),due<today?c.past:due===today?c.today:''].filter(Boolean).join(' · ');
     const choice=[t.requested,date(requested,'date'),expired?t.expired:''].filter(Boolean).join(' · ');
-    const label=role==='technician'?t.review:role==='farmer'?t.manage:t.view;
+    const passed=suggestions && suggested<today;
+    const label=role==='technician'?t.review:role==='farmer'?(passed?t.another:t.manage):t.view;
     return {id,ref:role==='farmer'?crop+' · '+ref:ref,visitDate:deadline,
+      suggestion:suggestions?[t.suggested,date(suggested,'date'),passed?t.passed:suggested===today?t.today:''].filter(Boolean).join(' · '):undefined,
       preference:state==='accepted'?undefined:choice,changed:c.refreshed+' · '+date(updated,'both'),
-      reasons:[{source:'case-visit',title:pending?label:t[state],urgent:due<today || expired}]};
+      reasons:[{source:'case-visit',title:pending || suggestions?label:t[state],urgent:due<today || expired || passed}]};
   });
-  const hint=filter==='pending'?t[role]:filter==='expired'?t.expiredHint:t.decisionsHint;
+  const hint=suggestions?(filter==='passed'?t.passedHint:t[role]):filter==='pending'?t[role]:filter==='expired'?t.expiredHint:t.decisionsHint;
   return {rows,counts,pages:Math.max(1,Math.ceil(counts[filter]/15)),brief:false,partial:false,
     hint,updated:c.refreshed+' · '+date(asOf,'both')};
 }
