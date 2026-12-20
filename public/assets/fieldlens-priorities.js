@@ -1,4 +1,5 @@
 import { visitTimeLabel } from './fieldlens-visit-time.js';
+import { checkinLabel } from './fieldlens-visit-checkin.js';
 
 // The server owns order and permissions. Only these known sections are linkable.
 const targets={
@@ -171,7 +172,10 @@ function priorityRows(items,today,c,date,role){
     const time=visitTimeLabel(item.visitTime,c.timeLanguage);
     return {id:item.id,ref,reasons:item.reasons.map(r=>{
       const link=reason(r,today,c,date);
-      if (time && ['visit','confirmed'].includes(r.code)) link.title+=' · '+time;
+      if (['visit','confirmed'].includes(r.code)) {
+        const status=r.date===today?checkinLabel(item.visitCheckin,c.timeLanguage):'';
+        link.title=[link.title,time,status].filter(Boolean).join(' · ');
+      }
       return link;
     })};
   });

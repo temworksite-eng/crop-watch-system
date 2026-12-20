@@ -1,6 +1,8 @@
 import { api, confirmAction, dateMarkup, dateText, escapeHtml as safe, loading } from './ui.js';
 import { getLanguage, tr } from './i18n.js';
 import { canTime, visitTimeLabel } from './fieldlens-visit-time.js';
+import { canCheckin, checkinLabel } from './fieldlens-visit-checkin.js';
+import { mountVisitCheckin } from './fieldlens-visit-checkin-web.js';
 import { mountVisitTime } from './fieldlens-visit-time-web.js';
 import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } from './fieldlens-visits.js';
 import { completionHelp, scheduleHelp, scheduleTitle, visitActions, visitConflict, visitControls, visitDates,
@@ -91,7 +93,7 @@ function mountDateGuide(box,path,visit,role,select,sync,life) {
   draw();
 }
 
-export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, time=false) {
+export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, time=false, checkin=false) {
   let life;
   const path='/api/incidents/'+encodeURIComponent(id)+'/visit';
   const title=`<h2>${label(visitTitle)}</h2>`;
@@ -131,6 +133,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, t
         ${can.overdue?`<b>${label('Past due')}</b>`:''}
         ${preferred?`<span>${label('Farmer’s preferred date')} · ${dateMarkup(preferred)}</span>`:''}</div>` : ''}
       ${!visit.active || state==='completed' ? '' : `<p class="hint">${label(visitHelp)}</p>`}
+      ${checkin && canCheckin(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-checkin></fieldset>':''}
       ${time && canTime(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-time></fieldset>':''}
       ${guide && canCompareDates(visit,role)?'<div class="visit-pick" data-visit-guide></div>':''}
       ${can.confirm?button('confirm','primary'):''}
@@ -145,20 +148,23 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, t
     const reload=root.querySelector('[data-refresh-visit]');
     reload.onclick=load;
     const clock=root.querySelector('[data-visit-time]');
-    let busy=false, conflict=false, timing=false;
+    const updates=root.querySelector('[data-visit-checkin]');
+    let busy=false, conflict=false, timing=false, sharing=false;
     function sync() {
-      if (clock) clock.disabled=busy || conflict;
+      if (clock) clock.disabled=busy || conflict || sharing;
+      if (updates) updates.disabled=busy || conflict || timing;
       for (const control of root.querySelectorAll('select,button')) {
-        if (clock?.contains(control)) continue;
-        control.disabled=busy || timing || (conflict && control!==reload) ||
+        if (clock?.contains(control) || updates?.contains(control)) continue;
+        control.disabled=busy || timing || sharing || (conflict && control!==reload) ||
           (control.dataset.visitAction==='confirm' && !!select.value) ||
           (control.dataset.visitAction==='propose' && !select.value);
       }
     }
     if (select) select.onchange=()=>{status.hidden=true;sync();};
     const box=root.querySelector('[data-visit-guide]');
-    if (box || clock) life=new AbortController();
+    if (box || clock || updates) life=new AbortController();
     if (box) mountDateGuide(box,path,visit,role,select,sync,life.signal);
+    if (updates) mountVisitCheckin(updates,path,visit,role,life.signal,value=>{sharing=value;sync();});
     if (clock) mountVisitTime(clock,path,visit,role,life.signal,value=>{timing=value;sync();});
     sync();
     for (const control of root.querySelectorAll('[data-visit-action]')) control.onclick=async()=>{
@@ -173,7 +179,7 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, t
         if (root.isConnected) draw(result.visit,true);
       } catch (error) {
         conflict=error.status===409;
-        if (error.status!==422) {life?.abort();box?.remove();clock?.remove();}
+        if (error.status!==422) {life?.abort();box?.remove();clock?.remove();updates?.remove();}
         if (error.status!==422 && root.isConnected) onBriefVisit?.('error');
         status.hidden=false; status.className='notice error';
         status.textContent=tr(conflict?visitConflict:error.message);
@@ -208,7 +214,8 @@ export function mountVisitSchedule(root) {
           <strong>${dateMarkup(row.day)}</strong>
           <span><b data-user-content>${safe(row.ref)}</b> · ${label(row.crop)}</span>
           <span>${label(visitStates[row.state])}${row.overdue?' · '+label('Past due'):''}
-            ${row.visitTime?' · '+safe(visitTimeLabel(row.visitTime,getLanguage())):''}</span></a>`).join('')
+            ${row.visitTime?' · '+safe(visitTimeLabel(row.visitTime,getLanguage())):''}</span>
+          ${row.visitCheckin?'<span>'+safe(checkinLabel(row.visitCheckin,getLanguage()))+'</span>':''}</a>`).join('')
           : `<p>${label(visitEmpty)}</p>`}
         <div class="button-row">
           ${page>1?`<button class="button outline" data-turn="-1">${label('Previous')}</button>`:''}

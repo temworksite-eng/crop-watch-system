@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -102,7 +102,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
   }).filter(([,enabled])=>enabled).map(([role])=>role) : [];
   if (weekRoles.length) registerWeek(router, requireSession, clients.service, weekRoles, {
     visits:fieldLensVisits, checks:fieldLensInvestigations, plans:fieldLensRecovery,
-  },fieldLensVisitTime && fieldLensVisits);
+  },fieldLensVisitTime && fieldLensVisits,fieldLensReview && fieldLensVisitCheckin && fieldLensVisits);
   if (fieldLensReview && fieldLensPriorities) registerPriorities(router, requireSession, clients.service, {
     visits: fieldLensVisits, checks: fieldLensInvestigations, plans: fieldLensRecovery, replies: fieldLensReplies,
     brief: fieldLensCaseBrief,
@@ -115,7 +115,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
   if (fieldLensInvestigations) registerInvestigations(router, requireSession, clients.service, limitActions);
   if (fieldLensVisits) registerVisits(router, requireSession, limitActions, notify,
     fieldLensReview && fieldLensVisitGuide ? clients.service : null,
-    fieldLensReview && fieldLensVisitTime ? clients.service : null);
+    fieldLensReview && fieldLensVisitTime ? clients.service : null,
+    fieldLensReview && fieldLensVisitCheckin ? clients.service : null);
 
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {
     const barangays = dataOf(await req.db.from('barangays').select('id, name').eq('active', true).order('name'));
@@ -321,6 +322,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       if (incident.crop?.trim() && !/^(rice|palay|humay)$/i.test(incident.crop.trim())) {
         if (fieldLensVisitGuide) fieldlens.visitGuide = true;
         if (fieldLensVisitTime) fieldlens.visitTime = true;
+        if (fieldLensVisitCheckin) fieldlens.visitCheckin = true;
       }
     }
     if (fieldlens && fieldLensComparison && (!staff || (req.actor.role === 'technician'

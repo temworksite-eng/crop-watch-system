@@ -4,13 +4,45 @@ import { requireContact } from '../contact.js';
 import { isCalendarDate, isUuid } from '../validation.js';
 import { visitFilters } from '../../public/assets/fieldlens-visits.js';
 import { visitHours } from '../../public/assets/fieldlens-visit-time.js';
+import { checkinChoices } from '../../public/assets/fieldlens-visit-checkin.js';
+
+function visitCheckins(service,req,ids,update) {
+  return service.rpc('cw_fieldlens_visit_checkins',{
+    p_actor:req.actor.id,p_cases:ids,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
+    p_status:update?.status??'read',p_visit:update?.visitRevision??null,p_revision:update?.revision??null,
+  });
+}
+
+function datedVisits(items) {
+  return items.map(item=>({
+    item,day:item.state==='confirmed'?item.day:item.reasons?.find(r=>r.code==='visit'||r.code==='confirmed')?.date,
+  })).filter(row=>row.day);
+}
+
+export async function addVisitCheckins(service,req,items) {
+  if (!service || !Array.isArray(items)) return;
+  const dated=datedVisits(items);
+  if (!dated.length) return;
+  try {
+    const {data,error}=await visitCheckins(service,req,dated.map(({item})=>item.id));
+    if (error || !Array.isArray(data?.items)) return;
+    for (const {item,day} of dated) {
+      const row=data.items.find(r=>r.id===item.id && r.day===day);
+      if (!row) continue;
+      const summary={};
+      for (const role of ['farmer','technician']) {
+        const status=row[role]?.status;
+        if (checkinChoices(role).includes(status)) summary[role]=status;
+      }
+      if (Object.keys(summary).length) item.visitCheckin=summary;
+    }
+  } catch { /* A missing check-in must not hide the schedule. */ }
+}
 
 // A time lookup must never withhold the original visit list or planner.
 export async function addVisitTimes(service,req,items) {
   if (!service || !Array.isArray(items)) return;
-  const dated=items.map(item=>({
-    item,day:item.state==='confirmed'?item.day:item.reasons?.find(r=>r.code==='visit'||r.code==='confirmed')?.date,
-  })).filter(row=>row.day);
+  const dated=datedVisits(items);
   if (!dated.length) return;
   try {
     const {data,error}=await service.rpc('cw_fieldlens_visit_time_list',{
@@ -25,7 +57,7 @@ export async function addVisitTimes(service,req,items) {
   } catch { /* Retain date-only behavior on an unavailable optional source. */ }
 }
 
-export function registerVisits(router, requireSession, limit, notify, guideService, timeService) {
+export function registerVisits(router, requireSession, limit, notify, guideService, timeService, checkinService) {
   const route = '/incidents/:id/visit';
   const visit = async (req, op, a) => mutationData(await req.db.rpc('cw_fieldlens_visits',{op,a}));
   const idOf = req => {
@@ -38,7 +70,7 @@ export function registerVisits(router, requireSession, limit, notify, guideServi
         typeof page!=='string' || !/^[1-9]\d{0,6}$/.test(page) || Number(page)>1000000)
       throw new HttpError(422,'Choose a valid visit filter and page.');
     const schedule=await visit(req,'list',{filter,page:Number(page)});
-    await addVisitTimes(timeService,req,schedule?.items);
+    await Promise.all([addVisitTimes(timeService,req,schedule?.items),addVisitCheckins(checkinService,req,schedule?.items)]);
     res.set('Cache-Control','private, no-store').json(schedule);
   });
   if (guideService) router.get(route+'/dates',requireSession,async(req,res)=>{
@@ -54,6 +86,36 @@ export function registerVisits(router, requireSession, limit, notify, guideServi
     const {role,revision,today,asOf,days}=result;
     res.json({role,revision,today,asOf,days:days.map(({date,confirmed,proposed})=>({date,confirmed,proposed}))});
   });
+  if (checkinService) {
+    const handle=write=>async(req,res)=>{
+      res.set('Cache-Control','private, no-store');
+      const id=idOf(req).toLowerCase();
+      if (Object.keys(req.query).length) throw new HttpError(422,'Choose a report.');
+      if (write) {
+        const options=checkinChoices(req.actor.role);
+        if (!options.length) throw new HttpError(403,'You cannot make that visit change.');
+        const {status,visitRevision,revision}=req.body || {};
+        if ((!options.includes(status) && status!=='clear') ||
+            !Number.isInteger(visitRevision) || visitRevision<1 || visitRevision>2147483647 ||
+            !Number.isInteger(revision) || revision<0 || revision>2147483646 ||
+            Object.keys(req.body).some(k=>!['status','visitRevision','revision'].includes(k)))
+          throw new HttpError(422,'Refresh the visit.');
+      }
+      const reply=await visitCheckins(checkinService,req,[id],write?req.body:null);
+      if (reply.error?.code==='42501') throw new HttpError(403,'Check your access to this case.');
+      if (reply.error?.code==='CW409') throw new HttpError(409,'Refresh the visit.');
+      const data=dataOf(reply);
+      if (!data?.asOf || !Array.isArray(data.items)) throw new HttpError(503,'Refresh the visit.');
+      const row=data.items.find(item=>item.id===id);
+      if (!row) throw new HttpError(403,'Check your access to this case.');
+      const entry=value=>value?{status:value.status,updated:value.updated,revision:value.revision}:null;
+      if (write && data.changed) notify?.();
+      res.json({asOf:data.asOf,day:row.day,visitRevision:row.visitRevision,
+        farmer:entry(row.farmer),technician:entry(row.technician)});
+    };
+    router.get(route+'/checkin',requireSession,handle(false));
+    router.put(route+'/checkin',requireSession,requireContact,limit,handle(true));
+  }
   if (timeService) {
     const handle = write => async (req,res)=>{
       res.set('Cache-Control','private, no-store');

@@ -1,5 +1,31 @@
 # FieldLens
 
+## Phase 33 · Visit-day check-ins
+
+CropWatch 2.1.43 and Android Build 58 add **Visit check-in** to an active, confirmed visit **on its scheduled day in Philippine time**. The feature works online in English, Filipino and Cebuano. A Phase 32 time agreement is optional.
+
+### Share a visit update
+
+1. Open **Home → Weekly planner → Today**, **Visit schedule** or the report. Look for **FieldLens · Field visit**. If the report was open overnight, choose **Refresh visit**.
+2. Choose your status. Farmers can choose **Ready**. The assigned technician can choose **On the way** or **Arrived**. Both can choose **Running late** or **Can’t meet today**.
+3. Select **Share update**. Selecting a status alone sends nothing. Tap it again to deselect it. A saved update appears beside your role with a Philippine time stamp. The other participant receives a general visit notification.
+4. Choose **Refresh check-in** to check the other person’s status. Both participants and authorized administrators can read the updates. Administrators have no editing controls. The visit schedule and today’s planner show the latest shared statuses when refreshed.
+5. To withdraw your status, use **Clear my update** and confirm. The other participant’s update stays visible. If a save is uncertain or the report changed, refresh before trying again.
+
+Updates are self-reported. CropWatch records no GPS coordinates for a check-in and makes no attendance determination. A delay or inability to meet leaves the appointment intact. Use the existing date and time controls to change plans. **Mark visit completed** remains a separate technician action. Completion, cancellation, a new date or a new assignment retires the old check-ins. Opening the visit again after midnight shows the current day’s eligibility.
+
+### Privacy, integration and rollback
+
+- The same study exclusion as the date assistant and time agreement applies to rice, palay, humay and blank crops. Server and database checks cover the visit, schedule and planner. No study scores, evidence, research exports or report outcomes change.
+- The private table keeps the latest update for each side of a visit, including a revision for a withdrawn update. Earlier confirmations cannot be reused. Notifications and audit records omit the selected status. No free text, names, travel routes or location fields are accepted.
+- Apply `20261220025734_cropwatch_fieldlens_visit_checkins.sql` after Phase 32. Enable `CROPWATCH_FIELDLENS_VISIT_CHECKIN=1` with review and visits enabled. Time agreements, the date assistant and planner keep their own flags. Earlier apps can continue using the date workflow.
+- Both `/api` and `/api/mobile` serve authenticated `GET` and `PUT` at `/incidents/:id/visit/checkin`. Writes require a contact number, the visit revision and the sender’s update revision. Simultaneous updates from different participants are independent. Retrying an identical update after losing its receipt sends no extra notice. Summary queries cover at most 15 visible reports. If the optional query fails, the base visit list remains available.
+- To roll back, set only `CROPWATCH_FIELDLENS_VISIT_CHECKIN=0` and redeploy. Retain the migration and data. Verify that both check-in routes return 404 and that visits, time coordination and the planner still work.
+
+### Verify a test visit
+
+Use a designated non-rice test report with a confirmed date today. Share **Ready** on Android and **On the way** on the web. Verify both updates on the report and after refreshing the planner. Confirm the administrator can only read them. Clear one status and verify the other remains. Confirm that a separate future visit and a rice report have no check-in controls. Automated coverage includes `test/fieldlens-visit-checkin.test.js`, the Phase 33 database scenario in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-checkin-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-checkin`.
+
 ## Phase 32 · Visit time coordination
 
 CropWatch 2.1.42 and Android Build 57 add an optional **Visit time** section to confirmed field visits. The web and Android versions support English, Filipino and Cebuano. A time agreement requires an internet connection. Existing date-only visits and older clients keep working.
