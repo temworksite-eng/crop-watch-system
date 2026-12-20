@@ -1,38 +1,41 @@
 import { useContext, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
-import { visitTaskCopy, visitTaskModel, visitTasksPath, weekPath, weekModel, priorityPath, priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
+import { visitTaskCopy, visitTaskModel, visitTasksPath, readWeek, weekModel, priorityPath, priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
 import { api, ApiError } from './api';
 import { CopyLanguage, useDates } from './copy';
 import { Text } from './Typography';
 import { Button, Card, colors, Message, s, useResource } from './ui';
 
 type Task='all'|'technician'|'farmer';
-export type PriorityView={task?:Task;day?:number;filter:'action'|'waiting';page:number;expanded:boolean};
+export type PriorityView={only?:boolean;task?:Task;day?:number;filter:'action'|'waiting';page:number;expanded:boolean};
 type Reason={code:string;date:string|null;count?:number};
 type Snapshot={asOf:string;items:{id:string;ref:string;reasons:Reason[]}[];disabled?:boolean};
 type Row={id:string;ref:string;visitDate?:string;reasons:{title:string;source:string;urgent:boolean}[]};
 export type OpenPriority=(id:string,source:string,view:PriorityView)=>void;
 
-export function Priorities({owner,initial,open,refreshVersion,role,week=false,visitTasks=false}:{
-  week?:boolean;visitTasks?:boolean;role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
+export function Priorities({owner,initial,open,refreshVersion,role,week=false,visitTasks=false,deadlines=false}:{
+  week?:boolean;visitTasks?:boolean;deadlines?:boolean;role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
 }){
   const lang=useContext(CopyLanguage), date=useDates(), c=priorityCopy(lang,role);
   const t=visitTaskCopy(lang,role);
-  const [view,set]=useState<PriorityView>(initial && (week || initial.day===undefined) && (visitTasks || !initial.task)
+  const [view,set]=useState<PriorityView>(initial && (week || initial.day===undefined) && (visitTasks || !initial.task) && (deadlines || !initial.only)
     ?initial:{filter:'action',page:1,expanded:false});
   const [unavailable,disable]=useState(false);
   const [tasksUnavailable,disableTasks]=useState(false);
   const {filter,page,expanded,day,task}=view;
   const switchTask=(task?:Task)=>set({filter,page:1,expanded:false,...(task?{task}:{})});
   const planning=day!==undefined;
-  const switchDay=(offset?:number)=>set({filter,page:1,expanded:false,...(offset===undefined?{}:{day:offset})});
+  const only=planning && deadlines?!!view.only:null;
+  const switchDay=(offset?:number)=>set({filter,page:1,expanded:false,
+    ...(offset===undefined?{}:{day:offset,...(only?{only:true}:{})})});
   const [tick,advance]=useState(0);
   const result=useResource(async signal=>{
     try{
-      const path=task?visitTasksPath+'?filter='+task:planning?weekPath+'?day='+day:priorityPath(role)+'?filter='+filter;
-      const data=await api<Snapshot>(owner,path+'&page='+page,{signal});
+      const read=(path:string)=>api<Snapshot>(owner,path,{signal});
+      const data=planning?await readWeek(read,day,page,only,signal):
+        await read((task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
       const model=task?visitTaskModel(data,task,page,c,date,role):
-        planning?weekModel(data,day,page,c,date,role):priorityModel(data,filter,page,c,date,role);
+        planning?weekModel(data,day,page,c,date,role,only):priorityModel(data,filter,page,c,date,role);
       return model && {...model,asOf:data.asOf,rows:model.rows as Row[]};
     }catch(error){
       if(task && !signal.aborted && error instanceof ApiError && [403,404].includes(error.status)){
@@ -44,7 +47,7 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       if(error instanceof ApiError && [401,403,404].includes(error.status))return null;
       throw error;
     }
-  },[owner,role,task,day,filter,page,refreshVersion,tick,lang]);
+  },[owner,role,task,day,only,filter,page,refreshVersion,tick,lang]);
   const model=result.data;
   useEffect(()=>{
     const subscription=AppState.addEventListener('change',state=>{if(state==='active')advance(v=>v+1);});
@@ -62,11 +65,18 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       onPress={()=>switchTask(task?undefined:'all')}/>}
     {week && !task && !unavailable && <Button label={planning?c.back:c.week} tone="secondary"
       onPress={()=>switchDay(planning?undefined:0)}/>}
+    {only!==null && <View style={s.row}>
+      {[false,true].map(value=><View key={String(value)} style={{flexGrow:1,flexBasis:'45%'}}>
+        <Button label={value?c.deadlineOnly:c.allWork} selected={value===only}
+          tone={value===only?'primary':'secondary'} onPress={()=>set({filter,day,only:value,page:1,expanded:false})}/>
+      </View>)}
+    </View>}
     {result.loading && <Text accessibilityLiveRegion="polite" style={s.muted}>{c.loading}</Text>}
-    {result.error && <Message text={task?t.error:planning?c.weekError:c.error} error/>}
+    {result.error && <Message text={only?c.deadlineError:task?t.error:planning?c.weekError:c.error} error/>}
     {!!model && <>
       {'cells' in model?<>
         <Text style={s.muted}>{c.weekHint}</Text>
+        {model.deadlineFallback?<Message text={c.deadlineMissing}/>:only?<Text style={s.muted}>{c.deadlineHint}</Text>:null}
         <View style={s.row}>
           {model.cells.map((cell:{offset:number;label:string})=><View key={cell.offset} style={{flexGrow:1,flexBasis:'45%'}}>
             <Button label={cell.label} selected={day===cell.offset} tone={day===cell.offset?'primary':'secondary'}
@@ -90,7 +100,7 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       <Text accessibilityLiveRegion="polite" style={s.muted}>{model.updated}</Text>
       {'hint' in model && model.hint && <Text style={s.muted}>{model.hint}</Text>}
       {model.partial && <Message text={c.partial}/>}
-      {!model.rows.length && <Message text={task?t.empty:planning?c.weekEmpty:c.empty}/>}
+      {!model.rows.length && <Message text={task?t.empty:only?c.deadlineEmpty:planning?c.weekEmpty:c.empty}/>}
       {model.rows.slice(0,expanded?15:3).map(row=><View key={row.id} style={{
         gap:6,padding:12,borderLeftWidth:4,borderLeftColor:row.reasons[0].urgent?'#a35116':colors.pine,
         backgroundColor:row.reasons[0].urgent?'#fff6e7':'#f3f8f3',borderRadius:12,
@@ -110,6 +120,7 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
         {page<model.pages && <Button label={c.next} tone="secondary" onPress={()=>set({...view,page:page+1,expanded:false})}/>}
       </View>}
     </>}
+    {only!==null && visitTasks && !tasksUnavailable && <Button label={t.title} tone="secondary" onPress={()=>switchTask('all')}/>}
     {!result.loading && <Button label={c.refresh} tone="quiet" onPress={result.refresh}/>}
   </Card>;
 }

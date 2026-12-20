@@ -60,28 +60,36 @@ export function registerVisitTasks(router,requireSession,service,roles) {
   });
 }
 
-export function registerWeek(router, requireSession, service, roles, sources, withTimes=false, withCheckins=false) {
-  router.get('/fieldlens/week', requireSession, roleRequired(...roles), async (req,res)=>{
+export function registerWeek(router, requireSession, service, roles, sources, withTimes=false, withCheckins=false, deadlineRoles=[]) {
+  const handle=deadlines=>async (req,res)=>{
     res.set('Cache-Control','private, no-store');
-    const {day='0',page='1'}=req.query;
+    const {day='0',page='1',filter='all'}=req.query;
+    const keys=deadlines?['day','page','filter']:['day','page'];
     if(typeof day!=='string' || !/^(?:-1|[0-6])$/.test(day) || typeof page!=='string' ||
         !/^[1-9]\d{0,6}$/.test(page) || Number(page)>1000000 ||
-        Object.keys(req.query).some(key=>!['day','page'].includes(key)))
+        !['all','deadlines'].includes(filter) || Object.keys(req.query).some(key=>!keys.includes(key)))
       throw new HttpError(422,'Choose a valid day and page.');
     const role=req.actor.role;
-    const reply=await service.rpc('cw_fieldlens_week',{
+    const only=filter==='deadlines';
+    const reply=await service.rpc(deadlines?'cw_fieldlens_visit_deadlines':'cw_fieldlens_week',{
       p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
       p_role:role,day_offset:Number(day),page_no:Number(page),
-      ...sources,checks:role!=='farmer' && sources.checks,
+      ...(deadlines?{only_deadlines:only}:{visits:sources.visits}),
+      plans:!only && sources.plans,checks:!only && role!=='farmer' && sources.checks,
     });
     if(reply.error?.code==='42501')throw new HttpError(403,'Check your access to this case.');
     const result=dataOf(reply);
-    if(!Array.isArray(result?.days) || result.days.length!==8 || !Array.isArray(result.items))
+    if(!Array.isArray(result?.days) || result.days.length!==8 || !Array.isArray(result.items) ||
+        (deadlines && (result.role!==role || result.onlyDeadlines!==only || result.page!==Number(page) ||
+          result.offset!==Number(day) || result.items.length>15)))
       throw new HttpError(503,'Refresh your weekly planner.');
-    if (sources.visits) await Promise.all([
+    if (sources.visits && !only) await Promise.all([
       withTimes && addVisitTimes(service,req,result.items),
       withCheckins && Number(day)===0 && addVisitCheckins(service,req,result.items),
     ]);
-    res.json({...result,partial:!sources.visits || !sources.plans || (role!=='farmer' && !sources.checks)});
-  });
+    res.json({...result,partial:!only && (!sources.visits || !sources.plans || (role!=='farmer' && !sources.checks))});
+  };
+  router.get('/fieldlens/week',requireSession,roleRequired(...roles),handle(false));
+  if(deadlineRoles.length && sources.visits)
+    router.get('/fieldlens/visit-deadlines',requireSession,roleRequired(...deadlineRoles),handle(true));
 }

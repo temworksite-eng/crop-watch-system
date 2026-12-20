@@ -505,6 +505,61 @@ async function exercise() {
     console.log('Android post-visit tasks, all roles, deadline, paging, links, Back and disabled flag passed.');
     return;
   }
+  if(process.argv[2]==='--visit-deadlines'){
+    const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
+    const {Priorities}=screen('Priorities');
+    modules['react-native'].AppState={addEventListener:()=>({remove(){}})};
+    modules['./ui'].useResource=(load,deps)=>{
+      const [data,write]=React.useState();
+      React.useEffect(()=>{load(new AbortController().signal).then(write);},deps);
+      return {data,refresh(){}};
+    };
+    for(const role of ['farmer','technician','administrator']){
+      let open,down=false;
+      const c=shared.priorityCopy('en',role), t=shared.visitTaskCopy('en',role);
+      const base={today:'2026-12-20',asOf:'2026-12-19T23:01:00Z',page:1};
+      modules['./api'].api=async(owner,path)=>{
+        assert.equal(owner,role);
+        if(path.startsWith(shared.priorityPath(role)))return {...base,counts:{action:0,waiting:0},items:[]};
+        if(path.startsWith(shared.visitTasksPath))return {...base,role,filter:'all',counts:{all:0,technician:0,farmer:0,overdue:0},items:[]};
+        const legacy=path.startsWith(shared.weekPath);
+        assert.ok(legacy || path.startsWith(shared.deadlinePath));
+        if(down && !legacy)throw Object.assign(new Error('offline source'),{status:503});
+        const query=new URLSearchParams(path.split('?')[1]);
+        const offset=Number(query.get('day')),onlyDeadlines=query.get('filter')==='deadlines';
+        const days=Array.from({length:8},(_,i)=>({date:i?'2026-12-'+(19+i):null,count:i<2?1:0}));
+        const date=days[offset+1].date || '2026-12-18';
+        const codes=[...(!legacy?['visitDeadline']:[]),...(!onlyDeadlines?[role==='farmer'?'photo':'updateDue']:[])];
+        return {...base,offset,days,...(!legacy?{role,onlyDeadlines}:{}),
+          items:days[offset+1].count?[{id:'id',ref:'CW-1',reasons:codes.map(code=>({code,date,count:1}))}]:[]};
+      };
+      const props={owner:role,role,week:true,deadlines:true,visitTasks:true,refreshVersion:0,open:(...args)=>{open=args;}};
+      const find=label=>items('button').find(b=>b.props.label?.startsWith(label+' · '))?.props.label;
+      const due=role==='technician'?c.visitDeadline:c.monitorDeadline;
+      const ordinary=role==='farmer'?c.photo:role==='technician'?c.waiting+' · '+c.updateDue:c.updateDue;
+      await mount(Priorities,props);
+      await press(c.week);
+      assert.ok(button(c.allWork).selected && find(due) && find(ordinary));
+      await press(c.deadlineOnly);assert.ok(button(c.deadlineOnly).selected && !find(ordinary));
+      await press(c.past+' (1)');
+      assert.ok(find(due).includes(c.past));
+      await press(find(due));assert.equal(open[1],'case-visit');
+      assert.equal(open[2].day,-1);assert.equal(open[2].only,true);
+      await unmount();await mount(Priorities,{...props,initial:open[2]});
+      assert.ok(button(c.deadlineOnly).selected && button(c.past+' (1)').selected);
+      await press('Mon 21 (0)');assert.ok(items('message').some(m=>m.props.text===c.deadlineEmpty));
+      await press(c.today+' (1)');down=true;await press(c.allWork);
+      assert.ok(find(ordinary) && !find(due));
+      assert.ok(items('message').some(m=>m.props.text===c.deadlineMissing));
+      await press(t.title);assert.ok(button(t.all+' (0)'));
+      await unmount();await mount(Priorities,{...props,initial:open[2],deadlines:false});
+      assert.ok(button(c.week));await press(c.week);
+      assert.ok(!button(c.deadlineOnly) && find(ordinary));
+      await unmount();
+    }
+    console.log('Android extended planner for all roles, mixed work, scope, visit links, Back, fallback and rollback passed.');
+    return;
+  }
   if(process.argv[2]==='--week'){
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     const {Priorities}=screen('Priorities');

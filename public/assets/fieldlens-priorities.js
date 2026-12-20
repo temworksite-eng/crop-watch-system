@@ -9,6 +9,20 @@ const targets={
   reply:'actions',answerDue:'actions',
 };
 const labels={
+  allWork:['All tasks','Lahat ng gawain','Tanang buluhaton'],
+  deadlineOnly:['Visit follow-ups','Mga follow-up sa pagbisita','Mga follow-up sa pagbisita'],
+  deadlineHint:['These are deadlines for the technician’s next step after a visit. Open After visits for requests without a deadline.',
+    'Ito ang takda ng susunod na hakbang ng teknisyan. Sa Pagkatapos ng pagbisita makikita ang mga kahilingang walang takda.',
+    'Kini ang takda sa sunod nga lakang sa teknisyan. Tan-awa sa Human sa pagbisita ang mga hangyo nga walay takda.'],
+  deadlineMissing:['Follow-up deadlines are unavailable. Other scheduled tasks are shown. Refresh to retry.',
+    'Hindi makita ang takda ng mga follow-up. Iba pang gawain ang nakikita. I-refresh para subukang muli.',
+    'Dili makita ang takda sa mga follow-up. Gipakita ang ubang buluhaton. I-refresh aron sulayan pag-usab.'],
+  deadlineEmpty:['No visit follow-ups due for this selection.','Walang nakatakdang follow-up sa pagbisita rito.','Walay gitakdang follow-up sa pagbisita dinhi.'],
+  deadlineError:['Could not load follow-up deadlines. Retry or choose All tasks.',
+    'Hindi makuha ang mga takda. Subukang muli o piliin ang Lahat ng gawain.',
+    'Dili makuha ang mga takda. Sulayi pag-usab o pilia ang Tanang buluhaton.'],
+  visitDeadline:['Complete the visit follow-up','Isagawa ang follow-up sa pagbisita','Buhata ang follow-up sa pagbisita'],
+  monitorDeadline:['Technician follow-up due','Takda ng follow-up ng teknisyan','Takda sa follow-up sa teknisyan'],
   week:['Weekly planner','Lingguhang plano','Senemanang plano'],
   back:['Back to list','Bumalik sa listahan','Balik sa lista'],
   weekHint:['Reports per day in Philippine time. Choose a day to see its tasks.',
@@ -164,7 +178,7 @@ export function priorityModel(snapshot,filter,page,c,date,role='technician'){
   return {rows,pages,counts,partial,hint,brief:role==='technician' && brief,updated:c.refreshed+' · '+date(asOf,'both')};
 }
 
-function priorityRows(items,today,c,date,role){
+function priorityRows(items,today,c,date,role,deadlines=false){
   const farmer=role==='farmer';
   const reason=role==='administrator'?officeReason:farmer?farmerReason:priorityReason;
   return items.map(item=>{
@@ -172,6 +186,11 @@ function priorityRows(items,today,c,date,role){
     const ref=farmer && item.crop?item.crop+' · '+item.ref:item.ref;
     const time=visitTimeLabel(item.visitTime,c.timeLanguage);
     return {id:item.id,ref,reasons:item.reasons.map(r=>{
+      if(deadlines && r.code==='visitDeadline'){
+        const when=r.date<today?c.past:r.date===today?c.today:c.soon;
+        const title=role==='technician'?c.visitDeadline:c.monitorDeadline;
+        return {title:[title,when,date(r.date,'date')].join(' · '),source:'case-visit',urgent:r.date<today};
+      }
       const link=reason(r,today,c,date);
       if (['visit','confirmed'].includes(r.code)) {
         const status=r.date===today?checkinLabel(item.visitCheckin,c.timeLanguage):'';
@@ -183,6 +202,22 @@ function priorityRows(items,today,c,date,role){
 }
 
 export const weekPath='/fieldlens/week';
+export const deadlinePath='/fieldlens/visit-deadlines';
+
+// Null selects the original planner. Never substitute unfiltered tasks for
+// a failed follow-up-only read, even during a feature rollback.
+export async function readWeek(read,day,page,only,signal){
+  const query='?day='+day+'&page='+page;
+  if(only==null)return read(weekPath+query);
+  try{
+    return await read(deadlinePath+query+'&filter='+(only?'deadlines':'all'));
+  }catch(error){
+    if(signal.aborted || error.status===401)throw error;
+    if(only)throw new Error('Visit deadlines unavailable.');
+    if(![403,404].includes(error.status) && !(error.status>=500))throw error;
+    return {...await read(weekPath+query),deadlineFallback:true};
+  }
+}
 const scheduled={
   farmer:['confirmed','proposal','missed','count','spread','compare','photo'],
   technician:['confirm','visit','updateDue','check'],
@@ -191,7 +226,12 @@ const scheduled={
 
 // The first cell is the overdue group. Build labels from calendar days, never
 // the device clock, and reject old, misrouted or truncated snapshots.
-export function weekModel(data,day,page,c,date,role){
+/** @param {boolean|null} [only] Null keeps the original Phase 30 response contract. */
+export function weekModel(data,day,page,c,date,role,only=null){
+  const fallback=data.deadlineFallback===true;
+  const enhanced=only!==null && !fallback;
+  if((fallback && only!==false) || (enhanced && (data.role!==role || data.onlyDeadlines!==only)))
+    throw new Error('Wrong planner scope.');
   const {today,asOf,days,items,partial}=data;
   const start=Date.parse(today+'T00:00:00Z');
   if(!Object.hasOwn(scheduled,role) || !Number.isInteger(day) || day< -1 || day>6 ||
@@ -211,11 +251,14 @@ export function weekModel(data,day,page,c,date,role){
   if(!Array.isArray(items) || items.length!==Math.max(0,Math.min(15,total-(page-1)*15)) ||
       new Set(items.map(item=>item.id)).size!==items.length)throw new Error('Incomplete planner page.');
   for(const item of items)for(const r of item.reasons){
-    if(!scheduled[role].includes(r.code) || !Number.isSafeInteger(r.count) || r.count<1 ||
+    const deadline=r.code==='visitDeadline';
+    if((deadline ? !enhanced || r.count!==1 : only || !scheduled[role].includes(r.code)) ||
+        !Number.isSafeInteger(r.count) || r.count<1 ||
         !/^\d{4}-\d\d-\d\d$/.test(r.date) || (day<0?r.date>=today:r.date!==selected.date))
       throw new Error('Unexpected planner item.');
   }
-  return {cells,heading:day<0?c.past:date(selected.date,'date'),rows:priorityRows(items,today,c,date,role),
+  return {cells,deadlineFallback:fallback,heading:day<0?c.past:date(selected.date,'date'),
+    rows:priorityRows(items,today,c,date,role,enhanced),
     pages:Math.max(1,Math.ceil(total/15)),partial,brief:false,updated:c.refreshed+' · '+date(asOf,'both')};
 }
 

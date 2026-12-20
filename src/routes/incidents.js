@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -105,9 +105,10 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     technician:fieldLensPriorities && (fieldLensVisits || fieldLensRecovery || fieldLensInvestigations),
     administrator:adminDesk && (fieldLensVisits || fieldLensRecovery || fieldLensInvestigations),
   }).filter(([,enabled])=>enabled).map(([role])=>role) : [];
+  const deadlineRoles = fieldLensVisitDeadlines ? weekRoles.filter(role=>taskRoles.includes(role)) : [];
   if (weekRoles.length) registerWeek(router, requireSession, clients.service, weekRoles, {
     visits:fieldLensVisits, checks:fieldLensInvestigations, plans:fieldLensRecovery,
-  },fieldLensVisitTime && fieldLensVisits,fieldLensReview && fieldLensVisitCheckin && fieldLensVisits);
+  },fieldLensVisitTime && fieldLensVisits,fieldLensReview && fieldLensVisitCheckin && fieldLensVisits,deadlineRoles);
   if (fieldLensReview && fieldLensPriorities) registerPriorities(router, requireSession, clients.service, {
     visits: fieldLensVisits, checks: fieldLensInvestigations, plans: fieldLensRecovery, replies: fieldLensReplies,
     brief: fieldLensCaseBrief,
@@ -151,6 +152,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       return [work, result.count];
     }));
     res.json({ totals: Object.fromEntries(totals),
+      ...(deadlineRoles.includes(req.actor.role) ? {fieldlensVisitDeadlines:true} : {}),
       ...(taskRoles.includes(req.actor.role) ? {fieldlensVisitTasks:true} : {}),
       ...(weekRoles.includes(req.actor.role) ? {fieldlensWeek:true} : {}),
       ...(adminDesk && req.actor.role==='administrator' ? {fieldlensAdminDesk:true} : {}),

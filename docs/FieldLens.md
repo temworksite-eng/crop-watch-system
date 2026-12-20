@@ -1,5 +1,33 @@
 # FieldLens
 
+## Phase 37 · Visit follow-up deadlines in the weekly planner
+
+CropWatch 2.1.47 and Android Build 62 show the due dates of unfinished visit follow-ups next to existing weekly work. Open **Home → Weekly planner** on the web or Android. English, Filipino and Cebuano are supported.
+
+| View | What it shows |
+|---|---|
+| **All tasks** | Scheduled visits, applicable field checks, recovery work and dated visit follow-ups. Different tasks for one report on the same day share a card. |
+| **Visit follow-ups** | Only active plans shared by the technician after acknowledging a farmer’s concern. Day counts are recalculated for this filter. |
+| **After visits** | The Phase 36 list, including requests awaiting acknowledgment or a plan, plans beyond the displayed week and work awaiting farmer confirmation. |
+
+### Using deadlines
+
+1. Choose **Past due**, **Today** or one of the next six days. Dates use Philippine time. Totals count distinct reports before pagination. A report can appear on more than one day. Past due combines earlier dates and puts the earliest deadline first.
+2. Select a follow-up to open the completed visit. Farmers can check when to expect a next step. Technicians can review or revise their plan and report the step after doing the work. Administrators can monitor progress. A deadline is separate from a visit appointment and carries no appointment time or check-in.
+3. After a technician reports completion, the deadline leaves the planner on refresh. The farmer can confirm resolution or request more help in **After visits**. A reopened concern needs a new plan before it has a deadline again. Changing or withdrawing feedback retires the old plan.
+4. Expand the first three reports to see up to 15 per page. Returning from a report restores the selected filter, day and page. Switching filters keeps the day and starts on page one. Refresh after someone acts. The planner also checks on return to the foreground and at Philippine midnight.
+5. If the extended service is unavailable, **All tasks** can show the original planner with a warning. A failed **Visit follow-ups** request offers retry or **All tasks**. An error never fills the filtered list with unrelated work.
+
+### Privacy, rollout and rollback
+
+Both views use the current session, role, case access and active assignment. Follow-ups must match the original completed visit and latest acknowledged feedback. Reassigned or closed cases, inactive participants, rice, palay, humay and blank crops are excluded before counting. Farmer views exclude staff-only field checks. The new query reads no study allocations. The planner adds no task records, notifications, GPS or photos and exposes no feedback text, step choice or contact details.
+
+Apply `20261220042159_cropwatch_fieldlens_visit_deadlines.sql` after Phase 36. Set `CROPWATCH_FIELDLENS_VISIT_DEADLINES=1` with review, visits, feedback, resolution, post-visit tasks, the weekly planner and the role’s Home panel enabled. The work summary then advertises `fieldlensVisitDeadlines`. The authenticated `GET /fieldlens/visit-deadlines` route accepts `day=-1` through `6`, positive `page` and `filter=all` or `filter=deadlines` under both `/api` and `/api/mobile`. The original `/fieldlens/week` route and database functions remain available for older clients.
+
+Use designated test accounts on an active non-rice report. Share a plan due today on the web, verify it in both Android planner views, move its date, report completion and confirm the handoff to **After visits**. Check that the administrator sees the same schedule without gaining write access. Automated coverage includes `test/fieldlens-visit-deadlines.test.js`, the Phase 37 scenario in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-deadlines-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-deadlines`.
+
+To roll back, set only `CROPWATCH_FIELDLENS_VISIT_DEADLINES=0` and redeploy. Retain the database functions and visit records. Refresh Home and verify the new endpoints return 404 while **Weekly planner** and **After visits** still work.
+
 ## Phase 36 · Post-visit tasks on Home
 
 In CropWatch 2.1.46 and Android Build 61, open **After visits** in your Home panel to see which completed visits still need attention. The list works online in English, Filipino and Cebuano. Select the task to open the visit or **Open report** to read the case. Opening either link leaves the record unchanged.
