@@ -144,7 +144,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-date-request','--visit-preferred-dates'].includes(process.argv[2])){
+  if(['--visit-date-request','--visit-preferred-dates','--visit-date-alternative'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[];
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -174,7 +174,18 @@ async function exercise() {
           date,confirmed:i===0?1:0,proposed:0,followups:1,checks:role==='farmer'?0:1,plans:0,
         }))};
       }
+      if(path.endsWith('/date-alternative')){
+        const body=options.body;
+        assert.equal(role,'technician');assert.equal(options.method,'PUT');assert.equal(body.action,'suggest');
+        assert.equal(body.requestRevision,record.dateRequest.revision);assert.equal(body.revision,record.revision);
+        if(error)throw Object.assign(new Error(),{status:error});
+        writes.push(body.action);
+        record.alternative=body.date;
+        record.dateRequest={...record.dateRequest,state:'kept',revision:body.requestRevision+1,updated:stamp};
+        return record;
+      }
       if(path.endsWith('/date-request')){
+        delete record.alternative;
         assert.equal(options.method,'PUT');
         const body=options.body,previous=record.dateRequest;
         assert.equal(body.visitRevision,3);assert.equal(body.feedbackRevision,2);
@@ -195,6 +206,34 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-date-alternative'){
+      const suggest='Keep deadline and suggest date',use='Use suggested date';
+      record.dateRequest={state:'pending',revision:1,date:'2027-01-04',updated:stamp};
+      await show('technician');assert.ok(!button(suggest));assert.ok(button(keep));await unmount();
+      record.dateAlternative=true;record.preferredDates=true;
+      await show('technician');assert.ok(button(suggest).disabled);
+      const alt='Alternative date',picker=alt+' (Other tasks)';
+      assert.equal(find('select',alt).options.length,30);
+      await press('Review visit records');assert.ok(find('select',alt).disabled);await press('Review visit records');
+      await press('Compare follow-up dates');
+      // The technician has one follow-up and one field check that day.
+      const recommended='Use 2027-01-03 · Other tasks · 2';
+      await press(recommended);assert.equal(find('select',picker).value,'2027-01-03');
+      assert.ok(button(keep).disabled && button(accept).disabled && button('Report step completed').disabled);
+      confirm=false;await press(suggest);assert.deepEqual(writes,[]);
+      confirm=true;error=409;await press(suggest);assert.ok(!button(suggest));
+      error=null;await press('Refresh feedback');await select(alt,'2027-02-01');await press(suggest);
+      const label='Technician suggested · 2027-02-01';
+      assert.ok(has(label));assert.equal(record.due,visit.today);await unmount();
+      await show('administrator');assert.ok(has(label));assert.ok(!button(use) && !button(suggest));await unmount();
+      await show('farmer');assert.ok(has(label));await press(use);assert.equal(find('select',field).value,'2027-02-01');
+      await press('Compare my dates');assert.ok(has('Selected date · 2027-02-01'));
+      assert.deepEqual(writes,['suggest']);await press(send);assert.ok(!has(label));await unmount();
+      await show('technician');await press(accept);assert.equal(record.due,'2027-02-01');await unmount();
+      assert.deepEqual(writes,['suggest','request','accept']);
+      console.log('Android Phase 42 alternative, cancellation, conflict, farmer review, admin read-only, rollback and approval passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-preferred-dates'){
       record.preferredDates=true;
       const compare='Compare my dates',choice='Use 2027-01-04 · Other tasks · 0';

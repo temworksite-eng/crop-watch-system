@@ -88,7 +88,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
       (stage==='planned' || (req.actor.role==='technician' && ['open','reopened'].includes(stage)));
     const plan={day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today,
       ...(compare?{deadlineGuide:true}:{})};
-    if (compare && guide.dateRequests && stage==='planned') await attachDateRequest(service,req,id,plan);
+    if (compare && guide.dateRequests && stage==='planned') await attachDateRequest(service,req,id,plan,guide.preferredDates && guide.dateAlternative);
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     res.json(plan);
   };

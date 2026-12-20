@@ -20,24 +20,54 @@ export function dateRequestModel(data,role) {
   const farmer=role==='farmer',pending=item.state==='pending';
   if (!farmer && item.state==='none') return null;
   const start=Date.parse(data.today+'T00:00:00Z');
-  const choices=farmer?Array.from({length:31},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10))
+  const suggest=role==='technician' && pending && data.dateAlternative===true;
+  const choices=farmer || suggest?Array.from({length:31},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10))
     .filter(d=>d!==data.due && (!pending || d!==item.date)):[];
   const expired=pending && item.date<data.today;
   const decide=role==='technician' && pending;
-  return {...item,choices,expired,request:farmer,withdraw:farmer && pending,
+  const alt=data.alternative;
+  const alternative=item.state==='kept' && typeof alt==='string' && /^\d{4}-\d\d-\d\d$/.test(alt) &&
+    Number.isFinite(Date.parse(alt)) && new Date(alt).toISOString().slice(0,10)===alt &&
+    ![data.due,item.date].includes(alt)?alt:null;
+  return {...item,choices,expired,suggest,alternative,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
 export function dateRequestBody(plan,action,date) {
   const item=plan?.dateRequest;
-  if (!item || !['request','withdraw','accept','keep'].includes(action) || !item[action] ||
-      (action==='request'?!item.choices.includes(date):!!date)) return null;
+  const dated=action==='request' || action==='suggest';
+  if (!item || !['request','withdraw','accept','keep','suggest'].includes(action) || !item[action] ||
+      (dated?!item.choices.includes(date):!!date)) return null;
   const {visitRevision,feedbackRevision,revision}=plan;
   return {action,visitRevision,feedbackRevision,revision,requestRevision:item.revision,
-    ...(action==='request'?{date}:{})};
+    ...(dated?{date}:{})};
+}
+
+// Rank only the technician's own Phase 38 counts. A suggestion is a draft.
+export function alternativeOption(item,guide) {
+  if (!item?.suggest || !guide?.best) return null;
+  const distance=day=>Math.abs(Date.parse(day.date)-Date.parse(item.date));
+  return guide.days.filter(day=>item.choices.includes(day.date)).sort((a,b)=>
+    a.count-b.count || distance(a)-distance(b) || Date.parse(a.date)-Date.parse(b.date))[0] || null;
 }
 
 const labels={
+  alternative:['Alternative date','Alternatibong petsa','Laing petsa'],
+  farmerOffer:['Use this date or choose another. The deadline changes only after approval.',
+    'Gamitin ang petsang ito o pumili ng iba. Magbabago lamang ang takdang petsa kapag naaprubahan.',
+    'Gamita kining petsaha o pagpili og lain. Mausab lang ang takdang petsa kon maaprobahan.'],
+  clearOffer:['Clear this selection to make another decision.',
+    'Alisin ang piniling petsa para makapili ng ibang pasya.',
+    'Kuhaa ang piniling petsa aron makahimo og laing desisyon.'],
+  suggest:['Keep deadline and suggest date','Panatilihin ang takdang petsa at magmungkahi','Ipabilin ang takdang petsa ug mosugyot'],
+  offered:['Technician suggested','Mungkahi ng tekniko','Gisugyot sa teknisyan'],
+  passed:['This suggestion has passed.','Lumipas na ang mungkahing petsa.','Nilabay na ang gisugyot nga petsa.'],
+  offerHelp:['The farmer can request this date. The deadline stays in place until approval.',
+    'Maaaring hilingin ng magsasaka ang petsang ito. Mananatili ang takdang petsa hanggang maaprubahan.',
+    'Mahimong hangyoon sa mag-uuma kining petsaha. Magpabilin ang takdang petsa hangtod maaprobahan.'],
+  useOffer:['Use suggested date','Gamitin ang mungkahing petsa','Gamita ang gisugyot nga petsa'],
+  lightest:['Fewest other tasks, closest to the requested date','Pinakakaunting ibang gawain, pinakamalapit sa hiniling na petsa','Pinakagamay og ubang buluhaton, labing duol sa gihangyo nga petsa'],
+  unchanged:['Deadline stays','Mananatiling takda','Magpabilin ang takdang petsa'],
   title:['Follow-up date request','Kahilingan sa petsa ng follow-up','Hangyo sa petsa sa follow-up'],
   help:['The current deadline stays until the technician changes it. This does not book a visit.',
     'Mananatili ang takdang petsa hanggang baguhin ng tekniko. Hindi ito iskedyul ng pagbisita.',
@@ -69,6 +99,8 @@ export function dateRequestLabel(c,plan,date) {
 }
 
 export function dateRequestPrompt(c,action,plan,choice,date) {
+  if (action==='suggest') return [c.unchanged+' · '+date(plan.due),c.alternative+' · '+date(choice),
+    c.offerHelp,c.confirm].join('\n');
   const day=action==='request'?choice:action==='keep'?plan.due:plan.dateRequest.date;
   return [date(day),action==='request'?c.help:'',c.confirm].filter(Boolean).join(' · ');
 }

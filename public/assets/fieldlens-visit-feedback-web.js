@@ -1,12 +1,12 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
 import { preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
-import { dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
+import { alternativeOption, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionPrompt, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
 
-function guideMarkup({guide,guideNotice:notice,followup:m,due},c,role) {
+function guideMarkup({guide,guideNotice:notice,followup:m,due,preferred},c,role) {
   if (!m.deadlineGuide || notice==='hidden') return '';
   if (notice==='stale' || notice==='loading') return '<small role="status">'+safe(c[notice])+'</small>';
   const action=guide?c.refresh:m.plan?c.compare:c.show;
@@ -20,7 +20,7 @@ function guideMarkup({guide,guideNotice:notice,followup:m,due},c,role) {
     <small>${safe(c[role])}</small>
     <div role="status">${row(best || days[0],best?(due===best.date?c.selected:c.best):'')}
       ${selected?row(selected,c.selected):''}</div>
-    ${best && best.date!==due?'<button type="button" class="button outline" data-suggested>'+safe(c.use+' '+dateText(best.date))+'</button>':''}
+    ${best && !preferred && best.date!==due?'<button type="button" class="button outline" data-suggested>'+safe(c.use+' '+dateText(best.date))+'</button>':''}
     <small>${safe(c.updated+' · '+dateText(asOf,'time'))}</small>${button}
   </div>`;
 }
@@ -51,6 +51,8 @@ function dateRequestMarkup(state,lang) {
   if (!item) return m.dateRequestUnavailable?'<small role="status">'+safe(c.error)+'</small>':'';
   const draft=!!(picked || step || due);
   const load=item.accept && guide?.days.find(row=>row.date===item.date);
+  const option=alternativeOption(item,guide),g=deadlineCopy(lang);
+  const chosen=item.suggest && preferred && guide?.days.find(day=>day.date===preferred);
   const button=(action,label,disabled=false)=>item[action]?
     `<button type="button" class="button ${['accept','request'].includes(action)?'primary':'outline'}"
       data-date-action="${action}" ${draft || disabled || state.comparisonNotice==='stale'?'disabled':''}>${safe(label)}</button>`:'';
@@ -60,9 +62,16 @@ function dateRequestMarkup(state,lang) {
       <strong>${safe(dateRequestLabel(c,m,dateText))}</strong>
       <small>${safe(dateText(item.updated,'time'))}</small></div>`:''}
     ${item.expired?'<b>'+safe(c.expired)+'</b>':''}
-    ${item.request || item.state==='pending'?'<small>'+safe(c.help)+'</small>':''}
+    ${(item.request && !item.alternative) || item.state==='pending'?'<small>'+safe(c.help)+'</small>':''}
     ${load?'<span>'+safe(deadlineSummary(deadlineCopy(lang),load))+'</span>':''}
     ${draft?'<small>'+safe(c.draft)+'</small>':''}
+    ${item.alternative?`<div class="date-offer" role="status">
+      <small>${safe(c.pending+' · '+dateText(item.date))}</small>
+      <strong>${safe(c.offered+' · '+dateText(item.alternative))}</strong>
+      <small>${safe(item.alternative<m.today?c.passed:item.request?c.farmerOffer:c.offerHelp)}</small>
+      ${item.request && item.choices.includes(item.alternative) && preferred!==item.alternative?
+        '<button type="button" class="button outline" data-use-offer '+(draft?'disabled':'')+'>'+safe(c.useOffer)+'</button>':''}
+    </div>`:''}
     ${preferredMarkup(state,lang,draft)}
     ${item.request?`<label class="field">${safe(c.date+(comparison?' ('+deadlineCopy(lang).tasks+')':''))}
       <select data-preferred ${draft?'disabled':''}><option value="">${safe(resolutionCopy(lang).date)}</option>
@@ -70,7 +79,19 @@ function dateRequestMarkup(state,lang) {
       </select></label>`:''}
     ${button('request',item.withdraw?c.replace:c.request,!preferred)}
     ${button('withdraw',c.withdraw,!!preferred)}
-    ${button('accept',c.accept)}${button('keep',c.keep)}
+    ${button('accept',c.accept,!!preferred)}${button('keep',c.keep,!!preferred)}
+    ${item.suggest?`<div class="date-offer" role="group" aria-label="${safe(c.alternative)}">
+      <small>${safe(preferred?c.clearOffer:c.offerHelp)}</small>
+      ${option && preferred!==option.date?`<small>${safe(c.lightest)}</small>
+        <button type="button" data-use-alternative class="button outline" ${draft?'disabled':''}>
+          ${safe(g.use+' '+dateText(option.date)+' · '+g.tasks+' · '+option.count)}</button>`:''}
+      <label class="field">${safe(c.alternative+(guide?' ('+g.tasks+')':''))}
+        <select data-alternative ${draft?'disabled':''}><option value="">${safe(resolutionCopy(lang).date)}</option>
+          ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(preferredOption(guide,day,dateText))}</option>`).join('')}
+        </select></label>
+      ${chosen?'<small role="status">'+safe(deadlineSummary(g,chosen))+'</small>':''}
+      ${button('suggest',c.suggest,!preferred)}
+    </div>`:''}
   </div>`;
 }
 
@@ -79,7 +100,7 @@ function followupMarkup(state,role) {
   const {followup:m,followupNotice,step,due,picked}=state;
   if (!m) return followupNotice?'<small role="status">'+safe(c[followupNotice])+'</small>':'';
   const button=(key,enabled,primary=false)=>
-    `<button class="button ${primary?'primary':'outline'}" type="button" data-resolution="${key}" ${enabled?'':'disabled'}>${safe(c[key])}</button>`;
+    `<button class="button ${primary?'primary':'outline'}" type="button" data-resolution="${key}" ${enabled && !state.preferred?'':'disabled'}>${safe(c[key])}</button>`;
   return `<div class="visit-day"><h3>${safe(c.title)}</h3>
     <strong role="status">${safe(resolutionLabel(m,lang,dateText))}</strong>
     ${m.step?'<span>'+safe((m.stage==='reopened'?c.previous+' · ':'')+c[m.step])+'</span>':''}
@@ -90,9 +111,9 @@ function followupMarkup(state,role) {
     ${!m.plan || m.dateRequest?.keep?guideMarkup(state,g,role):''}
     ${m.plan?`<b>${safe(c.choose)}</b>
       <div class="visit-hours">${resolutionSteps.map(key=>
-        `<button class="button ${step===key?'primary':'outline'}" type="button" data-step="${key}" aria-pressed="${step===key}">${safe(c[key])}</button>`).join('')}</div>
+        `<button class="button ${step===key?'primary':'outline'}" type="button" data-step="${key}" ${state.preferred?'disabled':''} aria-pressed="${step===key}">${safe(c[key])}</button>`).join('')}</div>
       ${m.dateRequest?.keep?'':guideMarkup(state,g,role)}
-      <label class="field">${safe(c.due+(state.guide?' ('+g.tasks+')':''))}<select data-deadline>
+      <label class="field">${safe(c.due+(state.guide?' ('+g.tasks+')':''))}<select data-deadline ${state.preferred?'disabled':''}>
         <option value="">${safe(c.date)}</option>
         ${m.dates.map((day,i)=>`<option value="${day}" ${due===day?'selected':''}>${safe(deadlineOption(state.guide,i,dateText(day)))}</option>`).join('')}
       </select></label>
@@ -132,9 +153,9 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       ${['loading','saving','stale'].includes(notice)?'':button('refresh',c.refresh,'quiet')}`;
   }
   root.onchange=event=>{
-    if (event.target.matches('[data-preferred]') && !root.disabled) {
+    if (event.target.matches('[data-preferred],[data-alternative]') && !root.disabled) {
       controller.selectPreferred(event.target.value);
-      root.querySelector('[data-preferred]')?.focus({preventScroll:true});return;
+      root.querySelector('[data-preferred],[data-alternative]')?.focus({preventScroll:true});return;
     }
     if (!event.target.matches('[data-deadline]') || root.disabled) return;
     controller.selectDue(event.target.value);
@@ -142,6 +163,13 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
   };
   root.onclick=async event=>{
     if (root.disabled) return;
+    const use=event.target.closest('[data-use-offer],[data-use-alternative]');
+    if (use && !use.disabled) {
+      const item=state.followup?.dateRequest;
+      const day=item?.suggest?alternativeOption(item,state.guide)?.date:item?.alternative;
+      if (day) controller.selectPreferred(day);
+      root.querySelector('[data-preferred],[data-alternative]')?.focus();return;
+    }
     const dateAction=event.target.closest('[data-date-action]');
     if (dateAction && !dateAction.disabled) {
       const action=dateAction.dataset.dateAction;

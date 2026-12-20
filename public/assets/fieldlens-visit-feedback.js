@@ -104,7 +104,9 @@ export function feedbackController(visit,role,request,render,lock) {
     display(saving?'saving':'loading');
     try {
       if (isFollowup) {
-        const data=await request(signal,body,body.requestRevision===undefined?'resolution':'resolution/date-request');
+        const kind=body.action==='suggest'?'resolution/date-alternative':
+          body.requestRevision===undefined?'resolution':'resolution/date-request';
+        const data=await request(signal,body,kind);
         if (signal.aborted) return;
         followup=resolutionModel(data,previous,visit,role);
         if (followup) model=previous;
@@ -181,8 +183,9 @@ export function feedbackController(visit,role,request,render,lock) {
       display(null);
     },
     selectPreferred(value) {
-      if (disposed || saving || picked || !followup?.dateRequest?.request ||
-          (value && !followup.dateRequest.choices.includes(value))) return;
+      const item=followup?.dateRequest;
+      if (disposed || saving || picked || step || due || !(item?.request || item?.suggest) ||
+          (value && !item.choices.includes(value))) return;
       preferred=value;display(null);
     },
     prepareDateRequest(action) {
@@ -196,20 +199,20 @@ export function feedbackController(visit,role,request,render,lock) {
       };
     },
     selectStep(value) {
-      if (disposed || saving || !followup?.plan || !resolutionSteps.includes(value)) return;
+      if (disposed || saving || preferred || !followup?.plan || !resolutionSteps.includes(value)) return;
       step=step===value?'':value;display(null);
     },
     selectDue(value) {
-      if (disposed || saving || !followup?.plan || (value && !followup.dates.includes(value))) return;
+      if (disposed || saving || preferred || !followup?.plan || (value && !followup.dates.includes(value))) return;
       due=value;display(null);
     },
     prepareFollowup(action) {
       const snapshot=followup,choice=step,deadline=due;
-      if (disposed || saving || picked || (action==='report' && (step || due))) return null;
+      if (disposed || saving || picked || preferred || (action==='report' && (step || due))) return null;
       const body=resolutionRequest(snapshot,action,choice,deadline);
       if (!body) return null;
       return ()=>{
-        if (snapshot===followup && step===choice && due===deadline && !picked) return load(body,true);
+        if (snapshot===followup && step===choice && due===deadline && !picked && !preferred) return load(body,true);
       };
     },
     prepare(action) {

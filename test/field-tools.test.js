@@ -3098,3 +3098,54 @@ test('Phase 41 compares only the farmer’s other active commitments on all 31 r
   await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
   await deny(farmer);
 });
+
+test('Phase 42 keeps the deadline and technician suggestion atomic, scoped, and bound to one revision',async t=>{
+  const {q,as,farmer,tech,admin,other,second,today,current,deadline,add}=await deadlineFixture(t);
+  const date=async n=>(await q(`select (${today}+$1::int)::text as day`,[n])).rows[0].day;
+  const [now,preferred,choice]=await Promise.all([date(0),date(1),date(30)]);
+  const rpc=(actor,action='read',revision=0,day=null,id=current,plan=1)=>q(
+    'select cw_fieldlens_date_alternative($1,$2,$3,$4,1,2,$5,$6,$7) result',
+    [actor.id,actor.session,id,action,plan,revision,day]);
+  const call=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const existing=(actor,action,revision,day=null)=>as('service_role',null,async()=>(await q(
+    'select cw_fieldlens_date_request($1,$2,$3,$4,1,2,1,$5,$6) result',
+    [actor.id,actor.session,current,action,revision,day])).rows[0].result);
+  const count=async()=>(await q("select 1 from audit_events where action='fieldlens_date_request'")).rows.length;
+  const deny=(...args)=>assert.rejects(call(...args),{code:'42501'});
+  const conflict=(...args)=>assert.rejects(call(tech,'suggest',...args),{code:'CW409'});
+  await deny(farmer);await deadline(current);
+  for(const role of ['anon','authenticated','service_role']){
+    await as(role,null,()=>assert.rejects(q('select * from cropwatch_private.visit_date_alternatives'),{code:'42501'}));
+    if(role!=='service_role')await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+  }
+  for(const crop of ['Rice',' PALAY ','\u00a0humay ']){
+    const id=await deadline(await add(crop,'completed',-1));
+    await deny(tech,'suggest',1,choice,id);await deny(farmer,'read',0,null,id);
+  }
+  await existing(farmer,'request',0,preferred);
+  for(const actor of [other,second,{...tech,session:farmer.session}])await deny(actor);
+  for(const actor of [farmer,admin,other,second])await deny(actor,'suggest',1,choice);
+  for(const d of [now,preferred,await date(-1),await date(31)])await conflict(1,d);
+  await conflict(0,choice);await conflict(1,choice,current,2);
+  assert.equal((await call(farmer)).dateRequest.state,'pending');
+  assert.equal(await count(),1);
+  const decision=await call(tech,'suggest',1,choice);
+  assert.equal(decision.changed,true);assert.equal(decision.alternative,choice);
+  assert.equal(decision.dateRequest.state,'kept');assert.equal(decision.dateRequest.date,preferred);
+  assert.equal(decision.due,now);assert.equal(decision.revision,1);
+  assert.equal((await call(tech,'suggest',1,choice)).changed,false);
+  await conflict(1,await date(2));assert.equal(await count(),2);
+  for(const actor of [farmer,admin,tech])assert.equal((await call(actor)).alternative,choice);
+  await existing(farmer,'request',2,choice);
+  assert.equal((await call(farmer)).alternative,null);
+  await existing(tech,'keep',3);
+  assert.equal((await call(farmer)).alternative,null);
+  await conflict(3,preferred);
+  await existing(farmer,'request',4,preferred);
+  await call(tech,'suggest',5,choice);
+  await existing(farmer,'request',6,choice);
+  assert.equal((await existing(tech,'accept',7)).due,choice);
+  assert.equal((await call(admin)).alternative,null);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
+  for(const actor of [tech,second,admin,farmer])await deny(actor);
+});

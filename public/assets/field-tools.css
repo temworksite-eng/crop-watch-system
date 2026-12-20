@@ -265,6 +265,10 @@
 .visit-day [data-deadline], .visit-day [data-preferred] { min-width:0; width:100%; }
 .visit-day .date-request { grid-template-columns:minmax(0,1fr); margin-block:.5rem; }
 .visit-day .date-request .button { white-space:normal; }
+.date-request .date-offer { display:grid; gap:.55rem; grid-template-columns:minmax(0,1fr); border-block-start:1px solid #bdd6c6; padding-top:.7rem; }
+.date-request .date-offer > strong { font-size:1rem; color:#164532; }
+.date-request .date-offer small { line-height:1.4; }
+.date-request [data-alternative] { min-width:0; width:100%; }
 .preferred-dates { display:grid; gap:.52rem; min-width:0; padding:.65rem; background:#eff7f2; border-radius:.65rem; }
 .preferred-dates > strong { font-size:1rem; color:#164532; }
 .preferred-dates small, .preferred-dates [role="status"] span { font-size:.86rem; line-height:1.4; }

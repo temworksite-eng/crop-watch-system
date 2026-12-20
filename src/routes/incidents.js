@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false, fieldLensDateInbox = false, fieldLensPreferredDates = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false, fieldLensDateInbox = false, fieldLensPreferredDates = false, fieldLensDateAlternative = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -130,6 +130,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     fieldLensDeadlineGuide && deadlineRoles.length ? {
       roles:deadlineRoles, checks:fieldLensInvestigations, plans:fieldLensRecovery, dateRequests:fieldLensDateRequest,
       preferredDates:fieldLensPreferredDates && inboxRoles.includes('farmer'),
+      dateAlternative:fieldLensDateAlternative && fieldLensPreferredDates &&
+        inboxRoles.includes('farmer') && inboxRoles.includes('technician'),
     } : null);
 
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {

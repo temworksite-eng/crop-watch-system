@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
-import { dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
+import { alternativeOption, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
@@ -64,7 +64,9 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     if (!item) return plan?.dateRequestUnavailable?<Text style={s.muted}>{c.error}</Text>:null;
     const draft=!!(picked || step || due);
     const load=item.accept && guide?.days.find(row=>row.date===item.date);
-    function button(action:'request'|'withdraw'|'accept'|'keep',label:string,disabled=false) {
+    const option=alternativeOption(item,guide);
+    const chosen=item.suggest && preferred && guide?.days.find(row=>row.date===preferred);
+    function button(action:'request'|'withdraw'|'accept'|'keep'|'suggest',label:string,disabled=false) {
       if (!item?.[action]) return null;
       return <Button label={label} tone={action==='request' || action==='accept'?'primary':'secondary'}
         disabled={busy || draft || disabled || comparisonNotice==='stale'} onPress={()=>{
@@ -84,17 +86,38 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         <Text style={s.muted}>{date(item.updated,'time')}</Text>
       </>}
       {item.expired && <Text style={s.label}>{c.expired}</Text>}
-      {(item.request || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}
+      {((item.request && !item.alternative) || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}
       {!!load && <Text style={s.text}>{deadlineSummary(g,load)}</Text>}
       {draft && <Text style={s.muted}>{c.draft}</Text>}
+      {!!item.alternative && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+        <Text style={s.muted}>{c.pending+' · '+date(item.date)}</Text>
+        <Text accessibilityLiveRegion="polite" style={s.label}>{c.offered+' · '+date(item.alternative)}</Text>
+        <Text style={s.muted}>{item.alternative<plan.today?c.passed:item.request?c.farmerOffer:c.offerHelp}</Text>
+        {item.request && item.choices.includes(item.alternative) && preferred!==item.alternative &&
+          <Button label={c.useOffer} tone="secondary" disabled={busy || draft}
+            onPress={()=>ref.current?.selectPreferred(item.alternative)}/>}
+      </View>}
       {myDates(draft)}
       {item.request && <Select label={c.date+(comparison?' ('+g.tasks+')':'')} value={preferred || ''} disabled={busy || draft} translateOptions={false}
         options={[{value:'',label:r.date},...item.choices.map((value:string)=>({value,label:preferredOption(comparison,value,date)}))]}
         onChange={value=>ref.current?.selectPreferred(value)}/>}
       {button('request',item.withdraw?c.replace:c.request,!preferred)}
       {button('withdraw',c.withdraw,!!preferred)}
-      {button('accept',c.accept)}
-      {button('keep',c.keep)}
+      {button('accept',c.accept,!!preferred)}
+      {button('keep',c.keep,!!preferred)}
+      {item.suggest && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+        <Text style={s.muted}>{preferred?c.clearOffer:c.offerHelp}</Text>
+        {!!option && preferred!==option.date && <>
+          <Text style={s.muted}>{c.lightest}</Text>
+          <Button label={g.use+' '+date(option.date)+' · '+g.tasks+' · '+option.count}
+            tone="secondary" disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(option.date)}/>
+        </>}
+        <Select label={c.alternative+(guide?' ('+g.tasks+')':'')} value={preferred || ''} disabled={busy || draft}
+          translateOptions={false} options={[{value:'',label:r.date},...item.choices.map((value:string)=>
+            ({value,label:preferredOption(guide,value,date)}))]} onChange={value=>ref.current?.selectPreferred(value)}/>
+        {!!chosen && <Text style={s.muted}>{deadlineSummary(g,chosen)}</Text>}
+        {button('suggest',c.suggest,!preferred)}
+      </View>}
     </View>;
   }
   function deadlineComparison() {
@@ -118,7 +141,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         <Text style={s.label}>{g.selected+' · '+date(selected.date)}</Text>
         <Text style={s.text}>{deadlineSummary(g,selected)}</Text>
       </>}
-      {!!best && best.date!==due &&
+      {!!best && !preferred && best.date!==due &&
         <Button label={g.use+' '+date(best.date)} tone="secondary" disabled={busy} onPress={()=>ref.current?.selectDue(best.date)}/>}
       <Text style={s.muted}>{g.updated+' · '+date(guide.asOf,'time')}</Text>
       <Button label={g.refresh} tone="quiet" disabled={busy} onPress={compare}/>
@@ -159,18 +182,18 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           <Text style={s.muted}>{date(plan.updated,'time')}</Text>
           <Text style={s.muted}>{plan.resolve?r.reply:r.help}</Text>
           {dateRequest()}
-          {plan.report && <Button label={r.report} disabled={busy || !!step || !!due} onPress={()=>followup('report')}/>}
+          {plan.report && <Button label={r.report} disabled={busy || !!step || !!due || !!preferred} onPress={()=>followup('report')}/>}
           {(!plan.plan || plan.dateRequest?.keep) && deadlineComparison()}
           {plan.plan && <>
             <Text style={s.label}>{r.choose}</Text>
             {resolutionSteps.map((key:string)=>
               <Button key={key} label={r[key]} selected={step===key} tone={step===key?'primary':'secondary'}
-                disabled={busy} onPress={()=>ref.current?.selectStep(key)}/>)}
+                disabled={busy || !!preferred} onPress={()=>ref.current?.selectStep(key)}/>)}
             {!plan.dateRequest?.keep && deadlineComparison()}
-            <Select label={r.due+(guide?' ('+g.tasks+')':'')} value={due || ''} disabled={busy} translateOptions={false}
+            <Select label={r.due+(guide?' ('+g.tasks+')':'')} value={due || ''} disabled={busy || !!preferred} translateOptions={false}
               options={[{value:'',label:r.date},...plan.dates.map((value:string,i:number)=>({value,label:deadlineOption(guide,i,date(value))}))]}
               onChange={value=>ref.current?.selectDue(value)}/>
-            <Button label={r.plan} disabled={busy || !resolutionRequest(plan,'plan',step,due)} onPress={()=>followup('plan')}/>
+            <Button label={r.plan} disabled={busy || !!preferred || !resolutionRequest(plan,'plan',step,due)} onPress={()=>followup('plan')}/>
           </>}
           {plan.resolve && <Button label={r.resolve} disabled={busy || !!picked} onPress={()=>followup('resolve')}/>}
           {plan.reopen && <Button label={r.reopen} tone="secondary" disabled={busy || !!picked} onPress={()=>followup('reopen')}/>}

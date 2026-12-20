@@ -1,5 +1,37 @@
 # FieldLens
 
+## Phase 42 · Technician date alternatives
+
+CropWatch 2.1.52 and Android Build 67 let the assigned technician keep a follow-up deadline and suggest another date in the same decision. The farmer chooses whether to make a new request. The official deadline stays in the weekly planner until the technician approves a change. English, Filipino and Cebuano are supported online.
+
+### Reviewing a request
+
+1. As the assigned technician, open **Home → After visits → Date requests → Pending → Review date request**. An expired preference is also available under **Date passed**.
+2. Choose **Compare follow-up dates** to load your own Phase 38 workload. **Alternative date** shows the other task counts for eligible dates. The shortcut ranks the fewest other tasks first, then the date nearest the farmer’s request, then the earlier date. Review availability before deciding. You can select a date manually without opening the comparison.
+3. Pick an alternative from today through 30 days ahead in Philippine time. The official deadline and the farmer’s requested date are excluded. Choose **Keep deadline and suggest date**, review both dates and confirm. Canceling leaves the request pending.
+4. To accept the original preference, keep the deadline without a suggestion, report completion or change the plan separately, first clear the alternative using **Choose a date**. Clear any separate step or deadline draft before preparing an alternative.
+
+### Responding to a suggestion
+
+- **Farmers** open **Date requests → Decisions** and choose the kept decision. The visit shows the original request, retained deadline and technician’s suggestion. **Use suggested date** fills the preferred-date picker. **Compare my dates** checks the farmer’s own Phase 41 workload. The farmer can choose another day or leave the decision as it stands. Choosing a date does not send it.
+- Confirm **Request a different date** to create a new pending request. The technician can accept, keep or suggest again. Only approval updates the official deadline through Phase 35. No additional field visit is booked.
+- **Administrators** can inspect the three dates from the decision without changing them. Neither party sees the other person’s task counts.
+- A past suggestion remains labeled on the current decision and cannot be selected. A new request, superseding plan or feedback, reassignment or completion retires the old suggestion from view. Refresh feedback after a conflict, a date change or an uncertain save.
+
+### Privacy and rollout
+
+Apply `20261220095502_cropwatch_fieldlens_date_alternative.sql` after Phase 41. Set `CROPWATCH_FIELDLENS_DATE_ALTERNATIVE=1` with the Phase 41 prerequisites and both the farmer and technician Home panels enabled. A pending request advertises `dateAlternative: true` to its assigned technician. Eligible kept decisions include `alternative` in the existing resolution and date request reads. Clients with the earlier interface can still make and decide ordinary requests.
+
+The private, uncached `PUT /incidents/:id/visit/resolution/date-alternative` is available under `/api` and `/api/mobile`. It requires a technician session, contact details, the suggested date and the current visit, feedback, plan and request revisions. The database uses Phase 39’s checks for case access, participant status, current assignment and non-rice eligibility. Rice, palay, humay and blank crops stay excluded. The decision, generic notice, audit event and suggestion commit together. An exact retry creates no duplicate notification. An unavailable optional read can fall back to Phase 39. A failed suggestion is never retried as an ordinary keep.
+
+For rollback, set only `CROPWATCH_FIELDLENS_DATE_ALTERNATIVE=0` and redeploy. Keep the private table, functions and existing decisions. Refresh feedback and verify the new PUT route returns 404 under both API paths. Check the Phase 39 controls, Phase 40 inbox, Phase 41 farmer comparison and weekly planner.
+
+### Verification
+
+Use designated accounts and a non-rice report with a planned follow-up. Check cancellation, a changed request while the technician has a draft, successful suggestion, farmer comparison, resubmission, staff approval and the read-only administrator view. Confirm that the planner moves only on approval.
+
+Automated checks include `test/fieldlens-visit-date-alternative.test.js`, Phase 42 in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-date-alternative-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-date-alternative`.
+
 ## Phase 41 · Farmer date assistant
 
 CropWatch 2.1.51 and Android Build 66 help farmers choose a preferred follow-up date using their own CropWatch schedule. The comparison is optional, online and available in English, Filipino and Cebuano.
