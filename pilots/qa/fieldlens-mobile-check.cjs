@@ -591,6 +591,61 @@ async function exercise() {
     console.log('Android visit date guide, role scope, selection, explicit save, background reset and flag passed.');
     return;
   }
+  if(process.argv[2]==='--visit-date-inbox'){
+    const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
+    const {Priorities}=screen('Priorities');
+    modules['react-native'].AppState={addEventListener:()=>({remove(){}})};
+    modules['./ui'].useResource=(load,deps)=>{
+      const [data,write]=React.useState();
+      React.useEffect(()=>{load(new AbortController().signal).then(write);},deps);
+      return {data,refresh(){}};
+    };
+    for(const role of ['farmer','technician','administrator']){
+      let open,requests=0;
+      const c=shared.priorityCopy('en',role),t=shared.visitTaskCopy('en',role);
+      const base={today:'2026-12-20',asOf:'2026-12-19T23:01:00Z',page:1};
+      const id='00000000-0000-4000-8000-000000000029';
+      modules['./api'].api=async(owner,path)=>{
+        assert.equal(owner,role);
+        if(path.startsWith(shared.priorityPath(role)))return {...base,counts:{action:0,waiting:0},items:[]};
+        if(path.startsWith('/fieldlens/visit-tasks?filter='))return {...base,role,filter:'all',items:[],
+          counts:{all:0,technician:0,farmer:0,overdue:0}};
+        assert.ok(path.startsWith('/fieldlens/date-inbox?filter='));requests++;
+        const params=new URLSearchParams(path.split('?')[1]);
+        const filter=params.get('filter'),page=Number(params.get('page'));
+        const counts={pending:16,expired:1,decisions:2};
+        const items=Array.from({length:Math.min(15,counts[filter]-(page-1)*15)},(_,j)=>{
+          const state=filter==='decisions'?(j?'accepted':'kept'):'pending';
+          return {id:id.slice(0,-2)+String(29+j),ref:'CW-'+page+'-'+j,
+            crop:'Corn',updated:base.asOf,state,due:'2026-12-22',
+            requested:state==='accepted'?'2026-12-22':!j && page===1?'2026-12-19':'2026-12-21'};
+        });
+        return {...base,page,role,filter,counts,items};
+      };
+      const i=shared.dateInboxCopy('en');
+      const props={owner:role,role,dateInbox:true,visitTasks:true,week:true,refreshVersion:0,open:(...args)=>{open=args;}};
+      const has=copy=>items('text').some(x=>String(x.props.children).includes(copy));
+      await mount(Priorities,props);await press(t.title);assert.equal(requests,0);
+      await press(i.title);assert.ok(button('Pending (16)').selected);
+      assert.ok(has('Official deadline · 2026-12-22'));assert.ok(has('Requested · 2026-12-19 · Date passed'));
+      await press('Date passed (1)');assert.ok(button('Date passed (1)').selected);
+      await press('Decisions (2)');assert.ok(button(i.accepted) && button(i.kept));
+      await press(i.kept);assert.equal(open[1],'case-visit');assert.equal(open[2].task,'decisions');
+      await press('Pending (16)');await press(c.more);await press(c.next);
+      await press(role==='technician'?i.review:role==='farmer'?i.manage:i.view);
+      assert.equal(open[0],id);assert.equal(open[2].page,2);assert.equal(open[2].task,'pending');
+      await unmount();await mount(Priorities,{...props,initial:open[2]});
+      assert.ok(button(c.previous));assert.ok(button('Pending (16)').selected);
+      await press(t.title);assert.ok(button(t.all+' (0)'));await press(c.back);assert.ok(button(c.week));
+      await unmount();
+      const before=requests;
+      await mount(Priorities,{...props,initial:open[2],dateInbox:false});
+      assert.ok(button(c.action+' (0)'));await press(t.title);assert.ok(!button(i.title));
+      assert.equal(requests,before);await unmount();
+    }
+    console.log('Android Phase 40 date requests, official deadlines, filters, decisions, links, restoration and rollback passed.');
+    return;
+  }
   if(process.argv[2]==='--visit-tasks'){
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     const {Priorities}=screen('Priorities');

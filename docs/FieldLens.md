@@ -1,5 +1,43 @@
 # FieldLens
 
+## Phase 40 · Follow-up date request inbox
+
+CropWatch 2.1.50 and Android Build 65 bring the current Phase 39 requests together on **Home → After visits → Date requests**. Open the inbox online in English, Filipino or Cebuano. It loads on demand and makes no changes to reports or deadlines.
+
+### Which list to use
+
+| Filter | What it shows |
+|---|---|
+| **Pending** | Requests awaiting a technician’s decision, including preferred dates that have passed. The earlier of the official deadline and the requested date determines the order, then the oldest request comes first. |
+| **Date passed** | The subset of pending requests whose preferred date is earlier than today in the Philippines. A date requested for today is still current. |
+| **Decisions** | The latest accepted or retained date on each active plan, newest decision first. An accepted date is shown once as the official deadline. When a deadline is kept, the requested alternative appears separately. |
+
+The **Official deadline** drives the weekly planner and the Phase 38 workload comparison. The farmer’s requested date is a preference. **Past due** refers to the official deadline. **Date passed** refers to the preference. These conditions can occur independently. The three filter counts include all matching reports before pagination. The first two overlap.
+
+- **Farmers** see their own reports and crop names. Select **Manage request** to review, change or withdraw the request, including replacing a date that has passed.
+- **Assigned technicians** select **Review date request** to compare other tasks for the requested date. Accept a valid request or keep the current deadline on the visit form. An expired preference cannot be accepted.
+- **Administrators** select **View request** to inspect the visit and its status. The administrator view is read-only.
+
+Choose a decision to inspect its plan. **Open report** opens the full case. Use Back to return to the selected filter and page. Expand the first three results to see up to 15 per page. If the last item on a page disappears, the inbox returns to the last available page. Use **After visits** to return to all open follow-ups. Other visit planning tools remain available if this list fails to load.
+
+### Scope and privacy
+
+The inbox shows the current request on a still-planned follow-up. A replacement supersedes the previous entry. Withdrawal, a separate plan revision, completed work, changed feedback or reassignment removes the old entry on refresh. This list is not a history of past requests. Reopening a concern requires a new plan.
+
+The service checks the signed-in session, role, current access, original assignment, visit revision, acknowledged feedback revision and plan revision. It uses the Phase 35 eligibility rules, excluding inactive participants, closed reports, rice, palay, humay and blank crops. No study assignments, participant names, feedback text, contact details, photos, or technician notes are included. The inbox adds no notifications or stored tasks. The Phase 39 form rechecks access and revisions before committing any action.
+
+### Rollout and rollback
+
+Apply `20261220052659_cropwatch_fieldlens_date_inbox.sql` after Phase 39. Set `CROPWATCH_FIELDLENS_DATE_INBOX=1` with Phase 39 and the corresponding Home panel enabled. The work summary advertises `fieldlensDateInbox` for eligible roles. The private, uncached `GET /fieldlens/date-inbox` endpoint is available under both `/api` and `/api/mobile`. It accepts `filter=pending`, `filter=expired` or `filter=decisions` and a positive `page`, defaulting to pending and page 1. Role and account come from the session.
+
+To roll back, set only `CROPWATCH_FIELDLENS_DATE_INBOX=0` and redeploy. Retain the read-only functions and existing plans. Refresh Home. Verify both inbox routes return 404, the entry disappears and the original **After visits** list, weekly planner and Phase 39 request controls still work.
+
+### Verification
+
+Use designated test accounts with an active non-rice report and a planned follow-up. Submit a request on Android, open it from the technician inbox on the web and compare the requested date. Verify that withdrawal removes it. Keep a new request’s deadline and inspect **Decisions**. Accept a fresh request and check the updated deadline on both platforms. Confirm that reporting completion removes the decision from the inbox.
+
+Automated coverage includes `test/fieldlens-visit-date-inbox.test.js`, Phase 40 in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-date-inbox-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-date-inbox`.
+
 ## Phase 39 · Follow-up date requests
 
 CropWatch 2.1.49 and Android Build 64 let a farmer ask for a different deadline on a shared visit follow-up. The existing deadline remains in effect until the technician changes it. Asking for a date does not schedule another visit or change the completed visit. English, Filipino and Cebuano are supported online.

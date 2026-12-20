@@ -7,7 +7,7 @@ import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
-import { registerPriorities, registerFarmerActions, registerAdminDesk, registerWeek, registerVisitTasks } from './fieldlens-priorities.js';
+import { registerPriorities, registerFarmerActions, registerAdminDesk, registerWeek, registerVisitTasks, registerDateInbox } from './fieldlens-priorities.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
 import { briefAllowed } from '../../public/assets/fieldlens-brief.js';
@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false, fieldLensDateInbox = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -106,6 +106,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     administrator:adminDesk && (fieldLensVisits || fieldLensRecovery || fieldLensInvestigations),
   }).filter(([,enabled])=>enabled).map(([role])=>role) : [];
   const deadlineRoles = fieldLensVisitDeadlines ? weekRoles.filter(role=>taskRoles.includes(role)) : [];
+  const inboxRoles = fieldLensDateInbox && fieldLensDateRequest && fieldLensDeadlineGuide ? deadlineRoles : [];
+  if (inboxRoles.length) registerDateInbox(router,requireSession,clients.service,inboxRoles);
   if (weekRoles.length) registerWeek(router, requireSession, clients.service, weekRoles, {
     visits:fieldLensVisits, checks:fieldLensInvestigations, plans:fieldLensRecovery,
   },fieldLensVisitTime && fieldLensVisits,fieldLensReview && fieldLensVisitCheckin && fieldLensVisits,deadlineRoles);
@@ -155,6 +157,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       return [work, result.count];
     }));
     res.json({ totals: Object.fromEntries(totals),
+      ...(inboxRoles.includes(req.actor.role) ? {fieldlensDateInbox:true} : {}),
       ...(deadlineRoles.includes(req.actor.role) ? {fieldlensVisitDeadlines:true} : {}),
       ...(taskRoles.includes(req.actor.role) ? {fieldlensVisitTasks:true} : {}),
       ...(weekRoles.includes(req.actor.role) ? {fieldlensWeek:true} : {}),

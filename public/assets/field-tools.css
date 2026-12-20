@@ -426,6 +426,15 @@
 .daily .daily-reason { justify-content: space-between; font-weight: 650; }
 .daily .daily-reason + .daily-reason { border-top: 1px solid #cedacf; }
 .daily .daily-reason:hover { text-decoration: underline; }
+.daily .date-inbox .priority-info > span, .daily .date-inbox .priority-info > small { display:block; margin:.2rem 0 0; }
+.daily .date-inbox .priority-info > span.muted { color:#174932; font-weight:600; }
+.daily .date-inbox .priority-high .request-day { color:#844013; }
+@media(min-width: 860px) {
+  .daily .date-inbox li { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+  .daily .date-inbox .priority-info { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); column-gap:1rem; align-items:center; }
+  .daily .date-inbox .priority-info > :is(span,small) { grid-column:2; }
+  .daily .date-inbox .priority-info a { grid-column:1; grid-row:2 / span 2; align-self:start; }
+}
 .daily svg { flex: none; width: 1.1rem; }
 @media(max-width: 680px) { .daily li { grid-template-columns: minmax(0,1fr); } .daily small { width: 100%; } }
 @media print { .daily { display: none !important; } }

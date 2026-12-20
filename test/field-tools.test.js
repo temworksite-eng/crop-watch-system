@@ -3002,3 +3002,58 @@ test('Phase 39 binds requests to the current plan and atomically reschedules onl
   await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
   for(const actor of [tech,farmer,admin,second])await denied(actor);
 });
+
+test('Phase 40 counts only current date requests, pages before display and separates expired dates from overdue plans',async t=>{
+  const {q,as,farmer,tech,admin,other,second,today,current,deadline,add}=await deadlineFixture(t);
+  const roles=new Map([[tech.id,'technician'],[second.id,'technician'],[farmer.id,'farmer'],[other.id,'farmer'],[admin.id,'administrator']]);
+  const rpc=(actor,filter='pending',page=1,role=roles.get(actor.id))=>q(
+    'select cw_fieldlens_date_inbox($1,$2,$3,$4,$5) result',[actor.id,actor.session,role,filter,page]);
+  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const create=async(offset,state='pending',due=2,owner=farmer,crop='Corn')=>{
+    const id=await deadline(await add(crop,'completed',-3,owner),due);
+    await q(`insert into cropwatch_private.visit_date_requests
+      values($1,1,2,1,1,$2,case when $2='withdrawn' then null else ${today}+$3::int end,now())`,
+      [id,state,offset]);
+    return id;
+  };
+  for(const role of ['anon','authenticated'])await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+  await assert.rejects(read({...tech,session:farmer.session}),{code:'42501'});
+  await assert.rejects(read(farmer,'pending',1,'administrator'),{code:'42501'});
+  for(const args of [['unknown'],['pending',0],[null],['expired',1000001]])
+    await assert.rejects(read(tech,...args),{code:'22023'});
+  await deadline(current);
+  const empty={pending:0,expired:0,decisions:0};
+  assert.deepEqual((await read(tech)).counts,empty);
+  const expired=await create(-2),overdue=await create(1,'pending',-1);
+  await create(0);await create(1,'withdrawn');
+  const kept=await create(3,'kept'),accepted=await create(4,'accepted',4);
+  for(const crop of ['Rice',' PALAY ','\u00a0Humay'])await create(-3,'pending',1,farmer,crop);
+  for(const actor of [tech,farmer,admin]){
+    const list=await read(actor);
+    assert.deepEqual(list.counts,{pending:3,expired:1,decisions:2});
+    assert.equal(list.items[0].id,expired);assert.equal(list.items[1].id,overdue);
+    assert.deepEqual((await read(actor,'expired')).items.map(x=>x.id),[expired]);
+    assert.equal(list.items[1].crop,actor===farmer?'Corn':undefined);
+    const decisions=await read(actor,'decisions');
+    assert.deepEqual(decisions.items.map(x=>x.id),[accepted,kept]);
+    assert.equal(decisions.items[0].requested,decisions.items[0].due);
+    assert.doesNotMatch(JSON.stringify(list),/farmer_id|technician_id|session|wrong_date|office|Private|notes|feedback/i);
+  }
+  for(const actor of [other,second])assert.deepEqual((await read(actor)).counts,empty);
+  for(let n=0;n<16;n++)await create(1,'pending',2,other);
+  const page1=await read(tech),page2=await read(tech,'pending',2);
+  assert.equal(page1.items.length,15);assert.equal(page2.items.length,4);
+  assert.equal(new Set([...page1.items,...page2.items].map(x=>x.id)).size,19);
+  assert.equal((await read(farmer)).counts.pending,3);
+  assert.equal((await read(other)).counts.pending,16);
+  await q('update profiles set active=false where id=$1',[other.id]);
+  assert.equal((await read(admin)).counts.pending,3);
+  await q('update cropwatch_private.fieldlens_visit_resolution set revision=2 where incident_id=$1',[overdue]);
+  await q('update cropwatch_private.fieldlens_visit_feedback set revision=3 where incident_id=$1',[kept]);
+  await q("update cropwatch_private.fieldlens_visit_resolution set stage='reported' where incident_id=$1",[accepted]);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,expired]);
+  assert.deepEqual((await read(admin)).counts,{pending:1,expired:0,decisions:0});
+  assert.deepEqual((await read(second)).counts,empty);
+  await q("update incidents set status='Closed' where id=$1",[(await read(tech)).items[0].id]);
+  assert.deepEqual((await read(tech)).counts,empty);
+});

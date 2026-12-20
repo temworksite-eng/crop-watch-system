@@ -1,28 +1,32 @@
 import { useContext, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
+import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters } from '../../public/assets/fieldlens-priorities.js';
 import { visitTaskCopy, visitTaskModel, visitTasksPath, readWeek, weekModel, priorityPath, priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
 import { api, ApiError } from './api';
 import { CopyLanguage, useDates } from './copy';
 import { Text } from './Typography';
 import { Button, Card, colors, Message, s, useResource } from './ui';
 
-type Task='all'|'technician'|'farmer';
+type Task='all'|'technician'|'farmer'|'pending'|'expired'|'decisions';
 export type PriorityView={only?:boolean;task?:Task;day?:number;filter:'action'|'waiting';page:number;expanded:boolean};
 type Reason={code:string;date:string|null;count?:number};
 type Snapshot={asOf:string;items:{id:string;ref:string;reasons:Reason[]}[];disabled?:boolean};
-type Row={id:string;ref:string;visitDate?:string;reasons:{title:string;source:string;urgent:boolean}[]};
+type Row={id:string;ref:string;visitDate?:string;preference?:string;changed?:string;reasons:{title:string;source:string;urgent:boolean}[]};
 export type OpenPriority=(id:string,source:string,view:PriorityView)=>void;
 
-export function Priorities({owner,initial,open,refreshVersion,role,week=false,visitTasks=false,deadlines=false}:{
-  week?:boolean;visitTasks?:boolean;deadlines?:boolean;role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
+export function Priorities({owner,initial,open,refreshVersion,role,week=false,visitTasks=false,deadlines=false,dateInbox=false}:{
+  week?:boolean;visitTasks?:boolean;deadlines?:boolean;dateInbox?:boolean;role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
 }){
   const lang=useContext(CopyLanguage), date=useDates(), c=priorityCopy(lang,role);
-  const t=visitTaskCopy(lang,role);
-  const [view,set]=useState<PriorityView>(initial && (week || initial.day===undefined) && (visitTasks || !initial.task) && (deadlines || !initial.only)
+  const t=visitTaskCopy(lang,role),i=dateInboxCopy(lang);
+  const [view,set]=useState<PriorityView>(initial && (week || initial.day===undefined) && (visitTasks || !initial.task) &&
+    (dateInbox || !initial.task || !inboxFilters.includes(initial.task)) && (deadlines || !initial.only)
     ?initial:{filter:'action',page:1,expanded:false});
   const [unavailable,disable]=useState(false);
   const [tasksUnavailable,disableTasks]=useState(false);
+  const [inboxUnavailable,disableInbox]=useState(false);
   const {filter,page,expanded,day,task}=view;
+  const inbox=!!task && inboxFilters.includes(task);
   const switchTask=(task?:Task)=>set({filter,page:1,expanded:false,...(task?{task}:{})});
   const planning=day!==undefined;
   const only=planning && deadlines?!!view.only:null;
@@ -33,13 +37,15 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
     try{
       const read=(path:string)=>api<Snapshot>(owner,path,{signal});
       const data=planning?await readWeek(read,day,page,only,signal):
-        await read((task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
-      const model=task?visitTaskModel(data,task,page,c,date,role):
+        await read((inbox?dateInboxPath:task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
+      const model=inbox?dateInboxModel(data,task,page,c,date,role):task?visitTaskModel(data,task,page,c,date,role):
         planning?weekModel(data,day,page,c,date,role,only):priorityModel(data,filter,page,c,date,role);
       return model && {...model,asOf:data.asOf,rows:model.rows as Row[]};
     }catch(error){
       if(task && !signal.aborted && error instanceof ApiError && [403,404].includes(error.status)){
-        disableTasks(true);switchTask();return null;
+        if(inbox){disableInbox(true);switchTask('all');}
+        else {disableTasks(true);switchTask();}
+        return null;
       }
       if(planning && !signal.aborted && error instanceof ApiError && [403,404].includes(error.status)){
         disable(true);switchDay();return null;
@@ -60,9 +66,11 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
     return ()=>clearTimeout(timer);
   },[page,model]);
   if(model===null)return null;
-  return <Card title={task?t.title:planning?c.week:c.title} literal>
-    {visitTasks && !tasksUnavailable && !planning && <Button label={task?c.back:t.title} tone="secondary"
-      onPress={()=>switchTask(task?undefined:'all')}/>}
+  return <Card title={inbox?i.title:task?t.title:planning?c.week:c.title} literal>
+    {visitTasks && !tasksUnavailable && !planning && <Button label={inbox?t.title:task?c.back:t.title} tone="secondary"
+      onPress={()=>switchTask(task && !inbox?undefined:'all')}/>}
+    {!!task && dateInbox && !inbox && !inboxUnavailable &&
+      <Button label={i.title} tone="secondary" onPress={()=>switchTask('pending')}/>}
     {week && !task && !unavailable && <Button label={planning?c.back:c.week} tone="secondary"
       onPress={()=>switchDay(planning?undefined:0)}/>}
     {only!==null && <View style={s.row}>
@@ -72,7 +80,7 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       </View>)}
     </View>}
     {result.loading && <Text accessibilityLiveRegion="polite" style={s.muted}>{c.loading}</Text>}
-    {result.error && <Message text={only?c.deadlineError:task?t.error:planning?c.weekError:c.error} error/>}
+    {result.error && <Message text={only?c.deadlineError:inbox?i.error:task?t.error:planning?c.weekError:c.error} error/>}
     {!!model && <>
       {'cells' in model?<>
         <Text style={s.muted}>{c.weekHint}</Text>
@@ -84,7 +92,12 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
           </View>)}
         </View>
         <Text accessibilityLiveRegion="polite" style={s.label}>{model.heading}</Text>
-      </>:task?<>
+      </>:inbox?<View style={s.row}>
+        {(['pending','expired','decisions'] as const).map(key=><View key={key} style={{flexGrow:1,flexBasis:'45%'}}>
+          <Button label={i[key]+' ('+model.counts[key]+')'} selected={task===key}
+            tone={task===key?'primary':'secondary'} onPress={()=>switchTask(key)}/>
+        </View>)}
+      </View>:task?<>
         <View style={s.row}>
           {(['all','technician','farmer'] as const).map(key=><View key={key} style={{flexGrow:1,flexBasis:'45%'}}>
             <Button label={t[key]+' ('+model.counts[key]+')'} selected={task===key}
@@ -100,13 +113,15 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       <Text accessibilityLiveRegion="polite" style={s.muted}>{model.updated}</Text>
       {'hint' in model && model.hint && <Text style={s.muted}>{model.hint}</Text>}
       {model.partial && <Message text={c.partial}/>}
-      {!model.rows.length && <Message text={task?t.empty:only?c.deadlineEmpty:planning?c.weekEmpty:c.empty}/>}
+      {!model.rows.length && <Message text={inbox?i.empty:task?t.empty:only?c.deadlineEmpty:planning?c.weekEmpty:c.empty}/>}
       {model.rows.slice(0,expanded?15:3).map(row=><View key={row.id} style={{
         gap:6,padding:12,borderLeftWidth:4,borderLeftColor:row.reasons[0].urgent?'#a35116':colors.pine,
         backgroundColor:row.reasons[0].urgent?'#fff6e7':'#f3f8f3',borderRadius:12,
       }}>
         <Text accessibilityRole="header" style={s.label}>{row.ref}</Text>
         {!!row.visitDate && <Text style={s.muted}>{row.visitDate}</Text>}
+        {!!row.preference && <Text style={s.text}>{row.preference}</Text>}
+        {!!row.changed && <Text style={s.muted}>{row.changed}</Text>}
         {row.reasons.map((reason,i)=><Button key={i} tone="secondary" icon="next"
           label={reason.title} onPress={()=>open(row.id,reason.source,view)}/>)}
         <Button tone="quiet" label={model.brief?c.brief:c.open}
