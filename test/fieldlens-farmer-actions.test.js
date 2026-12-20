@@ -56,9 +56,9 @@ test('Phase 28 links only to farmer controls and never to staff tools',()=>{
   const day='2026-12-20';
   const base={today:day,asOf:day+'T08:00:00Z',counts:{action:1,waiting:0},page:1,brief:true};
   for(const lang of ['en','fil','ceb']){
-    const c=priorityCopy(lang,true);
+    const c=priorityCopy(lang,'farmer');
     const model=(code,date)=>priorityModel({...base,items:[{id:'A',ref:'CW-1',crop:'Corn',
-      reasons:[{code,date}]}]},'action',1,c,v=>v,true);
+      reasons:[{code,date}]}]},'action',1,c,v=>v,'farmer');
     for(const [name,codes] of Object.entries({actions:['question'],recovery:['count','photo','spread','compare','submitted'],
         visit:['confirmed','newDate','missed','proposal']})){
       for(const code of codes){
@@ -74,7 +74,7 @@ test('Phase 28 links only to farmer controls and never to staff tools',()=>{
     }
     for(const [code,date] of [['brief',null],['record',day],['__proto__',day],['photo',null],['newDate',day]])
       assert.throws(()=>model(code,date));
-    assert.throws(()=>priorityModel({...base,items:[]},'action',1,c,v=>v,true));
-    assert.equal(priorityModel({disabled:true},'action',1,c,v=>v,true),null);
+    assert.throws(()=>priorityModel({...base,items:[]},'action',1,c,v=>v,'farmer'));
+    assert.equal(priorityModel({disabled:true},'action',1,c,v=>v,'farmer'),null);
   }
 });

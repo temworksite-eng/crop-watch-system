@@ -12,6 +12,11 @@ export function registerFarmerActions(router, requireSession, service, sources) 
     listHandler(service,'cw_fieldlens_farmer_actions',sources));
 }
 
+export function registerAdminDesk(router, requireSession, service, sources) {
+  router.get('/fieldlens/admin-desk', requireSession, roleRequired('administrator'),
+    listHandler(service,'cw_fieldlens_admin_desk',sources));
+}
+
 function listHandler(service, rpc, sources, brief) {
   return async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -20,7 +25,7 @@ function listHandler(service, rpc, sources, brief) {
         !/^[1-9]\d{0,6}$/.test(page) || Number(page)>1000000 ||
         Object.keys(req.query).some(key=>!['filter','page'].includes(key)))
       throw new HttpError(422,'Choose a valid list and page.');
-    // Farmers can always answer a question even without visits or plans.
+    // Farmers can still answer questions and admins can review assignments without optional sources.
     if (rpc==='cw_fieldlens_priorities' && !Object.values(sources).some(Boolean)) return res.json({disabled:true});
     const reply = await service.rpc(rpc, {
       p_actor:req.actor.id, p_session:sessionId(req.authSession.token,'Sign in again to continue.'),

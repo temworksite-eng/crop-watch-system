@@ -1,5 +1,31 @@
 # FieldLens
 
+## Phase 29 · Admin follow-up desk
+
+CropWatch 2.1.39 and Android Build 54 add **Home → FieldLens · Admin follow-up desk** for active administrators. The same panel appears on the web dashboard. It works online in English, Filipino and Cebuano. It brings together report intake, assignments, visits, field investigations and recovery updates. The farmer action center, technician priorities and administrator analytics remain separate.
+
+### Using the desk
+
+- **Needs attention** starts with recovery updates where the farmer requested help or reported worse conditions. Reports assigned to an unavailable technician come next, followed by overdue items, items due today and undated work. Undated work includes submitted reports awaiting review, reports under review, requests for a new visit date and other recovery updates awaiting review.
+- **Next 7 days** covers tomorrow through the seventh day after today, inclusive, in Philippine time. It includes confirmed visits, proposals awaiting confirmation, scheduled field follow-ups and farmer recovery updates due in that window. A request to reschedule replaces the old appointment date.
+- Each report appears once. A report with work in both periods stays under **Needs attention** with all its eligible links. The numbers on the tabs count reports. A multiplier such as **× 2** means two field follow-ups are due on the same day. A recent completed visit without a matching field check appears only within the existing Phase 9 recording window.
+- Select a reason to open the corresponding case section or **Open report** to read the record. Access is checked again. Opening a link never reassigns the case, sends messages or marks anything done. Verify the case and use its existing controls. For all cases, use **Review Reports**.
+- The desk shows three reports initially. Expand to see up to 15, then use the page controls. Returning from a case restores the selected view and refreshes. Use **Refresh list** after a change. The panel checks again on foregrounding or a new Philippine calendar day.
+
+### Scope and safeguards
+
+Only the current assignment and latest recovery revision can create follow-up work. Completed or cancelled appointments cannot appear as upcoming visits. Finished or withdrawn recovery plans and finished checks do not generate tasks. Reassignment invalidates old visit, investigation and recovery items. The desk does not rank staff or provide a diagnosis.
+
+Reports with rice, palay, humay or a blank crop label are excluded before counting, regardless of study settings. No study enrollment or study arm is consulted. The private, uncached response contains report IDs, references, reason codes, dates, counts and snapshot metadata. Names, locations, photos, message content and private notes stay out of the list. Nothing is stored for offline use or added to exports.
+
+### Deployment and verification
+
+Apply `20261220011010_cropwatch_fieldlens_admin_desk.sql` before enabling `CROPWATCH_FIELDLENS_ADMIN_DESK=1` with `CROPWATCH_FIELDLENS_REVIEW=1`. The two additive functions are read-only and restricted to the service role. The database checks the administrator, session and case access. Visits, investigations and recovery follow their individual switches. If a source is disabled, the panel indicates limited coverage. Intake and assignment review remain available even if all three are off.
+
+Only administrator work summaries advertise `fieldlensAdminDesk`. The web and mobile API roots serve `GET /fieldlens/admin-desk?filter=action&page=1`. The upcoming view uses `filter=waiting`. The backend supplies identity, session and enabled sources. A failed read offers retry without hiding the ordinary report list.
+
+Run `node --test test/fieldlens-admin-desk.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-admin-desk-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --admin-desk` with the existing QA dependencies. Include the Phase 26 and 28 checks when changing the shared list. To roll back, disable only `CROPWATCH_FIELDLENS_ADMIN_DESK` and redeploy. Verify that both desk routes return 404 and that the earlier role-specific lists still require sign-in. The additive functions can stay in place.
+
 ## Phase 28 · Farmer action center
 
 CropWatch 2.1.38 and Android Build 53 bring Phase 25’s next steps together on **Farmer Home → FieldLens · Farmer action center**. The panel works online in English, Filipino and Cebuano. Each card identifies one report by crop and reference. Select a task to open its existing case form or choose **Open report** to read the record. Opening a link never sends a reply, confirms a visit or updates a plan.

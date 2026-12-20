@@ -63,9 +63,45 @@ const farmerTargets={
   compare:'recovery',spread:'recovery',photo:'recovery',count:'recovery',submitted:'recovery',
 };
 
-export function priorityCopy(lang,farmer=false){
+const officeLabels={
+  title:['FieldLens · Admin follow-up desk','FieldLens · Pagsubaybay ng tanggapan','FieldLens · Pagsubay sa opisina'],
+  action:['Needs attention','Kailangang asikasuhin','Kinahanglang tagdon'],
+  waiting:['Next 7 days','Susunod na 7 araw','Sunod nga 7 ka adlaw'],
+  hint:['One card per report. Upcoming tasks stay here if the report also needs attention.',
+    'Isang card bawat ulat. Kasama rito ang mga susunod na gawain kung may dapat asikasuhin ngayon.',
+    'Usa ka kard matag taho. Magpabilin dinhi ang umaabot nga mga buluhaton kon may angay tagdon karon.'],
+  upcoming:['Tomorrow through the next seven days. Check Needs attention for reports with earlier work.',
+    'Mula bukas hanggang sa ikapitong araw. Tingnan din ang mga ulat na kailangang asikasuhin ngayon.',
+    'Sugod ugma hangtod sa ikapitong adlaw. Tan-awa usab ang mga taho nga kinahanglang tagdon karon.'],
+  intake:['Start report review','Simulan ang pagsusuri ng ulat','Sugdi ang pagsusi sa taho'],
+  assign:['Review technician assignment','Suriin ang pagtatalaga ng teknisyan','Susiha ang pagtudlo sa teknisyan'],
+  transfer:['Assigned technician unavailable','Hindi magagamit ang nakatalagang teknisyan','Dili magamit ang gitudlong teknisyan'],
+  proposal:['Visit awaiting confirmation','Pagbisitang naghihintay ng kumpirmasyon','Pagbisita nga naghulat sa kumpirmasyon'],
+  record:['Visit without a field check','Pagbisitang walang naitalang pagsusuri','Pagbisita nga walay narekord nga pagsusi'],
+  updateDue:['Farmer update due','Takdang ulat ng magsasaka','Takdang taho sa mag-uuma'],
+  review:['Recovery update for review','Ulat sa paggaling na susuriin','Taho sa pagkaayo nga susihon'],
+  refresh:farmerLabels.refresh,
+  loading:['Checking office follow-ups…','Sinusuri ang mga dapat balikan…','Gisusi ang mga angay balikan…'],
+  error:['Could not check follow-ups. Try again or open Review Reports.','Hindi masuri ang mga dapat balikan. Subukang muli o buksan ang mga ulat.','Dili masusi ang mga angay balikan. Sulayi pag-usab o ablihi ang mga taho.'],
+  offline:['Reconnect to check follow-ups.','Kumonekta muli para masuri ang mga dapat balikan.','Konektar pag-usab aron masusi ang mga angay balikan.'],
+  empty:farmerLabels.empty,
+};
+const officeTargets={
+  intake:'actions',assign:'actions',transfer:'actions',proposal:'visit',visit:'visit',reschedule:'visit',
+  record:'investigation',check:'investigation',help:'recovery',worse:'recovery',review:'recovery',updateDue:'recovery',
+};
+
+export function priorityPath(role){
+  if(role==='administrator')return '/fieldlens/admin-desk';
+  if(role==='farmer')return farmerActionsPath;
+  if(role==='technician')return '/fieldlens/priorities';
+  throw new Error('Unknown list.');
+}
+
+export function priorityCopy(lang,role='technician'){
   const index=Math.max(0,['en','fil','ceb'].indexOf(lang));
-  return Object.fromEntries(Object.entries(farmer?{...labels,...farmerLabels}:labels).map(([key,values])=>[key,values[index]]));
+  const overrides=role==='administrator'?officeLabels:role==='farmer'?farmerLabels:null;
+  return Object.fromEntries(Object.entries({...labels,...overrides}).map(([key,values])=>[key,values[index]]));
 }
 
 export function priorityReason(reason,today,c,date){
@@ -88,22 +124,34 @@ function farmerReason({code,date:day},today,c,date){
   return {title:[c[code],...when].join(' · '),source:'case-'+farmerTargets[code],urgent:late || code==='question'};
 }
 
+function officeReason({code,date:day,count},today,c,date){
+  const dated=['visit','proposal','record','check','updateDue'].includes(code);
+  if(!Object.hasOwn(officeTargets,code) || !Number.isSafeInteger(count) || count<1 ||
+      (dated ? !/^\d{4}-\d\d-\d\d$/.test(day) : day!==null))throw new Error('Unknown office task.');
+  const late=dated && day<today;
+  const when=dated?[late?c.past:day===today?c.today:c.soon,date(day,'date')]:[];
+  const title=[c[code]+(count>1?' × '+count:''),...when].join(' · ');
+  return {title,source:'case-'+officeTargets[code],urgent:late || ['help','worse','transfer'].includes(code)};
+}
+
 // Avoid showing an empty list when a proxy, older server or incomplete read
 // returned something other than a complete snapshot.
-export function priorityModel(snapshot,filter,page,c,date,farmer=false){
+export function priorityModel(snapshot,filter,page,c,date,role='technician'){
   if(snapshot?.disabled===true)return null;
   const {counts,items,today,asOf,brief,partial}=snapshot;
   if(!Array.isArray(items)||!['action','waiting'].every(key=>Number.isSafeInteger(counts?.[key])&&counts[key]>=0)||
     !/^\d{4}-\d\d-\d\d$/.test(today)||!Number.isFinite(Date.parse(asOf))||snapshot.page!==page||
     items.length!==Math.max(0,Math.min(15,counts[filter]-(page-1)*15)))throw new Error('Incomplete priorities.');
   const pages=Math.max(1,Math.ceil(counts[filter]/15));
+  const farmer=role==='farmer', office=role==='administrator';
+  const hint=office && filter==='waiting'?c.upcoming:c.hint;
+  const reason=office?officeReason:farmer?farmerReason:priorityReason;
   const rows=items.map(item=>{
     if(!item.id||!item.ref||!item.reasons?.length)throw new Error('Incomplete priority.');
-    const reason=farmer?farmerReason:priorityReason;
     const ref=farmer && item.crop?item.crop+' · '+item.ref:item.ref;
     return {id:item.id,ref,reasons:item.reasons.map(r=>reason(r,today,c,date))};
   });
-  return {rows,pages,counts,partial,brief:!farmer && brief,updated:c.refreshed+' · '+date(asOf,'both')};
+  return {rows,pages,counts,partial,hint,brief:role==='technician' && brief,updated:c.refreshed+' · '+date(asOf,'both')};
 }
 
 export function priorityDelay(asOf){

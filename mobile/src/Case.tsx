@@ -228,7 +228,9 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const brief=useMemo(()=>data?.incident.id===id && !detail.loading && !detail.error
     ? caseBrief(data,profile,lang) : null,[data,id,detail.loading,detail.error,profile,lang]);
   const next=data?.incident.id===id && !detail.loading && !detail.error && showNextSteps(data,profile);
-  const staffJump=profile.role==='technician' && destination;
+  const officeJump=profile.role==='administrator' && destination &&
+    ['case-actions','case-visit','case-recovery','case-investigation','case-report'].includes(destination);
+  const staffJump=(profile.role==='technician' || officeJump) && destination;
   const farmerJump=profile.role==='farmer' && destination &&
     ['case-actions','case-visit','case-recovery','case-report'].includes(destination) && destination;
   const jump=staffJump || (next && farmerJump);

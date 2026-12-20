@@ -134,20 +134,24 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--priorities','--farmer-actions'].includes(process.argv[2])){
-    const farmer=process.argv[2]==='--farmer-actions', owner=farmer?'farmer':'tech';
+  if(['--priorities','--farmer-actions','--admin-desk'].includes(process.argv[2])){
+    const farmer=process.argv[2]==='--farmer-actions', office=process.argv[2]==='--admin-desk';
+    const role=office?'administrator':farmer?'farmer':'technician', owner=office?'admin':farmer?'farmer':'tech';
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     const {Priorities}=screen('Priorities');
     let active,open,loads=0,removed=false;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{active=fn;return {remove:()=>{removed=true;}};}};
     const snapshot={today:'2026-12-20',asOf:'2026-12-19T23:01:00Z',counts:{action:4,waiting:1},page:1,brief:true};
-    const c=shared.priorityCopy('en',farmer);
+    const c=shared.priorityCopy('en',role);
     modules['./api'].api=async(owner,path)=>{
-      assert.equal(owner,farmer?'farmer':'tech');loads++;
-      assert.ok(path.startsWith((farmer?'/fieldlens/farmer-actions':'/fieldlens/priorities')+'?filter='));
+      assert.equal(owner,office?'admin':farmer?'farmer':'tech');loads++;
+      assert.ok(path.startsWith((office?'/fieldlens/admin-desk':farmer?'/fieldlens/farmer-actions':'/fieldlens/priorities')+'?filter='));
       const waiting=path.includes('waiting');
       return {...snapshot,items:Array.from({length:waiting?1:4},(_,i)=>({id:'id'+i,ref:'CW-'+i,
-        reasons:farmer?(waiting?[{code:'submitted',date:null}]:[{code:'question',date:null},
+        reasons:office?(waiting?[{code:'visit',date:'2026-12-21',count:1}]:
+          [{code:'help',date:null,count:1},{code:'reschedule',date:null,count:1},
+            {code:'check',date:snapshot.today,count:2},{code:'transfer',date:null,count:1}]):
+          farmer?(waiting?[{code:'submitted',date:null}]:[{code:'question',date:null},
           {code:'newDate',date:null},{code:'photo',date:snapshot.today}]):
           (waiting?['answerDue']:['help','reschedule','reply']).map(code=>({code,date:null,count:1}))}))};
     };
@@ -156,7 +160,7 @@ async function exercise() {
       React.useEffect(()=>{load(new AbortController().signal).then(write);},deps);
       return {data,refresh:()=>{refreshed=true;}};
     };
-    await mount(Priorities,{owner,farmer,open:(...args)=>{open=args;},refreshVersion:0});
+    await mount(Priorities,{owner,role,open:(...args)=>{open=args;},refreshVersion:0});
     const first=farmer?c.question:c.help;
     assert.equal(items('button').filter(b=>b.props.label===first).length,3);
     await press(c.more);
@@ -166,21 +170,30 @@ async function exercise() {
       const photo=items('button').find(b=>b.props.label?.startsWith(c.photo)).props.label;
       await press(photo);assert.equal(open[1],'case-recovery');
     }
-    for(const [key,source] of farmer?[['newDate','visit'],['question','actions'],['open','report']]:
+    if(office){
+      assert.equal(button(c.brief),undefined);
+      const check=items('button').find(b=>b.props.label?.startsWith(c.check+' × 2')).props.label;
+      await press(check);assert.equal(open[1],'case-investigation');
+    }
+    for(const [key,source] of office?[['help','recovery'],['reschedule','visit'],['transfer','actions'],['open','report']]:
+        farmer?[['newDate','visit'],['question','actions'],['open','report']]:
         [['help','recovery'],['reschedule','visit'],['reply','actions'],['brief','brief']]){
       await press(c[key]);assert.deepEqual(open,['id0','case-'+source,{filter:'action',page:1,expanded:true}]);
     }
     await press(c.waiting+' (1)');
     assert.equal(button(first),undefined);
-    await press(farmer?c.submitted:c.waiting+' · '+c.answerDue);
+    if(office){
+      const visit=items('button').find(b=>b.props.label?.startsWith(c.visit)).props.label;
+      await press(visit);assert.equal(open[1],'case-visit');
+    }else await press(farmer?c.submitted:c.waiting+' · '+c.answerDue);
     assert.equal(open[2].filter,'waiting');
     await act(()=>active('active'));assert.equal(loads,3);
     await press(c.refresh);assert.equal(refreshed,true);
     await unmount();assert.equal(removed,true);
-    console.log(farmer?'Farmer actions':'Technician','Android priorities, links, filters, expansion, foreground refresh and cleanup passed.');
-    return;
+    console.log(role,'Android priorities, links, filters, expansion, foreground refresh and cleanup passed.');
+    if(!office)return;
   }
-  if(['--coach','--replies','--brief','--next'].includes(process.argv[2])){
+  if(['--coach','--replies','--brief','--next','--admin-desk'].includes(process.argv[2])){
     // Exercise the real CaseView actions. Substitute only unrelated sections and the API.
     for(const name of ['expo-video','./FieldFraming','./field-recovery','./FieldComparison','./FieldInvestigations',
       './FieldVisits','./Home','./Map','./sync'])modules[name]={};
@@ -188,6 +201,35 @@ async function exercise() {
     modules['./FieldLensReview']={FieldLensReview:'review'};
     modules['./CaseFields']={CaseFields:'case-fields'};
     modules['./ui'].StatusPill='status';
+  }
+  if(process.argv[2]==='--admin-desk'){
+    modules['./FieldInvestigations']={FieldInvestigations:'investigation'};
+    modules['./FieldVisits']={FieldVisit:'visit'};
+    modules['./field-recovery']={RecoveryPlan:'recovery'};
+    const {CaseView}=screen('Case');
+    const data={incident:{id:'case',farmer_id:'farmer',crop:'Corn',status:'Under Investigation',
+      location:{label:'Butuan'},description:'Spots on the leaves.'},actions:[],findings:[],people:[],photos:[],
+      attachments:[],history:[],fieldlens:{enabled:true,recovery:true,visits:true,investigations:true}};
+    let detail;
+    modules['./ui'].useResource=()=>detail;
+    modules['./api'].api=async(_,url)=>{assert.ok(url.startsWith('/media/stage?scope='));return {items:[]};};
+    for(const section of ['actions','investigation','visit','recovery','report']){
+      const props={profile:{id:'admin',role:'administrator'},online:true,id:'case',refreshVersion:0,source:'case-'+section};
+      detail={loading:true};
+      await mount(CaseView,props);
+      detail={data};
+      await act(()=>instance.update(React.createElement(CaseView,props)));
+      const offsets=[];
+      items('page')[0].props.scrollRef.current={scrollTo:o=>offsets.push(o.y)};
+      const title=section==='actions'?'Case actions':section==='report'?'Farmer’s observation':null;
+      const target=title?items('card').find(n=>n.props.title===title):
+        items('view').find(n=>n.props.onLayout && n.findAllByType(section).length);
+      target.props.onLayout({nativeEvent:{layout:{y:420}}});
+      assert.deepEqual(offsets,[408],section);
+      await unmount();
+    }
+    console.log('Android administrator case destinations after access checks passed.');
+    return;
   }
   if(process.argv[2]==='--next'){
     modules['../../public/assets/fieldlens-investigations.js']=require('../../public/assets/fieldlens-investigations.js');

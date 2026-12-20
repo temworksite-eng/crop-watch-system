@@ -145,9 +145,9 @@ async function workAttention(main, role, loadAdminSummary = requestAdminSummary)
   const root = role === 'administrator' ? '/administrator' : role === 'technician' ? '/technician' : '/farmer';
   area.innerHTML = loading('Checking next actions…', 'tiles');
   try {
-    const { totals, fieldlensPriorities, fieldlensFarmerActions } = await api('/api/work-summary');
-    if(role==='farmer' && fieldlensFarmerActions) mountPriorities(main.querySelector('#priorities'),true);
-    if(role==='technician' && fieldlensPriorities) mountPriorities(main.querySelector('#priorities'));
+    const { totals, fieldlensPriorities, fieldlensFarmerActions, fieldlensAdminDesk } = await api('/api/work-summary');
+    if((role==='farmer' && fieldlensFarmerActions) || (role==='technician' && fieldlensPriorities) ||
+        (role==='administrator' && fieldlensAdminDesk)) mountPriorities(main.querySelector('#priorities'),role);
     const entries = role === 'farmer'
       ? [['needs-info', 'Your reply needed', 'Read the office’s question and send a response.']]
       : role === 'administrator'
@@ -184,7 +184,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
         ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
-    ${!reportsOnly && (farmer || profile.role==='technician')?'<section id="priorities" class="panel daily" translate="no" hidden></section>':''}
+    ${!reportsOnly?'<section id="priorities" class="panel daily" translate="no" hidden></section>':''}
     <div id="study-center" hidden></div>
     ${farmer?'':'<details id="question-review" hidden></details>'}
     <div id="framing-center" hidden></div>
