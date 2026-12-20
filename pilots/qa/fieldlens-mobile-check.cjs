@@ -90,6 +90,7 @@ modules['./VisitTime']=screen('VisitTime');
 modules['../../public/assets/fieldlens-visit-checkin.js']=require('../../public/assets/fieldlens-visit-checkin.js');
 modules['./VisitCheckin']=screen('VisitCheckin');
 modules['../../public/assets/fieldlens-date-request.js']=require('../../public/assets/fieldlens-date-request.js');
+modules['../../public/assets/fieldlens-preferred-dates.js']=require('../../public/assets/fieldlens-preferred-dates.js');
 modules['../../public/assets/fieldlens-deadline-guide.js']=require('../../public/assets/fieldlens-deadline-guide.js');
 modules['../../public/assets/fieldlens-visit-feedback.js']=require('../../public/assets/fieldlens-visit-feedback.js');
 modules['../../public/assets/fieldlens-visit-resolution.js']=require('../../public/assets/fieldlens-visit-resolution.js');
@@ -143,7 +144,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(process.argv[2]==='--visit-date-request'){
+  if(['--visit-date-request','--visit-preferred-dates'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[];
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -157,6 +158,13 @@ async function exercise() {
     modules['./ui'].useResource=()=>({data:{visit},refresh(){}});
     modules['./api'].api=async(role,path,options)=>{
       if(path.endsWith('/feedback')){assert.ok(!options.method);return feedback;}
+      if(path.endsWith('/resolution/preferred-dates')){
+        assert.equal(role,'farmer');assert.ok(!options.method);reads++;
+        if(error)throw Object.assign(new Error(),{status:error});
+        return {...record,role,requestRevision:record.dateRequest.revision,asOf:'2027-01-02T00:00:00Z',
+          days:Array.from({length:31},(_,i)=>({date:new Date(Date.UTC(2027,0,2+i)).toISOString().slice(0,10),
+            confirmed:i===1?1:0,proposed:0,followups:0,checks:0,plans:0}))};
+      }
       if(path.endsWith('/resolution/dates')){
         assert.ok(!options.method);reads++;
         if(error)throw Object.assign(new Error(),{status:error});
@@ -187,6 +195,33 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-preferred-dates'){
+      record.preferredDates=true;
+      const compare='Compare my dates',choice='Use 2027-01-04 · Other tasks · 0';
+      await show('farmer');assert.equal(reads,0);
+      error=503;await press(compare);assert.ok(button(compare));assert.ok(find('select',field));
+      error=null;await press(compare);assert.equal(reads,2);
+      const picker=field+' (Other tasks)';
+      assert.equal(find('select',picker).options.length,31);
+      assert.equal(find('select',picker).value,'');assert.ok(button(send).disabled);
+      await press(choice);assert.equal(writes.length,0);assert.equal(find('select',picker).value,'2027-01-04');
+      assert.ok(has('Selected date · 2027-01-04'));assert.ok(has('Official deadline · 2027-01-02'));
+      confirm=false;await press(send);assert.equal(writes.length,0);
+      await press('Refresh schedule');assert.equal(find('select',picker).value,'2027-01-04');
+      confirm=true;await press(send);assert.ok(button(withdraw));assert.equal(record.due,visit.today);
+      await press(compare);assert.ok(!button(choice));assert.ok(has('Requested date · 2027-01-04'));
+      await select(picker,'2027-02-01');assert.ok(has('Selected date · 2027-02-01'));
+      await press('Change requested date');assert.equal(record.dateRequest.date,'2027-02-01');
+      error=404;await press(compare);assert.ok(!button(compare));assert.ok(button(withdraw));
+      error=null;await press(withdraw);await unmount();
+      for(const user of ['administrator','technician']){
+        await show(user);assert.ok(!button(compare));await unmount();
+      }
+      record.preferredDates=false;await show('farmer');assert.ok(!button(compare));assert.ok(find('select',field));
+      await unmount();assert.deepEqual(writes,['request','request','withdraw']);
+      console.log('Android Phase 41 ranking, refresh, manual choice, request, change, withdrawal, roles and rollback passed.');
+      return;
+    }
     await show('farmer');assert.ok(button(send).disabled);
     assert.ok(!find('select',field).options.some(x=>x.value===visit.today));
     await select(field,'2027-01-04');assert.ok(button('Withdraw feedback').disabled);

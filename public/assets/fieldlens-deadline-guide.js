@@ -4,18 +4,18 @@ const validDay=value=>typeof value==='string' && /^\d{4}-\d\d-\d\d$/.test(value)
   Number.isFinite(Date.parse(value)) && new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
 const revisionOk=(n,min)=>Number.isInteger(n) && n>=min && n<=2147483647;
 
-export function deadlineData(data,role) {
+export function deadlineData(data,role,preferred=false) {
   const {today,asOf,visitRevision,feedbackRevision,revision,days}=data || {};
-  const tech=role==='technician';
+  const tech=role==='technician',full=tech || preferred;
   if (!['technician','farmer','administrator'].includes(role) || data?.role!==role ||
       !validDay(today) || typeof asOf!=='string' || !/^\d{4}-\d\d-\d\dT/.test(asOf) ||
       !Number.isFinite(Date.parse(asOf)) ||
       new Date(Date.parse(asOf)+8*3600000).toISOString().slice(0,10)!==today ||
       !revisionOk(visitRevision,1) || !revisionOk(feedbackRevision,1) || !revisionOk(revision,tech?0:1) ||
-      !Array.isArray(days) || days.length!==(tech?31:1)) return null;
+      !Array.isArray(days) || days.length!==(full?31:1)) return null;
   const rows=[];
   for (const row of days) {
-    if (!validDay(row?.date) || (tech && Date.parse(row.date)!==Date.parse(today)+rows.length*86400000) ||
+    if (!validDay(row?.date) || (full && Date.parse(row.date)!==Date.parse(today)+rows.length*86400000) ||
         (role==='farmer' && row.checks!==0) || fields.some(k=>!revisionOk(row[k],0))) return null;
     const {date,confirmed,proposed,followups,checks,plans}=row;
     rows.push({date,confirmed,proposed,followups,checks,plans});

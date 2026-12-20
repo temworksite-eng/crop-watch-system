@@ -1,0 +1,62 @@
+import { deadlineData, deadlineCopy, deadlineSummary } from './fieldlens-deadline-guide.js';
+import { dateRequestCopy } from './fieldlens-date-request.js';
+
+// Farmer-only projection. Phase 38's single-day farmer response stays unchanged.
+export function preferredData(data) {
+  const snapshot=deadlineData(data,'farmer',true);
+  const {due,requestRevision}=data || {};
+  if (!snapshot || !Number.isInteger(requestRevision) || requestRevision<0 || requestRevision>2147483647 ||
+      typeof due!=='string' || !/^\d{4}-\d\d-\d\d$/.test(due) || !Number.isFinite(Date.parse(due)) ||
+      new Date(due).toISOString().slice(0,10)!==due) return null;
+  return {...snapshot,due,requestRevision};
+}
+
+export function preferredModel(data,plan) {
+  const result=preferredData(data);
+  if (!result) throw new Error('Invalid farmer schedule.');
+  const item=plan?.dateRequest;
+  if (!plan?.preferredDates || !item?.request || item.revision!==result.requestRevision ||
+      ['due','today','visitRevision','feedbackRevision','revision'].some(key=>plan[key]!==result[key])) return null;
+  const days=result.days.map(d=>({...d,count:d.confirmed+d.proposed+d.plans+d.followups}));
+  // Keep the picker chronological. Rank only dates allowed by the Phase 39 form.
+  const options=days.filter(day=>item.choices.includes(day.date));
+  const suggestions=options.slice().sort((a,b)=>a.count-b.count ||
+    Math.abs(Date.parse(a.date)-Date.parse(plan.due))-Math.abs(Date.parse(b.date)-Date.parse(plan.due)) ||
+    Date.parse(a.date)-Date.parse(b.date)).slice(0,3);
+  return {days,suggestions,asOf:result.asOf};
+}
+
+const labels={
+  compare:['Compare my dates','Ihambing ang mga petsa ko','Itandi ang akong mga petsa'],
+  title:['Suggested dates','Mga mungkahing petsa','Mga gisugyot nga petsa'],
+  why:['Fewest other tasks over the next 31 days, starting today. Ties favor dates closest to the deadline, then earlier dates.',
+    'Pinakakaunting ibang gawain sa 31 araw mula ngayon. Kung tabla, uunahin ang malapit sa takdang petsa, saka ang mas maaga.',
+    'Pinakagamay og ubang buluhaton sa 31 ka adlaw sugod karon. Kon patas, unahon ang duol sa takdang petsa, dayon ang mas sayo.'],
+  scope:['Only your CropWatch tasks are counted. Check your availability before sending.',
+    'Mga gawain mo lang sa CropWatch ang binilang. Tiyaking puwede ka bago ipadala.',
+    'Imong mga buluhaton ra sa CropWatch ang giihap. Siguroha nga bakante ka una ipadala.'],
+  deadline:['Official deadline','Takdang petsa','Takdang petsa'],
+  error:['Could not compare dates. Retry or choose a date below.',
+    'Hindi maihambing ang mga petsa. Subukang muli o pumili sa ibaba.',
+    'Dili matandi ang mga petsa. Sulayi pag-usab o pagpili sa ubos.'],
+};
+
+export function preferredCopy(lang) {
+  const i=Math.max(0,['en','fil','ceb'].indexOf(lang));
+  return {...deadlineCopy(lang),...Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))};
+}
+
+export function preferredRows(result,plan,selected,lang,date) {
+  const c=preferredCopy(lang),item=plan.dateRequest;
+  const targets=[[c.deadline,plan.due],[dateRequestCopy(lang).pending,item.state==='pending'?item.date:null],
+    [c.selected,selected]];
+  return targets.flatMap(([title,value])=>{
+    const row=result.days.find(d=>d.date===value);
+    return row?[{title:title+' · '+date(value),summary:deadlineSummary(c,row)}]:[];
+  });
+}
+
+export function preferredOption(result,value,date) {
+  const row=result?.days.find(day=>day.date===value);
+  return date(value)+(row?' ('+row.count+')':'');
+}

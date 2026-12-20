@@ -3057,3 +3057,44 @@ test('Phase 40 counts only current date requests, pages before display and separ
   await q("update incidents set status='Closed' where id=$1",[(await read(tech)).items[0].id]);
   assert.deepEqual((await read(tech)).counts,empty);
 });
+
+test('Phase 41 compares only the farmer’s other active commitments on all 31 request dates',async t=>{
+  const {q,as,farmer,tech,other,admin,second,today,add,current,check,recovery,deadline}=await deadlineFixture(t);
+  const rpc=(actor,id=current,plans=true)=>q(
+    'select cw_fieldlens_preferred_dates($1,$2,$3,$4) result',[actor.id,actor.session,id,plans]);
+  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const deny=(...args)=>assert.rejects(read(...args),{code:'42501'});
+  await deny(farmer);
+  await deadline(current);
+  for(const role of ['authenticated','anon'])await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+  for(const actor of [tech,admin,other,second,{...farmer,session:tech.session}])await deny(actor);
+  await add('Corn','confirmed',0,other);
+  const proposal=await add('Corn','proposed',0);
+  await check(2,0);await recovery(1,'share');
+  await deadline(await add('Corn','completed',-2,other));
+  await deadline(await add('Tomato','completed',-3));
+  await deadline(await add('Corn','completed',-3),0,'reported');
+  await add('Tomato','confirmed',30);
+  for(const crop of ['Rice',' PALAY ','\u00a0huMaY ']){
+    await deny(farmer,await deadline(await add(crop,'completed',-1)));
+    await add(crop,'confirmed',0);
+  }
+  const data=await read(farmer);
+  assert.equal(data.days.length,31);assert.equal(data.days[30].confirmed,1);
+  assert.equal(data.requestRevision,0);assert.equal(data.due,data.today);
+  assert.deepEqual(data.days[0],{date:data.today,confirmed:0,proposed:1,checks:0,plans:1,followups:1});
+  assert.doesNotMatch(JSON.stringify(data),/private|incident|wrong_date|office|session|ref"|notes|technician/i);
+  assert.equal((await read(farmer,current,false)).days[0].plans,0);
+  await q(`insert into cropwatch_private.visit_date_requests values($1,1,2,1,4,'pending',${today}+2,now())`,[current]);
+  assert.equal((await read(farmer)).requestRevision,4);
+  await q('update cropwatch_private.visit_date_requests set plan_revision=2 where incident_id=$1',[current]);
+  assert.equal((await read(farmer)).requestRevision,0);
+  await recovery(2,'update','better');
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,proposal]);
+  assert.deepEqual((await read(farmer)).days[0],{...data.days[0],plans:0,proposed:0});
+  await q("update cropwatch_private.fieldlens_visit_resolution set stage='reported' where incident_id=$1",[current]);
+  await deny(farmer);
+  await q("update cropwatch_private.fieldlens_visit_resolution set stage='planned' where incident_id=$1",[current]);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
+  await deny(farmer);
+});

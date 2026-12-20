@@ -1,5 +1,42 @@
 # FieldLens
 
+## Phase 41 · Farmer date assistant
+
+CropWatch 2.1.51 and Android Build 66 help farmers choose a preferred follow-up date using their own CropWatch schedule. The comparison is optional, online and available in English, Filipino and Cebuano.
+
+### Choosing a date
+
+1. Open a planned follow-up through **Home → After visits**. For a pending request, choose **Date requests → Pending → Manage request**. You can also open the visit from the report.
+2. Under **Follow-up date request**, choose **Compare my dates**. The three suggestions rank eligible dates by the fewest other tasks. Ties favor the date closest to the official deadline, then the earlier calendar date.
+3. Tap **Use** to fill in **Preferred date**, or choose another date from the list. The number in parentheses counts other tasks on that date. Check the breakdown for your selection. The official deadline and any pending preference also have breakdowns when they fall within the comparison period.
+4. Review the date and confirm **Request a different date** or **Change requested date**. Choosing a suggestion, refreshing the comparison and canceling the confirmation all leave the request unchanged.
+
+The picker covers today through 30 days ahead in Philippine time. It skips the official deadline and any outstanding requested date. A preference that has already passed can be replaced. To withdraw a pending request, clear the picker first. **Refresh schedule** updates counts while keeping an eligible selection. If the plan or request changed, refresh feedback before continuing. The manual picker remains available if the optional comparison cannot load.
+
+### Reading the counts
+
+| Included | Excluded |
+|---|---|
+| Your proposed and confirmed visits, other planned visit follow-ups and outstanding shared recovery updates when enabled | The follow-up being edited, other farmers’ work, technician-only field checks, closed cases, stale assignments, rice, palay, humay and blank crops |
+
+A zero means no other qualifying tasks were found in CropWatch. Check travel, personal availability and any work outside the app before sending. The suggestion does not reserve time. A date request leaves the official deadline unchanged until the assigned technician accepts it.
+
+**Technicians** review the request in the Phase 40 inbox, use the Phase 38 comparison of their own commitments and accept it or keep the current deadline through Phase 39. **Administrators** retain read-only oversight. Neither role receives the farmer’s comparison. The weekly planner uses only the official deadline.
+
+### Privacy and release
+
+Apply `20261220054641_cropwatch_fieldlens_preferred_dates.sql` after Phase 40. Set `CROPWATCH_FIELDLENS_PREFERRED_DATES=1` with the existing Phase 40 prerequisites and the farmer Home panel enabled. Eligible farmer resolution and date request responses advertise `preferredDates: true`. The comparison uses a separate, uncached `GET /incidents/:id/visit/resolution/preferred-dates` under `/api` and `/api/mobile`. The original Phase 38 single-day farmer check is unchanged.
+
+The database checks the active farmer, session, case access and planned follow-up. The response contains dates, task counts and revision metadata. The clients check the Philippine date, deadline and visit, feedback, plan and request revisions before offering suggestions. No new tables, stored preferences, notifications or changes to research records are introduced. Phase 39 validates submissions again.
+
+To roll back, set only `CROPWATCH_FIELDLENS_PREFERRED_DATES=0` and redeploy. Refresh feedback. Verify both comparison routes return 404, the new button disappears, and manual requests, **Check the due date**, the inbox and weekly planner still work. Keep the read-only functions.
+
+### Verification
+
+Use an assigned non-rice report with an active plan. Compare and cancel a choice, send a request, change it and withdraw it. Confirm the technician sees the pending preference in **Date requests** without seeing the farmer’s counts. Accept a new request and verify the weekly planner updates. Check stale responses and access after reassignment.
+
+Automated coverage includes `test/fieldlens-visit-preferred-dates.test.js`, Phase 41 in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-preferred-dates-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-preferred-dates`.
+
 ## Phase 40 · Follow-up date request inbox
 
 CropWatch 2.1.50 and Android Build 65 bring the current Phase 39 requests together on **Home → After visits → Date requests**. Open the inbox online in English, Filipino or Cebuano. It loads on demand and makes no changes to reports or deadlines.

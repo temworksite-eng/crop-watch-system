@@ -2,6 +2,7 @@ import { dataOf, HttpError } from '../errors.js';
 import { sessionId } from './mobile.js';
 import { requireContact } from '../contact.js';
 import { isCalendarDate } from '../validation.js';
+import { preferredData } from '../../public/assets/fieldlens-preferred-dates.js';
 import { dateRequestData } from '../../public/assets/fieldlens-date-request.js';
 import { resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
 
@@ -41,7 +42,20 @@ export async function attachDateRequest(service,req,id,plan) {
   plan.dateRequestUnavailable=true;
 }
 
-export function registerDateRequests(router,route,requireSession,limit,notify,service,idOf,roles) {
+export function registerDateRequests(router,route,requireSession,limit,notify,service,idOf,roles,preferredDates=null) {
+  if (preferredDates && roles.includes('farmer')) router.get(route+'/resolution/preferred-dates',requireSession,async(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    if (req.actor.role!=='farmer') throw new HttpError(403,'Check your access to this case.');
+    if (Object.keys(req.query).length) throw new HttpError(422,'Choose a report.');
+    const result=await service.rpc('cw_fieldlens_preferred_dates',{
+      p_actor:req.actor.id,p_case:idOf(req),p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
+      plans:preferredDates.plans,
+    });
+    if (result.error?.code==='42501') throw new HttpError(403,'Check your access to this case.');
+    const data=preferredData(dataOf(result));
+    if (!data) throw new HttpError(503,'Refresh the visit.');
+    res.json(data);
+  });
   const handle=write=>async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const role=req.actor.role;
@@ -61,6 +75,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     }
     const {changed,plan}=await readOrChange(service,req,id,write?req.body:null);
     if (write && changed===true) notify?.();
+    if (preferredDates && role==='farmer') plan.preferredDates=true;
     res.json(plan);
   };
   router.get(route+'/resolution/date-request',requireSession,handle(false));

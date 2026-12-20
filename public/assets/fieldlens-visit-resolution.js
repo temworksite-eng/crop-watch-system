@@ -71,6 +71,7 @@ export function resolutionModel(data,feedback,visit,role) {
   const dates=plan?Array.from({length:31},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10)):[];
   return {visitRevision,feedbackRevision,revision,stage,step,due,updated,today,dates,plan,
     dateRequest:data.deadlineGuide===true?dateRequestModel(data,role):null,
+    preferredDates:farmer && data.preferredDates===true && data.deadlineGuide===true && stage==='planned',
     dateRequestUnavailable:data.dateRequestUnavailable===true,
     deadlineGuide:data.deadlineGuide===true && (plan || stage==='planned'),
     report:tech && stage==='planned',resolve:farmer && stage==='reported',

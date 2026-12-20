@@ -1,5 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
+import { preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -24,14 +25,35 @@ function guideMarkup({guide,guideNotice:notice,followup:m,due},c,role) {
   </div>`;
 }
 
-function dateRequestMarkup({followup:m,preferred,picked,step,due,guide},lang) {
+function preferredMarkup({comparison:result,comparisonNotice:notice,followup:m,preferred},lang,draft) {
+  if (!m.preferredDates || !m.dateRequest?.request || notice==='hidden') return '';
+  const c=preferredCopy(lang);
+  const button='<button type="button" class="button outline" data-compare-preferred>'+
+    safe(result?c.refresh:c.compare)+'</button>';
+  if (!result) return (notice?'<small role="status">'+safe(c[notice])+'</small>':'')+
+    (notice==='loading' || notice==='stale'?'':button);
+  const rows=preferredRows(result,m,preferred,lang,dateText);
+  return `<div class="preferred-dates" role="group" aria-label="${safe(c.compare)}">
+    <strong>${safe(c.title)}</strong><small>${safe(c.why)}</small>
+    <div class="preferred-options">${result.suggestions.map(row=>
+      `<button type="button" class="button ${preferred===row.date?'primary':'outline'}" data-use-date="${row.date}"
+        aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>
+        ${safe(c.use+' '+dateText(row.date))}<span>${safe(c.tasks+' · '+row.count)}</span></button>`).join('')}</div>
+    <div role="status">${rows.map(row=>'<strong>'+safe(row.title)+'</strong><span>'+safe(row.summary)+'</span>').join('')}</div>
+    <small>${safe(c.scope)}</small><small>${safe(c.updated+' · '+dateText(result.asOf,'time'))}</small>
+    ${button}
+  </div>`;
+}
+
+function dateRequestMarkup(state,lang) {
+  const {followup:m,preferred,picked,step,due,guide,comparison}=state;
   const c=dateRequestCopy(lang),item=m.dateRequest;
   if (!item) return m.dateRequestUnavailable?'<small role="status">'+safe(c.error)+'</small>':'';
   const draft=!!(picked || step || due);
   const load=item.accept && guide?.days.find(row=>row.date===item.date);
   const button=(action,label,disabled=false)=>item[action]?
     `<button type="button" class="button ${['accept','request'].includes(action)?'primary':'outline'}"
-      data-date-action="${action}" ${draft || disabled?'disabled':''}>${safe(label)}</button>`:'';
+      data-date-action="${action}" ${draft || disabled || state.comparisonNotice==='stale'?'disabled':''}>${safe(label)}</button>`:'';
   return `<div class="deadline-guide date-request" role="group" aria-label="${safe(c.title)}">
     <h3>${safe(c.title)}</h3>
     ${item.state!=='none'?`<div role="status">
@@ -41,9 +63,10 @@ function dateRequestMarkup({followup:m,preferred,picked,step,due,guide},lang) {
     ${item.request || item.state==='pending'?'<small>'+safe(c.help)+'</small>':''}
     ${load?'<span>'+safe(deadlineSummary(deadlineCopy(lang),load))+'</span>':''}
     ${draft?'<small>'+safe(c.draft)+'</small>':''}
-    ${item.request?`<label class="field">${safe(c.date)}
+    ${preferredMarkup(state,lang,draft)}
+    ${item.request?`<label class="field">${safe(c.date+(comparison?' ('+deadlineCopy(lang).tasks+')':''))}
       <select data-preferred ${draft?'disabled':''}><option value="">${safe(resolutionCopy(lang).date)}</option>
-      ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(dateText(day))}</option>`).join('')}
+      ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(preferredOption(comparison,day,dateText))}</option>`).join('')}
       </select></label>`:''}
     ${button('request',item.withdraw?c.replace:c.request,!preferred)}
     ${button('withdraw',c.withdraw,!!preferred)}
@@ -128,6 +151,17 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       const label=dateAction.textContent;
       if (await confirmAction(label,message,label) && root.isConnected && !root.disabled) await send();
       return;
+    }
+    if (event.target.closest('[data-compare-preferred]')) {
+      await controller.comparePreferred();
+      if (root.isConnected && !life.aborted && document.activeElement===document.body)
+        root.querySelector('[data-use-date],[data-compare-preferred]')?.focus({preventScroll:true});
+      return;
+    }
+    const suggestion=event.target.closest('[data-use-date]');
+    if (suggestion && !suggestion.disabled && state.comparison?.suggestions.some(d=>d.date===suggestion.dataset.useDate)) {
+      controller.selectPreferred(suggestion.dataset.useDate);
+      root.querySelector('[data-preferred]')?.focus();return;
     }
     if (event.target.closest('[data-compare]')) {
       await controller.compareDates();

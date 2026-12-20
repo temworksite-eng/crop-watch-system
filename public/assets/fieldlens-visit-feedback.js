@@ -1,3 +1,4 @@
+import { preferredModel } from './fieldlens-preferred-dates.js';
 import { dateRequestBody } from './fieldlens-date-request.js';
 import { deadlineModel } from './fieldlens-deadline-guide.js';
 import { resolutionModel, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
@@ -86,7 +87,9 @@ export function feedbackRequest(model,action) {
 export function feedbackController(visit,role,request,render,lock) {
   let current,model,picked,saving=false,disposed=false;
   let followup,step,due,followupNotice,guide,guideNotice,preferred;
-  const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice,preferred});
+  let comparison,comparisonNotice;
+  const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice,preferred,
+    comparison,comparisonNotice});
   async function load(body,isFollowup=false) {
     if (disposed || saving) return;
     current?.abort();
@@ -96,6 +99,7 @@ export function feedbackController(visit,role,request,render,lock) {
     model=null;picked=null;saving=!!body;
     followup=null;step='';due='';followupNotice=null;
     guide=null;guideNotice=null;preferred='';
+    comparison=null;comparisonNotice=null;
     if (saving) lock(true);
     display(saving?'saving':'loading');
     try {
@@ -157,6 +161,25 @@ export function feedbackController(visit,role,request,render,lock) {
       }
       display(null);
     },
+    async comparePreferred() {
+      if (disposed || saving || role!=='farmer' || !followup?.preferredDates || !followup.dateRequest?.request ||
+          ['loading','hidden','stale'].includes(comparisonNotice)) return;
+      const {signal}=current;
+      comparison=null;comparisonNotice='loading';display(null);
+      try {
+        const data=await request(signal,undefined,'resolution/preferred-dates');
+        if (signal.aborted || !followup) return;
+        comparison=preferredModel(data,followup);
+        comparisonNotice=comparison?null:'stale';
+      } catch (error) {
+        if (signal.aborted || !followup) return;
+        if ([401,403].includes(error.status)) {
+          model=null;followup=null;display('hidden');return;
+        }
+        comparisonNotice=error.status===404?'hidden':error.status===409?'stale':'error';
+      }
+      display(null);
+    },
     selectPreferred(value) {
       if (disposed || saving || picked || !followup?.dateRequest?.request ||
           (value && !followup.dateRequest.choices.includes(value))) return;
@@ -164,11 +187,12 @@ export function feedbackController(visit,role,request,render,lock) {
     },
     prepareDateRequest(action) {
       const snapshot=followup,choice=preferred;
-      if (disposed || saving || picked || step || due) return null;
+      if (disposed || saving || picked || step || due || comparisonNotice==='stale') return null;
       const body=dateRequestBody(snapshot,action,choice);
       if (!body) return null;
       return ()=>{
-        if (snapshot===followup && preferred===choice && !picked && !step && !due) return load(body,true);
+        if (snapshot===followup && preferred===choice && !picked && !step && !due && comparisonNotice!=='stale')
+          return load(body,true);
       };
     },
     selectStep(value) {

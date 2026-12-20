@@ -49,7 +49,7 @@ export async function addResolution(service,req,schedule,page=null) {
 
 const validRevision=(n,min)=>Number.isInteger(n) && n>=min && n<=2147483647;
 export function registerVisitResolution(router,route,requireSession,limit,notify,service,idOf,guide) {
-  if (guide?.dateRequests) registerDateRequests(router,route,requireSession,limit,notify,service,idOf,guide.roles);
+  if (guide?.dateRequests) registerDateRequests(router,route,requireSession,limit,notify,service,idOf,guide.roles,guide.preferredDates?guide:null);
   if (guide) router.get(route+'/resolution/dates',requireSession,async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const role=req.actor.role;
@@ -89,6 +89,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
     const plan={day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today,
       ...(compare?{deadlineGuide:true}:{})};
     if (compare && guide.dateRequests && stage==='planned') await attachDateRequest(service,req,id,plan);
+    if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     res.json(plan);
   };
   router.get(route+'/resolution',requireSession,handle(false));

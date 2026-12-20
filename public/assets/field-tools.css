@@ -265,6 +265,16 @@
 .visit-day [data-deadline], .visit-day [data-preferred] { min-width:0; width:100%; }
 .visit-day .date-request { grid-template-columns:minmax(0,1fr); margin-block:.5rem; }
 .visit-day .date-request .button { white-space:normal; }
+.preferred-dates { display:grid; gap:.52rem; min-width:0; padding:.65rem; background:#eff7f2; border-radius:.65rem; }
+.preferred-dates > strong { font-size:1rem; color:#164532; }
+.preferred-dates small, .preferred-dates [role="status"] span { font-size:.86rem; line-height:1.4; }
+.preferred-dates [role="status"] { border-block:1px solid #ccdfd2; padding:.45rem 0; }
+.preferred-dates [role="status"] strong { font-size:.92rem; text-wrap:balance; }
+.preferred-dates [role="status"] span { color:#305440; }
+.preferred-dates [data-compare-preferred] { background:transparent; min-height:2.75rem; }
+.preferred-options { display:grid; gap:.45rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+.preferred-options .button { flex-direction:column; gap:.15rem; padding:.65rem; }
+.preferred-options span { color:inherit; font-weight:500; font-size:.9rem; }
 .visit-day b { color: #914417; }
 .visit-pick { display: grid; gap: .6rem; }
 .visit-comparison { gap: .55rem; }
