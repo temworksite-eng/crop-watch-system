@@ -1,5 +1,36 @@
 # FieldLens
 
+## Phase 35 · Visit follow-up and farmer confirmation
+
+CropWatch 2.1.45 and Android Build 60 help farmers and technicians follow a concern after acknowledgment. A technician shares the next step and a deadline. After the technician reports doing the work, the farmer decides whether the concern is resolved. Administrators can monitor progress. The workflow works online in English, Filipino and Cebuano.
+
+### From feedback to resolution
+
+1. As the farmer, open a **completed** visit on an active non-rice report. Send a follow-up request, an incorrect date or a missed visit through **Visit feedback**. Simple confirmations require no follow-up.
+2. As the assigned technician, open **Visit schedule → Awaiting review**. Review the feedback and acknowledge it. An acknowledged request moves to **Open follow-ups**. Previously acknowledged concerns on eligible cases also appear there.
+3. In **Visit follow-up**, choose **Contact the farmer**, **Review visit records** or **Consult the office**. Choose a due date from today through 30 days ahead, in Philippine time. Tap **Share plan** and confirm. A plan describes intended work. It does not contact anyone on your behalf or schedule another visit.
+4. To revise a plan before reporting completion, select a step and a date and confirm the change. To discard a selection, tap the selected step again and reset the date to **Choose a date**, or refresh feedback.
+5. After carrying out the step, select **Report step completed** and confirm. The request stays open under **Awaiting farmer confirmation**. If the button is disabled, clear any unsubmitted plan changes first.
+6. As the farmer, review the reported step and choose **My concern is resolved** or **I still need help**. Confirm the choice. You can reopen a resolved concern from the same report while eligible. The technician then shares a new plan. If you have selected a different feedback response, deselect it or refresh feedback before confirming.
+7. Use **Refresh feedback** for current details or **Refresh visits** for an updated schedule. If a save is uncertain or another person changed the request, refresh and review it before trying again.
+
+**Open follow-ups** shows the total and the number of overdue plans within the signed-in account’s scope. Past-due plans appear first, then requests needing a plan, plans by deadline and steps awaiting farmer confirmation. The filters count all authorized rows before paging in groups of 15. A resolved concern leaves this filter. The normal schedule and report retain the result. Administrators can read these updates without changing them.
+
+### Data boundaries
+
+- New or withdrawn feedback retires the old plan. A new acknowledgment starts a fresh follow-up. The database validates the account, session, current assignment, completed visit, feedback revision and plan revision. A retry of the same committed action does not duplicate the alert.
+- Reassignment, inactive participants and closure remove access. Rice, palay, humay and blank crops remain excluded from details and counts. No study records, visit dates, completion decisions, findings, evidence or recovery plans are modified.
+- The private table stores the current step, deadline, stage, update time and revisions. The other participant receives a generic visit notification. This feature collects no free text, GPS or photos. Audit events and alerts omit the selected step, deadline and feedback.
+- Existing clients can keep using the Phase 34 feedback workflow. A follow-up lookup failure leaves the base feedback controls and schedule available. An open schedule or detail screen is a snapshot. Refresh it after another user acts or the Philippine date changes.
+
+### Rollout, verification and rollback
+
+Apply `20261220034215_cropwatch_fieldlens_visit_resolution.sql` after Phase 34. Set `CROPWATCH_FIELDLENS_VISIT_RESOLUTION=1` with review, visits and visit feedback enabled. The authenticated `GET` and `PUT` routes use `/incidents/:id/visit/resolution` under `/api` and `/api/mobile`. Writes require a contact number and all three current revisions. The schedule accepts `filter=resolution`. The flag leaves prior phases independently configurable.
+
+Use designated test accounts and a non-rice test case. Share a plan on the web, verify it on Android, report the work, confirm as the farmer and reopen it. Check the read-only administrator view and verify that changing feedback invalidates the plan. Automated coverage includes `test/fieldlens-visit-resolution.test.js`, the Phase 35 scenario in `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-resolution-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-resolution`.
+
+To roll back, set only `CROPWATCH_FIELDLENS_VISIT_RESOLUTION=0` and redeploy. Retain the database objects and plans. Verify that the resolution endpoints return 404, the open filter disappears on refresh and Phase 34 feedback still works.
+
 ## Phase 34 · Post-visit feedback
 
 CropWatch 2.1.44 and Android Build 59 add **Visit feedback** to completed field visits. A farmer can confirm the visit, ask for help or flag a mistake. The assigned technician can acknowledge requests. Administrators have a read-only view. Feedback works online in English, Filipino and Cebuano.

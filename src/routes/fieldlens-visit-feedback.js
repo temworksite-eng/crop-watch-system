@@ -41,7 +41,7 @@ export async function addFeedback(service,req,schedule,page=null) {
   }
 }
 
-export function registerVisitFeedback(router,route,requireSession,limit,notify,service,idOf) {
+export function registerVisitFeedback(router,route,requireSession,limit,notify,service,idOf,resolution=false) {
   const handle=write=>async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const id=idOf(req);
@@ -62,7 +62,8 @@ export function registerVisitFeedback(router,route,requireSession,limit,notify,s
     if (!data?.day || !data.visitRevision) throw new HttpError(503,'Refresh the visit.');
     const {day,response,submitted,acknowledged}=data;
     if (write && data.changed) notify?.();
-    res.json({day,visitRevision:data.visitRevision,revision:data.revision,response,submitted,acknowledged});
+    res.json({day,visitRevision:data.visitRevision,revision:data.revision,response,submitted,acknowledged,
+      ...(resolution && acknowledged?{resolutionEnabled:true}:{})});
   };
   router.get(route+'/feedback',requireSession,handle(false));
   router.put(route+'/feedback',requireSession,requireContact,limit,handle(true));

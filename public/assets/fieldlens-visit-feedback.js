@@ -1,3 +1,5 @@
+import { resolutionModel, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
+
 // Shared language, transitions and request lifecycle for the two clients.
 const copy={
   title:['Visit feedback','Tugon sa pagbisita','Tubag sa pagbisita'],
@@ -81,23 +83,48 @@ export function feedbackRequest(model,action) {
 // No offline replay. A confirmation can send only the revision the user saw.
 export function feedbackController(visit,role,request,render,lock) {
   let current,model,picked,saving=false,disposed=false;
-  const display=notice=>render({model,picked,notice});
-  async function load(body) {
+  let followup,step,due,followupNotice;
+  const display=notice=>render({model,picked,notice,followup,step,due,followupNotice});
+  async function load(body,isFollowup=false) {
     if (disposed || saving) return;
     current?.abort();
     current=new AbortController();
     const {signal}=current;
+    const previous=model;
     model=null;picked=null;saving=!!body;
+    followup=null;step='';due='';followupNotice=null;
     if (saving) lock(true);
     display(saving?'saving':'loading');
     try {
-      const data=await request(signal,body);
-      if (signal.aborted) return;
-      model=feedbackModel(data,visit,role);
+      if (isFollowup) {
+        const data=await request(signal,body,'resolution');
+        if (signal.aborted) return;
+        followup=resolutionModel(data,previous,visit,role);
+        if (followup) model=previous;
+      } else {
+        const data=await request(signal,body,'feedback');
+        if (signal.aborted) return;
+        model=feedbackModel(data,visit,role);
+        if (model?.acknowledged && data.resolutionEnabled===true) {
+          followupNotice='loading';display(null);
+          try {
+            const next=await request(signal,undefined,'resolution');
+            if (signal.aborted) return;
+            followup=resolutionModel(next,model,visit,role);
+            followupNotice=followup?null:'stale';
+          } catch (error) {
+            if (signal.aborted) return;
+            if (error.status===401) throw error;
+            followupNotice=error.status===404?null:error.status===403?'stale':'error';
+          }
+        }
+      }
       display(model?null:'stale');
     } catch (error) {
       if (signal.aborted) return;
-      display([401,403,404].includes(error.status)?'hidden':error.status===409?'conflict':body?'uncertain':'error');
+      model=null;
+      display(isFollowup && [403,404].includes(error.status)?'conflict':
+        [401,403,404].includes(error.status)?'hidden':error.status===409?'conflict':body?'uncertain':'error');
     } finally {
       if (body) {saving=false;if (!disposed) lock(false);}
     }
@@ -105,15 +132,32 @@ export function feedbackController(visit,role,request,render,lock) {
   return {
     refresh:()=>load(),
     choose(value) {
-      if (!model?.choices.includes(value) || disposed) return;
+      if (!model?.choices.includes(value) || disposed || saving) return;
       picked=picked===value?null:value;display(null);
+    },
+    selectStep(value) {
+      if (disposed || saving || !followup?.plan || !resolutionSteps.includes(value)) return;
+      step=step===value?'':value;display(null);
+    },
+    selectDue(value) {
+      if (disposed || saving || !followup?.plan || (value && !followup.dates.includes(value))) return;
+      due=value;display(null);
+    },
+    prepareFollowup(action) {
+      const snapshot=followup,choice=step,deadline=due;
+      if (disposed || saving || picked || (action==='report' && (step || due))) return null;
+      const body=resolutionRequest(snapshot,action,choice,deadline);
+      if (!body) return null;
+      return ()=>{
+        if (snapshot===followup && step===choice && due===deadline && !picked) return load(body,true);
+      };
     },
     prepare(action) {
       const snapshot=model;
       const selection=picked;
       if (action!=='send' && picked) return null;
       const body=feedbackRequest(model,action==='send'?picked:action);
-      if (!body || disposed) return null;
+      if (!body || disposed || saving) return null;
       return ()=>{if (snapshot===model && selection===picked) return load(body);};
     },
     dispose(){disposed=true;current?.abort();},

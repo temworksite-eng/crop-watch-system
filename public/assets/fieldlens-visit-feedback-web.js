@@ -1,12 +1,38 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
+import { resolutionCopy, resolutionLabel, resolutionPrompt, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
+
+function followupMarkup(state) {
+  const lang=getLanguage(),c=resolutionCopy(lang);
+  const {followup:m,followupNotice,step,due,picked}=state;
+  if (!m) return followupNotice?'<small role="status">'+safe(c[followupNotice])+'</small>':'';
+  const button=(key,enabled,primary=false)=>
+    `<button class="button ${primary?'primary':'outline'}" type="button" data-resolution="${key}" ${enabled?'':'disabled'}>${safe(c[key])}</button>`;
+  return `<div class="visit-day"><h3>${safe(c.title)}</h3>
+    <strong role="status">${safe(resolutionLabel(m,lang,dateText))}</strong>
+    ${m.step?'<span>'+safe((m.stage==='reopened'?c.previous+' · ':'')+c[m.step])+'</span>':''}
+    <small>${safe(dateText(m.updated,'time'))}</small>
+    <small>${safe(m.resolve?c.reply:c.help)}</small>
+    ${m.report?button('report',!step && !due,true):''}
+    ${m.plan?`<b>${safe(c.choose)}</b>
+      <div class="visit-hours">${resolutionSteps.map(key=>
+        `<button class="button ${step===key?'primary':'outline'}" type="button" data-step="${key}" aria-pressed="${step===key}">${safe(c[key])}</button>`).join('')}</div>
+      <label class="field">${safe(c.due)}<select data-deadline>
+        <option value="">${safe(c.date)}</option>
+        ${m.dates.map(day=>`<option value="${day}" ${due===day?'selected':''}>${safe(dateText(day))}</option>`).join('')}
+      </select></label>
+      ${button('plan',!!resolutionRequest(m,'plan',step,due),true)}`:''}
+    ${m.resolve?button('resolve',!picked,true):''}
+    ${m.reopen?button('reopen',!picked):''}
+  </div>`;
+}
 
 export function mountVisitFeedback(root,path,visit,role,life,lock) {
   const listen={signal:life};
   let state;
   const controller=feedbackController(visit,role,
-    (signal,body)=>api(path+'/feedback',{signal,...(body?{method:'PUT',body}:{})}),
+    (signal,body,kind)=>api(path+'/'+kind,{signal,...(body?{method:'PUT',body}:{})}),
     next=>{state=next;draw();},lock);
   const button=(action,text,style='outline',attrs='')=>
     `<button class="button ${style}" type="button" data-feedback="${action}" ${attrs}>${safe(text)}</button>`;
@@ -19,7 +45,8 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
     const status=m?.acknowledged?c.seen+' · '+dateText(m.acknowledged,'time'):c.pending;
     const body=m?`<strong role="status">${safe(summary)}</strong>
       ${m.active?'<small>'+safe(dateText(m.submitted,'time'))+'</small>':''}
-      ${m.requested?'<b>'+safe(status)+'</b><small>'+safe(c.meaning)+'</small>':''}
+      ${m.requested?'<b>'+safe(status)+'</b>'+(state.followup?'':'<small>'+safe(c.meaning)+'</small>'):''}
+      ${followupMarkup(state)}
       ${m.choices.length?`<span>${safe(m.active?c.change:c.choose)}</span>
         <div class="visit-hours">${m.choices.map(key=>button(key,c[key==='follow_up'?'request':key],
           picked===key?'primary':'outline','aria-pressed="'+(picked===key)+'"')).join('')}</div>
@@ -30,7 +57,27 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
     root.innerHTML=`<h3>${safe(c.title)}</h3><small>${safe(c.help)}</small>${body}
       ${['loading','saving','stale'].includes(notice)?'':button('refresh',c.refresh,'quiet')}`;
   }
+  root.onchange=event=>{
+    if (!event.target.matches('[data-deadline]') || root.disabled) return;
+    controller.selectDue(event.target.value);
+    root.querySelector('[data-deadline]')?.focus({preventScroll:true});
+  };
   root.onclick=async event=>{
+    const control=event.target.closest('[data-step],[data-resolution]');
+    if (control) {
+      if (root.disabled || control.disabled) return;
+      const {step,resolution}=control.dataset;
+      if (step) {
+        controller.selectStep(step);
+        root.querySelector('[data-step="'+step+'"]')?.focus({preventScroll:true});return;
+      }
+      const send=controller.prepareFollowup(resolution);
+      if (!send) return;
+      const c=resolutionCopy(getLanguage());
+      const message=resolutionPrompt(c,resolution,state.followup,state.step,state.due,dateText);
+      if (await confirmAction(c[resolution],message,c[resolution]) && root.isConnected && !root.disabled) await send();
+      return;
+    }
     const target=event.target.closest('[data-feedback]');
     if (!target || target.disabled || root.disabled) return;
     const action=target.dataset.feedback;

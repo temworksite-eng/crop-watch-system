@@ -1,30 +1,41 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
+import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
+  resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
 import type { Visit } from './FieldVisits';
 import type { Profile } from './contracts';
 import { api } from './api';
 import { CopyLanguage, useCopy, useDates } from './copy';
 import { Text } from './Typography';
-import { Button, colors, s } from './ui';
+import { Button, colors, s, Select } from './ui';
 
 type Props={profile:Profile;visit:Visit;path:string;busy:boolean;lock:(value:boolean)=>void};
-type State={model?:ReturnType<typeof feedbackModel>;picked?:string|null;notice?:string|null};
+type State={model?:ReturnType<typeof feedbackModel>;picked?:string|null;notice?:string|null;
+  followup?:ReturnType<typeof resolutionModel>;followupNotice?:string|null;step?:string;due?:string};
 
 export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
-  const c=feedbackCopy(useContext(CopyLanguage)),t=useCopy(),date=useDates();
-  const [{model:m,picked,notice},set]=useState<State>({notice:'loading'});
+  const lang=useContext(CopyLanguage),c=feedbackCopy(lang),r=resolutionCopy(lang),t=useCopy(),date=useDates();
+  const [{model:m,picked,notice,followup:plan,followupNotice,step,due},set]=useState<State>({notice:'loading'});
   const ref=useRef<ReturnType<typeof feedbackController>|null>(null);
   const {id,role}=profile;
   useEffect(()=>{
-    const controller=feedbackController(visit,role,(signal:AbortSignal,body?:object)=>
-      api(id,path+'/feedback',{signal,...(body?{method:'PUT',body}:{})}),set,lock);
+    const controller=feedbackController(visit,role,(signal:AbortSignal,body:object|undefined,kind:string)=>
+      api(id,path+'/'+kind,{signal,...(body?{method:'PUT',body}:{})}),set,lock);
     ref.current=controller;
     void controller.refresh();
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void controller.refresh();});
     return ()=>{sub.remove();controller.dispose();ref.current=null;};
   },[id,role,path,visit,lock]);
   if (notice==='hidden') return null;
+  function followup(action:'plan'|'report'|'resolve'|'reopen') {
+    if (busy) return;
+    const send=ref.current?.prepareFollowup(action);
+    if (!send) return;
+    Alert.alert(r[action],resolutionPrompt(r,action,plan,step,due,date),[
+      {text:t('Go back'),style:'cancel'}, {text:r[action],onPress:()=>void send()},
+    ]);
+  }
   function act(action:'send'|'acknowledge'|'withdraw') {
     if (busy) return;
     const send=ref.current?.prepare(action);
@@ -43,7 +54,28 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {m.active && <Text style={s.muted}>{date(m.submitted,'time')}</Text>}
       {m.requested && <>
         <Text style={s.label}>{m.acknowledged?c.seen+' · '+date(m.acknowledged,'time'):c.pending}</Text>
-        <Text style={s.muted}>{c.meaning}</Text>
+        {!plan && <Text style={s.muted}>{c.meaning}</Text>}
+        {!!followupNotice && <Text style={s.text} accessibilityLiveRegion="polite">{r[followupNotice]}</Text>}
+        {plan && <View style={{gap:10,padding:12,backgroundColor:'#fff',borderRadius:12}}>
+          <Text style={s.subhead}>{r.title}</Text>
+          <Text style={s.label} accessibilityLiveRegion="polite">{resolutionLabel(plan,lang,date)}</Text>
+          {!!plan.step && <Text style={s.text}>{(plan.stage==='reopened'?r.previous+' · ':'')+r[plan.step]}</Text>}
+          <Text style={s.muted}>{date(plan.updated,'time')}</Text>
+          <Text style={s.muted}>{plan.resolve?r.reply:r.help}</Text>
+          {plan.report && <Button label={r.report} disabled={busy || !!step || !!due} onPress={()=>followup('report')}/>}
+          {plan.plan && <>
+            <Text style={s.label}>{r.choose}</Text>
+            {resolutionSteps.map((key:string)=>
+              <Button key={key} label={r[key]} selected={step===key} tone={step===key?'primary':'secondary'}
+                disabled={busy} onPress={()=>ref.current?.selectStep(key)}/>)}
+            <Select label={r.due} value={due || ''} disabled={busy} translateOptions={false}
+              options={[{value:'',label:r.date},...plan.dates.map((value:string)=>({value,label:date(value)}))]}
+              onChange={value=>ref.current?.selectDue(value)}/>
+            <Button label={r.plan} disabled={busy || !resolutionRequest(plan,'plan',step,due)} onPress={()=>followup('plan')}/>
+          </>}
+          {plan.resolve && <Button label={r.resolve} disabled={busy || !!picked} onPress={()=>followup('resolve')}/>}
+          {plan.reopen && <Button label={r.reopen} tone="secondary" disabled={busy || !!picked} onPress={()=>followup('reopen')}/>}
+        </View>}
       </>}
       {m.choices.length>0 && <>
         <Text style={s.label}>{m.active?c.change:c.choose}</Text>

@@ -4,6 +4,7 @@ import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } fr
 import { completionHelp, scheduleHelp, scheduleTitle, visitActions, visitConflict, visitControls, visitDates,
   visitEmpty, visitError, visitFilters, visitHelp, visitStates, visitTitle } from '../../public/assets/fieldlens-visits.js';
 import { Text } from './Typography';
+import { resolutionCopy, resolutionLabel, resolutionQueue } from '../../public/assets/fieldlens-visit-resolution.js';
 import { VisitFeedback } from './VisitFeedback';
 import { canGiveFeedback, feedbackCopy, feedbackLabel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { VisitCheckin } from './VisitCheckin';
@@ -22,10 +23,10 @@ export type Visit = {
 };
 type Action = keyof typeof visitActions;
 type ScheduleProps = {owner:string;open:(id:string)=>void};
-type Filter = keyof typeof visitFilters | 'feedback';
+type Filter = keyof typeof visitFilters | 'feedback' | 'resolution';
 type Schedule = {
-  total:number; page:number; counts:Record<keyof typeof visitFilters,number>; feedbackPending?:number;
-  items:{id:string;ref:string;crop:string;day:string;state:State;overdue:boolean;visitTime?:unknown;visitCheckin?:unknown;visitFeedback?:unknown}[];
+  total:number; page:number; counts:Record<keyof typeof visitFilters,number>; feedbackPending?:number; resolutionCount?:number; resolutionLate?:number;
+  items:{id:string;ref:string;crop:string;day:string;state:State;overdue:boolean;visitTime?:unknown;visitCheckin?:unknown;visitFeedback?:unknown;visitResolution?:unknown}[];
 };
 
 export type BriefVisit=Visit|null|undefined|'error';
@@ -211,16 +212,20 @@ function VisitList({owner,open}:ScheduleProps) {
         </View>)}</View>
       {data.feedbackPending!==undefined && <Button label={pending+' ('+data.feedbackPending+')'} tone="secondary"
         selected={filter==='feedback'} onPress={()=>choose(filter==='feedback'?'all':'feedback')} />}
+      {data.resolutionCount!==undefined && <Button label={resolutionQueue(data.resolutionCount,data.resolutionLate,lang)}
+        tone="secondary" selected={filter==='resolution'} onPress={()=>choose(filter==='resolution'?'all':'resolution')} />}
       <Select label="Visit status" value={filter} onChange={choose} translateOptions={false}
         options={[...(filter==='feedback'?[{value:'feedback',label:pending}]:[]),
+          ...(filter==='resolution'?[{value:'resolution',label:resolutionCopy(lang).queue}]:[]),
           ...Object.entries(visitFilters).map(([key,label])=>({value:key,label:t(label)+' ('+data.counts[key as keyof typeof visitFilters]+')'}))]} />
       {!data.items.length && <Message text={visitEmpty} />}
       {data.items.map(row=><Button key={row.id} tone="secondary" onPress={()=>open(row.id)}
         label={[date(row.day),row.ref,t(row.crop),t(visitStates[row.state]),visitTimeLabel(row.visitTime,lang),checkinLabel(row.visitCheckin,lang),feedbackLabel(row.visitFeedback,lang),
+          resolutionLabel(row.visitResolution,lang,date),
           row.overdue?t('Past due'):''].filter(Boolean).join(' · ')} />)}
     </>}
     {page>1 && <Button label="Previous" disabled={loading} tone="quiet" onPress={()=>setPage(page-1)} />}
     {data && page*15<data.total && <Button label="Next" tone="quiet" onPress={()=>setPage(page+1)} />}
-    <Button label="Refresh visits" disabled={loading} tone="quiet" onPress={()=>error && filter==='feedback'?choose('all'):refresh()} />
+    <Button label="Refresh visits" disabled={loading} tone="quiet" onPress={()=>error && (filter==='feedback' || filter==='resolution')?choose('all'):refresh()} />
   </>;
 }

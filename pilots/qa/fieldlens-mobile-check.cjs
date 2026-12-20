@@ -90,6 +90,7 @@ modules['./VisitTime']=screen('VisitTime');
 modules['../../public/assets/fieldlens-visit-checkin.js']=require('../../public/assets/fieldlens-visit-checkin.js');
 modules['./VisitCheckin']=screen('VisitCheckin');
 modules['../../public/assets/fieldlens-visit-feedback.js']=require('../../public/assets/fieldlens-visit-feedback.js');
+modules['../../public/assets/fieldlens-visit-resolution.js']=require('../../public/assets/fieldlens-visit-resolution.js');
 modules['./VisitFeedback']=screen('VisitFeedback');
 modules['./KnowledgeDesk']=screen('KnowledgeDesk');
 const {ContentPage}=screen('Content');
@@ -140,6 +141,72 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--visit-resolution'){
+    const {FieldVisit,VisitSchedule}=screen('FieldVisits');
+    let activate,error,reads=0,confirm=true,writes=[];
+    modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
+    modules['react-native'].Alert={alert:(_,message,options)=>{if(confirm)options[1].onPress();}};
+    const visit={today:'2027-01-02',day:'2027-01-01',state:'completed',revision:3,active:true};
+    const stamp='2027-01-01T01:00:00Z';
+    const feedback={day:visit.day,visitRevision:3,revision:2,submitted:stamp,response:'follow_up',
+      acknowledged:stamp,resolutionEnabled:false};
+    let record={day:visit.day,visitRevision:3,feedbackRevision:2,revision:0,stage:'open',today:visit.today,
+      due:null,step:null,updated:stamp};
+    modules['./ui'].useResource=()=>({data:{visit},refresh(){}});
+    modules['./api'].api=async(role,path,options)=>{
+      if(path.endsWith('/feedback')){assert.ok(!options.method);return feedback;}
+      assert.equal(path,'/incidents/report/visit/resolution');
+      if(options.method==='PUT'){
+        const body=options.body;
+        assert.equal(body.visitRevision,3);assert.equal(body.feedbackRevision,2);
+        assert.equal(body.revision,record.revision);writes.push(body);
+        if(!error)record={...record,revision:body.revision+1,...(body.action==='plan'?{step:body.step,due:body.due}:{}),
+          stage:{plan:'planned',report:'reported',resolve:'resolved',reopen:'reopened'}[body.action]};
+      }else reads++;
+      if(error)throw Object.assign(new Error(),{status:error});
+      return record;
+    };
+    const show=role=>act(async()=>{
+      instance=Test.create(React.createElement(FieldVisit,{profile:{id:role,role},id:'report',feedback:true}));
+    });
+    const has=copy=>items('text').some(x=>x.props.children===copy);
+    await show('technician');assert.equal(reads,0);await unmount();
+    feedback.resolutionEnabled=true;
+    await show('technician');assert.ok(has('Waiting for a plan'));assert.ok(button('Share plan').disabled);
+    await press('Contact the farmer');assert.ok(button('Share plan').disabled);
+    await select('Due date','2027-01-03');
+    confirm=false;await press('Share plan');assert.equal(writes.length,0);
+    confirm=true;await press('Share plan');
+    assert.deepEqual(writes.at(-1),{action:'plan',step:'contact',due:'2027-01-03',revision:0,visitRevision:3,feedbackRevision:2});
+    await press('Review visit records');assert.ok(button('Report step completed').disabled);
+    await press('Review visit records');error=409;await press('Report step completed');
+    assert.ok(!button('Report step completed'));
+    error=null;await press('Refresh feedback');await press('Report step completed');
+    assert.ok(has('Awaiting farmer confirmation'));assert.ok(!button('My concern is resolved'));
+    await unmount();await show('administrator');
+    assert.ok(has('Awaiting farmer confirmation'));
+    for(const action of ['Share plan','My concern is resolved','I still need help','Report step completed'])assert.ok(!button(action));
+    await unmount();await show('farmer');await press('Date is incorrect');
+    assert.ok(button('My concern is resolved').disabled);await press('Date is incorrect');
+    await press('My concern is resolved');assert.ok(has('Farmer confirmed resolution'));
+    await press('I still need help');assert.ok(has('Farmer needs more help'));
+    const before=reads;await act(async()=>activate('active'));assert.equal(reads,before+1);
+    error=503;await press('Refresh feedback');assert.ok(button('Withdraw feedback'));
+    error=404;await press('Refresh feedback');assert.ok(button('Withdraw feedback'));
+    assert.ok(button('Refresh visit'));await unmount();
+    const item={id:'report',day:visit.day,state:'completed',ref:'CW-35',crop:'Corn',
+      visitFeedback:{response:'follow_up',seen:true},visitResolution:{...record,stage:'planned',due:visit.day}};
+    modules['./ui'].useResource=()=>({data:{counts:{},items:[item],total:1,feedbackPending:0,resolutionCount:1,resolutionLate:1},refresh(){}});
+    let opened;
+    await mount(VisitSchedule,{owner:'administrator',open:id=>{opened=id;}});
+    await press('FieldLens · Visit schedule');
+    const queue='Open follow-ups (1) · Overdue (1)';
+    await press(queue);assert.ok(button(queue).selected);
+    await press('2027-01-01 · CW-35 · Corn · Visit completed · Farmer feedback · Follow-up requested · Technician acknowledged · Step planned · Overdue · 2027-01-01');
+    assert.equal(opened,'report');await unmount();
+    console.log('Android follow-up, deadline, roles, acknowledgment, confirmation, reopening, review queue and rollback passed.');
+    return;
+  }
   if(process.argv[2]==='--visit-feedback'){
     const {FieldVisit,VisitSchedule}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[];

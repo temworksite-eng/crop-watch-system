@@ -4,6 +4,7 @@ import { canTime, visitTimeLabel } from './fieldlens-visit-time.js';
 import { canCheckin, checkinLabel } from './fieldlens-visit-checkin.js';
 import { canGiveFeedback, feedbackCopy, feedbackLabel } from './fieldlens-visit-feedback.js';
 import { mountVisitFeedback } from './fieldlens-visit-feedback-web.js';
+import { resolutionCopy, resolutionLabel, resolutionQueue } from './fieldlens-visit-resolution.js';
 import { mountVisitCheckin } from './fieldlens-visit-checkin-web.js';
 import { mountVisitTime } from './fieldlens-visit-time-web.js';
 import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } from './fieldlens-visits.js';
@@ -210,15 +211,18 @@ export function mountVisitSchedule(root) {
     try {
       const result=await api('/api/fieldlens/visits?'+new URLSearchParams({filter,page}));
       if (current!==request || !list.isConnected) return;
-      const {items,counts,total,feedbackPending}=result;
+      const {items,counts,total,feedbackPending,resolutionCount,resolutionLate}=result;
+      const followups=Number.isInteger(resolutionCount)?`<button type="button" class="button outline" data-filter="resolution"
+        aria-pressed="${filter==='resolution'}">${safe(resolutionQueue(resolutionCount,resolutionLate,getLanguage()))}</button>`:'';
       const pending=Number.isInteger(feedbackPending)?`<button type="button" class="button outline" data-filter="feedback"
         aria-pressed="${filter==='feedback'}">${safe(feedbackCopy(getLanguage()).pending)} (${feedbackPending})</button>`:'';
       if (!items.length && page>1) {page=1;return load();}
       list.innerHTML=`<div class="visit-totals">${['confirmed','requested','overdue','completed'].map(key=>
         `<button type="button" data-filter="${key}" aria-pressed="${filter===key}"><strong>${counts[key]}</strong>${label(visitFilters[key])}</button>`).join('')}</div>
-        ${pending}
+        <div class="button-row">${pending}${followups}</div>
         <label class="field">${label('Visit status')}<select>
           ${filter==='feedback'?'<option value="feedback" selected>'+safe(feedbackCopy(getLanguage()).pending)+'</option>':''}
+          ${filter==='resolution'?'<option value="resolution" selected>'+safe(resolutionCopy(getLanguage()).queue)+'</option>':''}
           ${Object.entries(visitFilters).map(([key,name])=>
           `<option value="${key}" ${key===filter?'selected':''}>${label(name)} (${counts[key]})</option>`).join('')}</select></label>
         ${items.length?items.map(row=>`<a class="visit-row" href="/incidents/${encodeURIComponent(row.id)}">
@@ -227,21 +231,22 @@ export function mountVisitSchedule(root) {
           <span>${label(visitStates[row.state])}${row.overdue?' · '+label('Past due'):''}
             ${row.visitTime?' · '+safe(visitTimeLabel(row.visitTime,getLanguage())):''}</span>
           ${row.visitCheckin?'<span>'+safe(checkinLabel(row.visitCheckin,getLanguage()))+'</span>':''}
-          ${row.visitFeedback?'<span>'+safe(feedbackLabel(row.visitFeedback,getLanguage()))+'</span>':''}</a>`).join('')
+          ${row.visitFeedback?'<span>'+safe(feedbackLabel(row.visitFeedback,getLanguage()))+'</span>':''}
+          ${row.visitResolution?'<strong>'+safe(resolutionLabel(row.visitResolution,getLanguage(),dateText))+'</strong>':''}</a>`).join('')
           : `<p>${label(visitEmpty)}</p>`}
         <div class="button-row">
           ${page>1?`<button class="button outline" data-turn="-1">${label('Previous')}</button>`:''}
           ${page*15<total?`<button class="button outline" data-turn="1">${label('Next')}</button>`:''}
           <button class="button quiet" data-reload>${label('Refresh visits')}</button>
         </div>`;
-      function choose(value){filter=value==='feedback' && filter===value?'all':value;page=1;void load();}
+      function choose(value){filter=['feedback','resolution'].includes(value) && filter===value?'all':value;page=1;void load();}
       list.querySelector('select').onchange=event=>choose(event.target.value);
       for (const el of list.querySelectorAll('[data-filter]')) el.onclick=()=>choose(el.dataset.filter);
       for (const el of list.querySelectorAll('[data-turn]')) el.onclick=()=>{page+=Number(el.dataset.turn);void load();};
     } catch {
       if(current!==request) return;
       list.innerHTML=`<p role="alert">${label(visitError)}</p><button class="button quiet" data-reload>${label('Refresh visits')}</button>`;
-      if (filter==='feedback') filter='all';
+      if (filter==='feedback' || filter==='resolution') {filter='all';page=1;}
     }
     list.querySelector('[data-reload]').onclick=load;
   }

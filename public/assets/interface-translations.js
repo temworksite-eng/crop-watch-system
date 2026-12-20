@@ -295,6 +295,7 @@ export const interfaceTranslations = [
   ["The farmer will receive an update.", "Makakatanggap ng abiso ang magsasaka.", "Makadawat og pahibalo ang mag-uuma."],
   ["Visit status", "Katayuan ng pagbisita", "Kahimtang sa pagbisita"],
   ["Field visit update", "Balita sa pagbisita sa bukid", "Balita sa pagbisita sa uma"],
+  ["Open the report to review the visit follow-up.", "Buksan ang ulat para suriin ang follow-up sa pagbisita.", "Ablihi ang taho aron susihon ang follow-up sa pagbisita."],
   ["Open the report to review feedback on the completed visit.", "Buksan ang ulat para makita ang tugon sa natapos na pagbisita.", "Ablihi ang taho aron makita ang tubag sa nahuman nga pagbisita."],
   ["Open the report to review the visit check-in.", "Buksan ang ulat para makita ang balita sa pagbisita.", "Ablihi ang taho aron makita ang balita sa pagbisita."],
   ["Open the report to review the visit time.", "Buksan ang ulat para suriin ang oras ng pagbisita.", "Ablihi ang taho aron susihon ang oras sa pagbisita."],
