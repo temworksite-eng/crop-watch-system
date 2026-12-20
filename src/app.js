@@ -107,7 +107,7 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.55', androidBuild: 70 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.56', androidBuild: 71 }));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(workerScript);
   });
@@ -131,7 +131,7 @@ export function createApp(config = readConfig()) {
       config.fieldLensReview, config.fieldLensFollowups, config.fieldLensVisits, config.fieldLensComparison, config.fieldLensInvestigations, config.fieldLensKnowledge, config.fieldLensRecovery,
       config.fieldLensStudy, config.fieldLensFraming, config.fieldLensMatchStudy, config.fieldLensQuestionReview,
       config.fieldLensCoach, config.fieldLensReplies, config.fieldLensReplyAssistant, config.fieldLensCaseBrief,
-      config.fieldLensNextSteps, config.fieldLensPriorities, config.fieldLensFarmerActions, config.fieldLensAdminDesk, config.fieldLensWeek, config.fieldLensVisitGuide, config.fieldLensVisitTime, config.fieldLensVisitCheckin, config.fieldLensVisitFeedback, config.fieldLensVisitResolution, config.fieldLensVisitTasks, config.fieldLensVisitDeadlines, config.fieldLensDeadlineGuide, config.fieldLensDateRequest, config.fieldLensDateInbox, config.fieldLensPreferredDates, config.fieldLensDateAlternative, config.fieldLensDateSuggestions, config.fieldLensSuggestionReply, config.fieldLensDeclinedDates),
+      config.fieldLensNextSteps, config.fieldLensPriorities, config.fieldLensFarmerActions, config.fieldLensAdminDesk, config.fieldLensWeek, config.fieldLensVisitGuide, config.fieldLensVisitTime, config.fieldLensVisitCheckin, config.fieldLensVisitFeedback, config.fieldLensVisitResolution, config.fieldLensVisitTasks, config.fieldLensVisitDeadlines, config.fieldLensDeadlineGuide, config.fieldLensDateRequest, config.fieldLensDateInbox, config.fieldLensPreferredDates, config.fieldLensDateAlternative, config.fieldLensDateSuggestions, config.fieldLensSuggestionReply, config.fieldLensDeclinedDates, config.fieldLensReplacementRequests),
     conversationRoutes(clients, requireSession, {
       page: meta?.pageId, events, deliver, assistant: meta?.inbox ? meta : null,
     }),

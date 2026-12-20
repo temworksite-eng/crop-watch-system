@@ -1,14 +1,16 @@
-import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters, declinedFilters, declinedPath, declinedModel, declinedCopy } from './fieldlens-priorities.js';
+import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters, replacementPath, replacementFilters, suggestionPath, suggestionFilters, declinedFilters, declinedPath, declinedModel, declinedCopy } from './fieldlens-priorities.js';
 import { visitTaskCopy, visitTaskModel, visitTasksPath, taskFilters, weekModel, readWeek, priorityPath, priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
 import { getLanguage } from './i18n.js';
 import { api, dateText, escapeHtml as safe, icon } from './ui.js';
 
-export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines=false,dateInbox=false,dateSuggestions=false,declinedDates=false){
+export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines=false,dateInbox=false,dateSuggestions=false,declinedDates=false,replacementRequests=false){
   if(!panel || panel.dataset.mounted)return;
   panel.dataset.mounted='true';
   const prior=history.state?.priorities;
   // A disabled planner must not restore its page number inside a different list.
-  const validTask=key=>taskFilters.includes(key) || (dateInbox && inboxFilters.includes(key)) ||
+  let replacements=dateInbox && dateSuggestions && declinedDates && replacementRequests;
+  const requestFilters=()=>replacements?replacementFilters:inboxFilters;
+  const validTask=key=>taskFilters.includes(key) || (dateInbox && requestFilters().includes(key)) ||
     (dateInbox && dateSuggestions && suggestionFilters.includes(key)) ||
     (dateInbox && dateSuggestions && declinedDates && declinedFilters.includes(key));
   const saved=prior?.role===role && (week || prior.day==null) &&
@@ -16,8 +18,8 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
   let task=visitTasks && validTask(saved?.task)?saved.task:null;
   const inSuggestions=()=>suggestionFilters.includes(task);
   const inDeclines=()=>declinedFilters.includes(task);
-  const inInbox=()=>inDeclines() || inSuggestions() || inboxFilters.includes(task);
-  const dateFilters=()=>inDeclines()?declinedFilters:inSuggestions()?suggestionFilters:inboxFilters;
+  const inInbox=()=>inDeclines() || inSuggestions() || requestFilters().includes(task);
+  const dateFilters=()=>inDeclines()?declinedFilters:inSuggestions()?suggestionFilters:requestFilters();
   let day=week && Number.isInteger(saved?.day) && saved.day>=-1 && saved.day<=6?saved.day:null;
   let only=deadlines && saved?.only===true;
   let filter=saved?.filter==='waiting'?'waiting':'action';
@@ -27,7 +29,7 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
   const button=(key,text,selected)=>`<button type="button" class="button outline" data-key="${key}"
     ${selected==null?'':`aria-pressed="${selected}"`}>${safe(text)}</button>`;
   const view=(data,c)=>inDeclines()?declinedModel(data,task,page,c,format,role):
-    inInbox()?dateInboxModel(data,task,page,c,format,role,inSuggestions()):task?visitTaskModel(data,task,page,c,format,role):
+    inInbox()?dateInboxModel(data,task,page,c,format,role,inSuggestions(),replacements && !inSuggestions()):task?visitTaskModel(data,task,page,c,format,role):
     day===null?priorityModel(data,filter,page,c,format,role):weekModel(data,day,page,c,format,role,deadlines?only:null);
   function draw(focus){
     const c=priorityCopy(getLanguage(),role),t=visitTaskCopy(getLanguage(),role);
@@ -102,7 +104,7 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
     try{
       const read=path=>api('/api'+path,{signal});
       const data=day!==null?await readWeek(read,day,page,deadlines?only:null,signal):
-        await read((inDeclines()?declinedPath:inSuggestions()?suggestionPath:inInbox()?dateInboxPath:task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
+        await read((inDeclines()?declinedPath:inSuggestions()?suggestionPath:inInbox()?(replacements?replacementPath:dateInboxPath):task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
       if(signal.aborted || !panel.isConnected)return;
       snapshot=data;
       status=null;
@@ -117,6 +119,7 @@ export function mountPriorities(panel,role,week=false,visitTasks=false,deadlines
       if(task && [403,404].includes(error.status)){
         if(inDeclines()){declinedDates=false;task='all';}
         else if(inSuggestions()){dateSuggestions=false;task='all';}
+        else if(inInbox() && replacements){replacements=false;task='pending';}
         else if(inInbox()){dateInbox=false;task='all';}
         else {visitTasks=false;task=null;}
         page=1;expanded=false;return refresh();

@@ -2,7 +2,7 @@ import { dataOf, HttpError } from '../errors.js';
 import { sessionId } from './mobile.js';
 import { requireContact } from '../contact.js';
 import { isCalendarDate } from '../validation.js';
-import { attachDateRequest, registerDateRequests } from './fieldlens-date-request.js';
+import { attachDateRequest, attachPreviousDecline, registerDateRequests } from './fieldlens-date-request.js';
 import { deadlineData } from '../../public/assets/fieldlens-deadline-guide.js';
 import { resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
 
@@ -89,6 +89,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
     const plan={day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today,
       ...(compare?{deadlineGuide:true}:{})};
     if (compare && guide.dateRequests && stage==='planned') await attachDateRequest(service,req,id,plan,guide.preferredDates && guide.dateAlternative,guide.suggestionReply);
+    if (guide?.replacementRequests) await attachPreviousDecline(service,req,id,plan);
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     if (guide?.declinedDates && plan.preferredDates && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

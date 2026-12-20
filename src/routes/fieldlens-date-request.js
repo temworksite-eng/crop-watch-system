@@ -3,7 +3,7 @@ import { sessionId } from './mobile.js';
 import { requireContact } from '../contact.js';
 import { isCalendarDate } from '../validation.js';
 import { preferredData } from '../../public/assets/fieldlens-preferred-dates.js';
-import { dateRequestData, suggestionReplyData } from '../../public/assets/fieldlens-date-request.js';
+import { dateRequestData, suggestionReplyData, previousDeclineData } from '../../public/assets/fieldlens-date-request.js';
 import { resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
 
 const valid=(n,min)=>Number.isInteger(n) && n>=min && n<=2147483647;
@@ -79,6 +79,29 @@ export async function attachDateRequest(service,req,id,plan,enabled=false,replie
   plan.dateRequestUnavailable=true;
 }
 
+// Optional context never changes a decision or makes a saved request look unsaved.
+// Require every revision to match in case the plan changed between reads.
+export async function attachPreviousDecline(service,req,id,plan) {
+  const item=plan.dateRequest;
+  if (item?.state!=='pending' || item.revision<2) return;
+  try {
+    const role=req.actor.role;
+    const result=await service.rpc('cw_fieldlens_replacement_requests',{
+      p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
+      p_role:role,p_filter:'context',p_page:1,p_case:id,
+    });
+    const data=dataOf(result),row=data?.items?.[0];
+    if (data?.role!==role || data.filter!=='context' || data.items?.length!==1 ||
+        row?.id!==id || row.state!=='pending' || row.requested!==item.date || row.due!==plan.due ||
+        row.requestRevision!==item.revision || row.updated!==item.updated ||
+        !['visitRevision','feedbackRevision','revision'].every(k=>row[k]===plan[k])) return;
+    const prior=previousDeclineData(row.previousDecline,item,plan.due);
+    if (prior) plan.previousDecline=prior;
+  } catch {
+    // The Phase 39 request remains usable if this separate lookup is unavailable.
+  }
+}
+
 export function registerDateRequests(router,route,requireSession,limit,notify,service,idOf,roles,preferredDates=null) {
   if (preferredDates && roles.includes('farmer')) router.get(route+'/resolution/preferred-dates',requireSession,async(req,res)=>{
     res.set('Cache-Control','private, no-store');
@@ -117,6 +140,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     const {changed,plan}=write?await readOrChange(service,req,id,req.body,suggest || reply,reply):
       await readRequest(service,req,id,enabled,replies);
     if (write && changed===true) notify?.();
+    if (replies && preferredDates?.replacementRequests) await attachPreviousDecline(service,req,id,plan);
     if (preferredDates && role==='farmer') plan.preferredDates=true;
     if (preferredDates?.declinedDates && role==='farmer' && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

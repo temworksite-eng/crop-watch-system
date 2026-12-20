@@ -1,7 +1,7 @@
 import { dataOf, HttpError } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { sessionId } from './mobile.js';
-import { dateInboxData, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters, declinedData, declinedPath, declinedFilters } from '../../public/assets/fieldlens-date-inbox.js';
+import { dateInboxData, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters, declinedData, declinedPath, declinedFilters, replacementPath, replacementFilters } from '../../public/assets/fieldlens-date-inbox.js';
 import { addVisitTimes, addVisitCheckins } from './fieldlens-visits.js';
 
 export function registerPriorities(router, requireSession, service, {brief, ...sources}) {
@@ -68,11 +68,13 @@ export function registerDateInbox(router,requireSession,service,roles,suggestion
     (data,role,filter,page)=>dateInboxData(data,role,filter,page,suggestions));
 }
 
-export function registerDeclinedDates(router,requireSession,service,roles) {
+export function registerDeclinedDates(router,requireSession,service,roles,replacements=false) {
+  if (replacements) registerDateList(router,requireSession,service,roles,replacementPath,replacementFilters,
+    'cw_fieldlens_replacement_requests',(data,role,filter,page)=>dateInboxData(data,role,filter,page,false,true),{p_case:null});
   registerDateList(router,requireSession,service,roles,declinedPath,declinedFilters,'cw_fieldlens_declined_dates',declinedData);
 }
 
-function registerDateList(router,requireSession,service,roles,path,filters,rpc,project) {
+function registerDateList(router,requireSession,service,roles,path,filters,rpc,project,extra={}) {
   router.get(path,requireSession,roleRequired(...roles),async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const {filter=filters[0],page='1'}=req.query;
@@ -82,7 +84,7 @@ function registerDateList(router,requireSession,service,roles,path,filters,rpc,p
     const role=req.actor.role;
     const result=await service.rpc(rpc,{
       p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
-      p_role:role,p_filter:filter,p_page:Number(page),
+      p_role:role,p_filter:filter,p_page:Number(page),...extra,
     });
     if(result.error?.code==='42501')throw new HttpError(403,'Check your access to this case.');
     const data=project(dataOf(result),role,filter,Number(page));

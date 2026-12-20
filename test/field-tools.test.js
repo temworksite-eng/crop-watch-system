@@ -3304,3 +3304,55 @@ test('Phase 45 lists only current replies by official deadline, enforcing scope 
   assert.deepEqual((await read(admin)).counts,empty);
   assert.deepEqual((await read(second)).counts,empty);
 });
+
+test('Phase 46 scopes pending replacements to the same active plan and most recent decline',async t=>{
+  const {q,as,farmer,tech,admin,other,second,today,deadline,add}=await deadlineFixture(t);
+  const roles=new Map([[tech.id,'technician'],[second.id,'technician'],[farmer.id,'farmer'],[other.id,'farmer'],[admin.id,'administrator']]);
+  const rpc=(actor,filter='replacements',page=1,id=null,role=roles.get(actor.id))=>q(
+    'select cw_fieldlens_replacement_requests($1,$2,$3,$4,$5,$6) result',[actor.id,actor.session,role,filter,page,id]);
+  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const create=async(offset,owner=farmer,crop='Corn',state='pending',revision=3)=>{
+    const id=await deadline(await add(crop,'completed',-3,owner),3);
+    await q(`insert into cropwatch_private.visit_date_requests values($1,1,2,1,4,$2,${today}+$3::int,now())`,[id,state,offset]);
+    if(revision)await q(`insert into cropwatch_private.visit_suggestion_replies
+      values($1,1,2,1,$2,${today}+5,now()-interval '1 hour')`,[id,revision]);
+    return id;
+  };
+  for(const role of ['anon','authenticated'])await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+  await assert.rejects(read({...tech,session:farmer.session}),{code:'42501'});
+  await assert.rejects(read(farmer,'pending',1,null,'administrator'),{code:'42501'});
+  for(const args of [['declined'],['replacements',0],['context'],['pending',1,farmer.id],[null],['expired',1000001]])
+    await assert.rejects(read(tech,...args),{code:'22023'});
+  for(const crop of ['Rice',' PALAY ','\u00a0Humay'])await create(1,farmer,crop);
+  const unchanged=await create(1,farmer,'Corn','pending',4);
+  await create(2,farmer,'Corn','pending',0);
+  await create(2,farmer,'Corn','kept');
+  const stale=await create(2);
+  await q('update cropwatch_private.visit_suggestion_replies set feedback_revision=1 where incident_id=$1',[stale]);
+  const expired=await create(-1),again=await create(5);
+  for(const actor of [tech,farmer,admin]){
+    const list=await read(actor);
+    assert.deepEqual(list.counts,{pending:5,replacements:2,expired:1,decisions:1});
+    assert.deepEqual(list.items.map(x=>x.id),[expired,again]);
+    assert.equal(list.items[1].requested,list.items[1].previousDecline.date);
+    assert.equal(list.items[0].crop,actor===farmer?'Corn':undefined);
+    assert.deepEqual((await read(actor,'expired')).items.map(x=>x.id),[expired]);
+    assert.equal((await read(actor,'decisions')).items[0].previousDecline,undefined);
+    assert.equal((await read(actor,'pending')).items.filter(x=>x.previousDecline).length,2);
+    assert.doesNotMatch(JSON.stringify(list),/farmer_id|technician_id|session|office|Private|notes|feedback|revision/i);
+    assert.equal((await read(actor,'context',1,again)).items[0].requestRevision,4);
+    assert.deepEqual((await read(actor,'context',1,unchanged)).items,[]);
+  }
+  for(const actor of [other,second])assert.deepEqual((await read(actor,'context',1,again)).items,[]);
+  for(let i=0;i<16;i++)await create(2,other);
+  const first=await read(tech),tail=await read(tech,'replacements',2);
+  assert.equal(first.items.length,15);assert.equal(tail.items.length,3);
+  assert.equal(new Set([...first.items,...tail.items].map(x=>x.id)).size,18);
+  assert.equal((await read(farmer)).counts.replacements,2);
+  await q('update profiles set active=false where id=$1',[other.id]);
+  await q('update cropwatch_private.visit_date_requests set revision=5 where incident_id=$1',[again]);
+  assert.equal((await read(tech,'context',1,again)).items[0].requestRevision,5);
+  await q('update cropwatch_private.visit_date_requests set revision=6,state=\'withdrawn\',requested=null where incident_id=$1',[again]);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,expired]);
+  for(const actor of [admin,tech,second])assert.equal((await read(actor)).counts.replacements,0);
+});

@@ -23,6 +23,17 @@ export function suggestionReplyData(value,plan) {
   return {date,declinedAt};
 }
 
+// A farmer may deliberately request the same date they previously declined.
+export function previousDeclineData(value,item,due) {
+  if (!value || item?.state!=='pending') return null;
+  const {date,declinedAt}=value;
+  if (typeof date!=='string' || !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0,10)!==date || date===due ||
+      typeof declinedAt!=='string' || !/^\d{4}-\d\d-\d\dT/.test(declinedAt) ||
+      !(Date.parse(declinedAt)<=Date.parse(item.updated))) return null;
+  return {date,declinedAt};
+}
+
 export function dateRequestModel(data,role) {
   if (data.stage!=='planned' || !data.deadlineGuide) return null;
   const item=dateRequestData(data.dateRequest,data.due);
@@ -42,7 +53,8 @@ export function dateRequestModel(data,role) {
   const reply=suggestionReplyData(data.suggestionReply,data);
   const decline=farmer && !!alternative && data.canDeclineSuggestion===true && !data.suggestionReply;
   const freshDates=farmer && !!reply && data.freshDates===true;
-  return {...item,choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const previous=previousDeclineData(data.previousDecline,item,data.due);
+  return {...item,...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
@@ -60,11 +72,23 @@ export function dateRequestBody(plan,action,date) {
 export function alternativeOption(item,guide) {
   if (!item?.suggest || !guide?.best) return null;
   const distance=day=>Math.abs(Date.parse(day.date)-Date.parse(item.date));
-  return guide.days.filter(day=>item.choices.includes(day.date)).sort((a,b)=>
+  return guide.days.filter(day=>item.choices.includes(day.date) && day.date!==item.previous?.date).sort((a,b)=>
     a.count-b.count || distance(a)-distance(b) || Date.parse(a.date)-Date.parse(b.date))[0] || null;
 }
 
 const labels={
+  previous:['Previously declined','Dating tinanggihan','Gibalibaran kaniadto'],
+  changedMind:['The farmer now requests this date. Review the new request.',
+    'Hinihiling na ng magsasaka ang petsang ito. Suriin ang bagong kahilingan.',
+    'Gihangyo na sa mag-uuma kining petsaha. Susiha ang bag-ong hangyo.'],
+  mineAgain:['You have now requested this date.','Hinihiling mo na ang petsang ito.','Gihangyo na nimo kining petsaha.'],
+  different:['The current request is for a different date.','Ibang petsa ang hinihiling ngayon.','Lahi ang petsang gihangyo karon.'],
+  skipPrevious:['The shortcut skips the previously declined date.',
+    'Nilalaktawan ng mungkahi ang dating tinanggihang petsa.',
+    'Laktawan sa sugyot ang petsang gibalibaran kaniadto.'],
+  repeatWarning:['The farmer previously declined this date. Check with them before suggesting it again.',
+    'Tinanggihan na ng magsasaka ang petsang ito. Tanungin muna siya bago muling imungkahi ito.',
+    'Gibalibaran na sa mag-uuma kining petsaha. Pangutan-a una siya sa dili pa kini isugyot pag-usab.'],
   decline:['Decline suggestion','Tanggihan ang mungkahi','Balibari ang sugyot'],
   declineHelp:['The technician will be notified. You can still request another date.',
     'Aabisuhan ang tekniko. Maaari ka pa ring humiling ng ibang petsa.',
@@ -121,7 +145,7 @@ export function dateRequestPrompt(c,action,plan,choice,date) {
   if (action==='decline') return [c.offered+' · '+date(plan.dateRequest.alternative),
     c.unchanged+' · '+date(plan.due),c.declineHelp,c.confirm].join('\n');
   if (action==='suggest') return [c.unchanged+' · '+date(plan.due),c.alternative+' · '+date(choice),
-    c.offerHelp,c.confirm].join('\n');
+    ...(plan.dateRequest.previous?.date===choice?[c.repeatWarning]:[]),c.offerHelp,c.confirm].join('\n');
   const day=action==='request'?choice:action==='keep'?plan.due:plan.dateRequest.date;
   return [date(day),action==='request'?c.help:'',c.confirm].filter(Boolean).join(' · ');
 }

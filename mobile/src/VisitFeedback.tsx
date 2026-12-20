@@ -90,6 +90,11 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {((item.request && !item.alternative) || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}
       {!!load && <Text style={s.text}>{deadlineSummary(g,load)}</Text>}
       {draft && <Text style={s.muted}>{c.draft}</Text>}
+      {!!item.previous && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+        <Text style={s.label}>{c.previous+' · '+date(item.previous.date)}</Text>
+        <Text style={s.muted}>{date(item.previous.declinedAt,'time')}</Text>
+        <Text style={s.muted}>{item.previous.date===item.date?(item.request?c.mineAgain:c.changedMind):c.different}</Text>
+      </View>}
       {!!item.reply && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{c.pending+' · '+date(item.date)}</Text>
         <Text accessibilityLiveRegion="polite" style={s.label}>
@@ -118,6 +123,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {item.suggest && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{preferred?c.clearOffer:c.offerHelp}</Text>
         {!!option && preferred!==option.date && <>
+          {!!item.previous && <Text style={s.muted}>{c.skipPrevious}</Text>}
           <Text style={s.muted}>{c.lightest}</Text>
           <Button label={g.use+' '+date(option.date)+' · '+g.tasks+' · '+option.count}
             tone="secondary" disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(option.date)}/>
@@ -126,6 +132,8 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           translateOptions={false} options={[{value:'',label:r.date},...item.choices.map((value:string)=>
             ({value,label:preferredOption(guide,value,date)}))]} onChange={value=>ref.current?.selectPreferred(value)}/>
         {!!chosen && <Text style={s.muted}>{deadlineSummary(g,chosen)}</Text>}
+        {!!item.previous && preferred===item.previous.date &&
+          <Text accessibilityRole="alert" style={s.label}>{c.repeatWarning}</Text>}
         {button('suggest',c.suggest,!preferred)}
       </View>}
     </View>;

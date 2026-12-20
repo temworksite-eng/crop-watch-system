@@ -66,6 +66,11 @@ function dateRequestMarkup(state,lang) {
     ${(item.request && !item.alternative) || item.state==='pending'?'<small>'+safe(c.help)+'</small>':''}
     ${load?'<span>'+safe(deadlineSummary(deadlineCopy(lang),load))+'</span>':''}
     ${draft?'<small>'+safe(c.draft)+'</small>':''}
+    ${item.previous?`<div class="date-offer" role="status">
+      <strong>${safe(c.previous+' · '+dateText(item.previous.date))}</strong>
+      <small>${safe(dateText(item.previous.declinedAt,'time'))}</small>
+      <small>${safe(item.previous.date===item.date?(item.request?c.mineAgain:c.changedMind):c.different)}</small>
+    </div>`:''}
     ${item.reply?`<div class="date-offer" role="status">
       <small>${safe(c.pending+' · '+dateText(item.date))}</small>
       <strong>${safe((item.request?c.declinedByYou:c.declined)+' · '+dateText(item.reply.date))}</strong>
@@ -90,6 +95,7 @@ function dateRequestMarkup(state,lang) {
     ${button('accept',c.accept,!!preferred)}${button('keep',c.keep,!!preferred)}
     ${item.suggest?`<div class="date-offer" role="group" aria-label="${safe(c.alternative)}">
       <small>${safe(preferred?c.clearOffer:c.offerHelp)}</small>
+      ${item.previous && option && preferred!==option.date?'<small>'+safe(c.skipPrevious)+'</small>':''}
       ${option && preferred!==option.date?`<small>${safe(c.lightest)}</small>
         <button type="button" data-use-alternative class="button outline" ${draft?'disabled':''}>
           ${safe(g.use+' '+dateText(option.date)+' · '+g.tasks+' · '+option.count)}</button>`:''}
@@ -98,6 +104,7 @@ function dateRequestMarkup(state,lang) {
           ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(preferredOption(guide,day,dateText))}</option>`).join('')}
         </select></label>
       ${chosen?'<small role="status">'+safe(deadlineSummary(g,chosen))+'</small>':''}
+      ${item.previous && preferred===item.previous.date?'<strong role="alert">'+safe(c.repeatWarning)+'</strong>':''}
       ${button('suggest',c.suggest,!preferred)}
     </div>`:''}
   </div>`;
