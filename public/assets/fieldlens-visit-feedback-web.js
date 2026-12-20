@@ -65,12 +65,19 @@ function dateRequestMarkup(state,lang) {
     ${(item.request && !item.alternative) || item.state==='pending'?'<small>'+safe(c.help)+'</small>':''}
     ${load?'<span>'+safe(deadlineSummary(deadlineCopy(lang),load))+'</span>':''}
     ${draft?'<small>'+safe(c.draft)+'</small>':''}
+    ${item.reply?`<div class="date-offer" role="status">
+      <small>${safe(c.pending+' · '+dateText(item.date))}</small>
+      <strong>${safe((item.request?c.declinedByYou:c.declined)+' · '+dateText(item.reply.date))}</strong>
+      <small>${safe(dateText(item.reply.declinedAt,'time'))}</small>
+    </div>`:''}
     ${item.alternative?`<div class="date-offer" role="status">
       <small>${safe(c.pending+' · '+dateText(item.date))}</small>
       <strong>${safe(c.offered+' · '+dateText(item.alternative))}</strong>
       <small>${safe(item.alternative<m.today?c.passed:item.request?c.farmerOffer:c.offerHelp)}</small>
       ${item.request && item.choices.includes(item.alternative) && preferred!==item.alternative?
         '<button type="button" class="button outline" data-use-offer '+(draft?'disabled':'')+'>'+safe(c.useOffer)+'</button>':''}
+      ${button('decline',c.decline,!!preferred)}
+      ${item.decline && preferred?'<small>'+safe(c.clearOffer)+'</small>':''}
     </div>`:''}
     ${preferredMarkup(state,lang,draft)}
     ${item.request?`<label class="field">${safe(c.date+(comparison?' ('+deadlineCopy(lang).tasks+')':''))}

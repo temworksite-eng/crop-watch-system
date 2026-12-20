@@ -3197,3 +3197,61 @@ test('Phase 43 lists only current suggestions with scoped counts, Manila dates a
   assert.deepEqual((await read(admin)).counts,empty);
   assert.deepEqual((await read(second)).counts,empty);
 });
+
+test('Phase 44 records one scoped farmer decline without moving the deadline or repeating notices',async t=>{
+  const {q,as,farmer,tech,admin,other,second,today,current,deadline,add}=await deadlineFixture(t);
+  const date=async n=>(await q(`select (${today}+$1::int)::text as day`,[n])).rows[0].day;
+  const [now,preferred,choice,expired]=await Promise.all([date(0),date(1),date(2),date(-2)]);
+  const rpc=(actor,action='read',revision=null,day=null,id=current,plan=1,visit=1,feedback=2)=>q(
+    'select cw_fieldlens_suggestion_reply($1,$2,$3,$4,$5,$6,$7,$8,$9) result',
+    [actor.id,actor.session,id,action,visit,feedback,plan,revision,day]);
+  const run=task=>as('service_role',null,async()=>(await task()).rows[0].result);
+  const call=(...args)=>run(()=>rpc(...args));
+  const change=(actor,action,rev,day=null)=>run(()=>q('select '+(action==='suggest'?'cw_fieldlens_date_alternative':
+    'cw_fieldlens_date_request')+'($1,$2,$3,$4,1,2,1,$5,$6) result',[actor.id,actor.session,current,action,rev,day]));
+  const inbox=()=>run(()=>q("select cw_fieldlens_date_suggestions($1,$2,'farmer','available',1) result",[farmer.id,farmer.session]));
+  const deny=(...args)=>assert.rejects(call(...args),{code:'42501'});
+  const stale=(...args)=>assert.rejects(call(farmer,'decline',...args),{code:'CW409'});
+  await deadline(current);
+  for(const role of ['anon','authenticated','service_role']){
+    await as(role,null,()=>assert.rejects(q('select * from cropwatch_private.visit_suggestion_replies'),{code:'42501'}));
+    if(role!=='service_role')await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+  }
+  for(const crop of ['Rice',' PALAY ','\u00a0humay ']){
+    const id=await deadline(await add(crop,'completed',-1));
+    await deny(farmer,'decline',2,choice,id);await deny(tech,'read',null,null,id);
+  }
+  await change(farmer,'request',0,preferred);await stale(1,choice);
+  const offered=await change(tech,'suggest',1,choice);
+  assert.equal((await inbox()).counts.available,1);
+  for(const actor of [tech,admin,other,second,{...farmer,session:tech.session}])await deny(actor,'decline',2,choice);
+  for(const args of [[1,choice],[2,preferred],[2,choice,current,2],[2,choice,current,1,2],[2,choice,current,1,1,3]])
+    await stale(...args);
+  for(const args of [['decline',0,choice],['decline',2,null],['withdraw',2,choice]])
+    await assert.rejects(call(farmer,...args),{code:'22023'});
+  const saved=await call(farmer,'decline',2,choice);
+  assert.equal(saved.changed,true);assert.equal(saved.alternative,null);
+  assert.equal(saved.due,now);assert.equal(saved.revision,1);
+  assert.deepEqual(saved.dateRequest,{...offered.dateRequest,revision:3});
+  assert.equal(saved.suggestionReply.date,choice);assert.ok(Date.parse(saved.suggestionReply.declinedAt));
+  assert.deepEqual(await call(farmer,'decline',2,choice),{...saved,changed:false});
+  await stale(2,preferred);await stale(3,choice);
+  assert.equal((await inbox()).counts.available,0);
+  assert.equal((await change(tech,'read',0)).dateRequest.state,'kept');
+  for(const actor of [farmer,admin,tech])assert.deepEqual((await call(actor)).suggestionReply,saved.suggestionReply);
+  const audits=(await q("select * from audit_events where action='fieldlens_suggestion_reply'")).rows;
+  assert.equal(audits.length,1);assert.equal(audits[0].actor_id,farmer.id);
+  const notices=(await q("select * from notifications where incident_id=$1 and event_key like 'visit-date:%'",[current])).rows;
+  assert.equal(notices.length,3);assert.ok(notices.some(n=>n.event_key.endsWith(':3') && Object.values(n).includes(tech.id)));
+  assert.doesNotMatch(JSON.stringify(audits[0].details),/declined_at|suggested|note|session/);
+  await assert.rejects(change(farmer,'request',2,choice),{code:'CW409'});
+  await change(farmer,'request',3,preferred);await stale(2,choice);
+  assert.equal((await call(tech)).suggestionReply,null);
+  await change(tech,'keep',4);await stale(5,choice);
+  await change(farmer,'request',5,preferred);await change(tech,'suggest',6,choice);
+  await q('update cropwatch_private.visit_date_alternatives set suggested=$1 where incident_id=$2',[expired,current]);
+  await stale(2,choice);
+  assert.equal((await call(farmer,'decline',7,expired)).suggestionReply.date,expired);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
+  for(const actor of [tech,second,admin,farmer])await deny(actor);
+});

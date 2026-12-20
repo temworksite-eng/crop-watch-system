@@ -13,6 +13,16 @@ export function dateRequestData(data,due) {
   return {state,date,revision,updated};
 }
 
+export function suggestionReplyData(value,plan) {
+  if (!value || plan.alternative || plan.dateRequest?.state!=='kept') return null;
+  const {date,declinedAt}=value;
+  if (typeof date!=='string' || !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0,10)!==date || [plan.due,plan.dateRequest.date].includes(date) ||
+      typeof declinedAt!=='string' || !/^\d{4}-\d\d-\d\dT/.test(declinedAt) ||
+      !Number.isFinite(Date.parse(declinedAt))) return null;
+  return {date,declinedAt};
+}
+
 export function dateRequestModel(data,role) {
   if (data.stage!=='planned' || !data.deadlineGuide) return null;
   const item=dateRequestData(data.dateRequest,data.due);
@@ -29,18 +39,20 @@ export function dateRequestModel(data,role) {
   const alternative=item.state==='kept' && typeof alt==='string' && /^\d{4}-\d\d-\d\d$/.test(alt) &&
     Number.isFinite(Date.parse(alt)) && new Date(alt).toISOString().slice(0,10)===alt &&
     ![data.due,item.date].includes(alt)?alt:null;
-  return {...item,choices,expired,suggest,alternative,request:farmer,withdraw:farmer && pending,
+  const reply=suggestionReplyData(data.suggestionReply,data);
+  const decline=farmer && !!alternative && data.canDeclineSuggestion===true && !data.suggestionReply;
+  return {...item,choices,expired,suggest,alternative,decline,reply,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
 export function dateRequestBody(plan,action,date) {
   const item=plan?.dateRequest;
   const dated=action==='request' || action==='suggest';
-  if (!item || !['request','withdraw','accept','keep','suggest'].includes(action) || !item[action] ||
+  if (!item || !['request','withdraw','accept','keep','suggest','decline'].includes(action) || !item[action] ||
       (dated?!item.choices.includes(date):!!date)) return null;
   const {visitRevision,feedbackRevision,revision}=plan;
   return {action,visitRevision,feedbackRevision,revision,requestRevision:item.revision,
-    ...(dated?{date}:{})};
+    ...(action==='decline'?{date:item.alternative}:dated?{date}:{})};
 }
 
 // Rank only the technician's own Phase 38 counts. A suggestion is a draft.
@@ -52,6 +64,12 @@ export function alternativeOption(item,guide) {
 }
 
 const labels={
+  decline:['Decline suggestion','Tanggihan ang mungkahi','Balibari ang sugyot'],
+  declineHelp:['The technician will be notified. You can still request another date.',
+    'Aabisuhan ang tekniko. Maaari ka pa ring humiling ng ibang petsa.',
+    'Pahibaloon ang teknisyan. Mahimo ka gihapong mohangyo og laing petsa.'],
+  declined:['Farmer declined the suggestion','Tinanggihan ng magsasaka ang mungkahi','Gibalibaran sa mag-uuma ang sugyot'],
+  declinedByYou:['You declined the suggestion','Tinanggihan mo ang mungkahi','Gibalibaran nimo ang sugyot'],
   alternative:['Alternative date','Alternatibong petsa','Laing petsa'],
   farmerOffer:['Use this date or choose another. The deadline changes only after approval.',
     'Gamitin ang petsang ito o pumili ng iba. Magbabago lamang ang takdang petsa kapag naaprubahan.',
@@ -99,6 +117,8 @@ export function dateRequestLabel(c,plan,date) {
 }
 
 export function dateRequestPrompt(c,action,plan,choice,date) {
+  if (action==='decline') return [c.offered+' · '+date(plan.dateRequest.alternative),
+    c.unchanged+' · '+date(plan.due),c.declineHelp,c.confirm].join('\n');
   if (action==='suggest') return [c.unchanged+' · '+date(plan.due),c.alternative+' · '+date(choice),
     c.offerHelp,c.confirm].join('\n');
   const day=action==='request'?choice:action==='keep'?plan.due:plan.dateRequest.date;

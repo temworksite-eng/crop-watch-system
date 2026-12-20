@@ -66,7 +66,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const load=item.accept && guide?.days.find(row=>row.date===item.date);
     const option=alternativeOption(item,guide);
     const chosen=item.suggest && preferred && guide?.days.find(row=>row.date===preferred);
-    function button(action:'request'|'withdraw'|'accept'|'keep'|'suggest',label:string,disabled=false) {
+    function button(action:'request'|'withdraw'|'accept'|'keep'|'suggest'|'decline',label:string,disabled=false) {
       if (!item?.[action]) return null;
       return <Button label={label} tone={action==='request' || action==='accept'?'primary':'secondary'}
         disabled={busy || draft || disabled || comparisonNotice==='stale'} onPress={()=>{
@@ -89,6 +89,13 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {((item.request && !item.alternative) || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}
       {!!load && <Text style={s.text}>{deadlineSummary(g,load)}</Text>}
       {draft && <Text style={s.muted}>{c.draft}</Text>}
+      {!!item.reply && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+        <Text style={s.muted}>{c.pending+' · '+date(item.date)}</Text>
+        <Text accessibilityLiveRegion="polite" style={s.label}>
+          {(item.request?c.declinedByYou:c.declined)+' · '+date(item.reply.date)}
+        </Text>
+        <Text style={s.muted}>{date(item.reply.declinedAt,'time')}</Text>
+      </View>}
       {!!item.alternative && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{c.pending+' · '+date(item.date)}</Text>
         <Text accessibilityLiveRegion="polite" style={s.label}>{c.offered+' · '+date(item.alternative)}</Text>
@@ -96,6 +103,8 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         {item.request && item.choices.includes(item.alternative) && preferred!==item.alternative &&
           <Button label={c.useOffer} tone="secondary" disabled={busy || draft}
             onPress={()=>ref.current?.selectPreferred(item.alternative)}/>}
+        {button('decline',c.decline,!!preferred)}
+        {item.decline && !!preferred && <Text style={s.muted}>{c.clearOffer}</Text>}
       </View>}
       {myDates(draft)}
       {item.request && <Select label={c.date+(comparison?' ('+g.tasks+')':'')} value={preferred || ''} disabled={busy || draft} translateOptions={false}

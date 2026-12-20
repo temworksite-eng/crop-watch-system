@@ -144,11 +144,11 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-date-request','--visit-preferred-dates','--visit-date-alternative'].includes(process.argv[2])){
+  if(['--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
-    let activate,error,reads=0,confirm=true,writes=[];
+    let activate,error,reads=0,confirm=true,writes=[],prompt;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
-    modules['react-native'].Alert={alert:(_,message,options)=>{if(confirm)options[1].onPress();}};
+    modules['react-native'].Alert={alert:(_,message,options)=>{prompt=message;if(confirm)options[1].onPress();}};
     const visit={today:'2027-01-02',day:'2027-01-01',state:'completed',revision:3,active:true};
     const stamp='2027-01-01T01:00:00Z';
     const feedback={day:visit.day,visitRevision:3,revision:2,submitted:stamp,response:'follow_up',
@@ -173,6 +173,17 @@ async function exercise() {
         return {...record,role,asOf:'2027-01-02T00:00:00Z',days:dates.map((date,i)=>({
           date,confirmed:i===0?1:0,proposed:0,followups:1,checks:role==='farmer'?0:1,plans:0,
         }))};
+      }
+      if(path.endsWith('/suggestion-reply')){
+        assert.equal(role,'farmer');assert.equal(options.method,'PUT');
+        assert.deepEqual(options.body,{action:'decline',date:record.alternative,requestRevision:2,
+          visitRevision:3,feedbackRevision:2,revision:1});
+        if(error)throw Object.assign(new Error(),{status:error});
+        writes.push(options.body.action);
+        record.suggestionReply={date:record.alternative,declinedAt:stamp};
+        delete record.alternative;delete record.canDeclineSuggestion;
+        record.dateRequest.revision++;
+        return record;
       }
       if(path.endsWith('/date-alternative')){
         const body=options.body;
@@ -206,6 +217,33 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-suggestion-reply'){
+      record.dateRequest={state:'kept',revision:2,date:'2027-01-04',updated:stamp};
+      record.alternative='2027-01-03';record.preferredDates=true;
+      const decline='Decline suggestion',use='Use suggested date';
+      await show('farmer');assert.ok(!button(decline) && button(use));await unmount();
+      record.canDeclineSuggestion=true;
+      for(const role of ['administrator','technician']){
+        await show(role);assert.ok(!button(decline) && !button(use));await unmount();
+      }
+      await show('farmer');await press(use);assert.ok(button(decline).disabled);
+      await select(field,'');assert.ok(!button(decline).disabled);
+      confirm=false;await press(decline);assert.deepEqual(writes,[]);
+      assert.ok(prompt.includes('2027-01-02') && prompt.includes('2027-01-03'));
+      confirm=true;error=409;await press(decline);assert.ok(!button(decline));
+      error=null;await press('Refresh feedback');await press(decline);
+      assert.deepEqual(writes,['decline']);assert.equal(record.due,visit.today);
+      assert.ok(has('You declined the suggestion · 2027-01-03'));assert.ok(!button(decline) && !button(use));
+      assert.ok(find('select',field));await unmount();
+      for(const role of ['administrator','technician']){
+        await show(role);assert.ok(has('Farmer declined the suggestion · 2027-01-03'));
+        assert.ok(!button(decline) && !button(send));await unmount();
+      }
+      delete record.suggestionReply;record.alternative='2026-12-31';record.canDeclineSuggestion=true;
+      await show('farmer');assert.ok(button(decline) && !button(use));await unmount();
+      console.log('Android Phase 44 decline, confirmation, draft, stale reply, unchanged deadline, roles and rollback passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-date-alternative'){
       const suggest='Keep deadline and suggest date',use='Use suggested date';
       record.dateRequest={state:'pending',revision:1,date:'2027-01-04',updated:stamp};

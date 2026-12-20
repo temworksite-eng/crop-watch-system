@@ -104,7 +104,8 @@ export function feedbackController(visit,role,request,render,lock) {
     display(saving?'saving':'loading');
     try {
       if (isFollowup) {
-        const kind=body.action==='suggest'?'resolution/date-alternative':
+        const kind=body.action==='decline'?'resolution/suggestion-reply':
+          body.action==='suggest'?'resolution/date-alternative':
           body.requestRevision===undefined?'resolution':'resolution/date-request';
         const data=await request(signal,body,kind);
         if (signal.aborted) return;

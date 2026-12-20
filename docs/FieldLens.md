@@ -1,5 +1,33 @@
 # FieldLens
 
+## Phase 44 · Farmer replies to suggested dates
+
+CropWatch 2.1.54 and Android Build 69 let farmers decline a technician’s suggestion without changing the official follow-up deadline. The reply clears that suggestion from **Suggested dates** for everyone. The existing request and the technician’s decision remain available under **Date requests → Decisions**. This works in English, Filipino and Cebuano.
+
+### Reply to a suggestion
+
+1. As the farmer, open **Home → After visits → Suggested dates**. Open **Review suggestion** for a current date or **Choose another date** for a past one. You can also open the report’s visit follow-up directly.
+2. Compare the official deadline, the date you requested and the technician’s suggestion. **Use suggested date** fills the picker for a new request. A date that has passed cannot be selected.
+3. If the suggestion does not work for you, choose **Decline suggestion**. If you already selected a preferred date, clear it with **Choose a date** first. Review both dates in the confirmation. Cancel to leave everything as it was, or confirm to notify the assigned technician.
+4. The visit shows **You declined the suggestion**, the date and the reply time. The original deadline still applies, even if overdue. You can still use **Compare my dates** and send a separate request. The weekly planner changes only when the deadline itself changes.
+
+### Review the outcome
+
+- Assigned technicians and administrators can open the existing report or **Home → After visits → Date requests → Decisions**. **Farmer declined the suggestion** identifies the date and reply time. Staff cannot decline on the farmer’s behalf.
+- An ordinary decision to keep a deadline has no suggestion to decline. A new request, revised plan or feedback, reassignment or completion retires the old reply from the current view. An unanswered suggestion stays open. The app does not infer a reply from silence.
+- A new request still needs technician approval through Phase 39. Declining neither schedules nor cancels a field visit. If a save is uncertain or the decision has changed, refresh feedback before acting again.
+
+### Privacy, release and rollback
+
+- Apply `supabase/migrations/20261220132425_cropwatch_fieldlens_suggestion_reply.sql` after Phase 43. It adds a private reply table and service-only functions. No backfill is needed. The existing session, assignment, active-plan, owner and rice-study protections apply. Clients have no direct table access.
+- Set `CROPWATCH_FIELDLENS_SUGGESTION_REPLY=1` with the Phase 43 prerequisites enabled. The resolution and date request reads return `canDeclineSuggestion` only for an eligible farmer with an active suggestion. A matching `suggestionReply` contains the suggested date and the time of decline. If the optional read fails, earlier controls remain available.
+- Under both `/api` and `/api/mobile`, use `PUT /incidents/:id/visit/resolution/suggestion-reply` with action `decline`, the offered date and the current visit, feedback, plan and request revisions. A successful reply advances the request revision, preserves the plan and original decision, records one audit event and queues one generic field visit notice. Exact retries do not repeat those effects. Stale writes return 409 for a still-accessible, changed decision.
+- To roll back, set only `CROPWATCH_FIELDLENS_SUGGESTION_REPLY=0` and redeploy. Keep the migration and recorded replies. The reply route returns 404. Earlier apps can still review active suggestions and submit new requests. Declined dates stay out of the active inbox.
+
+### Verification
+
+Run `node --test test/fieldlens-visit-suggestion-reply.test.js`, `node --test --test-name-pattern="Phase 44" test/field-tools.test.js`, `python pilots/qa/fieldlens-visit-suggestion-reply-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-suggestion-reply`. Use synthetic cases to check cancellation, repeat taps, stale requests, past suggestions, both staff views, unchanged deadlines and a subsequent request.
+
 ## Phase 43 · Suggested dates
 
 CropWatch 2.1.53 and Android Build 68 bring the current Phase 42 suggestions together in **Home → After visits → Suggested dates**. You can also switch between **Date requests** and **Suggested dates**. A suggestion leaves the official deadline in place. It does not reserve a visit, change the weekly planner or send a notification.

@@ -3,13 +3,15 @@ import { sessionId } from './mobile.js';
 import { requireContact } from '../contact.js';
 import { isCalendarDate } from '../validation.js';
 import { preferredData } from '../../public/assets/fieldlens-preferred-dates.js';
-import { dateRequestData } from '../../public/assets/fieldlens-date-request.js';
+import { dateRequestData, suggestionReplyData } from '../../public/assets/fieldlens-date-request.js';
 import { resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
 
 const valid=(n,min)=>Number.isInteger(n) && n>=min && n<=2147483647;
 
-async function readOrChange(service,req,id,body,withAlternative=false) {
-  const result=await service.rpc(withAlternative?'cw_fieldlens_date_alternative':'cw_fieldlens_date_request',{
+async function readOrChange(service,req,id,body,withAlternative=false,withReply=false) {
+  const rpc=withReply?'cw_fieldlens_suggestion_reply':
+    withAlternative?'cw_fieldlens_date_alternative':'cw_fieldlens_date_request';
+  const result=await service.rpc(rpc,{
     p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
     p_case:id,p_action:body?.action??'read',p_visit:body?.visitRevision??null,
     p_feedback:body?.feedbackRevision??null,p_plan:body?.revision??null,
@@ -28,16 +30,29 @@ async function readOrChange(service,req,id,body,withAlternative=false) {
   if (withAlternative) {
     const {alternative}=data;
     if ((alternative!==null && (!isCalendarDate(alternative) || dateRequest.state!=='kept' ||
-        [due,dateRequest.date].includes(alternative))) || (body && alternative!==body.date))
+        [due,dateRequest.date].includes(alternative))) || (body?.action==='suggest' && alternative!==body.date))
       throw new HttpError(503,'Refresh the visit.');
     if (alternative) plan.alternative=alternative;
     if (req.actor.role==='technician' && dateRequest.state==='pending') plan.dateAlternative=true;
+  }
+  if (withReply) {
+    const reply=suggestionReplyData(data.suggestionReply,plan);
+    if ((data.suggestionReply!==null && !reply) ||
+        (body && (!reply || reply.date!==body.date || dateRequest.revision!==body.requestRevision+1 ||
+          revision!==body.revision || feedbackRevision!==body.feedbackRevision || visitRevision!==body.visitRevision ||
+          typeof changed!=='boolean'))) throw new HttpError(503,'Refresh the visit.');
+    if (reply) plan.suggestionReply=reply;
+    if (plan.alternative && req.actor.role==='farmer') plan.canDeclineSuggestion=true;
   }
   return {changed,plan};
 }
 
 // Only optional reads can fall back. Never turn a failed suggestion into an ordinary keep.
-async function readRequest(service,req,id,enabled) {
+async function readRequest(service,req,id,enabled,replies) {
+  if (enabled && replies) {
+    try { return await readOrChange(service,req,id,null,true,true); }
+    catch (error) { if ([401,403,409].includes(error.status)) throw error; }
+  }
   if (enabled) {
     try { return await readOrChange(service,req,id,null,true); }
     catch (error) { if ([401,403,409].includes(error.status)) throw error; }
@@ -47,13 +62,15 @@ async function readRequest(service,req,id,enabled) {
 
 // Keep the original visit form available if this optional read fails. A
 // concurrent plan change must never attach a preference to the wrong deadline.
-export async function attachDateRequest(service,req,id,plan,enabled=false) {
+export async function attachDateRequest(service,req,id,plan,enabled=false,replies=false) {
   try {
-    const {plan:current}=await readRequest(service,req,id,enabled);
+    const {plan:current}=await readRequest(service,req,id,enabled,replies);
     if (['visitRevision','feedbackRevision','revision','today','day','due','step'].every(k=>plan[k]===current[k])) {
       plan.dateRequest=current.dateRequest;
       if (current.dateAlternative) plan.dateAlternative=true;
       if (current.alternative) plan.alternative=current.alternative;
+      if (current.canDeclineSuggestion) plan.canDeclineSuggestion=true;
+      if (current.suggestionReply) plan.suggestionReply=current.suggestionReply;
       return;
     }
   } catch (error) {
@@ -77,7 +94,8 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     res.json(data);
   });
   const enabled=preferredDates?.dateAlternative===true && roles.includes('technician') && roles.includes('farmer');
-  const handle=(write,suggest=false)=>async(req,res)=>{
+  const replies=enabled && preferredDates?.suggestionReply===true;
+  const handle=(write,suggest=false,reply=false)=>async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const role=req.actor.role;
     if (!roles.includes(role)) throw new HttpError(404,'This report is unavailable.');
@@ -85,22 +103,24 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     if (Object.keys(req.query).length) throw new HttpError(422,'Choose a report.');
     if (write) {
       const {action,visitRevision,feedbackRevision,revision,requestRevision,date}=req.body || {};
-      const actions=suggest?(role==='technician'?['suggest']:[]):
+      const actions=reply?(role==='farmer'?['decline']:[]):suggest?(role==='technician'?['suggest']:[]):
         role==='farmer'?['request','withdraw']:role==='technician'?['accept','keep']:[];
       if (!actions.includes(action)) throw new HttpError(403,'You cannot make that visit change.');
       const fields=['action','visitRevision','feedbackRevision','revision','requestRevision'];
-      if (suggest || action==='request') fields.push('date');
+      const dated=reply || suggest || action==='request';
+      if (dated) fields.push('date');
       if (![visitRevision,feedbackRevision,revision].every(n=>valid(n,1)) ||
-          !valid(requestRevision,0) || requestRevision===2147483647 ||
-          ((suggest || action==='request') && !isCalendarDate(date)) || Object.keys(req.body).some(k=>!fields.includes(k)))
+          !valid(requestRevision,reply?1:0) || requestRevision===2147483647 ||
+          (dated && !isCalendarDate(date)) || Object.keys(req.body).some(k=>!fields.includes(k)))
         throw new HttpError(422,'Refresh the visit.');
     }
-    const {changed,plan}=write?await readOrChange(service,req,id,req.body,suggest):
-      await readRequest(service,req,id,enabled);
+    const {changed,plan}=write?await readOrChange(service,req,id,req.body,suggest || reply,reply):
+      await readRequest(service,req,id,enabled,replies);
     if (write && changed===true) notify?.();
     if (preferredDates && role==='farmer') plan.preferredDates=true;
     res.json(plan);
   };
+  if (replies) router.put(route+'/resolution/suggestion-reply',requireSession,requireContact,limit,handle(true,false,true));
   if (enabled) router.put(route+'/resolution/date-alternative',requireSession,requireContact,limit,handle(true,true));
   router.get(route+'/resolution/date-request',requireSession,handle(false));
   router.put(route+'/resolution/date-request',requireSession,requireContact,limit,handle(true));
