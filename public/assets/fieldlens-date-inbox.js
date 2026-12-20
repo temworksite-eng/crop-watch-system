@@ -1,4 +1,4 @@
-import { previousDeclineData, requestTiming, reviewText, dateRequestCopy } from './fieldlens-date-request.js';
+import { previousDeclineData, requestTiming, reviewText, expiredText, dateRequestCopy } from './fieldlens-date-request.js';
 
 // Home is a live, read-only index. All decisions stay on the visit form.
 export const dateInboxPath='/fieldlens/date-inbox';
@@ -171,10 +171,13 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,re
   const rows=result.items.map(({id,ref,crop,due,requested,state,updated,suggested,previousDecline})=>{
     const pending=state==='pending',expired=pending && requested<today;
     const timing=review && pending && requestTiming(today,due,requested,updated);
+    const elapsed=expired && timing && data.expiredRequests===true?(Date.parse(today)-Date.parse(requested))/86400000:0;
     const deadline=[t.due,date(due,'date'),due<today?c.past:due===today?c.today:''].filter(Boolean).join(' · ');
-    const choice=[t.requested,date(requested,'date'),expired?t.expired:''].filter(Boolean).join(' · ');
+    const choice=elapsed?expiredText(elapsed,timingCopy)+' · '+date(requested,'date'):
+      [t.requested,date(requested,'date'),expired?t.expired:''].filter(Boolean).join(' · ');
     const passed=suggestions && suggested<today;
-    const label=role==='technician'?t.review:role==='farmer'?(passed?t.another:t.manage):t.view;
+    const label=elapsed?(role==='technician'?timingCopy.recoverTech:role==='farmer'?timingCopy.recoverFarmer:timingCopy.recoverAdmin):
+      role==='technician'?t.review:role==='farmer'?(passed?t.another:t.manage):t.view;
     return {id,ref:role==='farmer'?crop+' · '+ref:ref,visitDate:deadline,
       suggestion:previousDecline?(previousDecline.date===requested?t.sameDay:t.previous)+' · '+date(previousDecline.date,'date'):
         suggestions?[t.suggested,date(suggested,'date'),passed?t.passed:suggested===today?t.today:''].filter(Boolean).join(' · '):undefined,

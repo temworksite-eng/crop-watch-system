@@ -16,7 +16,7 @@ qa['STATE'].update(assigned=True, status='Under Investigation')
 case = '/incidents/' + qa['CASE']
 
 
-def check(browser, width, role):
+def check(browser, width, role, recovery=False):
     ctx = browser.new_context(viewport={'width': width, 'height': 850}, reduced_motion='reduce',
                               service_workers='block', timezone_id='America/Los_Angeles')
     errors, reads = [], []
@@ -66,7 +66,7 @@ def check(browser, width, role):
                     row.update(previousDecline=dict(date='2026-12-22', declinedAt='2026-12-17T05:30:00Z'))
                 rows.append(row)
             return route.fulfill(json={**base, 'page': number, 'filter': bucket, 'role': role,
-                                       'counts': counts, 'items': rows})
+                                       'counts': counts, 'items': rows, 'expiredRequests': recovery})
         return qa['handle'](route, qa['ACTORS'][role])
 
     ctx.route('**/*', handle)
@@ -91,6 +91,19 @@ def check(browser, width, role):
     button('expired').click()
     expect(panel.locator('li')).to_have_count(1)
     expect(panel).not_to_contain_text('Last day to approve')
+    if recovery:
+        expect(panel).to_contain_text('Requested date passed yesterday')
+        expect(panel).to_contain_text('Waiting 2 days')
+        expect(panel).to_contain_text({'farmer': 'Change or withdraw request',
+                                       'administrator': 'View expired request',
+                                       'technician': 'Suggest a date or keep deadline'}[role])
+        expect(panel.locator(f'a[href="{case}#case-visit"]').first).to_be_visible()
+        assert panel.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        if os.getenv('CROPWATCH_RESOLUTION_PREVIEW'):
+            panel.screenshot(path=Path(os.environ['CROPWATCH_RESOLUTION_PREVIEW']) / f'expired-home-{role}.png')
+        assert not errors, errors
+        ctx.close()
+        return
     button('urgent').click()
     expect(panel.locator('li')).to_have_count(3)
     expect(panel.locator('li').first).to_contain_text('Last day to approve · Waiting 2 days')

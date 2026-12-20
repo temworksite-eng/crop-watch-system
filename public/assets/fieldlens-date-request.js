@@ -52,6 +52,25 @@ export function reviewText(timing,c) {
   return [c[timing.reason],wait].filter(Boolean).join(' · ');
 }
 
+export function expiredText(elapsed,c) {
+  return elapsed===1?c.yesterday:c.elapsed.replace('{n}',String(elapsed));
+}
+
+// Only use the viewer's revision-checked schedule. Keep every eligible day
+// available in the manual picker, including a previously declined suggestion.
+/** @param {{date:string,count:number}[]} days */
+export function recoveryOptions(item,days,due) {
+  if (!item?.elapsed || !(item.request || item.suggest) || !days) return [];
+  return days.filter(d=>item.choices.includes(d.date) && d.date!==item.previous?.date)
+    .sort((a,b)=>Number(a.date>due)-Number(b.date>due) || a.count-b.count || a.date.localeCompare(b.date))
+    .slice(0,3);
+}
+
+export function recoveryLabel(row,plan,c) {
+  const relation=row.date<plan.due?c.before:c.after;
+  return row.date===plan.today?c.today+' · '+relation:relation;
+}
+
 export function dateRequestModel(data,role) {
   if (data.stage!=='planned' || !data.deadlineGuide) return null;
   const item=dateRequestData(data.dateRequest,data.due);
@@ -73,7 +92,8 @@ export function dateRequestModel(data,role) {
   const freshDates=farmer && !!reply && data.freshDates===true;
   const previous=previousDeclineData(data.previousDecline,item,data.due);
   const timing=pending && data.dateReview===true && requestTiming(data.today,data.due,item.date,item.updated);
-  return {...item,...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const elapsed=expired && timing && data.expiredRequests===true?(start-Date.parse(item.date))/86400000:0;
+  return {...item,...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
@@ -89,13 +109,25 @@ export function dateRequestBody(plan,action,date) {
 
 // Rank only the technician's own Phase 38 counts. A suggestion is a draft.
 export function alternativeOption(item,guide) {
-  if (!item?.suggest || !guide?.best) return null;
+  if (!item?.suggest || item.elapsed || !guide?.best) return null;
   const distance=day=>Math.abs(Date.parse(day.date)-Date.parse(item.date));
   return guide.days.filter(day=>item.choices.includes(day.date) && day.date!==item.previous?.date).sort((a,b)=>
     a.count-b.count || distance(a)-distance(b) || Date.parse(a.date)-Date.parse(b.date))[0] || null;
 }
 
 const labels={
+  yesterday:['Requested date passed yesterday','Kahapon lumipas ang hiniling na petsa','Kagahapon nilabay ang gihangyo nga petsa'],
+  elapsed:['Requested date passed {n} days ago','{n} araw nang lumipas ang hiniling na petsa','{n} ka adlaw na ang milabay sukad sa gihangyo nga petsa'],
+  recover:['Compare replacement dates','Ihambing ang mga kapalit na petsa','Itandi ang mga petsa nga ikapuli'],
+  ranked:['Dates before the deadline come first, then days with fewer of your tasks, then earlier dates.',
+    'Una ang mga petsa bago ang takda, saka ang mas kaunti mong gawain, at ang mas maagang petsa.',
+    'Una ang mga petsa sa dili pa ang takda, dayon ang mas gamay nimong buluhaton, ug ang mas sayong petsa.'],
+  before:['Before deadline','Bago ang takda','Sa dili pa ang takda'],
+  after:['After deadline','Pagkatapos ng takda','Human sa takda'],
+  today:['Today','Ngayon','Karon'],
+  recoverFarmer:['Change or withdraw request','Baguhin o bawiin ang kahilingan','Usba o bawia ang hangyo'],
+  recoverTech:['Suggest a date or keep deadline','Magmungkahi ng petsa o panatilihin ang takda','Isugyot ang petsa o ipabilin ang takda'],
+  recoverAdmin:['View expired request','Tingnan ang lumipas na kahilingan','Tan-awa ang nilabay nga hangyo'],
   lastDay:['Last day to approve','Huling araw ng pag-apruba','Kataposang adlaw sa pag-apruba'],
   overduePlan:['Deadline overdue','Lampas na sa takda','Lapas na sa takda'],
   dueNow:['Deadline today','Takda ngayon','Takda karon'],
@@ -176,6 +208,14 @@ export function dateRequestLabel(c,plan,date) {
 }
 
 export function dateRequestPrompt(c,action,plan,choice,date) {
+  const item=plan.dateRequest;
+  if (item.elapsed) {
+    const replacing=action==='request' || action==='suggest';
+    return [c.pending+' · '+date(item.date),c.unchanged+' · '+date(plan.due),
+      replacing && (action==='request'?c.date:c.alternative)+' · '+date(choice)+' · '+recoveryLabel({date:choice},plan,c),
+      action==='suggest' && item.previous?.date===choice && c.repeatWarning,
+      action==='suggest'?c.offerHelp:action==='request'?c.help:c[action],c.confirm].filter(Boolean).join('\n');
+  }
   if (action==='decline') return [c.offered+' · '+date(plan.dateRequest.alternative),
     c.unchanged+' · '+date(plan.due),c.declineHelp,c.confirm].join('\n');
   if (action==='suggest') return [c.unchanged+' · '+date(plan.due),c.alternative+' · '+date(choice),

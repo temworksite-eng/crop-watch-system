@@ -160,7 +160,7 @@ export function feedbackController(visit,role,request,render,lock) {
         if ([401,403].includes(error.status)) {
           model=null;followup=null;display('hidden');return;
         }
-        guideNotice=error.status===404?'hidden':'error';
+        guideNotice=error.status===404?'hidden':error.status===409 && followup?.dateRequest?.elapsed?'stale':'error';
       }
       display(null);
     },
@@ -191,11 +191,12 @@ export function feedbackController(visit,role,request,render,lock) {
     },
     prepareDateRequest(action) {
       const snapshot=followup,choice=preferred;
-      if (disposed || saving || picked || step || due || comparisonNotice==='stale') return null;
+      const stale=()=>comparisonNotice==='stale' || (snapshot?.dateRequest?.elapsed && guideNotice==='stale');
+      if (disposed || saving || picked || step || due || stale()) return null;
       const body=dateRequestBody(snapshot,action,choice);
       if (!body) return null;
       return ()=>{
-        if (snapshot===followup && preferred===choice && !picked && !step && !due && comparisonNotice!=='stale')
+        if (snapshot===followup && preferred===choice && !picked && !step && !due && !stale())
           return load(body,true);
       };
     },

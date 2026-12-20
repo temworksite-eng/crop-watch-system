@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
-import { alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
+import { expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
@@ -36,19 +36,19 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
   if (notice==='hidden') return null;
   function myDates(draft:boolean) {
     if (!plan?.preferredDates || !plan.dateRequest?.request || comparisonNotice==='hidden') return null;
-    const p=preferredCopy(lang);
-    const check=<Button label={comparison?p.refresh:p.compare} disabled={busy}
+    const p=preferredCopy(lang),recovery=plan.dateRequest.elapsed && dateRequestCopy(lang);
+    const check=<Button label={comparison?p.refresh:recovery?recovery.recover:p.compare} disabled={busy}
       tone={comparison?'quiet':'secondary'} onPress={()=>void ref.current?.comparePreferred()}/>;
     if (!comparison) return <>
       {!!comparisonNotice && <Text accessibilityLiveRegion="polite" style={s.muted}>{p[comparisonNotice]}</Text>}
       {comparisonNotice!=='stale' && comparisonNotice!=='loading' && check}
     </>;
     return <View style={{gap:9,padding:12,backgroundColor:'white',borderRadius:10}}>
-      <Text style={s.subhead}>{comparison.fresh?p.fresh:p.title}</Text>
-      <Text style={s.muted}>{p.why}</Text>
+      <Text style={s.subhead}>{recovery?recovery.recover:comparison.fresh?p.fresh:p.title}</Text>
+      <Text style={s.muted}>{recovery?recovery.ranked:p.why}</Text>
       {comparison.fresh && <Text style={s.muted}>{p.exclusions}</Text>}
       {comparison.suggestions.map(row=><Button key={row.date}
-        label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count}
+        label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count+(recovery?' · '+recoveryLabel(row,plan,recovery):'')}
         tone={preferred===row.date?'primary':'secondary'} selected={preferred===row.date}
         disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
       {preferredRows(comparison,plan,preferred,lang,date).map(row=><View key={row.title}>
@@ -66,11 +66,12 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const draft=!!(picked || step || due);
     const load=item.accept && guide?.days.find(row=>row.date===item.date);
     const option=alternativeOption(item,guide);
+    const recovery=item.suggest && guide?.best?recoveryOptions(item,guide.days,plan.due):[];
     const chosen=item.suggest && preferred && guide?.days.find(row=>row.date===preferred);
     function button(action:'request'|'withdraw'|'accept'|'keep'|'suggest'|'decline',label:string,disabled=false) {
       if (!item?.[action]) return null;
       return <Button label={label} tone={action==='request' || action==='accept'?'primary':'secondary'}
-        disabled={busy || draft || disabled || comparisonNotice==='stale'} onPress={()=>{
+        disabled={busy || draft || disabled || comparisonNotice==='stale' || (!!item.elapsed && guideNotice==='stale')} onPress={()=>{
           const send=ref.current?.prepareDateRequest(action);
           if (!send || busy) return;
           Alert.alert(label,dateRequestPrompt(c,action,plan,preferred,date),[
@@ -92,7 +93,11 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {item.keep?c.reviewTechnician:item.request?c.reviewFarmer:c.reviewAdmin}
         </Text>}
       </>}
-      {item.expired && <Text style={s.label}>{c.expired}</Text>}
+      {item.elapsed?<View style={{gap:4}}>
+        <Text style={s.label}>{expiredText(item.elapsed,c)}</Text>
+        <Text style={s.label}>{preferredCopy(lang).deadline+' · '+date(plan.due)}</Text>
+        <Text style={s.muted}>{item.request?c.recoverFarmer:item.suggest?c.recoverTech:item.keep?c.keep:c.reviewAdmin}</Text>
+      </View>:item.expired && <Text style={s.label}>{c.expired}</Text>}
       {((item.request && !item.alternative) || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}
       {!!load && <Text style={s.text}>{deadlineSummary(g,load)}</Text>}
       {draft && <Text style={s.muted}>{c.draft}</Text>}
@@ -128,6 +133,16 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {button('keep',c.keep,!!preferred)}
       {item.suggest && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{preferred?c.clearOffer:c.offerHelp}</Text>
+        {!!item.elapsed && !guide && !guideNotice &&
+          <Button label={c.recover} tone="secondary" disabled={busy} onPress={()=>void ref.current?.compareDates()}/>}
+        {!!recovery.length && <>
+          <Text style={s.subhead}>{c.recover}</Text>
+          <Text style={s.muted}>{c.ranked}</Text>
+          {recovery.map(row=><Button key={row.date}
+            label={g.use+' '+date(row.date)+' · '+g.tasks+' · '+row.count+' · '+recoveryLabel(row,plan,c)}
+            tone={preferred===row.date?'primary':'secondary'} selected={preferred===row.date}
+            disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
+        </>}
         {!!option && preferred!==option.date && <>
           {!!item.previous && <Text style={s.muted}>{c.skipPrevious}</Text>}
           <Text style={s.muted}>{c.lightest}</Text>

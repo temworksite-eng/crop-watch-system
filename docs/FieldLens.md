@@ -1,5 +1,29 @@
 # FieldLens
 
+## Phase 48 · Expired request recovery
+
+In CropWatch 2.1.58 and Android Build 73, open **Home → After visits → Date requests → Date passed**. Open the report to see the official follow-up deadline beside the expired preference. The screens are available in English, Filipino and Cebuano.
+
+**Waiting** counts days since the farmer sent the latest request. **Requested date passed** counts days since the date they wanted. For example, if you requested Friday on Tuesday and open the report on Saturday, you have waited four days and the date passed yesterday. CropWatch uses the Philippine calendar. Refresh an open report after midnight or after another person changes it.
+
+### Recover a pending request
+
+| Role | Options |
+|---|---|
+| Farmer | Select **Compare replacement dates**, choose a suggestion or pick another eligible day, then confirm **Change requested date**. Clear the selection to withdraw the request instead. |
+| Assigned technician | Select **Compare replacement dates** to check your own workload. Choose a day and confirm **Keep deadline and suggest date**, or clear the choice and use **Keep current deadline**. An expired date cannot be approved. |
+| Administrator | Use **View expired request** to inspect timing, the official deadline and any earlier decline. This view is read-only and does not show either person's schedule. |
+
+Each comparison uses only your own CropWatch tasks for today and the next 30 days. Up to three options appear. Days before the deadline come first. Within each group, days with fewer tasks rank higher, then earlier dates. If the deadline is today or has passed, all remaining choices are marked **After deadline**. The shortcuts skip the official deadline and the last declined date. You can still choose a previously declined day manually if eligible. A technician who repeats it sees a warning.
+
+Selecting a day only fills the form. Review the dates before confirming. A technician suggestion still requires a new farmer request and approval to move the deadline. No comparison reserves a visit or sends a notification. If a schedule is stale, refresh feedback before sending. If comparison is unavailable, the original picker remains available. The original access checks, revision checks, rice-study exclusions and planner rules still apply.
+
+### Release controls and verification
+
+- Set `CROPWATCH_FIELDLENS_EXPIRED_REQUESTS=1` with Phase 47 and its prerequisites enabled. No migration or backfill is needed. Both API roots reuse the private Phase 47 list and visit responses, the technician deadline guide and the farmer preferred dates. The server adds `expiredRequests` to the review list and to eligible expired pending forms. Build 72 ignores the added field.
+- To roll back, set only `CROPWATCH_FIELDLENS_EXPIRED_REQUESTS=0` and redeploy. Refresh the report. Verify that **Date passed** and **Review today** still work and that the original date controls appear. No stored data needs to change.
+- Run `node --test test/fieldlens-visit-expired-requests.test.js`, `python pilots/qa/fieldlens-visit-expired-requests-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-expired-requests`. Check that the two age labels can differ, the previous decline is preserved, cancel makes no change, and a confirmed replacement leaves the original deadline in place.
+
 ## Phase 47 · Review today
 
 CropWatch 2.1.57 and Android Build 72 add **Home → After visits → Date requests → Review today**. This online filter helps farmers, assigned technicians and administrators find pending follow-up requests that still have time for a decision. The list and visit guidance are available in English, Filipino and Cebuano.

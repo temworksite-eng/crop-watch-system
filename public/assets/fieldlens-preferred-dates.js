@@ -1,5 +1,5 @@
 import { deadlineData, deadlineCopy, deadlineSummary } from './fieldlens-deadline-guide.js';
-import { dateRequestCopy } from './fieldlens-date-request.js';
+import { dateRequestCopy, recoveryOptions } from './fieldlens-date-request.js';
 
 // Farmer-only projection. Phase 38's single-day farmer response stays unchanged.
 export function preferredData(data) {
@@ -21,7 +21,7 @@ export function preferredModel(data,plan) {
   // Keep the picker chronological. Rank only dates allowed by the Phase 39 form.
   const skipped=item.freshDates && item.reply?[item.date,item.reply.date]:[];
   const options=days.filter(day=>item.choices.includes(day.date) && !skipped.includes(day.date));
-  const suggestions=options.slice().sort((a,b)=>a.count-b.count ||
+  const suggestions=item.elapsed?recoveryOptions(item,days,plan.due):options.slice().sort((a,b)=>a.count-b.count ||
     Math.abs(Date.parse(a.date)-Date.parse(plan.due))-Math.abs(Date.parse(b.date)-Date.parse(plan.due)) ||
     Date.parse(a.date)-Date.parse(b.date)).slice(0,3);
   return {days,suggestions,asOf:result.asOf,fresh:skipped.length>0};

@@ -144,7 +144,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[],prompt;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -251,6 +251,38 @@ async function exercise() {
       delete record.suggestionReply;record.alternative='2026-12-31';record.canDeclineSuggestion=true;
       await show('farmer');assert.ok(button(decline) && !button(use));await unmount();
       console.log('Android Phase 44 decline, confirmation, draft, stale reply, unchanged deadline, roles and rollback passed.');
+      return;
+    }
+    if(process.argv[2]==='--visit-expired-requests'){
+      const recover='Compare replacement dates',suggest='Keep deadline and suggest date',replace='Change requested date';
+      record.due='2027-01-05';record.dateAlternative=true;record.preferredDates=true;record.dateReview=true;
+      record.previousDecline={date:'2027-01-03',declinedAt:stamp};
+      const reset=()=>{record.dateRequest={state:'pending',revision:4,date:'2027-01-01',updated:stamp};};
+      reset();
+      await show('technician');assert.ok(!button(recover) && !button(accept));await unmount();
+      record.expiredRequests=true;
+      await show('administrator');assert.ok(!button(recover) && !button(keep) && !button(replace));
+      assert.ok(has('Requested date passed yesterday'));await unmount();
+      for(const role of ['farmer','technician']){
+        reset();await show(role);
+        const farmer=role==='farmer',action=farmer?replace:suggest;
+        const other=farmer?withdraw:keep,field=farmer?'Preferred date (Other tasks)':'Alternative date (Other tasks)';
+        assert.ok(has('Waiting since yesterday') && has('Requested date passed yesterday'));
+        assert.ok(button(other) && !button(accept) && button(action).disabled);
+        await press(recover);
+        assert.equal(find('select',field).value,'');
+        assert.ok(!button('Use 2027-01-03 · Other tasks · 2 · Before deadline'));
+        await press('Use 2027-01-04 · Other tasks · '+(farmer?0:2)+' · Before deadline');
+        assert.ok(button(other).disabled);assert.equal(find('select',field).value,'2027-01-04');
+        confirm=false;await press(action);
+        for(const day of ['2027-01-01','2027-01-04','2027-01-05'])assert.ok(prompt.includes(day));
+        assert.equal(writes.length,farmer?0:1);
+        confirm=true;await press(action);assert.equal(record.due,'2027-01-05');
+        assert.equal(farmer?record.dateRequest.date:record.alternative,'2027-01-04');
+        assert.ok(!button(recover));await unmount();
+      }
+      assert.deepEqual(writes,['request','suggest']);assert.equal(reads,2);
+      console.log('Android Phase 48 expired requests, roles, suggestions, selection, cancellation, send and flag rollback passed.');
       return;
     }
     if(process.argv[2]==='--visit-date-alternative'){
