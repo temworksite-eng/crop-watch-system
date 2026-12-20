@@ -89,6 +89,7 @@ modules['../../public/assets/fieldlens-visit-time.js']=require('../../public/ass
 modules['./VisitTime']=screen('VisitTime');
 modules['../../public/assets/fieldlens-visit-checkin.js']=require('../../public/assets/fieldlens-visit-checkin.js');
 modules['./VisitCheckin']=screen('VisitCheckin');
+modules['../../public/assets/fieldlens-deadline-guide.js']=require('../../public/assets/fieldlens-deadline-guide.js');
 modules['../../public/assets/fieldlens-visit-feedback.js']=require('../../public/assets/fieldlens-visit-feedback.js');
 modules['../../public/assets/fieldlens-visit-resolution.js']=require('../../public/assets/fieldlens-visit-resolution.js');
 modules['./VisitFeedback']=screen('VisitFeedback');
@@ -141,6 +142,72 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--visit-deadline-guide'){
+    const {FieldVisit}=screen('FieldVisits');
+    let activate,error,reads=0,confirm=true,writes=[];
+    modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
+    modules['react-native'].Alert={alert:(_,message,options)=>{if(confirm)options[1].onPress();}};
+    const visit={today:'2027-01-02',day:'2027-01-01',state:'completed',revision:3,active:true};
+    const stamp='2027-01-01T01:00:00Z';
+    const feedback={day:visit.day,visitRevision:3,revision:2,submitted:stamp,response:'follow_up',
+      acknowledged:stamp,resolutionEnabled:true};
+    let record={day:visit.day,visitRevision:3,feedbackRevision:2,revision:0,stage:'open',today:visit.today,
+      due:null,step:null,updated:stamp,deadlineGuide:false};
+    modules['./ui'].useResource=()=>({data:{visit},refresh(){}});
+    modules['./api'].api=async(role,path,options)=>{
+      if(path.endsWith('/feedback')){assert.ok(!options.method);return feedback;}
+      if(path.endsWith('/resolution/dates')){
+        assert.ok(!options.method);reads++;
+        if(error)throw Object.assign(new Error(),{status:error});
+        const dates=role==='technician'?Array.from({length:31},(_,i)=>
+          new Date(Date.UTC(2027,0,2+i)).toISOString().slice(0,10)):[record.due];
+        return {...record,role,asOf:'2027-01-02T00:00:00Z',days:dates.map((date,i)=>({
+          date,confirmed:i===0?1:0,proposed:0,followups:1,checks:role==='farmer'?0:1,plans:0,
+        }))};
+      }
+      assert.equal(path,'/incidents/report/visit/resolution');
+      if(options.method==='PUT'){
+        const body=options.body;
+        assert.equal(body.visitRevision,3);assert.equal(body.feedbackRevision,2);
+        assert.equal(body.revision,record.revision);writes.push(body);
+        if(!error)record={...record,revision:body.revision+1,...(body.action==='plan'?{step:body.step,due:body.due}:{}),
+          stage:{plan:'planned',report:'reported',resolve:'resolved',reopen:'reopened'}[body.action]};
+      }
+      if(error)throw Object.assign(new Error(),{status:error});
+      return record;
+    };
+    const show=role=>act(async()=>{
+      instance=Test.create(React.createElement(FieldVisit,{profile:{id:role,role},id:'report',feedback:true}));
+    });
+    const has=copy=>items('text').some(x=>x.props.children===copy);
+    const compare='Compare follow-up dates';
+    await show('technician');assert.ok(!button(compare));assert.equal(reads,0);await unmount();
+    record.deadlineGuide=true;
+    await show('technician');assert.equal(reads,0);
+    await press('Contact the farmer');await select('Due date','2027-01-02');
+    error=503;await press(compare);assert.ok(has('Schedule unavailable. Try again.'));
+    assert.equal(find('select','Due date').value,'2027-01-02');
+    assert.ok(!button('Share plan').disabled);
+    error=null;await press(compare);assert.ok(has('Suggested date · 2027-01-03'));
+    assert.ok(has('Selected date · 2027-01-02'));
+    const field=find('select','Due date (Other tasks)');
+    assert.equal(field.options.length,32);assert.match(field.options[31].label,/\(2\)/);
+    await press('Use 2027-01-03');assert.equal(find('select','Due date (Other tasks)').value,'2027-01-03');
+    await press('Refresh schedule');assert.equal(reads,3);
+    confirm=false;await press('Share plan');assert.equal(writes.length,0);
+    confirm=true;await press('Share plan');assert.equal(writes.length,1);
+    assert.equal(writes[0].due,'2027-01-03');assert.ok(!button('Refresh schedule'));
+    await unmount();
+    for(const role of ['farmer','administrator']){
+      await show(role);await press('Check the due date');
+      assert.ok(!button('Use 2027-01-03') && !button('Share plan') && !find('select','Due date'));
+      assert.equal(items('text').some(x=>String(x.props.children).includes('Field checks')),role==='administrator');
+      await act(async()=>activate('active'));assert.ok(!button('Refresh schedule'));await unmount();
+    }
+    assert.equal(writes.length,1);assert.equal(reads,5);
+    console.log('Android Phase 38 schedule, draft preservation, three roles, confirmation and rollback passed.');
+    return;
+  }
   if(process.argv[2]==='--visit-resolution'){
     const {FieldVisit,VisitSchedule}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[];

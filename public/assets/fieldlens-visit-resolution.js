@@ -68,6 +68,7 @@ export function resolutionModel(data,feedback,visit,role) {
   const plan=tech && ['open','planned','reopened'].includes(stage);
   const dates=plan?Array.from({length:31},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10)):[];
   return {visitRevision,feedbackRevision,revision,stage,step,due,updated,today,dates,plan,
+    deadlineGuide:data.deadlineGuide===true && (plan || stage==='planned'),
     report:tech && stage==='planned',resolve:farmer && stage==='reported',
     reopen:farmer && ['reported','resolved'].includes(stage)};
 }

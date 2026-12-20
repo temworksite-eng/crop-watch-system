@@ -2,6 +2,7 @@ import { dataOf, HttpError } from '../errors.js';
 import { sessionId } from './mobile.js';
 import { requireContact } from '../contact.js';
 import { isCalendarDate } from '../validation.js';
+import { deadlineData } from '../../public/assets/fieldlens-deadline-guide.js';
 import { resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
 
 async function call(service,req,ids,action,body={},page=null) {
@@ -46,7 +47,21 @@ export async function addResolution(service,req,schedule,page=null) {
 }
 
 const validRevision=(n,min)=>Number.isInteger(n) && n>=min && n<=2147483647;
-export function registerVisitResolution(router,route,requireSession,limit,notify,service,idOf) {
+export function registerVisitResolution(router,route,requireSession,limit,notify,service,idOf,guide) {
+  if (guide) router.get(route+'/resolution/dates',requireSession,async(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const role=req.actor.role;
+    if (!guide.roles.includes(role)) throw new HttpError(404,'This report is unavailable.');
+    if (Object.keys(req.query).length) throw new HttpError(422,'Choose a report.');
+    const result=await service.rpc('cw_fieldlens_deadline_guide',{
+      p_actor:req.actor.id,p_case:idOf(req),p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
+      checks:guide.checks && role!=='farmer',plans:guide.plans,
+    });
+    if (result.error?.code==='42501') throw new HttpError(403,'Check your access to this case.');
+    const data=deadlineData(dataOf(result),role);
+    if (!data) throw new HttpError(503,'Refresh the visit.');
+    res.json(data);
+  });
   const handle=write=>async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const id=idOf(req);
@@ -67,7 +82,10 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
     if (!data?.day || !data.feedbackRevision || !data.visitRevision) throw new HttpError(503,'Refresh the visit.');
     const {day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today}=data;
     if (write && data.changed) notify?.();
-    res.json({day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today});
+    const compare=guide?.roles.includes(req.actor.role) &&
+      (stage==='planned' || (req.actor.role==='technician' && ['open','reopened'].includes(stage)));
+    res.json({day,visitRevision,feedbackRevision,revision,stage,step,due,updated,today,
+      ...(compare?{deadlineGuide:true}:{})});
   };
   router.get(route+'/resolution',requireSession,handle(false));
   router.put(route+'/resolution',requireSession,requireContact,limit,handle(true));

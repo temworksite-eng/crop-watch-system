@@ -1,10 +1,30 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
+import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionPrompt, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
 
-function followupMarkup(state) {
-  const lang=getLanguage(),c=resolutionCopy(lang);
+function guideMarkup({guide,guideNotice:notice,followup:m,due},c,role) {
+  if (!m.deadlineGuide || notice==='hidden') return '';
+  if (notice==='stale' || notice==='loading') return '<small role="status">'+safe(c[notice])+'</small>';
+  const action=guide?c.refresh:m.plan?c.compare:c.show;
+  const button='<button type="button" class="button outline" data-compare>'+safe(action)+'</button>';
+  if (!guide) return (notice?'<small role="status">'+safe(c[notice])+'</small>':'')+button;
+  const {best,days,asOf}=guide;
+  const selected=best && days.find(day=>day.date===due && day!==best);
+  const row=(day,title)=>`<strong>${safe([title,dateText(day.date)].filter(Boolean).join(' · '))}</strong>
+    <span>${safe(deadlineSummary(c,day))}</span>`;
+  return `<div class="deadline-guide" role="group" aria-label="${safe(m.plan?c.compare:c.show)}">
+    <small>${safe(c[role])}</small>
+    <div role="status">${row(best || days[0],best?(due===best.date?c.selected:c.best):'')}
+      ${selected?row(selected,c.selected):''}</div>
+    ${best && best.date!==due?'<button type="button" class="button outline" data-suggested>'+safe(c.use+' '+dateText(best.date))+'</button>':''}
+    <small>${safe(c.updated+' · '+dateText(asOf,'time'))}</small>${button}
+  </div>`;
+}
+
+function followupMarkup(state,role) {
+  const lang=getLanguage(),c=resolutionCopy(lang),g=deadlineCopy(lang);
   const {followup:m,followupNotice,step,due,picked}=state;
   if (!m) return followupNotice?'<small role="status">'+safe(c[followupNotice])+'</small>':'';
   const button=(key,enabled,primary=false)=>
@@ -15,12 +35,14 @@ function followupMarkup(state) {
     <small>${safe(dateText(m.updated,'time'))}</small>
     <small>${safe(m.resolve?c.reply:c.help)}</small>
     ${m.report?button('report',!step && !due,true):''}
+    ${!m.plan?guideMarkup(state,g,role):''}
     ${m.plan?`<b>${safe(c.choose)}</b>
       <div class="visit-hours">${resolutionSteps.map(key=>
         `<button class="button ${step===key?'primary':'outline'}" type="button" data-step="${key}" aria-pressed="${step===key}">${safe(c[key])}</button>`).join('')}</div>
-      <label class="field">${safe(c.due)}<select data-deadline>
+      ${guideMarkup(state,g,role)}
+      <label class="field">${safe(c.due+(state.guide?' ('+g.tasks+')':''))}<select data-deadline>
         <option value="">${safe(c.date)}</option>
-        ${m.dates.map(day=>`<option value="${day}" ${due===day?'selected':''}>${safe(dateText(day))}</option>`).join('')}
+        ${m.dates.map((day,i)=>`<option value="${day}" ${due===day?'selected':''}>${safe(deadlineOption(state.guide,i,dateText(day)))}</option>`).join('')}
       </select></label>
       ${button('plan',!!resolutionRequest(m,'plan',step,due),true)}`:''}
     ${m.resolve?button('resolve',!picked,true):''}
@@ -46,7 +68,7 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
     const body=m?`<strong role="status">${safe(summary)}</strong>
       ${m.active?'<small>'+safe(dateText(m.submitted,'time'))+'</small>':''}
       ${m.requested?'<b>'+safe(status)+'</b>'+(state.followup?'':'<small>'+safe(c.meaning)+'</small>'):''}
-      ${followupMarkup(state)}
+      ${followupMarkup(state,role)}
       ${m.choices.length?`<span>${safe(m.active?c.change:c.choose)}</span>
         <div class="visit-hours">${m.choices.map(key=>button(key,c[key==='follow_up'?'request':key],
           picked===key?'primary':'outline','aria-pressed="'+(picked===key)+'"')).join('')}</div>
@@ -63,6 +85,17 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
     root.querySelector('[data-deadline]')?.focus({preventScroll:true});
   };
   root.onclick=async event=>{
+    if (root.disabled) return;
+    if (event.target.closest('[data-compare]')) {
+      await controller.compareDates();
+      if (root.isConnected && !life.aborted && document.activeElement===document.body)
+        root.querySelector('[data-suggested],[data-compare]')?.focus({preventScroll:true});
+      return;
+    }
+    if (event.target.closest('[data-suggested]') && state.guide?.best) {
+      controller.selectDue(state.guide.best.date);
+      root.querySelector('[data-deadline]')?.focus();return;
+    }
     const control=event.target.closest('[data-step],[data-resolution]');
     if (control) {
       if (root.disabled || control.disabled) return;

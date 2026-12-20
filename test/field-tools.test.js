@@ -2792,21 +2792,12 @@ test('Phase 36 scopes and orders live post-visit tasks across roles, feedback re
   await assert.rejects(list(tech,'technician'),{code:'42501'});
 });
 
-test('Phase 37 merges current deadlines with the weekly plan before paging and keeps legacy counts intact',async t=>{
+async function deadlineFixture(t){
   const {db,identity,as}=await database(t);
   const q=db.query.bind(db);
   const [farmer,tech,other,admin]=await Promise.all(
     ['farmer','technician','farmer','administrator'].map((r,i)=>identity(r,'Planner '+i)));
   const second=await identity('technician','Second tech');
-  const roles=new Map([[farmer.id,'farmer'],[other.id,'farmer'],[tech.id,'technician'],[second.id,'technician'],[admin.id,'administrator']]);
-  const rpc=(actor,day=0,page=1,flags=[false,true,true],role=roles.get(actor.id))=>q(
-    'select cw_fieldlens_visit_deadlines($1,$2,$3,$4,$5,$6,$7,$8) result',[actor.id,actor.session,role,day,page,...flags]);
-  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
-  for(const role of ['authenticated','anon'])await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
-  await assert.rejects(read({...farmer,session:other.session}),{code:'42501'});
-  await assert.rejects(read(farmer,0,1,undefined,'administrator'),{code:'42501'});
-  for(const day of [-2,7,null])await assert.rejects(read(tech,day),{code:'22023'});
-  await assert.rejects(read(admin,0,0),{code:'22023'});
   const today="(now() at time zone 'Asia/Manila')::date";
   async function add(crop='Corn',state='confirmed',days=2,owner=farmer){
     const id=randomUUID();
@@ -2830,15 +2821,31 @@ test('Phase 37 merges current deadlines with the weekly plan before paging and k
       select incident_id,technician_id,assigned_at,${today}-$2::int,'spots','plant','consistent','monitor','Private note',${today}+$3::int
       from assignments where incident_id=$1`,[current,offset,days]);
   }
-  await check(1,0);await check(2,0);await check(3,2);
-  const counts=x=>x.days.map(d=>d.count);
-  const reasons=(x,id)=>x.items.find(i=>i.id===id)?.reasons.map(r=>r.code);
-  await recovery(1,'share');
   const deadline=async (id,days=0,stage='planned')=>{
     await q("insert into cropwatch_private.fieldlens_visit_feedback values ($1,1,2,'wrong_date',now(),now())",[id]);
     await q(`insert into cropwatch_private.fieldlens_visit_resolution values ($1,1,2,1,$2,'office',${today}+$3::int,now())`,[id,stage,days]);
     return id;
   };
+  return {q,as,farmer,tech,other,admin,second,today,add,current,check,recovery,deadline};
+}
+
+test('Phase 37 merges current deadlines with the weekly plan before paging and keeps legacy counts intact',async t=>{
+  const {q,as,farmer,tech,other,admin,second,add,current,check,recovery,deadline,today}=await deadlineFixture(t);
+  const roles=new Map([[farmer.id,'farmer'],[other.id,'farmer'],[tech.id,'technician'],[second.id,'technician'],[admin.id,'administrator']]);
+  const rpc=(actor,day=0,page=1,flags=[false,true,true],role=roles.get(actor.id))=>q(
+    'select cw_fieldlens_visit_deadlines($1,$2,$3,$4,$5,$6,$7,$8) result',[actor.id,actor.session,role,day,page,...flags]);
+  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  for(const role of ['authenticated','anon'])await as(role,farmer,()=>assert.rejects(rpc(farmer),{code:'42501'}));
+  await assert.rejects(read({...farmer,session:other.session}),{code:'42501'});
+  await assert.rejects(read(farmer,0,1,undefined,'administrator'),{code:'42501'});
+  for(const day of [-2,7,null])await assert.rejects(read(tech,day),{code:'22023'});
+  await assert.rejects(read(admin,0,0),{code:'22023'});
+
+  await check(1,0);await check(2,0);await check(3,2);
+  const counts=x=>x.days.map(d=>d.count);
+  const reasons=(x,id)=>x.items.find(i=>i.id===id)?.reasons.map(r=>r.code);
+  await recovery(1,'share');
+
   const only=(user,day=0,page=1)=>read(user,day,page,[true,true,true]);
   const legacy=user=>as('service_role',null,async()=>(await q(
     'select cw_fieldlens_week($1,$2,$3,0,1,true,true,true) result',[user.id,user.session,roles.get(user.id)])).rows[0].result);
@@ -2887,4 +2894,47 @@ test('Phase 37 merges current deadlines with the weekly plan before paging and k
   assert.equal((await only(admin)).days[1].count,15);
   await q('update profiles set active=false where id=$1',[other.id]);
   assert.equal((await only(tech)).days[1].count,0);
+});
+
+test('Phase 38 compares permitted commitments without exposing other farmers or the rice study',async t=>{
+  const {q,as,farmer,tech,other,admin,second,today,add,current,check,recovery,deadline}=await deadlineFixture(t);
+  const rpc=(actor,id=current,checks=true,plans=true)=>q(
+    'select cw_fieldlens_deadline_guide($1,$2,$3,$4,$5) result',[actor.id,actor.session,id,checks,plans]);
+  const read=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const deny=(...args)=>assert.rejects(read(...args),{code:'42501'});
+  await deny(tech);
+  await deadline(current);
+  for(const role of ['authenticated','anon'])await as(role,tech,()=>assert.rejects(rpc(tech),{code:'42501'}));
+  for(const actor of [other,second,{...tech,session:farmer.session}])await deny(actor);
+  await add('Corn','confirmed',0,other);
+  const proposal=await add('Corn','proposed',0);
+  await check(2,0);await recovery(1,'share');
+  await deadline(await add('Corn','completed',-2,other));
+  await deadline(await add('Tomato','completed',-3));
+  await deadline(await add('Corn','completed',-3),0,'reported');
+  await add('Tomato','proposed',30);
+  for(const crop of ['Rice',' PALAY ','\u00a0huMaY ']){
+    const rice=await deadline(await add(crop,'completed',-1));
+    for(const actor of [tech,admin,farmer])await deny(actor,rice);
+    await add(crop,'confirmed',0);
+  }
+  const guide=await read(tech),date=guide.today;
+  assert.equal(guide.days.length,31);assert.equal(guide.days[30].proposed,1);
+  assert.deepEqual(guide.days[0],{date,confirmed:1,proposed:1,checks:1,plans:1,followups:2});
+  assert.deepEqual((await read(admin)).days,[guide.days[0]]);
+  assert.deepEqual((await read(farmer)).days,[{date,confirmed:0,proposed:1,checks:0,plans:1,followups:1}]);
+  assert.doesNotMatch(JSON.stringify(guide),/private|farmer|incident|wrong_date|office|session|ref"|notes/i);
+  assert.deepEqual((await read(tech,current,false,false)).days[0],{...guide.days[0],checks:0,plans:0});
+  await recovery(2,'update','better');
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,proposal]);
+  assert.deepEqual((await read(tech)).days[0],{...guide.days[0],plans:0,proposed:0});
+  await q(`update cropwatch_private.fieldlens_visit_resolution set due=${today}-1 where incident_id=$1`,[current]);
+  assert.ok((await read(farmer)).days[0].date<date);
+  await q("update cropwatch_private.fieldlens_visit_resolution set stage='reported' where incident_id=$1",[current]);
+  for(const actor of [tech,admin,farmer])await deny(actor);
+  await q('update cropwatch_private.fieldlens_visit_feedback set revision=3 where incident_id=$1',[current]);
+  await deny(farmer);await deny(admin);
+  assert.equal((await read(tech)).revision,0);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[second.id,current]);
+  for(const actor of [tech,second,admin,farmer])await deny(actor);
 });

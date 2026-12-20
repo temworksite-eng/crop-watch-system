@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
+import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
   resolutionSteps } from '../../public/assets/fieldlens-visit-resolution.js';
@@ -12,11 +13,13 @@ import { Button, colors, s, Select } from './ui';
 
 type Props={profile:Profile;visit:Visit;path:string;busy:boolean;lock:(value:boolean)=>void};
 type State={model?:ReturnType<typeof feedbackModel>;picked?:string|null;notice?:string|null;
+  guide?:ReturnType<typeof deadlineModel>;guideNotice?:string|null;
   followup?:ReturnType<typeof resolutionModel>;followupNotice?:string|null;step?:string;due?:string};
 
 export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
   const lang=useContext(CopyLanguage),c=feedbackCopy(lang),r=resolutionCopy(lang),t=useCopy(),date=useDates();
-  const [{model:m,picked,notice,followup:plan,followupNotice,step,due},set]=useState<State>({notice:'loading'});
+  const [{model:m,picked,notice,followup:plan,followupNotice,step,due,guide,guideNotice},set]=useState<State>({notice:'loading'});
+  const g=deadlineCopy(lang);
   const ref=useRef<ReturnType<typeof feedbackController>|null>(null);
   const {id,role}=profile;
   useEffect(()=>{
@@ -28,6 +31,33 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     return ()=>{sub.remove();controller.dispose();ref.current=null;};
   },[id,role,path,visit,lock]);
   if (notice==='hidden') return null;
+  function comparison() {
+    if (!plan?.deadlineGuide || guideNotice==='hidden') return null;
+    const best=guide?.best;
+    const selected=best && guide?.days.find(day=>day.date===due && day!==best);
+    const compare=()=>void ref.current?.compareDates();
+    if (!guide) return <>
+      {!!guideNotice && <Text accessibilityLiveRegion="polite" style={s.muted}>{g[guideNotice]}</Text>}
+      {guideNotice!=='loading' && guideNotice!=='stale' &&
+        <Button label={plan.plan?g.compare:g.show} tone="secondary" disabled={busy} onPress={compare}/>}
+    </>;
+    const row=best || guide.days[0];
+    return <View style={{gap:8,padding:12,backgroundColor:colors.sage,borderRadius:10}}>
+      <Text style={s.muted}>{g[role]}</Text>
+      <Text accessibilityLiveRegion="polite" style={s.label}>
+        {[best?(due===best.date?g.selected:g.best):'',date(row.date)].filter(Boolean).join(' · ')}
+      </Text>
+      <Text style={s.text}>{deadlineSummary(g,row)}</Text>
+      {!!selected && <>
+        <Text style={s.label}>{g.selected+' · '+date(selected.date)}</Text>
+        <Text style={s.text}>{deadlineSummary(g,selected)}</Text>
+      </>}
+      {!!best && best.date!==due &&
+        <Button label={g.use+' '+date(best.date)} tone="secondary" disabled={busy} onPress={()=>ref.current?.selectDue(best.date)}/>}
+      <Text style={s.muted}>{g.updated+' · '+date(guide.asOf,'time')}</Text>
+      <Button label={g.refresh} tone="quiet" disabled={busy} onPress={compare}/>
+    </View>;
+  }
   function followup(action:'plan'|'report'|'resolve'|'reopen') {
     if (busy) return;
     const send=ref.current?.prepareFollowup(action);
@@ -63,13 +93,15 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           <Text style={s.muted}>{date(plan.updated,'time')}</Text>
           <Text style={s.muted}>{plan.resolve?r.reply:r.help}</Text>
           {plan.report && <Button label={r.report} disabled={busy || !!step || !!due} onPress={()=>followup('report')}/>}
+          {!plan.plan && comparison()}
           {plan.plan && <>
             <Text style={s.label}>{r.choose}</Text>
             {resolutionSteps.map((key:string)=>
               <Button key={key} label={r[key]} selected={step===key} tone={step===key?'primary':'secondary'}
                 disabled={busy} onPress={()=>ref.current?.selectStep(key)}/>)}
-            <Select label={r.due} value={due || ''} disabled={busy} translateOptions={false}
-              options={[{value:'',label:r.date},...plan.dates.map((value:string)=>({value,label:date(value)}))]}
+            {comparison()}
+            <Select label={r.due+(guide?' ('+g.tasks+')':'')} value={due || ''} disabled={busy} translateOptions={false}
+              options={[{value:'',label:r.date},...plan.dates.map((value:string,i:number)=>({value,label:deadlineOption(guide,i,date(value))}))]}
               onChange={value=>ref.current?.selectDue(value)}/>
             <Button label={r.plan} disabled={busy || !resolutionRequest(plan,'plan',step,due)} onPress={()=>followup('plan')}/>
           </>}

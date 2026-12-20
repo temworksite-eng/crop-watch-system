@@ -1,5 +1,37 @@
 # FieldLens
 
+## Phase 38 · Compare follow-up dates
+
+CropWatch 2.1.48 and Android Build 63 let technicians compare their other scheduled work before sharing or changing a visit follow-up plan. The comparison runs on demand in English, Filipino or Cebuano. It uses the current Philippine date.
+
+### From a completed visit
+
+Open **Home → After visits** or select a planned follow-up in **Weekly planner**. Open the visit and look under **Visit feedback → Visit follow-up**. A technician must have acknowledged a farmer's request for help or report of a visit problem.
+
+| Role | Action | What changes |
+|---|---|---|
+| Assigned technician | Choose **Compare follow-up dates** on a new, planned or reopened concern. Check the suggested date against your selected date. The due-date picker shows the number of other tasks for each of the 31 eligible dates. | **Use** followed by the date fills the draft only. Select a step, choose **Share plan** and confirm to send. A manual date works even if the comparison is unavailable. |
+| Farmer | Choose **Check the due date** on a shared plan. | See your own other work that day across eligible reports. You can still change or withdraw feedback. |
+| Administrator | Choose **Check the due date** on a shared plan. | See a read-only count of the assigned technician’s other work that day. |
+
+Each confirmed or proposed visit, other planned follow-up, unfinished field check and pending recovery update counts once. Checks and recovery work follow their feature settings. Field checks are visible only to staff. The current follow-up is excluded even when rescheduling. Several tasks on one report may count separately here, while the weekly planner groups them on one card. A farmer or administrator sees only the shared day, including a past due date.
+
+The suggestion is the earliest day with the fewest other tasks from today through six days ahead. It cannot account for travel, duration or personal availability. It never reserves time. Use **Refresh schedule** for a fresh count. If the date, visit, feedback or plan has changed, refresh feedback before continuing. The existing plan confirmation and revision checks still apply. Reporting a step completed removes it from the comparison. A reopened concern can receive a new plan.
+
+### Privacy and release
+
+The service checks the signed-in session, role, case access, current assignment and active participants. It excludes closed or superseded work and rice, palay, humay and blank crops before counting. No study allocations, case identifiers, contact details or text enter the comparison response. The comparison creates no records or notifications. It is online only and the response is private and uncached.
+
+Apply `20261220044313_cropwatch_fieldlens_deadline_guide.sql` after Phase 37. Enable `CROPWATCH_FIELDLENS_DEADLINE_GUIDE=1` with the Phase 37 prerequisites and the corresponding role's Home panel. Eligible resolution responses advertise `deadlineGuide: true`. Authenticated clients request `GET /incidents/:id/visit/resolution/dates` under `/api` or `/api/mobile` without query parameters. Older clients can keep using their existing routes.
+
+For rollback set only `CROPWATCH_FIELDLENS_DEADLINE_GUIDE=0` and redeploy. Verify the comparison route returns 404, the button disappears after refresh and manual planning, the weekly planner and **After visits** still work. Keep the additive database functions and all visit records.
+
+### Verification
+
+Use designated test accounts and a non-rice report. Compare two dates, cancel sharing and check that nothing was sent. Share a plan, verify the same due date on Android and the web, and compare the farmer and administrator views. Report completion and check that the farmer still controls resolution.
+
+Automated scenarios are in `test/fieldlens-visit-deadline-guide.test.js`, the Phase 38 section of `test/field-tools.test.js`, `pilots/qa/fieldlens-visit-deadline-guide-check.py` and `pilots/qa/fieldlens-mobile-check.cjs --visit-deadline-guide`.
+
 ## Phase 37 · Visit follow-up deadlines in the weekly planner
 
 CropWatch 2.1.47 and Android Build 62 show the due dates of unfinished visit follow-ups next to existing weekly work. Open **Home → Weekly planner** on the web or Android. English, Filipino and Cebuano are supported.

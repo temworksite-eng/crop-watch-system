@@ -59,7 +59,7 @@ export async function addVisitTimes(service,req,items) {
   } catch { /* Retain date-only behavior on an unavailable optional source. */ }
 }
 
-export function registerVisits(router, requireSession, limit, notify, guideService, timeService, checkinService, feedbackService, resolutionService) {
+export function registerVisits(router, requireSession, limit, notify, guideService, timeService, checkinService, feedbackService, resolutionService, deadlineGuide) {
   const route = '/incidents/:id/visit';
   const visit = async (req, op, a) => mutationData(await req.db.rpc('cw_fieldlens_visits',{op,a}));
   const idOf = req => {
@@ -101,7 +101,7 @@ export function registerVisits(router, requireSession, limit, notify, guideServi
     res.json({role,revision,today,asOf,days:days.map(({date,confirmed,proposed})=>({date,confirmed,proposed}))});
   });
   if (feedbackService) registerVisitFeedback(router,route,requireSession,limit,notify,feedbackService,idOf,!!resolutionService);
-  if (resolutionService) registerVisitResolution(router,route,requireSession,limit,notify,resolutionService,idOf);
+  if (resolutionService) registerVisitResolution(router,route,requireSession,limit,notify,resolutionService,idOf,deadlineGuide);
   if (checkinService) {
     const handle=write=>async(req,res)=>{
       res.set('Cache-Control','private, no-store');

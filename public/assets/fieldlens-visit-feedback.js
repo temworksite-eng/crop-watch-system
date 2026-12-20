@@ -1,3 +1,4 @@
+import { deadlineModel } from './fieldlens-deadline-guide.js';
 import { resolutionModel, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
 
 // Shared language, transitions and request lifecycle for the two clients.
@@ -83,8 +84,8 @@ export function feedbackRequest(model,action) {
 // No offline replay. A confirmation can send only the revision the user saw.
 export function feedbackController(visit,role,request,render,lock) {
   let current,model,picked,saving=false,disposed=false;
-  let followup,step,due,followupNotice;
-  const display=notice=>render({model,picked,notice,followup,step,due,followupNotice});
+  let followup,step,due,followupNotice,guide,guideNotice;
+  const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice});
   async function load(body,isFollowup=false) {
     if (disposed || saving) return;
     current?.abort();
@@ -93,6 +94,7 @@ export function feedbackController(visit,role,request,render,lock) {
     const previous=model;
     model=null;picked=null;saving=!!body;
     followup=null;step='';due='';followupNotice=null;
+    guide=null;guideNotice=null;
     if (saving) lock(true);
     display(saving?'saving':'loading');
     try {
@@ -134,6 +136,24 @@ export function feedbackController(visit,role,request,render,lock) {
     choose(value) {
       if (!model?.choices.includes(value) || disposed || saving) return;
       picked=picked===value?null:value;display(null);
+    },
+    async compareDates() {
+      if (disposed || saving || !followup?.deadlineGuide || guideNotice==='loading') return;
+      const {signal}=current;
+      guide=null;guideNotice='loading';display(null);
+      try {
+        const data=await request(signal,undefined,'resolution/dates');
+        if (signal.aborted) return;
+        guide=deadlineModel(data,role,followup);
+        guideNotice=guide?null:'stale';
+      } catch (error) {
+        if (signal.aborted) return;
+        if ([401,403].includes(error.status)) {
+          model=null;followup=null;display('hidden');return;
+        }
+        guideNotice=error.status===404?'hidden':'error';
+      }
+      display(null);
     },
     selectStep(value) {
       if (disposed || saving || !followup?.plan || !resolutionSteps.includes(value)) return;

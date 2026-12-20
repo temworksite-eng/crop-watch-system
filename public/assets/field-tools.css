@@ -257,6 +257,12 @@
 .lens-visit :is(h2,p), .lens-visit-board p { margin: 0; }
 .visit-day { display: grid; gap: .28rem; padding: 1rem; background: #edf6ee; color: #164532; border-radius: .85rem; }
 .visit-day strong { font-size: 1.25rem; }
+.deadline-guide { display:grid; gap:.55rem; background:white; padding:.8rem; border-inline-start:.25rem solid #28745b; border-radius:.6rem; }
+.deadline-guide [role="status"] { display:grid; gap:.25rem; }
+.deadline-guide [role="status"] strong { color:#164532; font-size:1rem; }
+.deadline-guide span + strong { margin-top:.45rem; }
+.visit-day:has(.deadline-guide) { grid-template-columns:minmax(0,1fr); }
+.visit-day [data-deadline] { min-width:0; width:100%; }
 .visit-day b { color: #914417; }
 .visit-pick { display: grid; gap: .6rem; }
 .visit-comparison { gap: .55rem; }
