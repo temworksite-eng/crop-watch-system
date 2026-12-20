@@ -7,7 +7,7 @@ import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
-import { registerPriorities } from './fieldlens-priorities.js';
+import { registerPriorities, registerFarmerActions } from './fieldlens-priorities.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
 import { briefAllowed } from '../../public/assets/fieldlens-brief.js';
@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -87,6 +87,10 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Wait before recording another case update.' },
   });
 
+  const farmerActions = fieldLensReview && fieldLensNextSteps && fieldLensFarmerActions;
+  if (farmerActions) registerFarmerActions(router, requireSession, clients.service, {
+    visits: fieldLensVisits, plans: fieldLensRecovery,
+  });
   if (fieldLensReview && fieldLensPriorities) registerPriorities(router, requireSession, clients.service, {
     visits: fieldLensVisits, checks: fieldLensInvestigations, plans: fieldLensRecovery, replies: fieldLensReplies,
     brief: fieldLensCaseBrief,
@@ -125,6 +129,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       return [work, result.count];
     }));
     res.json({ totals: Object.fromEntries(totals),
+      ...(farmerActions && req.actor.role==='farmer' ? {fieldlensFarmerActions:true} : {}),
       ...(fieldLensReview && fieldLensPriorities && req.actor.role==='technician' ? {fieldlensPriorities:true} : {}) });
   });
 

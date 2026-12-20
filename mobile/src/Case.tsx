@@ -228,9 +228,13 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const brief=useMemo(()=>data?.incident.id===id && !detail.loading && !detail.error
     ? caseBrief(data,profile,lang) : null,[data,id,detail.loading,detail.error,profile,lang]);
   const next=data?.incident.id===id && !detail.loading && !detail.error && showNextSteps(data,profile);
-  const jump=profile.role==='technician' && destination;
-  const links=!!brief || next || !!jump;
-  const pending=useRef(jump);
+  const staffJump=profile.role==='technician' && destination;
+  const farmerJump=profile.role==='farmer' && destination &&
+    ['case-actions','case-visit','case-recovery','case-report'].includes(destination) && destination;
+  const jump=staffJump || (next && farmerJump);
+  const links=!!brief || next || !!staffJump;
+  // Preserve a requested destination while the case permission check is pending.
+  const pending=useRef(staffJump || farmerJump);
   useEffect(()=>{
     if(!pending.current || !data || detail.loading)return;
     // Wait for the surrounding cards to settle before focusing the requested section.

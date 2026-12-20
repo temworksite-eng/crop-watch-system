@@ -1,34 +1,35 @@
 import { useContext, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
-import { priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
+import { farmerActionsPath, priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
 import { api, ApiError } from './api';
 import { CopyLanguage, useDates } from './copy';
 import { Text } from './Typography';
 import { Button, Card, colors, Message, s, useResource } from './ui';
 
 export type PriorityView={filter:'action'|'waiting';page:number;expanded:boolean};
-type Reason={code:string;date:string|null;count:number};
+type Reason={code:string;date:string|null;count?:number};
 type Snapshot={asOf:string;items:{id:string;ref:string;reasons:Reason[]}[];disabled?:boolean};
 type Row={id:string;ref:string;reasons:{title:string;source:string;urgent:boolean}[]};
 export type OpenPriority=(id:string,source:string,view:PriorityView)=>void;
 
-export function Priorities({owner,initial,open,refreshVersion}:{
-  owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
+export function Priorities({owner,initial,open,refreshVersion,farmer=false}:{
+  farmer?:boolean;owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
 }){
-  const lang=useContext(CopyLanguage), date=useDates(), c=priorityCopy(lang);
+  const lang=useContext(CopyLanguage), date=useDates(), c=priorityCopy(lang,farmer);
   const [view,set]=useState<PriorityView>(initial??{filter:'action',page:1,expanded:false});
   const {filter,page,expanded}=view;
   const [tick,advance]=useState(0);
   const result=useResource(async signal=>{
     try{
-      const data=await api<Snapshot>(owner,'/fieldlens/priorities?filter='+filter+'&page='+page,{signal});
-      const model=priorityModel(data,filter,page,c,date);
+      const path=farmer?farmerActionsPath:'/fieldlens/priorities';
+      const data=await api<Snapshot>(owner,path+'?filter='+filter+'&page='+page,{signal});
+      const model=priorityModel(data,filter,page,c,date,farmer);
       return model && {...model,asOf:data.asOf,rows:model.rows as Row[]};
     }catch(error){
       if(error instanceof ApiError && [401,403,404].includes(error.status))return null;
       throw error;
     }
-  },[owner,filter,page,refreshVersion,tick,lang]);
+  },[owner,farmer,filter,page,refreshVersion,tick,lang]);
   const model=result.data;
   useEffect(()=>{
     const subscription=AppState.addEventListener('change',state=>{if(state==='active')advance(v=>v+1);});
@@ -51,6 +52,7 @@ export function Priorities({owner,initial,open,refreshVersion}:{
           tone={filter===key?'primary':'secondary'} onPress={()=>set({filter:key,page:1,expanded:false})}/>)}
       </View>
       <Text accessibilityLiveRegion="polite" style={s.muted}>{model.updated}</Text>
+      {farmer && <Text style={s.muted}>{c.hint}</Text>}
       {model.partial && <Message text={c.partial}/>}
       {!model.rows.length && <Message text={c.empty}/>}
       {model.rows.slice(0,expanded?15:3).map(row=><View key={row.id} style={{

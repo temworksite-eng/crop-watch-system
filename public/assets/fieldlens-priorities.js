@@ -36,9 +36,36 @@ const labels={
   previous:['Previous','Nakaraan','Miagi'],
   next:['Next','Susunod','Sunod'],
 };
-export function priorityCopy(lang){
+const farmerLabels={
+  title:['FieldLens · Farmer action center','FieldLens · Mga gawain ng magsasaka','FieldLens · Mga buluhaton sa mag-uuma'],
+  action:['To do','Gagawin','Buhaton'],
+  waiting:['Scheduled & sent','Naka-iskedyul at naipadala','Gikatakda ug gipadala'],
+  hint:['One card per report. Check My Reports for other updates.','Isang card bawat ulat. Tingnan ang Aking mga Ulat para sa iba pang balita.','Usa ka kard matag taho. Tan-awa ang Akong mga Taho para sa uban pang balita.'],
+  question:['Reply to the office','Sumagot sa tanggapan','Tubag sa opisina'],
+  proposal:['Review the proposed visit','Suriin ang mungkahing pagbisita','Susiha ang gisugyot nga pagbisita'],
+  missed:['Request a new visit date','Humiling ng bagong petsa ng pagbisita','Pangayo og bag-ong petsa sa pagbisita'],
+  newDate:['Waiting for a new visit date','Naghihintay ng bagong petsa ng pagbisita','Naghulat sa bag-ong petsa sa pagbisita'],
+  confirmed:labels.visit,
+  submitted:['Update sent for review','Naipadala na ang ulat para suriin','Napadala na ang taho aron susihon'],
+  compare:['Compare the same plants again','Ihambing muli ang mga dating halaman','Itandi pag-usab ang mao rang mga tanom'],
+  spread:['Check nearby plants for changes','Suriin ang mga pagbabago sa mga katabing halaman','Susiha ang mga kausaban sa duol nga mga tanom'],
+  photo:['Take a photo from the same angle','Kunan muli ng larawan mula sa parehong anggulo','Pagkuha og hulagway gikan sa mao rang anggulo'],
+  count:['Count affected plants in the same sample','Bilangin ang mga apektadong halaman sa parehong sampol','Ihapa ang apektadong mga tanom sa mao rang sampol'],
+  refresh:['Refresh list','I-refresh ang listahan','I-refresh ang lista'],
+  loading:['Checking your reports…','Sinusuri ang mga ulat mo…','Gisusi ang imong mga taho…'],
+  error:['Could not check your reports. Try again or open My Reports.','Hindi masuri ang mga ulat mo. Subukan muli o buksan ang Aking mga Ulat.','Dili masusi ang imong mga taho. Sulayi pag-usab o ablihi ang Akong mga Taho.'],
+  offline:['Reconnect to check your reports.','Kumonekta muli para masuri ang mga ulat mo.','Konektar pag-usab aron masusi ang imong mga taho.'],
+  empty:['No reports in this list.','Walang ulat sa listahang ito.','Walay taho niini nga lista.'],
+};
+export const farmerActionsPath='/fieldlens/farmer-actions';
+const farmerTargets={
+  question:'actions',proposal:'visit',confirmed:'visit',missed:'visit',newDate:'visit',
+  compare:'recovery',spread:'recovery',photo:'recovery',count:'recovery',submitted:'recovery',
+};
+
+export function priorityCopy(lang,farmer=false){
   const index=Math.max(0,['en','fil','ceb'].indexOf(lang));
-  return Object.fromEntries(Object.entries(labels).map(([key,values])=>[key,values[index]]));
+  return Object.fromEntries(Object.entries(farmer?{...labels,...farmerLabels}:labels).map(([key,values])=>[key,values[index]]));
 }
 
 export function priorityReason(reason,today,c,date){
@@ -52,9 +79,18 @@ export function priorityReason(reason,today,c,date){
   return {title,source:'case-'+targets[code],urgent:urgent || (late && !waiting)};
 }
 
+function farmerReason({code,date:day},today,c,date){
+  const undated=['question','newDate','submitted'].includes(code);
+  if(!Object.hasOwn(farmerTargets,code) || (undated ? day!==null : !/^\d{4}-\d\d-\d\d$/.test(day)))
+    throw new Error('Unknown farmer action.');
+  const late=!!day && day<today;
+  const when=day?[late?c.past:day===today?c.today:c.soon,date(day,'date')]:[];
+  return {title:[c[code],...when].join(' · '),source:'case-'+farmerTargets[code],urgent:late || code==='question'};
+}
+
 // Avoid showing an empty list when a proxy, older server or incomplete read
 // returned something other than a complete snapshot.
-export function priorityModel(snapshot,filter,page,c,date){
+export function priorityModel(snapshot,filter,page,c,date,farmer=false){
   if(snapshot?.disabled===true)return null;
   const {counts,items,today,asOf,brief,partial}=snapshot;
   if(!Array.isArray(items)||!['action','waiting'].every(key=>Number.isSafeInteger(counts?.[key])&&counts[key]>=0)||
@@ -63,9 +99,11 @@ export function priorityModel(snapshot,filter,page,c,date){
   const pages=Math.max(1,Math.ceil(counts[filter]/15));
   const rows=items.map(item=>{
     if(!item.id||!item.ref||!item.reasons?.length)throw new Error('Incomplete priority.');
-    return {id:item.id,ref:item.ref,reasons:item.reasons.map(r=>priorityReason(r,today,c,date))};
+    const reason=farmer?farmerReason:priorityReason;
+    const ref=farmer && item.crop?item.crop+' · '+item.ref:item.ref;
+    return {id:item.id,ref,reasons:item.reasons.map(r=>reason(r,today,c,date))};
   });
-  return {rows,pages,counts,partial,brief,updated:c.refreshed+' · '+date(asOf,'both')};
+  return {rows,pages,counts,partial,brief:!farmer && brief,updated:c.refreshed+' · '+date(asOf,'both')};
 }
 
 export function priorityDelay(asOf){

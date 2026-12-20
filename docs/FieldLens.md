@@ -1,5 +1,24 @@
 # FieldLens
 
+## Phase 28 · Farmer action center
+
+CropWatch 2.1.38 and Android Build 53 bring Phase 25’s next steps together on **Farmer Home → FieldLens · Farmer action center**. The panel works online in English, Filipino and Cebuano. Each card identifies one report by crop and reference. Select a task to open its existing case form or choose **Open report** to read the record. Opening a link never sends a reply, confirms a visit or updates a plan.
+
+- **To do** lists requests for more information first, including office requests before assignment. Next come visit proposals, past visit dates needing rescheduling and shared recovery tasks, earliest date first. Use the existing reply guide, visit form or recovery plan to act.
+- **Scheduled & sent** shows confirmed visits today or later, requests awaiting a new visit date and updates awaiting review. A withdrawn date is never shown as an appointment. If a report also needs action, all its links appear together under **To do**. Counts are reports, not tasks.
+- The first three cards are visible. Use **Show all on this page** to see up to 15, then **Next** or **Previous**. Returning from a report restores the view and checks again. Use **Refresh list** after a change. The server uses Philippine calendar days. The panel refreshes on return to the foreground and at the next Philippine midnight.
+- **My Reports** remains the full record. The action center omits rice, palay, humay and blank crop names before counting or paging, regardless of enrollment or study settings. It never reads study assignments. Closed cases, earlier assignments, inactive technicians’ appointments and tasks, completed or cancelled visits, and finished or withdrawn plans do not create work.
+
+### Enable, verify and roll back
+
+Apply `20261220005117_cropwatch_fieldlens_farmer_actions.sql` first. This adds two read-only functions with execution restricted to the service role. No existing records change. The private function checks the active farmer and session and limits results to that farmer’s reports. Responses include references, crops, report IDs, action codes, calendar dates, counts and snapshot metadata. Messages, notes, photos and identity details stay out of this list.
+
+Set `CROPWATCH_FIELDLENS_FARMER_ACTIONS=1` with `CROPWATCH_FIELDLENS_REVIEW=1` and `CROPWATCH_FIELDLENS_NEXT_STEPS=1`. Visits and recovery follow their own flags. If either is off, the list explains that coverage is partial. An unavailable snapshot shows a retry option. The ordinary report list, technician priorities and administrator trends are independent.
+
+Both API roots expose `GET /fieldlens/farmer-actions?filter=action&page=1` and the `waiting` filter. Only farmer work summaries advertise `fieldlensFarmerActions`. Both clients use the shared list model, restrict destinations to existing farmer sections and recheck case access. The response is private and uncached. No new notifications, background jobs, device permissions or offline case records are created.
+
+Run `node --test test/fieldlens-farmer-actions.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-farmer-actions-check.py`, and `node pilots/qa/fieldlens-mobile-check.cjs --farmer-actions` with the project QA dependencies. Also run the Phase 25 next-step checks on both clients. To disable Phase 28, set only `CROPWATCH_FIELDLENS_FARMER_ACTIONS=0` and redeploy. Check that the route disappears on both API roots and that per-report next steps still work. The additive functions can stay in place.
+
 ## Phase 27 · Admin evidence trends
 
 CropWatch 2.1.37 and Android Build 52 add **Report analytics → FieldLens · Evidence trends** for administrators. Choose 30, 90 or 365 days in **Reporting period** and open the panel. It loads only when opened. The two date ranges are inclusive and shown in Philippine time. **View example** uses fictional numbers without making a request. **Show office results** returns to the current data. Use **Refresh trends** after a change. Web and Android support English, Filipino and Cebuano.

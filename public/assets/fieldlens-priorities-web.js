@@ -1,8 +1,8 @@
-import { priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
+import { farmerActionsPath, priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
 import { getLanguage } from './i18n.js';
 import { api, dateText, escapeHtml as safe, icon } from './ui.js';
 
-export function mountPriorities(panel){
+export function mountPriorities(panel,farmer=false){
   if(!panel || panel.dataset.mounted)return;
   panel.dataset.mounted='true';
   const saved=history.state?.priorities;
@@ -13,8 +13,8 @@ export function mountPriorities(panel){
   const button=(key,text,selected)=>`<button type="button" class="button outline" data-key="${key}"
     ${selected==null?'':`aria-pressed="${selected}"`}>${safe(text)}</button>`;
   function draw(focus){
-    const c=priorityCopy(getLanguage());
-    const model=snapshot && priorityModel(snapshot,filter,page,c,format);
+    const c=priorityCopy(getLanguage(),farmer);
+    const model=snapshot && priorityModel(snapshot,filter,page,c,format,farmer);
     panel.hidden=!model && !status;
     if(panel.hidden){panel.replaceChildren();return;}
     let body='';
@@ -23,6 +23,7 @@ export function mountPriorities(panel){
       body=`<div class="daily-controls">
         ${['action','waiting'].map(key=>button(key,c[key]+' ('+counts[key]+')',key===filter)).join('')}
         <small role="status">${safe(updated)}</small></div>
+        ${farmer?`<p class="muted">${safe(c.hint)}</p>`:''}
         ${partial?`<p class="muted">${safe(c.partial)}</p>`:''}
         ${rows.length?`<ol>${rows.slice(0,expanded?15:3).map(row=>{
           const base='/incidents/'+encodeURIComponent(row.id);
@@ -57,12 +58,13 @@ export function mountPriorities(panel){
     const {signal}=controller;
     status='loading';draw();
     try{
-      const data=await api('/api/fieldlens/priorities?filter='+filter+'&page='+page,{signal});
+      const path=farmer?farmerActionsPath:'/fieldlens/priorities';
+      const data=await api('/api'+path+'?filter='+filter+'&page='+page,{signal});
       if(signal.aborted || !panel.isConnected)return;
       snapshot=data;
       status=null;
       if(!data?.disabled){
-        const pages=priorityModel(data,filter,page,priorityCopy(getLanguage()),format).pages;
+        const pages=priorityModel(data,filter,page,priorityCopy(getLanguage(),farmer),format,farmer).pages;
         if(page>pages){page=pages;return refresh(focus);}
         timer=setTimeout(()=>refresh(),priorityDelay(data.asOf));
       }

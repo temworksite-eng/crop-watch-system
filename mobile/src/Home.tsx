@@ -42,11 +42,11 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
     if (!online) return;
     const [overview, work, reports, inbox] = await Promise.all([
       api<Summary>(profile.id, '/overview', { signal }),
-      api<{ totals: Record<string, number>; fieldlensPriorities?: boolean }>(profile.id, '/work-summary', { signal }),
+      api<{ totals: Record<string, number>; fieldlensPriorities?: boolean; fieldlensFarmerActions?: boolean }>(profile.id, '/work-summary', { signal }),
       api<{ incidents: Incident[] }>(profile.id, '/incidents', { signal }),
       api<{ unread: number }>(profile.id, '/notifications?compact=1', { signal }),
     ]);
-    return { overview, work: work.totals, priorities:work.fieldlensPriorities, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
+    return { overview, work: work.totals, priorities:work.fieldlensPriorities, farmerActions:work.fieldlensFarmerActions, recent: reports.incidents.slice(0, 3), unread: inbox.unread };
   }, [profile.id, online, refreshVersion]);
   const data = result.data;
   const farmer = profile.role === 'farmer';
@@ -102,7 +102,8 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
       {technician && overview && <Badge warm={overview.more_info > 0}>{overview.more_info} {t("awaiting Farmer information")}</Badge>}
       {farmer && overview && overview.more_info > 0 && <Message text={t('{count} reports are waiting for your reply.', { count: overview.more_info })} />}
     </Card>
-    {technician && online && data?.priorities && <Priorities key={profile.id} owner={profile.id}
+    {online && ((technician && data?.priorities) || (farmer && data?.farmerActions)) &&
+      <Priorities key={profile.role+profile.id} owner={profile.id} farmer={farmer}
       initial={priorities} open={openPriority} refreshVersion={refreshVersion}/>}
     <WorkspaceGuide profile={profile} />
     {farmer && <Card title="Drafts and uploads">
