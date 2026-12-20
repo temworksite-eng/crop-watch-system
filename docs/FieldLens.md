@@ -1,5 +1,31 @@
 # FieldLens
 
+## Phase 45 · Declined date follow-up
+
+CropWatch 2.1.55 and Android Build 70 add **Home → After visits → Declined dates**. The list brings together current Phase 44 replies so farmers and staff can find a follow-up without opening each decision. The official deadline remains in force. The list and comparison work online in English, Filipino and Cebuano.
+
+### Find a declined date
+
+- **All declines** shows current declined suggestions on active plans, ordered by the earliest official deadline. Ties put the most recent reply first. **Overdue** means the official deadline has passed. **Next 7 days** includes today through six days from today in Philippine time. The date the farmer declined does not determine urgency.
+- Each row shows the declined date, the official deadline, the original request and the reply time. Counts cover all pages. Expand the first three rows to see up to 15 per page. Open the report or jump to the visit. Return to the list to continue from the same filter and page.
+- Farmers see their own reports and crop names. Technicians see their current assignments. Administrators can review the replies on accessible plans without changing them. Staff rows omit the crop. The list contains no names, photos, notes, location details or private workload counts.
+
+### Compare other options
+
+1. As the farmer, choose **Review other dates** and then **Compare my dates** in the visit follow-up. **Other dates to consider** lists three eligible dates from today through the next 30 days. It skips the official deadline, your previous request and the date you declined.
+2. The comparison uses only your own CropWatch workload. Dates with fewer tasks come first. Ties favor the date closest to the deadline, then the earlier date. If the original request or declined day still suits you, you can select it manually if eligible.
+3. Select a date to fill the picker. Review and confirm **Request a different date** to send it to your technician. Comparing dates or opening the report sends nothing. The prior decline leaves this list when a new request replaces it. The original deadline stays until the technician approves a change.
+4. Assigned technicians use **Review follow-up** to check the current plan before acting. Administrators use **View reply**. The existing **Date requests** and **Suggested dates** views remain available.
+
+Only entries matching the current visit, feedback, plan and request revisions appear. An ordinary keep, unanswered suggestion, superseded reply, reassigned case, completed plan or protected rice-study case is excluded. Refresh after a change. If offline, reconnect before reviewing current records.
+
+### Release controls and verification
+
+- Apply `supabase/migrations/20261220134552_cropwatch_fieldlens_declined_dates.sql` after Phase 44. It adds two stable service-only lookup functions over existing records. No new tables or backfill are needed.
+- Enable `CROPWATCH_FIELDLENS_DECLINED_DATES=1` with Phase 44 and its prerequisites active. Eligible Home roles see `fieldlensDeclinedDates` in `/work-summary`. Both `/api` and `/api/mobile` support `GET /fieldlens/declined-dates?filter=declined&page=1` with filters `declined`, `late` and `soon`. The endpoint uses session identity and returns uncached private responses. The existing visit form advertises `freshDates` only to a farmer with a current decline.
+- To roll back, set only `CROPWATCH_FIELDLENS_DECLINED_DATES=0` and redeploy. Keep the functions and existing records. Verify that the new route returns 404, the previous comparison returns and Phase 44 replies remain under **Date requests → Decisions**.
+- Run `node --test test/fieldlens-visit-declined-dates.test.js`, `node --test --test-name-pattern="Phase 45" test/field-tools.test.js`, `python pilots/qa/fieldlens-visit-declined-dates-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-declined-dates`. The `--visit-suggestion-reply` scenario also checks the Android comparison after declining.
+
 ## Phase 44 · Farmer replies to suggested dates
 
 CropWatch 2.1.54 and Android Build 69 let farmers decline a technician’s suggestion without changing the official follow-up deadline. The reply clears that suggestion from **Suggested dates** for everyone. The existing request and the technician’s decision remain available under **Date requests → Decisions**. This works in English, Filipino and Cebuano.

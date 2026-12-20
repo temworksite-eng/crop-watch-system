@@ -41,7 +41,8 @@ export function dateRequestModel(data,role) {
     ![data.due,item.date].includes(alt)?alt:null;
   const reply=suggestionReplyData(data.suggestionReply,data);
   const decline=farmer && !!alternative && data.canDeclineSuggestion===true && !data.suggestionReply;
-  return {...item,choices,expired,suggest,alternative,decline,reply,request:farmer,withdraw:farmer && pending,
+  const freshDates=farmer && !!reply && data.freshDates===true;
+  return {...item,choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 

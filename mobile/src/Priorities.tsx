@@ -1,35 +1,39 @@
 import { useContext, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
-import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters } from '../../public/assets/fieldlens-priorities.js';
+import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters, declinedFilters, declinedPath, declinedModel, declinedCopy } from '../../public/assets/fieldlens-priorities.js';
 import { visitTaskCopy, visitTaskModel, visitTasksPath, readWeek, weekModel, priorityPath, priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
 import { api, ApiError } from './api';
 import { CopyLanguage, useDates } from './copy';
 import { Text } from './Typography';
 import { Button, Card, colors, Message, s, useResource } from './ui';
 
-type Task='all'|'technician'|'farmer'|'pending'|'expired'|'decisions'|'available'|'today'|'passed';
+type Task='all'|'technician'|'farmer'|'pending'|'expired'|'decisions'|'available'|'today'|'passed'|'declined'|'late'|'soon';
 export type PriorityView={only?:boolean;task?:Task;day?:number;filter:'action'|'waiting';page:number;expanded:boolean};
 type Reason={code:string;date:string|null;count?:number};
 type Snapshot={asOf:string;items:{id:string;ref:string;reasons:Reason[]}[];disabled?:boolean};
 type Row={id:string;ref:string;visitDate?:string;suggestion?:string;preference?:string;changed?:string;reasons:{title:string;source:string;urgent:boolean}[]};
 export type OpenPriority=(id:string,source:string,view:PriorityView)=>void;
 
-export function Priorities({owner,initial,open,refreshVersion,role,week=false,visitTasks=false,deadlines=false,dateInbox=false,dateSuggestions=false}:{
-  week?:boolean;visitTasks?:boolean;deadlines?:boolean;dateInbox?:boolean;dateSuggestions?:boolean;role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
+export function Priorities({owner,initial,open,refreshVersion,role,week=false,visitTasks=false,deadlines=false,dateInbox=false,dateSuggestions=false,declinedDates=false}:{
+  week?:boolean;visitTasks?:boolean;deadlines?:boolean;dateInbox?:boolean;dateSuggestions?:boolean;declinedDates?:boolean;role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
 }){
   const lang=useContext(CopyLanguage), date=useDates(), c=priorityCopy(lang,role);
   const t=visitTaskCopy(lang,role);
   const [view,set]=useState<PriorityView>(initial && (week || initial.day===undefined) && (visitTasks || !initial.task) &&
     (dateInbox || !initial.task || !inboxFilters.includes(initial.task)) &&
-    ((dateInbox && dateSuggestions) || !initial.task || !suggestionFilters.includes(initial.task)) && (deadlines || !initial.only)
+    ((dateInbox && dateSuggestions) || !initial.task || !suggestionFilters.includes(initial.task)) &&
+    ((dateInbox && dateSuggestions && declinedDates) || !initial.task || !declinedFilters.includes(initial.task)) && (deadlines || !initial.only)
     ?initial:{filter:'action',page:1,expanded:false});
   const [unavailable,disable]=useState(false);
   const [tasksUnavailable,disableTasks]=useState(false);
   const [inboxUnavailable,disableInbox]=useState(false);
   const [suggestionsUnavailable,disableSuggestions]=useState(false);
+  const [declinesUnavailable,disableDeclines]=useState(false);
   const {filter,page,expanded,day,task}=view;
   const suggestions=!!task && suggestionFilters.includes(task);
-  const inbox=suggestions || (!!task && inboxFilters.includes(task)),i=dateInboxCopy(lang,suggestions);
+  const declines=!!task && declinedFilters.includes(task);
+  const inbox=declines || suggestions || (!!task && inboxFilters.includes(task));
+  const i=declines?declinedCopy(lang):dateInboxCopy(lang,suggestions);
   const switchTask=(task?:Task)=>set({filter,page:1,expanded:false,...(task?{task}:{})});
   const planning=day!==undefined;
   const only=planning && deadlines?!!view.only:null;
@@ -40,13 +44,15 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
     try{
       const read=(path:string)=>api<Snapshot>(owner,path,{signal});
       const data=planning?await readWeek(read,day,page,only,signal):
-        await read((suggestions?suggestionPath:inbox?dateInboxPath:task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
-      const model=inbox?dateInboxModel(data,task,page,c,date,role,suggestions):task?visitTaskModel(data,task,page,c,date,role):
+        await read((declines?declinedPath:suggestions?suggestionPath:inbox?dateInboxPath:task?visitTasksPath:priorityPath(role))+'?filter='+(task || filter)+'&page='+page);
+      const model=declines?declinedModel(data,task,page,c,date,role):
+        inbox?dateInboxModel(data,task,page,c,date,role,suggestions):task?visitTaskModel(data,task,page,c,date,role):
         planning?weekModel(data,day,page,c,date,role,only):priorityModel(data,filter,page,c,date,role);
       return model && {...model,asOf:data.asOf,rows:model.rows as Row[]};
     }catch(error){
       if(task && !signal.aborted && error instanceof ApiError && [403,404].includes(error.status)){
-        if(suggestions){disableSuggestions(true);switchTask('all');}
+        if(declines){disableDeclines(true);switchTask('all');}
+        else if(suggestions){disableSuggestions(true);switchTask('all');}
         else if(inbox){disableInbox(true);switchTask('all');}
         else {disableTasks(true);switchTask();}
         return null;
@@ -73,10 +79,13 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
   return <Card title={inbox?i.title:task?t.title:planning?c.week:c.title} literal>
     {visitTasks && !tasksUnavailable && !planning && <Button label={inbox?t.title:task?c.back:t.title} tone="secondary"
       onPress={()=>switchTask(task && !inbox?undefined:'all')}/>}
-    {!!task && dateInbox && (!inbox || suggestions) && !inboxUnavailable &&
+    {!!task && dateInbox && (!inbox || suggestions || declines) && !inboxUnavailable &&
       <Button label={dateInboxCopy(lang).title} tone="secondary" onPress={()=>switchTask('pending')}/>}
     {!!task && dateInbox && dateSuggestions && !suggestions && !inboxUnavailable && !suggestionsUnavailable &&
       <Button label={dateInboxCopy(lang,true).title} tone="secondary" onPress={()=>switchTask('available')}/>}
+    {!!task && dateInbox && dateSuggestions && declinedDates && !declines &&
+      !inboxUnavailable && !suggestionsUnavailable && !declinesUnavailable &&
+      <Button label={declinedCopy(lang).title} tone="secondary" onPress={()=>switchTask('declined')}/>}
     {week && !task && !unavailable && <Button label={planning?c.back:c.week} tone="secondary"
       onPress={()=>switchDay(planning?undefined:0)}/>}
     {only!==null && <View style={s.row}>
@@ -99,7 +108,7 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
         </View>
         <Text accessibilityLiveRegion="polite" style={s.label}>{model.heading}</Text>
       </>:inbox?<View style={s.row}>
-        {(suggestions?['available','today','passed'] as const:['pending','expired','decisions'] as const).map(key=><View key={key} style={{flexGrow:1,flexBasis:'45%'}}>
+        {(declines?['declined','late','soon'] as const:suggestions?['available','today','passed'] as const:['pending','expired','decisions'] as const).map(key=><View key={key} style={{flexGrow:1,flexBasis:'45%'}}>
           <Button label={i[key]+' ('+model.counts[key]+')'} selected={task===key}
             tone={task===key?'primary':'secondary'} onPress={()=>switchTask(key)}/>
         </View>)}

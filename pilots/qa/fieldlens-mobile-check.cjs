@@ -181,6 +181,7 @@ async function exercise() {
         if(error)throw Object.assign(new Error(),{status:error});
         writes.push(options.body.action);
         record.suggestionReply={date:record.alternative,declinedAt:stamp};
+        record.freshDates=true;
         delete record.alternative;delete record.canDeclineSuggestion;
         record.dateRequest.revision++;
         return record;
@@ -234,7 +235,15 @@ async function exercise() {
       error=null;await press('Refresh feedback');await press(decline);
       assert.deepEqual(writes,['decline']);assert.equal(record.due,visit.today);
       assert.ok(has('You declined the suggestion · 2027-01-03'));assert.ok(!button(decline) && !button(use));
-      assert.ok(find('select',field));await unmount();
+      assert.ok(find('select',field));await press('Compare my dates');
+      assert.ok(has('Other dates to consider'));
+      const choices=find('select','Preferred date (Other tasks)').options;
+      for(const day of ['2027-01-03','2027-01-04']){
+        assert.ok(choices.some(o=>o.value===day));
+        assert.ok(!items('button').some(b=>b.props.label.startsWith('Use '+day)));
+      }
+      await press('Use 2027-01-05 · Other tasks · 0');
+      assert.ok(!button(send).disabled);assert.deepEqual(writes,['decline']);await unmount();
       for(const role of ['administrator','technician']){
         await show(role);assert.ok(has('Farmer declined the suggestion · 2027-01-03'));
         assert.ok(!button(decline) && !button(send));await unmount();
@@ -703,7 +712,8 @@ async function exercise() {
     console.log('Android visit date guide, role scope, selection, explicit save, background reset and flag passed.');
     return;
   }
-  if(process.argv[2]==='--visit-date-suggestions'){
+  if(['--visit-date-suggestions','--visit-declined-dates'].includes(process.argv[2])){
+    const declines=process.argv[2]==='--visit-declined-dates';
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     modules['./api'].ApiError=class extends Error {};
     const {Priorities}=screen('Priorities');
@@ -731,35 +741,50 @@ async function exercise() {
           counts:{all:0,technician:0,farmer:0,overdue:0}};
         if(path.startsWith('/fieldlens/date-inbox?filter='))return {...base,role,filter:'pending',items:[],
           counts:{pending:0,expired:0,decisions:0}};
-        assert.ok(path.startsWith('/fieldlens/date-suggestions?filter='));requests++;
+        assert.ok(path.startsWith(declines?'/fieldlens/declined-dates?filter=':'/fieldlens/date-suggestions?filter='));requests++;
         if(error)throw Object.assign(new modules['./api'].ApiError(),{status:error});
         const params=new URLSearchParams(path.split('?')[1]);
         const filter=params.get('filter'),page=Number(params.get('page'));
-        const counts={available:shrink?1:16,today:1,passed:2};
+        const counts=declines?{declined:shrink?1:16,late:1,soon:shrink?0:2}:{available:shrink?1:16,today:1,passed:2};
         const items=Array.from({length:Math.min(15,counts[filter]-(page-1)*15)},(_,j)=>{
+          if(declines){
+            const index=(page-1)*15+j+(filter==='soon'?1:0);
+            return {id:id.slice(0,-2)+String(29+j),ref:'CW-'+page+'-'+j,crop:'Corn',declinedAt:base.asOf,
+              requested:'2026-12-17',suggested:'2026-12-18',due:!index?'2026-12-19':index<3?'2026-12-21':'2026-12-28'};
+          }
           const suggested=filter==='passed'?'2026-12-18':!j && page===1?base.today:'2026-12-21';
           return {id:id.slice(0,-2)+String(29+j),ref:'CW-'+page+'-'+j,
             crop:'Corn',updated:base.asOf,state:'kept',due:'2026-12-22',requested:'2026-12-19',suggested};
         });
         return {...base,page,role,filter,counts,items};
       };
-      const i=shared.dateInboxCopy('en',true);
-      const props={owner:role,role,dateInbox:true,dateSuggestions:true,visitTasks:true,week:true,refreshVersion:0,open:(...args)=>{open=args;}};
+      const i=declines?shared.declinedCopy('en'):shared.dateInboxCopy('en',true);
+      const all=declines?'All declines':'Available';
+      const props={owner:role,role,dateInbox:true,dateSuggestions:true,declinedDates:declines,visitTasks:true,week:true,refreshVersion:0,open:(...args)=>{open=args;}};
       const has=copy=>items('text').some(x=>String(x.props.children).includes(copy));
       await show(props);await press(t.title);assert.equal(requests,0);
       await press('Date requests');assert.ok(button('Pending (0)'));
-      await press(i.title);assert.ok(button('Available (16)').selected);
-      assert.ok(has('Official deadline · 2026-12-22'));assert.ok(has('Requested · 2026-12-19'));
-      assert.ok(has('Suggested · 2026-12-20 · Today'));
-      await press('Today (1)');assert.ok(button('Today (1)').selected);
-      await press('Passed (2)');assert.ok(has('Suggested · 2026-12-18 · Passed'));
-      await press(role==='technician'?i.review:role==='farmer'?i.another:i.view);
-      assert.equal(open[1],'case-visit');assert.equal(open[2].task,'passed');
-      await press('Available (16)');await press(c.more);await press(c.next);
+      await press(i.title);assert.ok(button(all+' (16)').selected);
+      if(declines){
+        assert.ok(has('Official deadline · 2026-12-19'));assert.ok(has('Requested · 2026-12-17'));
+        assert.ok(has('Declined · 2026-12-18'));
+        await press('Overdue (1)');assert.ok(button('Overdue (1)').selected);
+        await press('Next 7 days (2)');assert.ok(has('Official deadline · 2026-12-21'));
+        await press(role==='technician'?i.review:role==='farmer'?i.manage:i.view);
+        assert.equal(open[1],'case-visit');assert.equal(open[2].task,'soon');
+      }else{
+        assert.ok(has('Official deadline · 2026-12-22'));assert.ok(has('Requested · 2026-12-19'));
+        assert.ok(has('Suggested · 2026-12-20 · Today'));
+        await press('Today (1)');assert.ok(button('Today (1)').selected);
+        await press('Passed (2)');assert.ok(has('Suggested · 2026-12-18 · Passed'));
+        await press(role==='technician'?i.review:role==='farmer'?i.another:i.view);
+        assert.equal(open[1],'case-visit');assert.equal(open[2].task,'passed');
+      }
+      await press(all+' (16)');await press(c.more);await press(c.next);
       await press(role==='technician'?i.review:role==='farmer'?i.manage:i.view);
-      assert.equal(open[0],id);assert.equal(open[2].page,2);assert.equal(open[2].task,'available');
+      assert.equal(open[0],id);assert.equal(open[2].page,2);assert.equal(open[2].task,declines?'declined':'available');
       await unmount();await show({...props,initial:open[2]});
-      assert.ok(button(c.previous));assert.ok(button('Available (16)').selected);
+      assert.ok(button(c.previous));assert.ok(button(all+' (16)').selected);
       await press(t.title);assert.ok(button(t.all+' (0)'));await press(c.back);assert.ok(button(c.week));
       await unmount();
       for (const code of [403,404]) {
@@ -774,14 +799,15 @@ async function exercise() {
       error=0;await press(c.refresh);
       assert.ok(button(c.previous));assert.ok(has('CW-2-0'));
       shrink=true;await press(c.refresh);
-      assert.ok(has('CW-1-0'));assert.ok(!button(c.previous));assert.ok(button('Available (1)').selected);
+      assert.ok(has('CW-1-0'));assert.ok(!button(c.previous));assert.ok(button(all+' (1)').selected);
       await unmount();
       const before=requests;
-      await show({...props,initial:open[2],dateSuggestions:false});
+      await show({...props,initial:open[2],dateSuggestions:declines,declinedDates:false});
       assert.ok(button(c.action+' (0)'));await press(t.title);assert.ok(!button(i.title));assert.ok(button('Date requests'));
       assert.equal(requests,before);await unmount();
     }
-    console.log('Android Phase 43 suggested dates, official deadlines, filters, decisions, links, restoration, 403, 404, 503, retry, disappearing page and rollback passed.');
+    console.log(declines?'Android Phase 45 declined dates, roles, filters, paging, retry and rollback passed.':
+      'Android Phase 43 suggested dates, official deadlines, filters, decisions, links, restoration, 403, 404, 503, retry, disappearing page and rollback passed.');
     return;
   }
   if(process.argv[2]==='--visit-date-inbox'){

@@ -1,6 +1,6 @@
 import { visitTimeLabel } from './fieldlens-visit-time.js';
 import { checkinLabel } from './fieldlens-visit-checkin.js';
-export { suggestionFilters, suggestionPath, inboxFilters, dateInboxModel, dateInboxCopy, dateInboxPath } from './fieldlens-date-inbox.js';
+export { declinedFilters, declinedPath, declinedCopy, declinedModel, suggestionFilters, suggestionPath, inboxFilters, dateInboxModel, dateInboxCopy, dateInboxPath } from './fieldlens-date-inbox.js';
 export { taskFilters, visitTaskModel, visitTaskCopy, visitTasksPath } from './fieldlens-visit-tasks.js';
 
 // The server owns order and permissions. Only these known sections are linkable.

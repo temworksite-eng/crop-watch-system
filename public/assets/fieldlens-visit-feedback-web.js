@@ -34,7 +34,8 @@ function preferredMarkup({comparison:result,comparisonNotice:notice,followup:m,p
     (notice==='loading' || notice==='stale'?'':button);
   const rows=preferredRows(result,m,preferred,lang,dateText);
   return `<div class="preferred-dates" role="group" aria-label="${safe(c.compare)}">
-    <strong>${safe(c.title)}</strong><small>${safe(c.why)}</small>
+    <strong>${safe(result.fresh?c.fresh:c.title)}</strong><small>${safe(c.why)}</small>
+    ${result.fresh?'<small>'+safe(c.exclusions)+'</small>':''}
     <div class="preferred-options">${result.suggestions.map(row=>
       `<button type="button" class="button ${preferred===row.date?'primary':'outline'}" data-use-date="${row.date}"
         aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>

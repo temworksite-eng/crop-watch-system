@@ -19,15 +19,20 @@ export function preferredModel(data,plan) {
       ['due','today','visitRevision','feedbackRevision','revision'].some(key=>plan[key]!==result[key])) return null;
   const days=result.days.map(d=>({...d,count:d.confirmed+d.proposed+d.plans+d.followups}));
   // Keep the picker chronological. Rank only dates allowed by the Phase 39 form.
-  const options=days.filter(day=>item.choices.includes(day.date));
+  const skipped=item.freshDates && item.reply?[item.date,item.reply.date]:[];
+  const options=days.filter(day=>item.choices.includes(day.date) && !skipped.includes(day.date));
   const suggestions=options.slice().sort((a,b)=>a.count-b.count ||
     Math.abs(Date.parse(a.date)-Date.parse(plan.due))-Math.abs(Date.parse(b.date)-Date.parse(plan.due)) ||
     Date.parse(a.date)-Date.parse(b.date)).slice(0,3);
-  return {days,suggestions,asOf:result.asOf};
+  return {days,suggestions,asOf:result.asOf,fresh:skipped.length>0};
 }
 
 const labels={
   compare:['Compare my dates','Ihambing ang mga petsa ko','Itandi ang akong mga petsa'],
+  fresh:['Other dates to consider','Iba pang petsang mapagpipilian','Ubang petsa nga kapilian'],
+  exclusions:['These suggestions skip your last request and the date you declined. You can still choose either manually if eligible.',
+    'Hindi kasama ang huli mong hiniling at ang tinanggihan mo. Maaari mo pa ring piliin ang mga ito kung puwede pa.',
+    'Wala giapil ang ulahi nimong gihangyo ug ang imong gibalibaran. Mahimo gihapon nimong pilion kini kon pwede pa.'],
   title:['Suggested dates','Mga mungkahing petsa','Mga gisugyot nga petsa'],
   why:['Fewest other tasks over the next 31 days, starting today. Ties favor dates closest to the deadline, then earlier dates.',
     'Pinakakaunting ibang gawain sa 31 araw mula ngayon. Kung tabla, uunahin ang malapit sa takdang petsa, saka ang mas maaga.',

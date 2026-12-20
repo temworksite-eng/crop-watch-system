@@ -90,6 +90,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
       ...(compare?{deadlineGuide:true}:{})};
     if (compare && guide.dateRequests && stage==='planned') await attachDateRequest(service,req,id,plan,guide.preferredDates && guide.dateAlternative,guide.suggestionReply);
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
+    if (guide?.declinedDates && plan.preferredDates && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);
   };
   router.get(route+'/resolution',requireSession,handle(false));

@@ -118,6 +118,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
       await readRequest(service,req,id,enabled,replies);
     if (write && changed===true) notify?.();
     if (preferredDates && role==='farmer') plan.preferredDates=true;
+    if (preferredDates?.declinedDates && role==='farmer' && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);
   };
   if (replies) router.put(route+'/resolution/suggestion-reply',requireSession,requireContact,limit,handle(true,false,true));

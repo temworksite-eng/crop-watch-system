@@ -77,28 +77,39 @@ function day(value){
 }
 const time=v=>typeof v==='string' && /^\d{4}-\d\d-\d\dT/.test(v) && Number.isFinite(Date.parse(v));
 
-// Validate and project before exposing a row via either API or displaying it.
-export function dateInboxData(data,role,filter,page,suggestions=false){
-  const filters=suggestions?suggestionFilters:inboxFilters;
+function validList(data,role,filter,page,filters){
   const {asOf,today,counts,items}=data || {};
   if(!['technician','administrator','farmer'].includes(role) || data?.role!==role ||
       !filters.includes(filter) || data.filter!==filter || data.page!==page ||
       !Number.isSafeInteger(page) || page<1 || page>1000000 || !day(today) || !time(asOf) ||
       new Date(Date.parse(asOf)+8*3600000).toISOString().slice(0,10)!==today ||
       !filters.every(k=>Number.isSafeInteger(counts?.[k]) && counts[k]>=0) ||
-      (suggestions?counts.today>counts.available:counts.expired>counts.pending) || !Array.isArray(items) ||
+      !Array.isArray(items) ||
       items.length!==Math.max(0,Math.min(15,counts[filter]-(page-1)*15)) ||
-      new Set(items.map(x=>x?.id)).size!==items.length)return null;
+      new Set(items.map(x=>x?.id)).size!==items.length)return false;
+  return true;
+}
+function validReport(row,role){
+  const {id,ref,crop,due,requested}=row || {};
+  return typeof id==='string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id) &&
+    typeof ref==='string' && !!ref.trim() && day(due) && day(requested) &&
+    (role!=='farmer' || (typeof crop==='string' && !!crop.trim() && !/^(rice|palay|humay)$/i.test(crop.trim())));
+}
+
+// Validate and project before exposing a row via either API or displaying it.
+export function dateInboxData(data,role,filter,page,suggestions=false){
+  const filters=suggestions?suggestionFilters:inboxFilters;
+  if(!validList(data,role,filter,page,filters))return null;
+  const {asOf,today,counts,items}=data;
+  if(suggestions?counts.today>counts.available:counts.expired>counts.pending)return null;
   const rows=[];
   for(const row of items){
     const {id,ref,crop,due,requested,state,updated,suggested}=row || {};
-    if(typeof id!=='string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id) ||
-        typeof ref!=='string' || !ref.trim() || !day(due) || !day(requested) || !time(updated) ||
+    if(!validReport(row,role) || !time(updated) ||
         (suggestions ? (state!=='kept' || !day(suggested) || suggested===due || suggested===requested ||
           (filter==='passed')!==(suggested<today) || (filter==='today' && suggested!==today)) :
           (filter==='decisions'?!['kept','accepted'].includes(state):state!=='pending')) ||
-        (state==='accepted')!==(requested===due) || (filter==='expired' && requested>=today) ||
-        (role==='farmer' && (typeof crop!=='string' || !crop.trim() || /^(rice|palay|humay)$/i.test(crop.trim()))))
+        (state==='accepted')!==(requested===due) || (filter==='expired' && requested>=today))
       return null;
     rows.push({id,ref,due,requested,state,updated,...(suggestions?{suggested}:{}),...(role==='farmer'?{crop}:{})});
   }
@@ -127,4 +138,76 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false){
   const hint=suggestions?(filter==='passed'?t.passedHint:t[role]):filter==='pending'?t[role]:filter==='expired'?t.expiredHint:t.decisionsHint;
   return {rows,counts,pages:Math.max(1,Math.ceil(counts[filter]/15)),brief:false,partial:false,
     hint,updated:c.refreshed+' · '+date(asOf,'both')};
+}
+
+export const declinedPath='/fieldlens/declined-dates';
+export const declinedFilters=['declined','late','soon'];
+
+const declinedLabels={
+  title:['Declined dates','Mga tinanggihang petsa','Mga gibalibaran nga petsa'],
+  declined:['All declines','Lahat ng tinanggihan','Tanang gibalibaran'],
+  late:['Overdue','Lampas sa takda','Lapas sa takda'],
+  soon:['Next 7 days','Susunod na 7 araw','Sunod nga 7 ka adlaw'],
+  declinedDate:['Declined','Tinanggihan','Gibalibaran'],
+  replied:['Reply','Tugon','Tubag'],
+  farmer:['Your deadline still applies. Open the visit to compare other dates or leave the plan unchanged.',
+    'Umiiral pa rin ang takda. Buksan ang pagbisita para ihambing ang ibang petsa o panatilihin ang plano.',
+    'Magpabilin ang takda. Ablihi ang pagbisita aron itandi ang laing mga petsa o ipadayon ang plano.'],
+  technician:['Check the deadline and the farmer’s reply before updating the follow-up plan.',
+    'Suriin ang takda at tugon ng magsasaka bago baguhin ang plano.',
+    'Susiha ang takda ug tubag sa mag-uuma sa dili pa usbon ang plano.'],
+  administrator:['View only. A declined suggestion leaves the official deadline unchanged.',
+    'Para sa pagtingin lang. Hindi nagbabago ang takda kapag tinanggihan ang mungkahi.',
+    'Alang lang sa pagtan-aw. Dili mausab ang takda kon balibaran ang sugyot.'],
+  timing:['Ordered by deadline. Next 7 days includes today.',
+    'Nakaayos ayon sa takda. Kasama ang araw na ito sa susunod na 7 araw.',
+    'Gihan-ay sumala sa takda. Apil ang karon sa sunod nga 7 ka adlaw.'],
+  manage:['Review other dates','Suriin ang ibang petsa','Susiha ang laing mga petsa'],
+  review:['Review follow-up','Suriin ang susunod na hakbang','Susiha ang sunod nga lakang'],
+  view:['View reply','Tingnan ang tugon','Tan-awa ang tubag'],
+  empty:['No declined dates in this view.','Walang tinanggihang petsa rito.','Walay gibalibaran nga petsa dinhi.'],
+  error:['Could not load declined dates. Retry or return to After visits.',
+    'Hindi makuha ang mga tinanggihang petsa. Subukang muli o bumalik sa Pagkatapos ng pagbisita.',
+    'Dili makuha ang mga gibalibaran nga petsa. Sulayi pag-usab o balik sa Human sa pagbisita.'],
+};
+
+export function declinedCopy(lang) {
+  const i=Math.max(0,['en','fil','ceb'].indexOf(lang));
+  return Object.fromEntries(Object.entries({due:labels.due,requested:labels.requested,...declinedLabels})
+    .map(([k,v])=>[k,v[i]]));
+}
+
+export function declinedData(data,role,filter,page){
+  if(!validList(data,role,filter,page,declinedFilters))return null;
+  const {asOf,today,counts:{declined,late,soon},items}=data;
+  if(late+soon>declined)return null;
+  const rows=[];
+  for(const row of items){
+    if(!validReport(row,role))return null;
+    const {id,ref,crop,due,requested,suggested,declinedAt}=row;
+    const days=(Date.parse(due)-Date.parse(today))/86400000;
+    const index=(page-1)*15+rows.length;
+    const group=filter!=='declined'?filter:index<late?'late':index<late+soon?'soon':'later';
+    if(!day(suggested) || new Set([suggested,requested,due]).size!==3 || !time(declinedAt) ||
+        Date.parse(declinedAt)>Date.parse(asOf) || (rows.length && rows[rows.length-1].due>due) ||
+        group!==(days<0?'late':days<7?'soon':'later'))return null;
+    rows.push({id,ref,due,requested,suggested,declinedAt,...(role==='farmer'?{crop}:{})});
+  }
+  return {asOf,today,role,filter,page,counts:{declined,late,soon},items:rows};
+}
+
+export function declinedModel(data,filter,page,c,date,role){
+  const result=declinedData(data,role,filter,page);
+  if(!result)throw new Error('Invalid declined dates.');
+  const {today,asOf,counts}=result,t=declinedCopy(c.timeLanguage);
+  const title=role==='farmer'?t.manage:role==='technician'?t.review:t.view;
+  const rows=result.items.map(({id,ref,crop,due,requested,suggested,declinedAt})=>({
+    id,ref:role==='farmer'?crop+' · '+ref:ref,
+    visitDate:[t.due,date(due,'date'),due<today?c.past:due===today?c.today:''].filter(Boolean).join(' · '),
+    suggestion:t.declinedDate+' · '+date(suggested,'date'),
+    preference:t.requested+' · '+date(requested,'date'),changed:t.replied+' · '+date(declinedAt,'both'),
+    reasons:[{source:'case-visit',title,urgent:due<today}],
+  }));
+  return {rows,counts,pages:Math.max(1,Math.ceil(counts[filter]/15)),brief:false,partial:false,
+    hint:t[role]+' '+t.timing,updated:c.refreshed+' · '+date(asOf,'both')};
 }

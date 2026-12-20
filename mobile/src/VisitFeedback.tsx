@@ -44,8 +44,9 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {comparisonNotice!=='stale' && comparisonNotice!=='loading' && check}
     </>;
     return <View style={{gap:9,padding:12,backgroundColor:'white',borderRadius:10}}>
-      <Text style={s.subhead}>{p.title}</Text>
+      <Text style={s.subhead}>{comparison.fresh?p.fresh:p.title}</Text>
       <Text style={s.muted}>{p.why}</Text>
+      {comparison.fresh && <Text style={s.muted}>{p.exclusions}</Text>}
       {comparison.suggestions.map(row=><Button key={row.date}
         label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count}
         tone={preferred===row.date?'primary':'secondary'} selected={preferred===row.date}

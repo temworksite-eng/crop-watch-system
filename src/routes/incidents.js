@@ -7,7 +7,7 @@ import { acceptPhoto, digest, encodePhoto, storePhoto } from '../photos.js';
 import { PHOTO_BUCKET } from '../supabase.js';
 import { farmerViews, followUps, readReview } from '../fieldlens.js';
 import { requireContact } from '../contact.js';
-import { registerPriorities, registerFarmerActions, registerAdminDesk, registerWeek, registerVisitTasks, registerDateInbox } from './fieldlens-priorities.js';
+import { registerPriorities, registerFarmerActions, registerAdminDesk, registerWeek, registerVisitTasks, registerDateInbox, registerDeclinedDates } from './fieldlens-priorities.js';
 import { registerRecovery } from './fieldlens-recovery.js';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
 import { briefAllowed } from '../../public/assets/fieldlens-brief.js';
@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false, fieldLensDateInbox = false, fieldLensPreferredDates = false, fieldLensDateAlternative = false, fieldLensDateSuggestions = false, fieldLensSuggestionReply = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false, fieldLensDateInbox = false, fieldLensPreferredDates = false, fieldLensDateAlternative = false, fieldLensDateSuggestions = false, fieldLensSuggestionReply = false, fieldLensDeclinedDates = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -110,6 +110,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
   const alternatives = fieldLensDateAlternative && fieldLensPreferredDates &&
     inboxRoles.includes('farmer') && inboxRoles.includes('technician');
   const suggestionRoles = fieldLensDateSuggestions && alternatives ? inboxRoles : [];
+  const declineRoles = fieldLensDeclinedDates && fieldLensSuggestionReply ? suggestionRoles : [];
+  if (declineRoles.length) registerDeclinedDates(router,requireSession,clients.service,declineRoles);
   if (inboxRoles.length) registerDateInbox(router,requireSession,clients.service,inboxRoles);
   if (suggestionRoles.length) registerDateInbox(router,requireSession,clients.service,suggestionRoles,true);
   if (weekRoles.length) registerWeek(router, requireSession, clients.service, weekRoles, {
@@ -136,6 +138,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       preferredDates:fieldLensPreferredDates && inboxRoles.includes('farmer'),
       dateAlternative:alternatives,
       suggestionReply:fieldLensSuggestionReply && suggestionRoles.length>0,
+      declinedDates:declineRoles.includes('farmer'),
     } : null);
 
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {
@@ -166,6 +169,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     res.json({ totals: Object.fromEntries(totals),
       ...(inboxRoles.includes(req.actor.role) ? {fieldlensDateInbox:true} : {}),
       ...(suggestionRoles.includes(req.actor.role) ? {fieldlensDateSuggestions:true} : {}),
+      ...(declineRoles.includes(req.actor.role) ? {fieldlensDeclinedDates:true} : {}),
       ...(deadlineRoles.includes(req.actor.role) ? {fieldlensVisitDeadlines:true} : {}),
       ...(taskRoles.includes(req.actor.role) ? {fieldlensVisitTasks:true} : {}),
       ...(weekRoles.includes(req.actor.role) ? {fieldlensWeek:true} : {}),
