@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
-import { alternativeOption, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
+import { alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
@@ -85,6 +85,12 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {dateRequestLabel(c,plan,date)}
         </Text>
         <Text style={s.muted}>{date(item.updated,'time')}</Text>
+      </>}
+      {!!item.timing && <>
+        <Text accessibilityLiveRegion="polite" style={s.label}>{reviewText(item.timing,c)}</Text>
+        {!!item.timing.reason && <Text style={s.muted}>
+          {item.keep?c.reviewTechnician:item.request?c.reviewFarmer:c.reviewAdmin}
+        </Text>}
       </>}
       {item.expired && <Text style={s.label}>{c.expired}</Text>}
       {((item.request && !item.alternative) || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}

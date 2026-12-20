@@ -1,8 +1,10 @@
-import { previousDeclineData } from './fieldlens-date-request.js';
+import { previousDeclineData, requestTiming, reviewText, dateRequestCopy } from './fieldlens-date-request.js';
 
 // Home is a live, read-only index. All decisions stay on the visit form.
 export const dateInboxPath='/fieldlens/date-inbox';
 export const inboxFilters=['pending','expired','decisions'];
+export const reviewPath='/fieldlens/date-review';
+export const reviewFilters=['pending','urgent','replacements','expired','decisions'];
 export const replacementPath='/fieldlens/replacement-requests';
 export const replacementFilters=['pending','replacements','expired','decisions'];
 export const suggestionPath='/fieldlens/date-suggestions';
@@ -10,6 +12,11 @@ export const suggestionFilters=['available','today','passed'];
 
 const labels={
   title:['Date requests','Mga kahilingan sa petsa','Mga hangyo sa petsa'],
+  urgent:['Review today','Suriin ngayon','Susiha karon'],
+  urgentHint:['Requests for today come first, then requests with a deadline due today or overdue. Waiting days follow Philippine dates.',
+    'Una ang mga kahilingan para sa araw na ito, kasunod ang mga takda ngayon o lampas na sa takda. Batay sa petsa sa Pilipinas ang tagal ng paghihintay.',
+    'Una ang mga hangyo para karon, sunod ang mga takda karon o lapas na sa takda. Ang paghulat gibase sa petsa sa Pilipinas.'],
+  urgentEmpty:['No pending requests need review today.','Walang nakabinbing kahilingang kailangang suriin ngayon.','Walay naghulat nga hangyo nga kinahanglang susihon karon.'],
   replacements:['After a decline','Pagkatapos tumanggi','Human sa pagbalibad'],
   previous:['Previously declined','Dating tinanggihan','Gibalibaran kaniadto'],
   sameDay:['Previously declined, now requested','Dating tinanggihan, hinihiling na ngayon','Gibalibaran kaniadto, gihangyo na karon'],
@@ -107,12 +114,15 @@ function validReport(row,role){
 }
 
 // Validate and project before exposing a row via either API or displaying it.
-export function dateInboxData(data,role,filter,page,suggestions=false,replacements=false){
-  const filters=suggestions?suggestionFilters:replacements?replacementFilters:inboxFilters;
+export function dateInboxData(data,role,filter,page,suggestions=false,replacements=false,review=false){
+  if (review && (!replacements || suggestions))return null;
+  const filters=suggestions?suggestionFilters:review?reviewFilters:replacements?replacementFilters:inboxFilters;
   if(!validList(data,role,filter,page,filters))return null;
   const {asOf,today,counts,items}=data;
   if(suggestions?counts.today>counts.available:counts.expired>counts.pending)return null;
   if (replacements && counts.replacements>counts.pending)return null;
+  if (review && counts.urgent+counts.expired>counts.pending)return null;
+  let urgentRows=0;
   const rows=[];
   for(const row of items){
     const {id,ref,crop,due,requested,state,updated,suggested}=row || {};
@@ -122,12 +132,25 @@ export function dateInboxData(data,role,filter,page,suggestions=false,replacemen
           (filter==='decisions'?!['kept','accepted'].includes(state):state!=='pending')) ||
         (state==='accepted')!==(requested===due) || (filter==='expired' && requested>=today))
       return null;
+    if(review && state==='pending'){
+      const timing=requestTiming(today,due,requested,updated);
+      if(!timing || Date.parse(updated)>Date.parse(asOf) || (filter==='urgent' && !timing.reason))return null;
+      if(timing.reason)urgentRows++;
+      if(filter==='urgent' && rows.length){
+        const prev=rows[rows.length-1];
+        if((prev.requested!==today && requested===today) ||
+            ((prev.requested===today)===(requested===today) &&
+             (prev.due>due || (prev.due===due && Date.parse(prev.updated)>Date.parse(updated)))))return null;
+      }
+    }
     const previousDecline=replacements && previousDeclineData(row.previousDecline,row,due);
     if(replacements && ((filter==='replacements' || row.previousDecline!=null) && !previousDecline ||
         previousDecline && Date.parse(updated)>Date.parse(asOf)))return null;
     rows.push({id,ref,due,requested,state,updated,...(previousDecline?{previousDecline}:{}),
       ...(suggestions?{suggested}:{}),...(role==='farmer'?{crop}:{})});
   }
+  if(review && (urgentRows>counts.urgent || (filter==='pending' &&
+      rows.length-urgentRows>counts.pending-counts.urgent)))return null;
   if(replacements){
     const matched=rows.filter(row=>row.previousDecline).length;
     if(matched>counts.replacements || (filter==='pending' &&
@@ -140,12 +163,14 @@ export function dateInboxData(data,role,filter,page,suggestions=false,replacemen
   return {asOf,today,role,filter,page,counts:Object.fromEntries(filters.map(k=>[k,counts[k]])),items:rows};
 }
 
-export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,replacements=false){
-  const result=dateInboxData(data,role,filter,page,suggestions,replacements);
+export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,replacements=false,review=false){
+  const result=dateInboxData(data,role,filter,page,suggestions,replacements,review);
   if(!result)throw new Error('Invalid date requests.');
   const {today,asOf,counts}=result,t=dateInboxCopy(c.timeLanguage,suggestions);
+  const timingCopy=review && dateRequestCopy(c.timeLanguage);
   const rows=result.items.map(({id,ref,crop,due,requested,state,updated,suggested,previousDecline})=>{
     const pending=state==='pending',expired=pending && requested<today;
+    const timing=review && pending && requestTiming(today,due,requested,updated);
     const deadline=[t.due,date(due,'date'),due<today?c.past:due===today?c.today:''].filter(Boolean).join(' · ');
     const choice=[t.requested,date(requested,'date'),expired?t.expired:''].filter(Boolean).join(' · ');
     const passed=suggestions && suggested<today;
@@ -153,10 +178,11 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,re
     return {id,ref:role==='farmer'?crop+' · '+ref:ref,visitDate:deadline,
       suggestion:previousDecline?(previousDecline.date===requested?t.sameDay:t.previous)+' · '+date(previousDecline.date,'date'):
         suggestions?[t.suggested,date(suggested,'date'),passed?t.passed:suggested===today?t.today:''].filter(Boolean).join(' · '):undefined,
+      ...(timing?{timing:reviewText(timing,timingCopy)}:{}),
       preference:state==='accepted'?undefined:choice,changed:c.refreshed+' · '+date(updated,'both'),
-      reasons:[{source:'case-visit',title:pending || suggestions?label:t[state],urgent:due<today || expired || passed}]};
+      reasons:[{source:'case-visit',title:pending || suggestions?label:t[state],urgent:due<today || expired || passed || !!timing?.reason}]};
   });
-  const hint=filter==='replacements'?t.replacementsHint:suggestions?(filter==='passed'?t.passedHint:t[role]):filter==='pending'?t[role]:filter==='expired'?t.expiredHint:t.decisionsHint;
+  const hint=filter==='urgent'?t.urgentHint:filter==='replacements'?t.replacementsHint:suggestions?(filter==='passed'?t.passedHint:t[role]):filter==='pending'?t[role]:filter==='expired'?t.expiredHint:t.decisionsHint;
   return {rows,counts,pages:Math.max(1,Math.ceil(counts[filter]/15)),brief:false,partial:false,
     hint,updated:c.refreshed+' · '+date(asOf,'both')};
 }

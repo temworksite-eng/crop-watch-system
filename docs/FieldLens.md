@@ -1,5 +1,38 @@
 # FieldLens
 
+## Phase 47 · Review today
+
+CropWatch 2.1.57 and Android Build 72 add **Home → After visits → Date requests → Review today**. This online filter helps farmers, assigned technicians and administrators find pending follow-up requests that still have time for a decision. The list and visit guidance are available in English, Filipino and Cebuano.
+
+### Which requests need attention?
+
+| Label | Meaning |
+|---|---|
+| **Last day to approve** | The farmer requested today. The technician can still approve it today, even if the official deadline has passed. |
+| **Deadline overdue** | The official deadline has passed and the requested day is still ahead. |
+| **Deadline today** | The official deadline is today and the farmer requested a later eligible date. |
+
+The list puts requests for today first. Within each group it sorts by the earliest official deadline and then the longest wait. The total covers all pages. Expand the first three rows to see up to 15 per page. Opening a visit and returning restores the filter and page.
+
+- **Sent today** means the farmer submitted the latest request today. Wait time counts calendar days since that submission in Philippine time. A change to the requested date restarts the count. Refresh an open visit after midnight or after someone acts.
+- **Review today** is part of **Pending**. Counts can overlap with **After a decline**. The earlier declined date stays visible beside the latest request when relevant. **Date passed** still shows expired preferences. They cannot be approved. Decisions, withdrawals, superseded plans, reassigned cases and protected rice-study reports do not appear in this filter.
+- The latest request must be within the existing approval window of today through 30 days ahead. A farmer who asked for a later date and whose deadline is still ahead can find the request under **Pending**.
+
+### What each role can do
+
+- **Farmers** can open **Manage request**, check the current deadline, change the requested day or withdraw the request. The deadline stays in effect while the technician reviews it.
+- **Assigned technicians** can choose **Review date request**, check the dates against their workload and use the existing approval, keep or alternative controls. The technician shortcut still avoids the previous declined date. A manual repeat still shows the warning.
+- **Administrators** can choose **View request** to inspect the timing and decision status. This view is read-only. It does not reveal personal workloads.
+
+Viewing or filtering the list sends no messages and changes no deadlines. Only the existing confirmed actions can update a request. An approved change moves the follow-up deadline in the weekly planner. It does not book a field visit.
+
+### Release controls and verification
+
+- Apply `supabase/migrations/20261220143225_cropwatch_fieldlens_date_review.sql` after Phase 46. The two stable service-only functions read existing scoped records and sort before paging. No new table or backfill is required.
+- Enable `CROPWATCH_FIELDLENS_DATE_REVIEW=1` with Phase 46 and its prerequisites enabled. Eligible roles receive `fieldlensDateReview` in `/work-summary`. Pending visit forms receive `dateReview` to show timing and guidance. Both `/api` and `/api/mobile` serve `GET /fieldlens/date-review?filter=urgent&page=1`. Other filters are `pending`, `replacements`, `expired` and `decisions`. Responses are private and uncached.
+- To roll back, set only `CROPWATCH_FIELDLENS_DATE_REVIEW=0` and redeploy. Confirm that the new route returns 404 and Phase 46 still shows pending requests and earlier declines. Keep the functions and existing records. A stale client can fall back to the Phase 46 inbox when the new route is unavailable.
+- Run `node --test test/fieldlens-visit-date-review.test.js`, `node --test --test-name-pattern="Phase 47" test/field-tools.test.js`, `python pilots/qa/fieldlens-visit-date-review-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-date-review`. The `--visit-date-alternative` scenario also checks role guidance on the visit itself.
+
 ## Phase 46 · Requests after a decline
 
 CropWatch 2.1.56 and Android Build 71 help farmers and staff recognize a new request after the farmer declined a suggested date. Open **Home → After visits → Date requests → After a decline**. The filter and visit details work online in English, Filipino and Cebuano.

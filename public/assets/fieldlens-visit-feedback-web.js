@@ -1,7 +1,7 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
 import { preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
-import { alternativeOption, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
+import { alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionPrompt, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
@@ -62,6 +62,8 @@ function dateRequestMarkup(state,lang) {
     ${item.state!=='none'?`<div role="status">
       <strong>${safe(dateRequestLabel(c,m,dateText))}</strong>
       <small>${safe(dateText(item.updated,'time'))}</small></div>`:''}
+    ${item.timing?`<div role="status"><strong>${safe(reviewText(item.timing,c))}</strong>
+      ${item.timing.reason?'<small>'+safe(item.keep?c.reviewTechnician:item.request?c.reviewFarmer:c.reviewAdmin)+'</small>':''}</div>`:''}
     ${item.expired?'<b>'+safe(c.expired)+'</b>':''}
     ${(item.request && !item.alternative) || item.state==='pending'?'<small>'+safe(c.help)+'</small>':''}
     ${load?'<span>'+safe(deadlineSummary(deadlineCopy(lang),load))+'</span>':''}

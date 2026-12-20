@@ -90,6 +90,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
       ...(compare?{deadlineGuide:true}:{})};
     if (compare && guide.dateRequests && stage==='planned') await attachDateRequest(service,req,id,plan,guide.preferredDates && guide.dateAlternative,guide.suggestionReply);
     if (guide?.replacementRequests) await attachPreviousDecline(service,req,id,plan);
+    if (guide?.dateReview && plan.dateRequest?.state==='pending') plan.dateReview=true;
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     if (guide?.declinedDates && plan.preferredDates && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

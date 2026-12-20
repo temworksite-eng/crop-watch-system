@@ -34,6 +34,24 @@ export function previousDeclineData(value,item,due) {
   return {date,declinedAt};
 }
 
+// Use the Philippine day supplied by the server even on a phone in another zone.
+// Waiting starts at the latest request, not at the first proposal or decline.
+export function requestTiming(today,due,requested,updated) {
+  const sent=Date.parse(updated);
+  if (!Number.isFinite(sent) || sent>8640000000000000-8*3600000) return null;
+  const start=new Date(sent+8*3600000).toISOString().slice(0,10);
+  const days=(Date.parse(today)-Date.parse(start))/86400000;
+  if (!Number.isInteger(days) || days<0) return null;
+  const eligible=requested>=today && Date.parse(requested)<=Date.parse(today)+30*86400000;
+  const reason=!eligible?null:requested===today?'lastDay':due<today?'overduePlan':due===today?'dueNow':null;
+  return {reason,days};
+}
+
+export function reviewText(timing,c) {
+  const wait=timing.days===0?c.sentToday:timing.days===1?c.sinceYesterday:c.waitDays.replace('{n}',String(timing.days));
+  return [c[timing.reason],wait].filter(Boolean).join(' · ');
+}
+
 export function dateRequestModel(data,role) {
   if (data.stage!=='planned' || !data.deadlineGuide) return null;
   const item=dateRequestData(data.dateRequest,data.due);
@@ -54,7 +72,8 @@ export function dateRequestModel(data,role) {
   const decline=farmer && !!alternative && data.canDeclineSuggestion===true && !data.suggestionReply;
   const freshDates=farmer && !!reply && data.freshDates===true;
   const previous=previousDeclineData(data.previousDecline,item,data.due);
-  return {...item,...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const timing=pending && data.dateReview===true && requestTiming(data.today,data.due,item.date,item.updated);
+  return {...item,...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
@@ -77,6 +96,21 @@ export function alternativeOption(item,guide) {
 }
 
 const labels={
+  lastDay:['Last day to approve','Huling araw ng pag-apruba','Kataposang adlaw sa pag-apruba'],
+  overduePlan:['Deadline overdue','Lampas na sa takda','Lapas na sa takda'],
+  dueNow:['Deadline today','Takda ngayon','Takda karon'],
+  sentToday:['Sent today','Ipinadala ngayon','Gipadala karon'],
+  sinceYesterday:['Waiting since yesterday','Naghihintay mula kahapon','Naghulat sukad kagahapon'],
+  waitDays:['Waiting {n} days','{n} araw nang naghihintay','{n} ka adlaw nang naghulat'],
+  reviewFarmer:['Your technician needs to approve the change. You can still change or withdraw your request.',
+    'Kailangang aprubahan ng tekniko ang pagbabago. Maaari mo pang baguhin o bawiin ang kahilingan.',
+    'Kinahanglang aprobahan sa teknisyan ang kausaban. Mahimo pa nimong usbon o bawion ang hangyo.'],
+  reviewTechnician:['Check availability before deciding. A requested date that has passed cannot be approved.',
+    'Suriin ang iskedyul bago magpasya. Hindi maaaprubahan ang petsang lumipas na.',
+    'Susiha ang iskedyul sa dili pa mohukom. Dili maaprobahan ang nilabay nga petsa.'],
+  reviewAdmin:['View only. The assigned technician decides this request.',
+    'Para sa pagtingin lang. Ang nakatalagang tekniko ang magpapasya.',
+    'Alang lang sa pagtan-aw. Ang giatas nga teknisyan ang mohukom.'],
   previous:['Previously declined','Dating tinanggihan','Gibalibaran kaniadto'],
   changedMind:['The farmer now requests this date. Review the new request.',
     'Hinihiling na ng magsasaka ang petsang ito. Suriin ang bagong kahilingan.',

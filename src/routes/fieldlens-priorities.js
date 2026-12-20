@@ -1,7 +1,7 @@
 import { dataOf, HttpError } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { sessionId } from './mobile.js';
-import { dateInboxData, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters, declinedData, declinedPath, declinedFilters, replacementPath, replacementFilters } from '../../public/assets/fieldlens-date-inbox.js';
+import { dateInboxData, dateInboxPath, inboxFilters, suggestionPath, suggestionFilters, declinedData, declinedPath, declinedFilters, replacementPath, replacementFilters, reviewPath, reviewFilters } from '../../public/assets/fieldlens-date-inbox.js';
 import { addVisitTimes, addVisitCheckins } from './fieldlens-visits.js';
 
 export function registerPriorities(router, requireSession, service, {brief, ...sources}) {
@@ -68,7 +68,9 @@ export function registerDateInbox(router,requireSession,service,roles,suggestion
     (data,role,filter,page)=>dateInboxData(data,role,filter,page,suggestions));
 }
 
-export function registerDeclinedDates(router,requireSession,service,roles,replacements=false) {
+export function registerDeclinedDates(router,requireSession,service,roles,replacements=false,review=false) {
+  if (replacements && review) registerDateList(router,requireSession,service,roles,reviewPath,reviewFilters,
+    'cw_fieldlens_date_review',(data,role,filter,page)=>dateInboxData(data,role,filter,page,false,true,true));
   if (replacements) registerDateList(router,requireSession,service,roles,replacementPath,replacementFilters,
     'cw_fieldlens_replacement_requests',(data,role,filter,page)=>dateInboxData(data,role,filter,page,false,true),{p_case:null});
   registerDateList(router,requireSession,service,roles,declinedPath,declinedFilters,'cw_fieldlens_declined_dates',declinedData);

@@ -259,8 +259,10 @@ async function exercise() {
       await show('technician');assert.ok(!button(suggest));assert.ok(button(keep));await unmount();
       record.dateAlternative=true;record.preferredDates=true;
       record.previousDecline={date:'2027-01-03',declinedAt:stamp};
-      record.dateRequest.revision=4;
+      record.dateRequest.revision=4;record.dateReview=true;
       await show('technician');assert.ok(has('Previously declined · 2027-01-03'));
+      assert.ok(has('Deadline today · Waiting since yesterday'));
+      assert.ok(has('Check availability before deciding. A requested date that has passed cannot be approved.'));
       await press('Compare follow-up dates');
       assert.ok(!button('Use 2027-01-03 · Other tasks · 2'));
       await press('Use 2027-01-05 · Other tasks · 2');
@@ -271,9 +273,12 @@ async function exercise() {
       record.dateRequest.date='2027-01-03';
       await show('technician');assert.ok(has('The farmer now requests this date. Review the new request.'));
       assert.ok(!button(accept).disabled);await unmount();
-      await show('administrator');assert.ok(!button(keep) && !button(suggest));await unmount();
-      await show('farmer');assert.ok(has('You have now requested this date.'));await unmount();
-      delete record.previousDecline;confirm=true;
+      await show('administrator');assert.ok(!button(keep) && !button(suggest));
+      assert.ok(has('View only. The assigned technician decides this request.'));await unmount();
+      await show('farmer');assert.ok(has('You have now requested this date.'));
+      assert.ok(has('Your technician needs to approve the change. You can still change or withdraw your request.'));
+      await unmount();
+      delete record.dateReview;delete record.previousDecline;confirm=true;
       record.dateRequest={state:'pending',revision:1,date:'2027-01-04',updated:stamp};
       await show('technician');assert.ok(button(suggest).disabled);
       const alt='Alternative date',picker=alt+' (Other tasks)';
@@ -827,8 +832,9 @@ async function exercise() {
       'Android Phase 43 suggested dates, official deadlines, filters, decisions, links, restoration, 403, 404, 503, retry, disappearing page and rollback passed.');
     return;
   }
-  if(['--visit-date-inbox','--visit-replacement-requests'].includes(process.argv[2])){
-    const replacements=process.argv[2]==='--visit-replacement-requests';
+  if(['--visit-date-inbox','--visit-replacement-requests','--visit-date-review'].includes(process.argv[2])){
+    const review=process.argv[2]==='--visit-date-review';
+    const replacements=review || process.argv[2]==='--visit-replacement-requests';
     const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
     const {Priorities}=screen('Priorities');
     modules['react-native'].AppState={addEventListener:()=>({remove(){}})};
@@ -847,48 +853,60 @@ async function exercise() {
         if(path.startsWith(shared.priorityPath(role)))return {...base,counts:{action:0,waiting:0},items:[]};
         if(path.startsWith('/fieldlens/visit-tasks?filter='))return {...base,role,filter:'all',items:[],
           counts:{all:0,technician:0,farmer:0,overdue:0}};
-        assert.ok(path.startsWith(replacements?'/fieldlens/replacement-requests?filter=':'/fieldlens/date-inbox?filter='));requests++;
+        assert.ok(path.startsWith(review?'/fieldlens/date-review?filter=':
+          replacements?'/fieldlens/replacement-requests?filter=':'/fieldlens/date-inbox?filter='));requests++;
         const params=new URLSearchParams(path.split('?')[1]);
         const filter=params.get('filter'),page=Number(params.get('page'));
-        const counts={pending:16,expired:1,decisions:2,...(replacements?{replacements:16}:{})};
+        const counts={pending:review?17:16,expired:1,decisions:2,...(replacements?{replacements:16}:{}),...(review?{urgent:16}:{})};
         const items=Array.from({length:Math.min(15,counts[filter]-(page-1)*15)},(_,j)=>{
           const state=filter==='decisions'?(j?'accepted':'kept'):'pending';
+          if(review && state==='pending' && filter!=='expired' && (filter==='urgent' || j || page>1)){
+            const stamp='2026-12-19T15:59:59Z';
+            return {id:id.slice(0,-2)+String(29+j),ref:'CW-'+page+'-'+j,crop:'Corn',state,updated:stamp,
+              due:j?'2026-12-20':'2026-12-22',requested:j?'2026-12-21':'2026-12-20',
+              previousDecline:{date:j?'2026-12-21':'2026-12-23',declinedAt:stamp}};
+          }
           return {id:id.slice(0,-2)+String(29+j),ref:'CW-'+page+'-'+j,
             crop:'Corn',updated:base.asOf,state,due:'2026-12-22',
-            ...(replacements && state==='pending'?{previousDecline:{date:j?'2026-12-21':'2026-12-23',declinedAt:base.asOf}}:{}),
+            ...(replacements && !review && state==='pending'?{previousDecline:{date:j?'2026-12-21':'2026-12-23',declinedAt:base.asOf}}:{}),
             requested:state==='accepted'?'2026-12-22':!j && page===1?'2026-12-19':'2026-12-21'};
         });
         return {...base,page,role,filter,counts,items};
       };
       const i=shared.dateInboxCopy('en');
       const props={owner:role,role,dateInbox:true,visitTasks:true,week:true,refreshVersion:0,
-        dateSuggestions:replacements,declinedDates:replacements,replacementRequests:replacements,open:(...args)=>{open=args;}};
+        dateSuggestions:replacements,declinedDates:replacements,replacementRequests:replacements,dateReview:review,open:(...args)=>{open=args;}};
       const has=copy=>items('text').some(x=>String(x.props.children).includes(copy));
       await mount(Priorities,props);await press(t.title);assert.equal(requests,0);
-      await press(i.title);assert.ok(button('Pending (16)').selected);
+      await press(i.title);assert.ok(button(review?'Pending (17)':'Pending (16)').selected);
       assert.ok(has('Official deadline · 2026-12-22'));assert.ok(has('Requested · 2026-12-19 · Date passed'));
       await press('Date passed (1)');assert.ok(button('Date passed (1)').selected);
       await press('Decisions (2)');assert.ok(button(i.accepted) && button(i.kept));
       await press(i.kept);assert.equal(open[1],'case-visit');assert.equal(open[2].task,'decisions');
-      const list=replacements?'After a decline (16)':'Pending (16)';
+      const list=review?'Review today (16)':replacements?'After a decline (16)':'Pending (16)';
       await press(list);
+      if(review){
+        assert.ok(has('Last day to approve · Waiting since yesterday'));
+        assert.ok(has('Deadline today · Waiting since yesterday'));
+      }
       if(replacements){
         assert.ok(has('Previously declined · 2026-12-23'));
         assert.ok(has('Previously declined, now requested · 2026-12-21'));
       }
       await press(c.more);await press(c.next);
       await press(role==='technician'?i.review:role==='farmer'?i.manage:i.view);
-      assert.equal(open[0],id);assert.equal(open[2].page,2);assert.equal(open[2].task,replacements?'replacements':'pending');
+      assert.equal(open[0],id);assert.equal(open[2].page,2);assert.equal(open[2].task,review?'urgent':replacements?'replacements':'pending');
       await unmount();await mount(Priorities,{...props,initial:open[2]});
       assert.ok(button(c.previous));assert.ok(button(list).selected);
       await press(t.title);assert.ok(button(t.all+' (0)'));await press(c.back);assert.ok(button(c.week));
       await unmount();
       const before=requests;
-      await mount(Priorities,{...props,initial:open[2],dateInbox:replacements,replacementRequests:false});
+      await mount(Priorities,{...props,initial:open[2],dateInbox:replacements,replacementRequests:review,dateReview:false});
       assert.ok(button(c.action+' (0)'));await press(t.title);assert.equal(!!button(i.title),replacements);
       assert.equal(requests,before);await unmount();
     }
-    console.log(replacements?'Android Phase 46 filters, roles, new preference, links, restoration and rollback passed.':
+    console.log(review?'Android Phase 47 review order, roles, timing, deadlines, paging and rollback passed.':
+      replacements?'Android Phase 46 filters, roles, new preference, links, restoration and rollback passed.':
       'Android Phase 40 date requests, official deadlines, filters, decisions, links, restoration and rollback passed.');
     return;
   }
