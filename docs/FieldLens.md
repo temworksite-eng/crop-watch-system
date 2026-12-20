@@ -1,5 +1,37 @@
 # FieldLens
 
+## Phase 30 · Weekly planner
+
+CropWatch 2.1.40 and Android Build 55 add **Weekly planner** to each role’s existing Home panel. The planner works online in English, Filipino and Cebuano. It opens on demand. The original lists remain the starting view.
+
+| Role | Open from | Dated work shown |
+|---|---|---|
+| Farmer | Farmer action center | Proposed or confirmed visits and shared recovery tasks on the farmer’s own reports. A past appointment links to the visit form to request another date. |
+| Technician | Today’s priorities | Proposed and confirmed visits, open field follow-ups and pending farmer recovery updates on current assignments. |
+| Administrator | Admin follow-up desk | The same types of scheduled work across authorized active assignments. |
+
+### Plan the week
+
+Select **Past due**, **Today** or one of the following six calendar days. Dates use Philippine time, even if the phone is in another time zone. The count on each button is the number of distinct reports in that group, calculated before paging. A report with work on two days appears on both. Several checks with the same due date share one link and a multiplier. Past due groups all outstanding earlier dates, oldest first.
+
+Choose a task to open its existing case section or **Open report** for the full record. Case access is checked again. Opening a link never changes a record, sends a message or accepts a date. Return from a case to restore the selected day and page. The first three reports are shown by default. Expand to see up to 15, then use **Next** or **Previous**. Select **Back to list** for undated work, including farmer questions, requests for new dates, urgent updates and assignment review.
+
+The day selector is relative to today. At Philippine midnight, or after returning to the foreground, the planner refreshes and **Today** follows the new date. Refresh manually after a change. If a request fails, retry or return to the role’s ordinary list. A partial coverage message appears when a relevant source is off.
+
+### Access and data protection
+
+Only active accounts and current assignments on open reports are eligible. Transfers invalidate earlier assignments. Old dates disappear on rescheduling. Completed and cancelled visits, finished checks, superseded plans and updates already sent do not count. Staff-only field checks never affect farmer totals. Rice, palay, humay and blank crop labels are excluded before counting, independent of research participation. The planner never reads study arms or enrollment.
+
+The private, uncached response contains calendar counts, report IDs and references, dated reason codes, multiplicities and snapshot metadata. No names, notes, locations, photos or messages are included. The planner adds no offline records, permissions, reminders or automatic decisions.
+
+### Deploy, verify and roll back
+
+Apply `20261220013822_cropwatch_fieldlens_week.sql` before enabling `CROPWATCH_FIELDLENS_WEEK=1`. The additive functions are read-only and restricted to the backend service. Keep FieldLens review and the appropriate role panel enabled. Visits, investigations and recovery follow their own switches. A role needs at least one applicable dated source. Work summaries expose `fieldlensWeek` only to eligible roles.
+
+Both API roots support `GET /fieldlens/week?day=0&page=1`. Day −1 is past due and days 0 through 6 begin today. The server supplies the actor, session, role and enabled sources. The database rechecks these access boundaries. To roll back, set only `CROPWATCH_FIELDLENS_WEEK=0` and redeploy. Keep the read functions in place. Confirm the planner route disappears and all three original panels still work.
+
+Run `node --test test/fieldlens-week.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-week-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --week` with the project QA dependencies. Include the Phase 26, 28 and 29 panel checks when changing shared navigation.
+
 ## Phase 29 · Admin follow-up desk
 
 CropWatch 2.1.39 and Android Build 54 add **Home → FieldLens · Admin follow-up desk** for active administrators. The same panel appears on the web dashboard. It works online in English, Filipino and Cebuano. It brings together report intake, assignments, visits, field investigations and recovery updates. The farmer action center, technician priorities and administrator analytics remain separate.

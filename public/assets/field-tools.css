@@ -387,6 +387,11 @@
 .daily { margin: 1rem 0; padding: clamp(.9rem, 3vw, 1.4rem); overflow-wrap: anywhere; }
 .daily .daily-controls { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
 .daily .daily-controls + .daily-controls { margin-top: .9rem; }
+.daily .week-days { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:.4rem; margin:.8rem 0; }
+.daily .week-days .button { min-width:0; padding:.55rem .3rem; text-align:center; }
+.daily .week-days [data-key="day-1"]:not([aria-pressed="true"]) { color:#88440f; border-color:#ce9568; }
+@media(max-width: 1040px) { .daily .week-days { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media(max-width: 560px) { .daily .week-days { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .daily h2 { margin: 0 auto 0 0; }
 .daily .button { white-space: normal; min-height: 44px; height: auto; }
 .daily .button[aria-pressed="true"] { color: white; background: #18583b; }

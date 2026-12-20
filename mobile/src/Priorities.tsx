@@ -1,35 +1,42 @@
 import { useContext, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
-import { priorityPath, priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
+import { weekPath, weekModel, priorityPath, priorityCopy, priorityDelay, priorityModel } from '../../public/assets/fieldlens-priorities.js';
 import { api, ApiError } from './api';
 import { CopyLanguage, useDates } from './copy';
 import { Text } from './Typography';
 import { Button, Card, colors, Message, s, useResource } from './ui';
 
-export type PriorityView={filter:'action'|'waiting';page:number;expanded:boolean};
+export type PriorityView={day?:number;filter:'action'|'waiting';page:number;expanded:boolean};
 type Reason={code:string;date:string|null;count?:number};
 type Snapshot={asOf:string;items:{id:string;ref:string;reasons:Reason[]}[];disabled?:boolean};
 type Row={id:string;ref:string;reasons:{title:string;source:string;urgent:boolean}[]};
 export type OpenPriority=(id:string,source:string,view:PriorityView)=>void;
 
-export function Priorities({owner,initial,open,refreshVersion,role}:{
-  role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
+export function Priorities({owner,initial,open,refreshVersion,role,week=false}:{
+  week?:boolean;role:'administrator'|'technician'|'farmer';owner:string;initial?:PriorityView;open:OpenPriority;refreshVersion:number;
 }){
   const lang=useContext(CopyLanguage), date=useDates(), c=priorityCopy(lang,role);
-  const [view,set]=useState<PriorityView>(initial??{filter:'action',page:1,expanded:false});
-  const {filter,page,expanded}=view;
+  const [view,set]=useState<PriorityView>(initial && (week || initial.day===undefined)
+    ?initial:{filter:'action',page:1,expanded:false});
+  const [unavailable,disable]=useState(false);
+  const {filter,page,expanded,day}=view;
+  const planning=day!==undefined;
+  const switchDay=(offset?:number)=>set({filter,page:1,expanded:false,...(offset===undefined?{}:{day:offset})});
   const [tick,advance]=useState(0);
   const result=useResource(async signal=>{
     try{
-      const path=priorityPath(role);
-      const data=await api<Snapshot>(owner,path+'?filter='+filter+'&page='+page,{signal});
-      const model=priorityModel(data,filter,page,c,date,role);
+      const path=planning?weekPath+'?day='+day:priorityPath(role)+'?filter='+filter;
+      const data=await api<Snapshot>(owner,path+'&page='+page,{signal});
+      const model=planning?weekModel(data,day,page,c,date,role):priorityModel(data,filter,page,c,date,role);
       return model && {...model,asOf:data.asOf,rows:model.rows as Row[]};
     }catch(error){
+      if(planning && !signal.aborted && error instanceof ApiError && [403,404].includes(error.status)){
+        disable(true);switchDay();return null;
+      }
       if(error instanceof ApiError && [401,403,404].includes(error.status))return null;
       throw error;
     }
-  },[owner,role,filter,page,refreshVersion,tick,lang]);
+  },[owner,role,day,filter,page,refreshVersion,tick,lang]);
   const model=result.data;
   useEffect(()=>{
     const subscription=AppState.addEventListener('change',state=>{if(state==='active')advance(v=>v+1);});
@@ -42,19 +49,30 @@ export function Priorities({owner,initial,open,refreshVersion,role}:{
     return ()=>clearTimeout(timer);
   },[page,model]);
   if(model===null)return null;
-  return <Card title={c.title} literal>
+  return <Card title={planning?c.week:c.title} literal>
+    {week && !unavailable && <Button label={planning?c.back:c.week} tone="secondary"
+      onPress={()=>switchDay(planning?undefined:0)}/>}
     {result.loading && <Text accessibilityLiveRegion="polite" style={s.muted}>{c.loading}</Text>}
-    {result.error && <Message text={c.error} error/>}
+    {result.error && <Message text={planning?c.weekError:c.error} error/>}
     {!!model && <>
-      <View style={s.row}>
+      {'cells' in model?<>
+        <Text style={s.muted}>{c.weekHint}</Text>
+        <View style={s.row}>
+          {model.cells.map((cell:{offset:number;label:string})=><View key={cell.offset} style={{flexGrow:1,flexBasis:'45%'}}>
+            <Button label={cell.label} selected={day===cell.offset} tone={day===cell.offset?'primary':'secondary'}
+              onPress={()=>switchDay(cell.offset)}/>
+          </View>)}
+        </View>
+        <Text accessibilityLiveRegion="polite" style={s.label}>{model.heading}</Text>
+      </>:<View style={s.row}>
         {(['action','waiting'] as const).map(key=><Button key={key}
           label={c[key]+' ('+model.counts[key]+')'} selected={filter===key}
           tone={filter===key?'primary':'secondary'} onPress={()=>set({filter:key,page:1,expanded:false})}/>)}
-      </View>
+      </View>}
       <Text accessibilityLiveRegion="polite" style={s.muted}>{model.updated}</Text>
-      {model.hint && <Text style={s.muted}>{model.hint}</Text>}
+      {'hint' in model && model.hint && <Text style={s.muted}>{model.hint}</Text>}
       {model.partial && <Message text={c.partial}/>}
-      {!model.rows.length && <Message text={c.empty}/>}
+      {!model.rows.length && <Message text={planning?c.weekEmpty:c.empty}/>}
       {model.rows.slice(0,expanded?15:3).map(row=><View key={row.id} style={{
         gap:6,padding:12,borderLeftWidth:4,borderLeftColor:row.reasons[0].urgent?'#a35116':colors.pine,
         backgroundColor:row.reasons[0].urgent?'#fff6e7':'#f3f8f3',borderRadius:12,

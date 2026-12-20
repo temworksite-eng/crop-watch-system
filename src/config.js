@@ -111,6 +111,7 @@ export function readConfig(env = process.env) {
     fieldLensEvidence: fieldLensReplyAssistant && env.CROPWATCH_FIELDLENS_EVIDENCE === '1',
     fieldLensCaseBrief: fieldLensReplyAssistant && env.CROPWATCH_FIELDLENS_CASE_BRIEF === '1',
     fieldLensPriorities: fieldLensReview && env.CROPWATCH_FIELDLENS_PRIORITIES === '1',
+    fieldLensWeek: fieldLensReview && env.CROPWATCH_FIELDLENS_WEEK === '1',
     fieldLensAdminDesk: fieldLensReview && env.CROPWATCH_FIELDLENS_ADMIN_DESK === '1',
     fieldLensFarmerActions: fieldLensReview && env.CROPWATCH_FIELDLENS_NEXT_STEPS === '1' &&
       env.CROPWATCH_FIELDLENS_FARMER_ACTIONS === '1',

@@ -37,3 +37,24 @@ function listHandler(service, rpc, sources, brief) {
     res.json({...result, brief, partial:!Object.values(sources).every(Boolean)});
   };
 }
+export function registerWeek(router, requireSession, service, roles, sources) {
+  router.get('/fieldlens/week', requireSession, roleRequired(...roles), async (req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const {day='0',page='1'}=req.query;
+    if(typeof day!=='string' || !/^(?:-1|[0-6])$/.test(day) || typeof page!=='string' ||
+        !/^[1-9]\d{0,6}$/.test(page) || Number(page)>1000000 ||
+        Object.keys(req.query).some(key=>!['day','page'].includes(key)))
+      throw new HttpError(422,'Choose a valid day and page.');
+    const role=req.actor.role;
+    const reply=await service.rpc('cw_fieldlens_week',{
+      p_actor:req.actor.id,p_session:sessionId(req.authSession.token,'Sign in again to continue.'),
+      p_role:role,day_offset:Number(day),page_no:Number(page),
+      ...sources,checks:role!=='farmer' && sources.checks,
+    });
+    if(reply.error?.code==='42501')throw new HttpError(403,'Check your access to this case.');
+    const result=dataOf(reply);
+    if(!Array.isArray(result?.days) || result.days.length!==8 || !Array.isArray(result.items))
+      throw new HttpError(503,'Refresh your weekly planner.');
+    res.json({...result,partial:!sources.visits || !sources.plans || (role!=='farmer' && !sources.checks)});
+  });
+}

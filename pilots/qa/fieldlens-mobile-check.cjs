@@ -134,6 +134,55 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--week'){
+    const shared=modules['../../public/assets/fieldlens-priorities.js']=require('../../public/assets/fieldlens-priorities.js');
+    const {Priorities}=screen('Priorities');
+    modules['react-native'].AppState={addEventListener:()=>({remove(){}})};
+    modules['./ui'].useResource=(load,deps)=>{
+      const [data,write]=React.useState();
+      React.useEffect(()=>{load(new AbortController().signal).then(write);},deps);
+      return {data,refresh(){}};
+    };
+    for(const role of ['farmer','technician','administrator']){
+      let open;
+      const c=shared.priorityCopy('en',role), farmer=role==='farmer';
+      const snapshot={today:'2026-12-20',asOf:'2026-12-19T23:01:00Z',page:1};
+      modules['./api'].api=async(owner,path)=>{
+        assert.equal(owner,role);
+        if(path.startsWith(shared.priorityPath(role)))return {...snapshot,counts:{action:0,waiting:0},items:[]};
+        assert.ok(path.startsWith('/fieldlens/week?day='));
+        const offset=Number(path.split('=')[1].split('&')[0]);
+        const days=Array.from({length:8},(_,i)=>({date:i?'2026-12-'+(19+i):null,count:i<=2?1:0}));
+        const date=days[offset+1].date || '2026-12-18';
+        const code=offset===1?(farmer?'photo':'check'):farmer?(offset<0?'missed':'confirmed'):'visit';
+        return {...snapshot,offset,days,items:days[offset+1].count?[{id:'id',ref:'CW-1',reasons:[{code,date,count:1}]}]:[]};
+      };
+      const props={owner:role,role,week:true,refreshVersion:0,open:(...args)=>{open=args;}};
+      await mount(Priorities,props);
+      await press(c.week);
+      assert.ok(button(c.today+' (1)').selected);
+      await press(c.past+' (1)');
+      const action=label=>items('button').find(b=>b.props.label?.startsWith(label+' · ')).props.label;
+      await press(action(farmer?c.missed:c.visit));
+      assert.equal(open[1],'case-visit');assert.equal(open[2].day,-1);
+      await press('Mon 21 (1)');
+      await press(action(farmer?c.photo:c.check));
+      assert.equal(open[1],farmer?'case-recovery':'case-investigation');
+      assert.equal(open[2].day,1);
+      await unmount();
+      await mount(Priorities,{...props,initial:open[2]});
+      assert.ok(button('Mon 21 (1)').selected);
+      await press('Sat 26 (0)');
+      assert.ok(items('message').some(m=>m.props.text===c.weekEmpty));
+      await press(c.back);assert.ok(button(c.week));
+      await unmount();
+      await mount(Priorities,{...props,initial:open[2],week:false});
+      assert.ok(!button(c.week) && button(c.action+' (0)'));
+      await unmount();
+    }
+    console.log('Weekly planner across Android roles, past due, day selection, case links, Back and flag passed.');
+    return;
+  }
   if(['--priorities','--farmer-actions','--admin-desk'].includes(process.argv[2])){
     const farmer=process.argv[2]==='--farmer-actions', office=process.argv[2]==='--admin-desk';
     const role=office?'administrator':farmer?'farmer':'technician', owner=office?'admin':farmer?'farmer':'tech';

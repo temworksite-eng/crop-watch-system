@@ -145,9 +145,9 @@ async function workAttention(main, role, loadAdminSummary = requestAdminSummary)
   const root = role === 'administrator' ? '/administrator' : role === 'technician' ? '/technician' : '/farmer';
   area.innerHTML = loading('Checking next actions…', 'tiles');
   try {
-    const { totals, fieldlensPriorities, fieldlensFarmerActions, fieldlensAdminDesk } = await api('/api/work-summary');
+    const { totals, fieldlensPriorities, fieldlensFarmerActions, fieldlensAdminDesk, fieldlensWeek } = await api('/api/work-summary');
     if((role==='farmer' && fieldlensFarmerActions) || (role==='technician' && fieldlensPriorities) ||
-        (role==='administrator' && fieldlensAdminDesk)) mountPriorities(main.querySelector('#priorities'),role);
+        (role==='administrator' && fieldlensAdminDesk)) mountPriorities(main.querySelector('#priorities'),role,fieldlensWeek===true);
     const entries = role === 'farmer'
       ? [['needs-info', 'Your reply needed', 'Read the office’s question and send a response.']]
       : role === 'administrator'

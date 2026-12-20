@@ -107,7 +107,15 @@ def check(browser, output):
     advance.click()
     expect(coach.locator('.ec-found')).to_have_count(3)
     # Remove all network fixtures. Reload using only the cached app, tab identity and saved draft.
-    page.wait_for_function('navigator.serviceWorker.controller !== null')
+    # wait_for_function uses eval, which the cached report's security policy blocks.
+    page.evaluate("""() => new Promise((resolve, reject) => {
+      const workers = navigator.serviceWorker;
+      if (workers.controller) return resolve();
+      const timer = setTimeout(() => reject(new Error('No controlling service worker')), 15000);
+      workers.addEventListener('controllerchange', () => {
+        if (workers.controller) { clearTimeout(timer); resolve(); }
+      }, {once: true});
+    })""")
     page.locator('#save-draft').click()
     page.get_by_text('Draft saved on this device.', exact=True).wait_for()
     page.context.unroute_all(behavior='wait')

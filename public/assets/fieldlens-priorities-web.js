@@ -1,29 +1,36 @@
-import { priorityPath, priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
+import { weekModel, weekPath, priorityPath, priorityCopy, priorityDelay, priorityModel } from './fieldlens-priorities.js';
 import { getLanguage } from './i18n.js';
 import { api, dateText, escapeHtml as safe, icon } from './ui.js';
 
-export function mountPriorities(panel,role){
+export function mountPriorities(panel,role,week=false){
   if(!panel || panel.dataset.mounted)return;
   panel.dataset.mounted='true';
-  const saved=history.state?.priorities;
+  const prior=history.state?.priorities;
+  // A disabled planner must not restore its page number inside a different list.
+  const saved=prior?.role===role && (week || prior.day==null)?prior:null;
+  let day=week && Number.isInteger(saved?.day) && saved.day>=-1 && saved.day<=6?saved.day:null;
   let filter=saved?.filter==='waiting'?'waiting':'action';
   let page=Number.isSafeInteger(saved?.page) && saved.page>0?saved.page:1;
   let expanded=!!saved?.expanded, controller, timer, snapshot, status;
   const format=(v,style)=>dateText(v,style==='both'?'time':'date');
   const button=(key,text,selected)=>`<button type="button" class="button outline" data-key="${key}"
     ${selected==null?'':`aria-pressed="${selected}"`}>${safe(text)}</button>`;
+  const view=(data,c)=>day===null?priorityModel(data,filter,page,c,format,role):weekModel(data,day,page,c,format,role);
   function draw(focus){
     const c=priorityCopy(getLanguage(),role);
-    const model=snapshot && priorityModel(snapshot,filter,page,c,format,role);
+    const model=snapshot && view(snapshot,c);
     panel.hidden=!model && !status;
     if(panel.hidden){panel.replaceChildren();return;}
     let body='';
     if(model){
       const {rows,pages,counts,partial,brief,updated}=model;
-      body=`<div class="daily-controls">
+      body=model.cells?`<p class="muted">${safe(c.weekHint)}</p>
+        <div class="week-days">${model.cells.map(cell=>button('day'+cell.offset,cell.label,day===cell.offset)).join('')}</div>
+        <div class="daily-controls"><strong role="status">${safe(model.heading)}</strong><small>${safe(updated)}</small></div>`:
+        `<div class="daily-controls">
         ${['action','waiting'].map(key=>button(key,c[key]+' ('+counts[key]+')',key===filter)).join('')}
-        <small role="status">${safe(updated)}</small></div>
-        ${model.hint?`<p class="muted">${safe(model.hint)}</p>`:''}
+        <small role="status">${safe(updated)}</small></div>`;
+      body+=`${model.hint?`<p class="muted">${safe(model.hint)}</p>`:''}
         ${partial?`<p class="muted">${safe(c.partial)}</p>`:''}
         ${rows.length?`<ol>${rows.slice(0,expanded?15:3).map(row=>{
           const base='/incidents/'+encodeURIComponent(row.id);
@@ -31,15 +38,16 @@ export function mountPriorities(panel,role){
             <div><strong>${safe(row.ref)}</strong>
             <a href="${base}${brief?'#case-brief':''}" class="text-link">${safe(brief?c.brief:c.open)}</a></div>
             <div>${row.reasons.map(r=>`<a href="${base}#${r.source}" class="daily-reason">${safe(r.title)} ${icon('arrow')}</a>`).join('')}</div></li>`;
-        }).join('')}</ol>`:`<p role="status">${safe(c.empty)}</p>`}
+        }).join('')}</ol>`:`<p role="status">${safe(model.cells?c.weekEmpty:c.empty)}</p>`}
         <div class="daily-controls">
           ${rows.length>3?button('expand',expanded?c.less:c.more,expanded):''}
           ${page>1?button('previous',c.previous):''}
           ${pages>1?`<span>${page} / ${pages}</span>`:''}
           ${page<pages?button('next',c.next):''}
         </div>`;
-    }else body=`<p role="status">${safe(c[status])}</p>`;
-    panel.innerHTML=`<div class="daily-controls"><h2 tabindex="-1">${safe(c.title)}</h2>
+    }else body=`<p role="status">${safe(day!==null && status==='error'?c.weekError:c[status])}</p>`;
+    panel.innerHTML=`<div class="daily-controls"><h2 tabindex="-1">${safe(day===null?c.title:c.week)}</h2>
+      ${week?button('week',day===null?c.week:c.back):''}
       ${status==='loading'?'':button('refresh',c.refresh)}</div>${body}`;
     if(focus)(panel.querySelector('[data-key="'+focus+'"]')||panel.querySelector('h2')).focus();
   }
@@ -58,31 +66,36 @@ export function mountPriorities(panel,role){
     const {signal}=controller;
     status='loading';draw();
     try{
-      const path=priorityPath(role);
-      const data=await api('/api'+path+'?filter='+filter+'&page='+page,{signal});
+      const path=day===null?priorityPath(role)+'?filter='+filter:weekPath+'?day='+day;
+      const data=await api('/api'+path+'&page='+page,{signal});
       if(signal.aborted || !panel.isConnected)return;
       snapshot=data;
       status=null;
       if(!data?.disabled){
-        const pages=priorityModel(data,filter,page,priorityCopy(getLanguage(),role),format,role).pages;
+        const pages=view(data,priorityCopy(getLanguage(),role)).pages;
         if(page>pages){page=pages;return refresh(focus);}
         timer=setTimeout(()=>refresh(),priorityDelay(data.asOf));
       }
       draw(focus);
     }catch(error){
       if(signal.aborted)return;
+      if(day!==null && [403,404].includes(error.status)){
+        week=false;day=null;page=1;expanded=false;return refresh();
+      }
       snapshot=null;status=[401,403,404].includes(error.status)?null:navigator.onLine?'error':'offline';
       draw(focus);
     }
   }
   panel.addEventListener('click',event=>{
     if(event.target.closest('a')){
-      history.replaceState({...history.state,priorities:{page,filter,expanded}},'');
+      history.replaceState({...history.state,priorities:{role,page,filter,expanded,day}},'');
       return;
     }
     const key=event.target.closest('button')?.dataset.key;
     if(!key)return;
     if(key==='expand'){expanded=!expanded;draw(key);return;}
+    if(week && key==='week'){day=day===null?0:null;page=1;}
+    if(week && /^day(-1|[0-6])$/.test(key)){day=Number(key.slice(3));page=1;}
     if(key==='action'||key==='waiting'){filter=key;page=1;}
     if(key==='previous')page--;
     if(key==='next')page++;

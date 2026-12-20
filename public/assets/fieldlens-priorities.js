@@ -5,6 +5,16 @@ const targets={
   reply:'actions',answerDue:'actions',
 };
 const labels={
+  week:['Weekly planner','Lingguhang plano','Senemanang plano'],
+  back:['Back to list','Bumalik sa listahan','Balik sa lista'],
+  weekHint:['Reports per day in Philippine time. Choose a day to see its tasks.',
+    'Mga ulat bawat araw sa oras ng Pilipinas. Pumili ng araw para makita ang mga gawain.',
+    'Mga taho matag adlaw sa oras sa Pilipinas. Pagpili og adlaw aron makita ang mga buluhaton.'],
+  weekEmpty:['No dated tasks for this selection.','Walang nakatakdang gawain dito.','Walay gitakdang buluhaton dinhi.'],
+  weekError:['Could not load the planner. Retry or go back to your list.',
+    'Hindi maipakita ang plano. Subukang muli o bumalik sa listahan.',
+    'Dili mapakita ang plano. Sulayi pag-usab o balik sa lista.'],
+  weekdays:['Sun Mon Tue Wed Thu Fri Sat','Lin Lun Mar Miy Huw Biy Sab','Dom Lun Mar Miy Huw Biy Sab'],
   title:['FieldLens · Today’s priorities','FieldLens · Mga priyoridad ngayon','FieldLens · Mga prayoridad karon'],
   action:['Your work','Gawain mo','Imong buluhaton'],
   waiting:['Waiting for farmer','Hinihintay ang magsasaka','Naghulat sa mag-uuma'],
@@ -143,15 +153,56 @@ export function priorityModel(snapshot,filter,page,c,date,role='technician'){
     !/^\d{4}-\d\d-\d\d$/.test(today)||!Number.isFinite(Date.parse(asOf))||snapshot.page!==page||
     items.length!==Math.max(0,Math.min(15,counts[filter]-(page-1)*15)))throw new Error('Incomplete priorities.');
   const pages=Math.max(1,Math.ceil(counts[filter]/15));
-  const farmer=role==='farmer', office=role==='administrator';
-  const hint=office && filter==='waiting'?c.upcoming:c.hint;
-  const reason=office?officeReason:farmer?farmerReason:priorityReason;
-  const rows=items.map(item=>{
+  const hint=role==='administrator' && filter==='waiting'?c.upcoming:c.hint;
+  const rows=priorityRows(items,today,c,date,role);
+  return {rows,pages,counts,partial,hint,brief:role==='technician' && brief,updated:c.refreshed+' · '+date(asOf,'both')};
+}
+
+function priorityRows(items,today,c,date,role){
+  const farmer=role==='farmer';
+  const reason=role==='administrator'?officeReason:farmer?farmerReason:priorityReason;
+  return items.map(item=>{
     if(!item.id||!item.ref||!item.reasons?.length)throw new Error('Incomplete priority.');
     const ref=farmer && item.crop?item.crop+' · '+item.ref:item.ref;
     return {id:item.id,ref,reasons:item.reasons.map(r=>reason(r,today,c,date))};
   });
-  return {rows,pages,counts,partial,hint,brief:role==='technician' && brief,updated:c.refreshed+' · '+date(asOf,'both')};
+}
+
+export const weekPath='/fieldlens/week';
+const scheduled={
+  farmer:['confirmed','proposal','missed','count','spread','compare','photo'],
+  technician:['confirm','visit','updateDue','check'],
+  administrator:['proposal','visit','updateDue','check'],
+};
+
+// The first cell is the overdue group. Build labels from calendar days, never
+// the device clock, and reject old, misrouted or truncated snapshots.
+export function weekModel(data,day,page,c,date,role){
+  const {today,asOf,days,items,partial}=data;
+  const start=Date.parse(today+'T00:00:00Z');
+  if(!Object.hasOwn(scheduled,role) || !Number.isInteger(day) || day< -1 || day>6 ||
+      data.offset!==day || data.page!==page || !Array.isArray(days) || days.length!==8 ||
+      !Number.isFinite(start) || !Number.isFinite(Date.parse(asOf)) ||
+      new Date(Date.parse(asOf)+8*3600000).toISOString().slice(0,10)!==today)
+    throw new Error('Invalid weekly planner.');
+  const cells=days.map(({date:iso,count},i)=>{
+    const offset=i-1;
+    const d=new Date(start+offset*86400000);
+    if(iso!==(i===0?null:d.toISOString().slice(0,10)) || !Number.isSafeInteger(count) || count<0)
+      throw new Error('Incomplete week.');
+    const label=offset<0?c.past:offset===0?c.today:c.weekdays.split(' ')[d.getUTCDay()]+' '+d.getUTCDate();
+    return {offset,label:label+' ('+count+')',count};
+  });
+  const selected=days[day+1], total=selected.count;
+  if(!Array.isArray(items) || items.length!==Math.max(0,Math.min(15,total-(page-1)*15)) ||
+      new Set(items.map(item=>item.id)).size!==items.length)throw new Error('Incomplete planner page.');
+  for(const item of items)for(const r of item.reasons){
+    if(!scheduled[role].includes(r.code) || !Number.isSafeInteger(r.count) || r.count<1 ||
+        !/^\d{4}-\d\d-\d\d$/.test(r.date) || (day<0?r.date>=today:r.date!==selected.date))
+      throw new Error('Unexpected planner item.');
+  }
+  return {cells,heading:day<0?c.past:date(selected.date,'date'),rows:priorityRows(items,today,c,date,role),
+    pages:Math.max(1,Math.ceil(total/15)),partial,brief:false,updated:c.refreshed+' · '+date(asOf,'both')};
 }
 
 export function priorityDelay(asOf){
