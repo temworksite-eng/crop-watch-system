@@ -85,6 +85,8 @@ function screen(name) {
 }
 const copy=new Map(mobile('./assets/copy.json').map(([key,fil,ceb])=>[key,{fil,ceb}]));
 modules['./copy'].translate=(value,lang)=>copy.get(value)?.[lang] || value;
+modules['../../public/assets/fieldlens-visit-time.js']=require('../../public/assets/fieldlens-visit-time.js');
+modules['./VisitTime']=screen('VisitTime');
 modules['./KnowledgeDesk']=screen('KnowledgeDesk');
 const {ContentPage}=screen('Content');
 modules['./FieldContext']=screen('FieldContext');
@@ -134,6 +136,68 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
+  if(process.argv[2]==='--visit-time'){
+    const {FieldVisit}=screen('FieldVisits');
+    let activate,error,reads=0,writes=[];
+    modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
+    modules['react-native'].Alert={alert:(_,message,options)=>options[1].onPress()};
+    modules['./api'].ApiError=class extends Error {};
+    const visit={today:'2026-12-30',day:'2027-01-01',state:'confirmed',revision:2,active:true};
+    let record={day:visit.day,asOf:'2026-12-30T17:00:00Z',revision:0,visitRevision:2,state:'unset',offeredBy:null,slot:null};
+    modules['./ui'].useResource=()=>({data:{visit},refresh(){}});
+    modules['./api'].api=async(role,path,options)=>{
+      assert.equal(path,'/incidents/report/visit/time');
+      if(options.method==='PUT'){
+        const body=options.body;
+        assert.equal(body.visitRevision,2);
+        assert.equal(body.revision,record.revision);
+        writes.push(body);
+        if(!error) record={...record,revision:record.revision+1,slot:body.slot,
+          state:{offer:'offered',agree:'agreed',clear:'cleared'}[body.action],offeredBy:body.action==='offer'?role:null};
+      }else reads++;
+      if(error)throw Object.assign(new modules['./api'].ApiError(),{status:error});
+      return record;
+    };
+    const show=(role,time=true)=>act(async()=>{
+      instance=Test.create(React.createElement(FieldVisit,{profile:{id:role,role},id:'report',time}));
+    });
+    const has=copy=>items('text').some(x=>x.props.children===copy);
+    await show('technician',false);assert.equal(reads,0);await unmount();
+    await show('technician');
+    assert.ok(button('Propose time').disabled);
+    await press('8–10 AM');assert.equal(writes.length,0);await press('Propose time');
+    assert.deepEqual(writes.at(-1),{action:'offer',slot:8,revision:0,visitRevision:2});
+    assert.ok(!button('Accept time'));assert.ok(has('Waiting for a reply'));
+    await unmount();await show('farmer');
+    assert.ok(button('Accept time'));await press('1–3 PM');assert.ok(button('Accept time').disabled);
+    await press('Propose time');assert.equal(record.slot,13);assert.ok(!button('Accept time'));
+    await unmount();await show('technician');
+    error=409;await press('Accept time');assert.ok(!button('Accept time'));assert.ok(button('Refresh time'));
+    error=null;await press('Refresh time');await press('Accept time');
+    assert.equal(record.state,'agreed');assert.ok(has('Time agreed · 1–3 PM'));
+    await unmount();await show('administrator');
+    assert.ok(has('Time agreed · 1–3 PM'));
+    for(const label of ['Clear time','Propose time','Accept time'])assert.ok(!button(label));
+    await unmount();await show('farmer');
+    await press('Clear time');assert.equal(record.state,'cleared');
+    const before=reads;await act(async()=>activate('active'));assert.equal(reads,before+1);
+    error=503;await press('Refresh time');assert.ok(button('Refresh time'));
+    error=404;await press('Refresh time');assert.ok(!button('Refresh time'));
+    assert.ok(button('Request another date'));assert.ok(button('Refresh visit'));
+    await unmount();
+    const {VisitSchedule}=screen('FieldVisits');
+    const item={id:'report',day:visit.day,state:'confirmed',ref:'CW-32',crop:'Corn',
+      visitTime:{state:'agreed',slot:13,offeredBy:null}};
+    modules['./ui'].useResource=()=>({data:{counts:{},items:[item],total:1},refresh(){}});
+    let opened;
+    await mount(VisitSchedule,{owner:'administrator',open:id=>{opened=id;}});
+    await press('FieldLens · Visit schedule');
+    await press('2027-01-01 · CW-32 · Corn · Visit confirmed · Time agreed · 1–3 PM');
+    assert.equal(opened,'report');
+    await unmount();
+    console.log('Android visit time selection, reply, conflict, agreement, clear, admin, schedule and rollback passed.');
+    return;
+  }
   if(process.argv[2]==='--visit-guide'){
     const {FieldVisit}=screen('FieldVisits');
     let appState;

@@ -1,5 +1,35 @@
 # FieldLens
 
+## Phase 32 · Visit time coordination
+
+CropWatch 2.1.42 and Android Build 57 add an optional **Visit time** section to confirmed field visits. The web and Android versions support English, Filipino and Cebuano. A time agreement requires an internet connection. Existing date-only visits and older clients keep working.
+
+### Agree on a time
+
+1. Open a visit from **Home → Weekly planner**, **Visit schedule** or a report. Use **Compare visit dates** to review other dates if needed. The date must be confirmed before time controls appear.
+2. Either the farmer or the assigned technician can select a window and choose **Propose time**. The four windows are **8–10 AM**, **10 AM–noon**, **1–3 PM** and **3–5 PM**, Philippine time. Only windows that have not started can be proposed or accepted.
+3. The other participant can **Accept time** or propose a different window. Selecting an alternative disables acceptance of the original proposal. Tap the selected alternative again to deselect it. Sending a new proposal requires the other participant’s approval.
+4. Check **Time agreed** in the report, visit schedule or weekly planner. Administrators can review times. They cannot propose, accept or clear them.
+5. Choose **Clear time** and confirm to remove an outstanding proposal or a future agreement. The date stays confirmed. To replace an agreed time, clear it first. Use the normal visit actions to change the date, cancel or complete the visit.
+
+On a conflict or an uncertain network result, select **Refresh time** before trying again. If the date changed, use **Refresh visit**. The schedule and planner keep their original dates and links when timing information is unavailable. Recheck the report before traveling.
+
+### Scheduling and privacy
+
+A proposal does not reserve a window. The system checks for other active, agreed windows for the proposer. Acceptance checks both people under transaction locks. Concurrent edits use both the visit revision and the time revision. Repeating an identical request after a lost response does not create another notification. The check covers eligible CropWatch visits only. Confirm travel, meeting details and outside commitments separately.
+
+The time belongs to a specific confirmed visit revision and current assignment. A date change, cancellation, completion, transfer, inactive participant or closed report removes it from active scheduling. Rice, palay, humay and blank crop labels are excluded before display and overlap checks. Time coordination does not inspect research membership or change study records. It never changes a report’s status or closes a work request.
+
+Each saved change records an audit event and sends the other participant a generic visit update through the existing notification system. No time, location or other report details are added to push previews. Time records are private, guarded by row-level security and accessed through backend functions that validate the session and case permissions. No offline writes are queued.
+
+### Deployment and verification
+
+Apply `20261220023055_cropwatch_fieldlens_visit_time.sql` and set `CROPWATCH_FIELDLENS_VISIT_TIME=1`. Review and field visits must be enabled. The date assistant and weekly planner keep their own switches. Both `/api` and `/api/mobile` serve authenticated `GET` and `PUT` requests at `/incidents/:id/visit/time`. Writes require a contact number and the current revisions. The schedule and planner request time summaries for at most 15 visible reports at a time.
+
+To roll back, set only `CROPWATCH_FIELDLENS_VISIT_TIME=0` and redeploy. Keep the table, view, functions and saved agreements. Confirm the time routes return 404 and normal scheduling works. Before reopening the feature, recheck visits that changed during the rollback.
+
+Run `node --test test/fieldlens-visit-time.test.js test/field-tools.test.js`, `python pilots/qa/fieldlens-visit-time-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-time` with the project QA dependencies. Include the original visit workflow, weekly planner, visit date assistant and study exclusion checks.
+
 ## Phase 31 · Visit date assistant
 
 CropWatch 2.1.41 and Android Build 56 add **Compare visit dates** to **FieldLens · Field visit**. Open a visit from **Home → Weekly planner**, the visit schedule or a report. The comparison loads only when opened. It works online in English, Filipino and Cebuano.

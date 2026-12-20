@@ -4,6 +4,8 @@ import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } fr
 import { completionHelp, scheduleHelp, scheduleTitle, visitActions, visitConflict, visitControls, visitDates,
   visitEmpty, visitError, visitFilters, visitHelp, visitStates, visitTitle } from '../../public/assets/fieldlens-visits.js';
 import { Text } from './Typography';
+import { VisitTime } from './VisitTime';
+import { canTime, visitTimeLabel } from '../../public/assets/fieldlens-visit-time.js';
 import { api, ApiError } from './api';
 import { CopyLanguage, useCopy, useDates } from './copy';
 import type { Profile } from './contracts';
@@ -19,13 +21,13 @@ type ScheduleProps = {owner:string;open:(id:string)=>void};
 type Filter = keyof typeof visitFilters;
 type Schedule = {
   total:number; page:number; counts:Record<Filter,number>;
-  items:{id:string;ref:string;crop:string;day:string;state:State;overdue:boolean}[];
+  items:{id:string;ref:string;crop:string;day:string;state:State;overdue:boolean;visitTime?:unknown}[];
 };
 
 export type BriefVisit=Visit|null|undefined|'error';
-type SnapshotProps={guide?:boolean;onBriefVisit?:(visit:BriefVisit)=>void};
+type SnapshotProps={time?:boolean;guide?:boolean;onBriefVisit?:(visit:BriefVisit)=>void};
 
-export function FieldVisit({profile,id,onVisit,onBriefVisit,guide}:{profile:Profile;id:string;onVisit?:(visit:Visit|null)=>void} & SnapshotProps) {
+export function FieldVisit({profile,id,onVisit,onBriefVisit,guide,time}:{profile:Profile;id:string;onVisit?:(visit:Visit|null)=>void} & SnapshotProps) {
   const path='/incidents/'+id+'/visit';
   const resource=useResource(signal=>api<{visit:Visit|null}>(profile.id,path,{signal}),[profile.id,id]);
   useEffect(()=>{
@@ -41,10 +43,10 @@ export function FieldVisit({profile,id,onVisit,onBriefVisit,guide}:{profile:Prof
     <Message error text={visitError} /><Button label="Refresh visit" tone="quiet" onPress={resource.refresh} />
   </Card>;
   if (!resource.data.visit) return null;
-  return <VisitForm guide={guide} onVisit={onVisit} onBriefVisit={onBriefVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
+  return <VisitForm time={time} guide={guide} onVisit={onVisit} onBriefVisit={onBriefVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
 }
 
-function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide}:{onVisit?:(visit:Visit|null)=>void;initial:Visit;path:string;profile:Profile;refresh:()=>void} & SnapshotProps) {
+function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide,time}:{onVisit?:(visit:Visit|null)=>void;initial:Visit;path:string;profile:Profile;refresh:()=>void} & SnapshotProps) {
   const t=useCopy(), date=useDates();
   const [visit,setVisit]=useState(initial);
   const [picked,pick]=useState(initial.preferred && visitDates(initial).includes(initial.preferred) ? initial.preferred : '');
@@ -86,6 +88,8 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide}:{on
       {visit.preferred && <Text style={s.text}>{t('Farmer’s preferred date')} · {date(visit.preferred)}</Text>}
     </View>}
     {visit.active && visit.state!=='completed' && <Text style={s.muted}>{t(visitHelp)}</Text>}
+    {time && !uncertain && canTime(visit) && <VisitTime key={'time:'+visit.revision}
+      profile={profile} path={path} visit={visit} busy={busy} lock={setBusy}/>}
     {guide && !uncertain && canCompareDates(visit,profile.role) && <VisitGuide key={visit.revision}
       owner={profile.id} role={profile.role} path={path} visit={visit} picked={picked} pick={choose} busy={busy}/>}
     {control('confirm',true)}
@@ -178,6 +182,7 @@ export function VisitSchedule(props:ScheduleProps) {
 }
 
 function VisitList({owner,open}:ScheduleProps) {
+  const lang=useContext(CopyLanguage);
   const t=useCopy(), date=useDates();
   const [filter,setFilter]=useState<Filter>('all');
   const [page,setPage]=useState(1);
@@ -198,7 +203,8 @@ function VisitList({owner,open}:ScheduleProps) {
         options={Object.entries(visitFilters).map(([key,label])=>({value:key,label:t(label)+' ('+data.counts[key as Filter]+')'}))} />
       {!data.items.length && <Message text={visitEmpty} />}
       {data.items.map(row=><Button key={row.id} tone="secondary" onPress={()=>open(row.id)}
-        label={[date(row.day),row.ref,t(row.crop),t(visitStates[row.state]),row.overdue?t('Past due'):''].filter(Boolean).join(' · ')} />)}
+        label={[date(row.day),row.ref,t(row.crop),t(visitStates[row.state]),visitTimeLabel(row.visitTime,lang),
+          row.overdue?t('Past due'):''].filter(Boolean).join(' · ')} />)}
     </>}
     {page>1 && <Button label="Previous" disabled={loading} tone="quiet" onPress={()=>setPage(page-1)} />}
     {data && page*15<data.total && <Button label="Next" tone="quiet" onPress={()=>setPage(page+1)} />}

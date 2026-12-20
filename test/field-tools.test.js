@@ -2333,3 +2333,102 @@ test('Phase 31 compares only the right schedule and rejects stale or protected t
   await q('update profiles set active=false where id=$1',[owner.id]);
   for(const actor of [owner,tech,admin])await denied(actor);
 });
+
+test('Phase 32 requires two participants and retires agreements with their confirmed dates',async t=>{
+  const {db,identity,as}=await database(t);
+  const q=db.query.bind(db);
+  const [owner,other,tech,next,admin]=await Promise.all(
+    ['farmer','farmer','technician','technician','administrator'].map((role,i)=>identity(role,'Visit times '+i)));
+  const add=async (farmer=owner,worker=tech,crop='Corn')=>{
+    const id=randomUUID();
+    await q(`insert into incidents(id,farmer_id,crop,observed_on,suspected_type,description,status,submission_key,
+      submission_hash,municipality_code,barangay_code,barangay_name)
+      values($1,$2,$3,current_date,'Possible disease','Private note','Assigned',$4,$5,'1630400000',$6,'Ampayon')`,
+      [id,farmer.id,crop,randomUUID(),'a'.repeat(64),area]);
+    await q('insert into assignments(incident_id,technician_id,assigned_by) values ($1,$2,$3)',[id,worker.id,admin.id]);
+    return id;
+  };
+  const id=await add();
+  const tomorrow=(await q("select ((now() at time zone 'Asia/Manila')::date+1)::text as d")).rows[0].d;
+  const date=(user,op,revision,day,ref=id)=>as('authenticated',user,()=>q('select cw_fieldlens_visits($1,$2)',[op,{id:ref,revision,day}]));
+  const confirm=async(ref,farmer=owner,worker=tech)=>{
+    await date(worker,'propose',0,tomorrow,ref);
+    await date(farmer,'confirm',1,null,ref);
+  };
+  const rpc=(user,action='read',revision=null,slot=null,ref=id,visit=2)=>q(
+    'select cw_fieldlens_visit_time($1,$2,$3,$4,$5,$6,$7) result',[user.id,user.session,ref,action,visit,revision,slot]);
+  const call=(...args)=>as('service_role',null,async()=>(await rpc(...args)).rows[0].result);
+  const denied=(...args)=>assert.rejects(call(...args),{code:'42501'});
+  const stale=(...args)=>assert.rejects(call(...args),{code:'CW409'});
+  await date(tech,'propose',0,tomorrow);
+  await denied(owner,'offer',0,8);
+  await date(owner,'confirm',1);
+  for(const role of ['anon','authenticated']){
+    await as(role,owner,()=>assert.rejects(rpc(owner),{code:'42501'}));
+    await as(role,owner,()=>assert.rejects(q('select * from cropwatch_private.fieldlens_visit_times'),{code:'42501'}));
+    await as(role,owner,()=>assert.rejects(q('select * from cropwatch_private.scheduled_visit_times'),{code:'42501'}));
+  }
+  await denied(other);await denied(next);await denied({...owner,session:other.session});
+  await denied(admin,'offer',0,8);
+  await assert.rejects(call(tech,'offer',0,11),{code:'22023'});
+  await assert.rejects(call(owner,'clear',0,10),{code:'22023'});
+  await stale(owner,'offer',0,10,id,1);
+  const first=await call(tech,'offer',0,8);
+  assert.equal(first.changed,true);
+  assert.equal(first.offeredBy,'technician');
+  assert.equal((await call(tech,'offer',0,8)).changed,false);
+  await stale(tech,'agree',1,8);
+  await stale(owner,'agree',1,10);
+  assert.equal((await call(owner,'offer',1,10)).offeredBy,'farmer');
+  await stale(owner,'agree',2,10);
+  await stale(tech,'agree',1,8);
+  assert.equal((await call(tech,'agree',2,10)).state,'agreed');
+  assert.equal((await call(tech,'agree',2,10)).changed,false);
+  const view=await call(admin);
+  assert.equal(view.slot,10);assert.equal(view.day,tomorrow);
+  const list=(actor,ids)=>as('service_role',null,async()=>(await q(
+    'select cw_fieldlens_visit_time_list($1,$2,$3) result',[actor.id,actor.session,ids])).rows[0].result);
+  assert.deepEqual(await list(tech,[id]),[{id,slot:10,state:'agreed',day:tomorrow,offeredBy:null}]);
+  assert.deepEqual(await list(other,[id]),[]);
+  await assert.rejects(list(admin,Array(16).fill(id)),{code:'22023'});
+  await assert.rejects(list({...admin,session:owner.session},[id]),{code:'42501'});
+  assert.equal(view.offeredBy,null);
+  for(const value of [id,tech.id,owner.id,'Private note'])assert.ok(!JSON.stringify(view).includes(value));
+  const alerts=await q("select * from notifications where incident_id=$1 and event_key like 'visit-time:%'",[id]);
+  assert.equal(alerts.rows.length,3);
+  assert.equal((await q("select * from audit_events where action='fieldlens_visit_time'")).rows.length,3);
+  await stale(owner,'offer',3,13);
+  const otherCase=await add(other),sameFarmer=await add(owner,next);
+  await confirm(otherCase,other);await confirm(sameFarmer,owner,next);
+  await stale(tech,'offer',0,10,otherCase);
+  await stale(owner,'offer',0,10,sameFarmer);
+  await call(other,'offer',0,10,otherCase);
+  await stale(tech,'agree',1,10,otherCase);
+  await call(next,'offer',0,10,sameFarmer);
+  await stale(owner,'agree',1,10,sameFarmer);
+  assert.equal((await call(owner,'clear',3)).state,'cleared');
+  assert.equal((await call(owner,'clear',3)).changed,false);
+  assert.equal((await call(tech,'agree',1,10,otherCase)).state,'agreed');
+  assert.equal((await call(owner,'agree',1,10,sameFarmer)).state,'agreed');
+  await call(owner,'offer',4,13);
+  await date(owner,'reschedule',2);await denied(owner);
+  await date(tech,'cancel',3);await denied(admin);
+  await date(tech,'propose',4,tomorrow);await date(owner,'confirm',5);
+  assert.equal((await call(tech)).revision,0);
+  await stale(tech,'agree',5,13);
+  await call(tech,'offer',0,15,id,6);
+  await q('update assignments set technician_id=$1,assigned_at=now() where incident_id=$2',[next.id,id]);
+  for(const actor of [owner,tech,next,admin])await denied(actor);
+  for(const crop of ['Rice',' PALAY ','hUmAy','\u00a0Rice\u00a0']){
+    const ref=await add(owner,tech,crop);await confirm(ref);
+    for(const actor of [owner,tech,admin])await denied(actor,'read',null,null,ref);
+  }
+  const elapsed=await add();await confirm(elapsed);
+  await q("update cropwatch_private.fieldlens_visits set visit_day=current_date-2 where incident_id=$1",[elapsed]);
+  await stale(owner,'offer',0,8,elapsed);
+  await q("update incidents set status='Closed' where id=$1",[sameFarmer]);
+  await denied(owner,'read',null,null,sameFarmer);
+  await q('update profiles set active=false where id=$1',[other.id]);
+  await denied(tech,'read',null,null,otherCase);
+  assert.deepEqual(await list(admin,[sameFarmer,id,otherCase]),[]);
+});

@@ -265,7 +265,12 @@
 .visit-option small { font-size: .84rem; font-weight: 500; }
 .visit-comparison button.visit-option:is(:hover,[aria-pressed="true"]) { background: #164532; color: white; }
 .visit-selection:not(:empty) { border-left: .22rem solid #31704e; padding-inline-start: .6rem; }
-@media print { [data-visit-guide] { display: none; } }
+.visit-time { display:grid; min-width:0; gap:.6rem; padding:1rem; margin:0; border:1px solid #c3dbce; border-radius:.85rem; background:#f4faf6; color:#164532; }
+.visit-time h3 { margin:0; }
+.visit-time strong { padding-block:.25rem; }
+.visit-hours { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.visit-hours .button { padding-inline:.35rem; }
+@media print { [data-visit-guide], [data-visit-time] { display: none; } }
 .lens-visit .button, .visit-totals button { white-space: normal; min-height: 44px; height: auto; overflow-wrap: anywhere; }
 .lens-visit-board { margin-block: 1rem; }
 .visit-totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: .6rem; }

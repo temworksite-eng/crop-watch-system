@@ -1,6 +1,7 @@
 import { dataOf, HttpError } from '../errors.js';
 import { roleRequired } from '../middleware/session.js';
 import { sessionId } from './mobile.js';
+import { addVisitTimes } from './fieldlens-visits.js';
 
 export function registerPriorities(router, requireSession, service, {brief, ...sources}) {
   router.get('/fieldlens/priorities', requireSession, roleRequired('technician'),
@@ -37,7 +38,7 @@ function listHandler(service, rpc, sources, brief) {
     res.json({...result, brief, partial:!Object.values(sources).every(Boolean)});
   };
 }
-export function registerWeek(router, requireSession, service, roles, sources) {
+export function registerWeek(router, requireSession, service, roles, sources, withTimes=false) {
   router.get('/fieldlens/week', requireSession, roleRequired(...roles), async (req,res)=>{
     res.set('Cache-Control','private, no-store');
     const {day='0',page='1'}=req.query;
@@ -55,6 +56,7 @@ export function registerWeek(router, requireSession, service, roles, sources) {
     const result=dataOf(reply);
     if(!Array.isArray(result?.days) || result.days.length!==8 || !Array.isArray(result.items))
       throw new HttpError(503,'Refresh your weekly planner.');
+    if (withTimes && sources.visits) await addVisitTimes(service,req,result.items);
     res.json({...result,partial:!sources.visits || !sources.plans || (role!=='farmer' && !sources.checks)});
   });
 }

@@ -51,6 +51,8 @@ def check(browser, width, role):
                 reasons = [dict(code=code, date=date, count=1) for code in codes]
                 rows.append(dict(id=qa['CASE'] if not i else qa['CASE'][:-3]+str(500+i),
                                  ref=f'CW-{page}-{i}', reasons=reasons))
+                if i == 0 and day == 0:
+                    rows[-1]['visitTime'] = dict(state='agreed', slot=13, offeredBy=None)
             return route.fulfill(json={**base, 'days': days, 'offset': day, 'page': page,
                                        'items': rows, 'partial': day == 2})
         return qa['handle'](route, qa['ACTORS'][role])
@@ -67,6 +69,8 @@ def check(browser, width, role):
     button('week').click()
     expect(panel.locator('.week-days button')).to_have_count(8)
     expect(button('day0')).to_have_text('Today (2)')
+    expect(panel.locator(f'a[href="{case}#case-visit"]').first).to_contain_text('Time agreed · 1–3 PM')
+    expect(panel.locator(f'a[href="{case}#case-recovery"]').first).not_to_contain_text('Time agreed')
     expect(button('day1')).to_have_text('Mon 21 (16)')
     expect(panel.locator('li')).to_have_count(2)
     for target in ['visit', 'recovery'] + ([] if farmer else ['investigation']):

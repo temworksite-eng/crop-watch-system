@@ -1,3 +1,5 @@
+import { visitTimeLabel } from './fieldlens-visit-time.js';
+
 // The server owns order and permissions. Only these known sections are linkable.
 const targets={
   help:'recovery',worse:'recovery',review:'recovery',updateDue:'recovery',
@@ -111,7 +113,9 @@ export function priorityPath(role){
 export function priorityCopy(lang,role='technician'){
   const index=Math.max(0,['en','fil','ceb'].indexOf(lang));
   const overrides=role==='administrator'?officeLabels:role==='farmer'?farmerLabels:null;
-  return Object.fromEntries(Object.entries({...labels,...overrides}).map(([key,values])=>[key,values[index]]));
+  const result=Object.fromEntries(Object.entries({...labels,...overrides}).map(([key,values])=>[key,values[index]]));
+  result.timeLanguage=lang;
+  return result;
 }
 
 export function priorityReason(reason,today,c,date){
@@ -164,7 +168,12 @@ function priorityRows(items,today,c,date,role){
   return items.map(item=>{
     if(!item.id||!item.ref||!item.reasons?.length)throw new Error('Incomplete priority.');
     const ref=farmer && item.crop?item.crop+' · '+item.ref:item.ref;
-    return {id:item.id,ref,reasons:item.reasons.map(r=>reason(r,today,c,date))};
+    const time=visitTimeLabel(item.visitTime,c.timeLanguage);
+    return {id:item.id,ref,reasons:item.reasons.map(r=>{
+      const link=reason(r,today,c,date);
+      if (time && ['visit','confirmed'].includes(r.code)) link.title+=' · '+time;
+      return link;
+    })};
   });
 }
 
