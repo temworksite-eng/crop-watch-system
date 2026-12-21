@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -64,8 +64,9 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
         </div>
       </div>`:''}
       ${f.earlier?`<div class="earlier-dates">
-        ${toggle('earlier',f.earlier.active?c.backToList:c.findEarlier,f.earlier.active)}
-        <small>${safe(c.earlyHelp)}</small>
+        ${toggle('earlier',f.earlier.active && !f.earlier.lighter?c.backToList:c.findEarlier,f.earlier.active && !f.earlier.lighter)}
+        ${f.earlier.lighter!==undefined?toggle('lighter',f.earlier.lighter?c.backToList:c.findLighter,f.earlier.lighter):''}
+        <small>${safe(dateSearchHelp(f.earlier,c))}</small>
         ${f.earlier.active?`<strong role="status">${safe(finderDescription(f,c))}</strong>`:''}
       </div>`:''}
       ${f.removed?`<small role="status">${safe(c.removedDates)}</small>`:''}

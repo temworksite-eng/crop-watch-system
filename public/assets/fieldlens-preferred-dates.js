@@ -40,6 +40,19 @@ const labels={
     'Pumili ng hanggang tatlong petsa sa mga pahina at filter. Ikaw lang ang makakakita. Mawawala ang listahan kapag isinara ang paghahanap.',
     'Pili og hangtod tulo ka petsa sa mga pahina ug filter. Ikaw ra ang makakita. Mawala ang lista kon sirad-an ang pagpangita.'],
   findEarlier:['Find earlier dates','Maghanap ng mas maagang petsa','Pangita og mas sayong petsa'],
+  findLighter:['Find lighter dates','Maghanap ng petsang mas kaunti ang gawain','Pangita og petsa nga mas gamay ang buluhaton'],
+  searchHelp:['Earlier dates have no extra tasks. Lighter dates have fewer tasks and can be later.',
+    'Walang dagdag na gawain sa mas maagang petsa. Maaaring mas huli ang petsang mas kaunti ang gawain.',
+    'Walay dugang nga buluhaton sa mas sayong petsa. Mahimong mas ulahi ang petsa nga mas gamay ang buluhaton.'],
+  lightHelp:['Fewer tasks than your reference. Dates before the deadline come first, then the lightest days. Your filters still apply.',
+    'Mas kaunti ang gawain kaysa sa batayan. Mauuna ang mga petsa bago ang takda, saka ang may pinakakaunting gawain. Gamit pa rin ang mga filter mo.',
+    'Mas gamay ang buluhaton kaysa sa basihan. Una ang mga petsa sa wala pa ang takda, dayon ang may pinakagamay nga buluhaton. Gigamit gihapon ang imong mga filter.'],
+  noLighter:['No other matching date has fewer tasks. Try a busier reference or adjust your filters.',
+    'Walang ibang tugmang petsa na mas kaunti ang gawain. Pumili ng batayang mas maraming gawain o baguhin ang mga filter.',
+    'Walay laing tukmang petsa nga mas gamay ang buluhaton. Pagpili og basihan nga mas daghan ang buluhaton o usba ang mga filter.'],
+  zeroTasks:['Your reference already has zero tasks. Choose another reference or look for earlier dates.',
+    'Walang gawain sa batayang petsa. Pumili ng ibang batayan o maghanap ng mas maagang petsa.',
+    'Walay buluhaton sa petsang basihan. Pagpili og laing basihan o pangita og mas sayong petsa.'],
   backToList:['Back to shortlist','Bumalik sa listahan','Balik sa lista'],
   earlyHelp:['Other dates before your reference with no extra tasks. Your filters still apply. Earliest first.',
     'Ibang petsa bago ang batayan na walang dagdag na gawain. Gamit pa rin ang mga filter mo. Pinakamaaga muna.',
@@ -245,13 +258,20 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   // Scan all filtered dates, including other pages. Do not overwrite the
   // original page, picker, reference or deadline when exploring alternatives.
   const earlier=reviewing && reference && item.earlierDates;
-  const searching=!!(earlier && filter?.earlierPage);
-  const options=searching?matches.filter(row=>row.date<reference.date && row.count<=reference.count &&
-    !saved.includes(row.date)).sort((a,b)=>a.date.localeCompare(b.date)):matches;
+  const searching=!!(earlier && filter?.earlierPage && (!filter.lighter || item.lighterDates));
+  const lighter=searching && !!filter.lighter;
+  let options=matches;
+  if (searching) {
+    // Lighter dates retain the deadline-first ranking across the whole schedule.
+    options=matches.filter(row=>!saved.includes(row.date) && (lighter
+      ? row.count<reference.count
+      : row.date<reference.date && row.count<=reference.count));
+    if (!lighter) options.sort((a,b)=>a.date.localeCompare(b.date));
+  }
   const pages=Math.max(1,Math.ceil(options.length/3));
   const page=Math.min((searching?filter.earlierPage:filter?.page) || 1,pages);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
-    ...(earlier?{earlier:{active:searching,base:reference,total:searching?options.length:0}}:{}),
+    ...(earlier?{earlier:{active:searching,...(item.lighterDates?{lighter}:{}),base:reference,total:searching?options.length:0}}:{}),
     ...(canCompare?{reference:reference?.date || ''}:{}),
     ...(shortlist?{shortlist,reviewing,removed:!!filter?.removed,
       filteredOut:shortlist.filter(row=>!matches.includes(row)).map(row=>row.date)}:{}),
@@ -291,8 +311,14 @@ export function referenceRows(finder,c,lang,date) {
   });
 }
 
+export function dateSearchHelp(search,c) {
+  if (search.lighter) return c.lightHelp;
+  return !search.active && search.lighter!==undefined?c.searchHelp:c.earlyHelp;
+}
+
 export function finderDescription(result,c) {
   if (result.earlier?.active) {
+    if (!result.earlier.total && result.earlier.lighter) return result.earlier.base.count?c.noLighter:c.zeroTasks;
     if (!result.earlier.total) return c.noEarlier;
     const start=(result.page-1)*3+1;
     return c.matches+' · '+start+'–'+(start+result.rows.length-1)+' / '+result.earlier.total;

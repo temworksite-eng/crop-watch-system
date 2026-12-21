@@ -218,7 +218,11 @@ export function feedbackController(visit,role,request,render,lock) {
         filter.reference=current.reference===date?null:date;
         filter.earlierPage=filter.reference && current.earlier?.active?1:0;
       }
-      else if (action==='earlier' && current.earlier) filter.earlierPage=current.earlier.active?0:1;
+      else if (current.earlier && (action==='earlier' || (action==='lighter' && current.earlier.lighter!==undefined))) {
+        const lighter=action==='lighter';
+        const closing=current.earlier.active && !!current.earlier.lighter===lighter;
+        filter={...filter,lighter:lighter && !closing,earlierPage:closing?0:1};
+      }
       else if (action==='review' && current.shortlist?.length) filter={...filter,reviewing:!current.reviewing,earlierPage:0};
       else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],reference:null,earlierPage:0,removed:false,reviewing:false};
       else if (current.earlier?.active && action==='next' && current.page<current.pages) filter.earlierPage=current.page+1;

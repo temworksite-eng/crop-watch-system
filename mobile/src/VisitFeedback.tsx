@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -71,8 +71,9 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           </View>)}
         </View>}
         {finder.earlier && <>
-          {toggle('earlier',finder.earlier.active?p.backToList:p.findEarlier,finder.earlier.active)}
-          <Text style={s.muted}>{p.earlyHelp}</Text>
+          {toggle('earlier',finder.earlier.active && !finder.earlier.lighter?p.backToList:p.findEarlier,finder.earlier.active && !finder.earlier.lighter)}
+          {finder.earlier.lighter!==undefined && toggle('lighter',finder.earlier.lighter?p.backToList:p.findLighter,finder.earlier.lighter)}
+          <Text style={s.muted}>{dateSearchHelp(finder.earlier,p)}</Text>
           {finder.earlier.active && <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>}
           {finder.earlier.active && finder.shortlist?.length===3 && finder.rows.length>0 && <Text style={s.muted}>{p.fullList}</Text>}
         </>}

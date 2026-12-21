@@ -1,5 +1,26 @@
 # FieldLens
 
+## Phase 56 · Find lighter dates
+
+CropWatch 2.1.66 and Android Build 81 let farmers and assigned technicians find days with fewer personal tasks than a shortlisted reference. A lighter day can be earlier or later. CropWatch counts recorded tasks and cannot estimate how long they will take or whether another person is available.
+
+### Compare workloads
+
+1. Open **Home → After visits → Date requests** and an eligible planned follow-up. Farmers can use **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. Assigned technicians can use **Compare follow-up dates** or **Compare replacement dates** on a pending request.
+2. In **Dates without visits**, set any weekday and **Before deadline only** filters. Shortlist two or three dates, tap **Compare dates** and choose a reference with some tasks.
+3. Tap **Find lighter dates**. CropWatch searches the entire private 31-day schedule, skipping the shortlist, confirmed or proposed visits, the deadline and dates excluded by the request. Only days with strictly fewer tasks qualify. Dates before the deadline come first. Within each group, days with the fewest tasks come first, with earlier dates breaking ties. Browse three results at a time.
+4. Each highlighted comparison uses your reference. **Use** shows timing against the official deadline. For example, January 31 with one task is seven days later and two tasks lighter than January 24 with three tasks. It is still 25 days after a January 6 deadline. Turn on **Before deadline only** to exclude it.
+5. Change the reference or switch directly to **Find earlier dates** for earlier options with the same or fewer tasks. A zero-task reference has no lighter dates. **Back to shortlist** returns to comparison. **Back to matches** restores your original page and filters.
+6. **Shortlist** adds a result for comparison. When three dates are saved, remove one to make room or use a result directly. Only **Use** or the date picker changes the selection. Check the impact and confirm a request or suggestion separately. Only a technician approving a farmer request moves the deadline.
+
+### Privacy and release checks
+
+- **Refresh schedule** recalculates counts and removes newly booked dates from the search. Check any existing selection before submitting. Losing the reference or retaining fewer than two valid dates ends the search. Refresh a stale visit before continuing.
+- Each person sees only their own schedule. The search stays in the open form. Closing the finder clears it. Administrators keep their read-only view. Existing rice-study exclusions, approvals, revisions, notifications and request bodies are unchanged.
+- Enable `CROPWATCH_FIELDLENS_LIGHTER_DATES=1` with Phase 55 and its prerequisites. Eligible web and Android visit responses include `lighterDates: true`. Build 80 ignores this capability. No new endpoint, migration or backfill is required.
+- To roll back, set only this flag to `0`, redeploy and reopen the visit. Verify that **Find earlier dates**, the picker and existing requests still work.
+- Run `node --test test/fieldlens-visit-lighter.test.js`, `python pilots/qa/fieldlens-visit-lighter-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-lighter` with the usual test dependencies. On a test phone, update Build 80 in place, check drafts, switch references, compare a later result, refresh the schedule, cancel the prompt and verify both the request and deadline.
+
 ## Phase 55 · Find earlier dates
 
 CropWatch 2.1.65 and Android Build 80 help farmers and assigned technicians find an earlier follow-up date with no more CropWatch tasks than their reference date. The search checks all 31 days in your personal comparison, including options on other pages.
