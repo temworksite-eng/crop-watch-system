@@ -1,5 +1,27 @@
 # FieldLens
 
+## Phase 63 · Shortlist priorities
+
+CropWatch 2.1.73 and Android Build 88 help a farmer or the assigned technician choose a reference date from a private shortlist. The comparison uses the viewer’s current schedule and applies the same rules on both platforms.
+
+### Compare your options
+
+1. Open **Home → After visits → Date requests** for an eligible planned follow-up. Choose **Compare my dates** as the farmer or **Compare follow-up dates** as the assigned technician.
+2. Under **Dates without visits**, shortlist two or three dates and open **Compare dates**. The priorities panel counts saved dates that still match your filters. If none match, use **Back to matches** to change the filters.
+3. Choose **Earliest date** (the default), **Fewest tasks** or **Closest to deadline**. Days before the deadline take priority in every mode. If every match falls after it, a warning appears. Ties on workload go to the earlier day.
+4. Review the day, task count and distance from the deadline. If you already chose a different reference, the panel also shows how the proposed day compares with it. Select **Set as reference** to use it for earlier or lighter searches. Return to the shortlist to see priorities again.
+5. A reference only affects comparisons. **Use** changes the draft. Sending a request or suggestion still requires separate confirmation. Only an approved farmer request moves the official deadline.
+
+For example, with a June 15 deadline, June 10 has three tasks, June 13 has one and June 16 has none. Earliest picks June 10. Fewest tasks and closest to deadline both pick June 13 because a day before the deadline is available. If only June 16 matches your filters, the panel warns that it is late.
+
+### Integration and privacy
+
+- The panel rechecks current eligibility, weekday and task limits, visit conflicts and request exclusions. Phase 62 replacement and undo recalculate the result. The chosen priority stays inside the open finder. A changed recommendation invalidates its previous reference button.
+- Farmers and assigned technicians use separate schedule snapshots. Administrators retain the read-only view. No preference, workload or shortlist is sent with a request. Existing rice-study rules are unchanged.
+- Enable `CROPWATCH_FIELDLENS_SHORTLIST_PRIORITY=1` with Phase 62 and its prerequisites. Eligible responses include `shortlistPriority: true`. Build 87 ignores the extra field. No database change, backfill or new endpoint is required.
+- To roll back, set only the new flag to `0`, redeploy and reopen the visit. Check that the priorities panel is hidden and Phase 62 replacement, comparison and confirmation still work.
+- Run `node --test test/fieldlens-visit-shortlist-priority.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-shortlist-priority` and `python pilots/qa/fieldlens-visit-shortlist-priority-check.py` with the project test dependencies and `CROPWATCH_CHROMIUM` set to Chrome or Chromium.
+
 ## Phase 62 · Replace a shortlisted date
 
 CropWatch 2.1.72 and Android Build 87 let farmers and assigned technicians replace a saved option without first removing it. The three-date limit, draft date and official deadline stay in place.

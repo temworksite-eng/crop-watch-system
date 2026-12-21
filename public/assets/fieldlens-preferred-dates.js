@@ -79,6 +79,18 @@ const labels={
   reviewDates:['Compare dates','Ihambing ang pinili','Itandi ang gipili'],
   browseDates:['Back to matches','Bumalik sa mga tugma','Balik sa mga tugma'],
   clearDates:['Clear shortlist','I-clear ang listahan','Hawani ang lista'],
+  priorityTitle:['Shortlist priorities','Mga priyoridad sa listahan','Mga prayoridad sa lista'],
+  soonest:['Earliest date','Pinakamaaga','Pinakasayo'],
+  lightest:['Fewest tasks','Pinakakaunting gawain','Pinakagamay nga buluhaton'],
+  nearest:['Closest to deadline','Pinakamalapit sa takdang petsa','Pinakaduol sa takdang petsa'],
+  priorityPool:['Matching saved dates','Tugmang mga petsang na-save','Mga petsang gitipigan nga motakdo'],
+  priorityEarly:['Dates before the deadline come first.','Uunahin ang mga petsa bago ang takdang petsa.','Unahon ang mga petsa sa wala pa ang takdang petsa.'],
+  priorityLate:['All matching dates are past the deadline.','Lampas sa takdang petsa ang lahat ng tugma.','Lapas sa takdang petsa ang tanang tugma.'],
+  priorityNone:['No saved dates match. Go back to matches to adjust your filters.',
+    'Walang tugma sa mga na-save. Bumalik sa mga tugma para baguhin ang mga filter.',
+    'Walay gitipigan nga motakdo. Balik sa mga tugma aron usbon ang mga filter.'],
+  priorityTie:['Same task count. The earlier date wins the tie.','Pareho ang dami ng gawain. Inuna ang mas maagang petsa.','Pareho ang gidaghanon sa buluhaton. Giuna ang mas sayo nga petsa.'],
+  prioritySet:['Set as reference','Gawing batayan','Himoang basihanan'],
   swapFull:['Your shortlist is full. Replace a date to save another.',
     'Puno na ang listahan. Palitan ang isang petsa para makapagdagdag.',
     'Puno na ang lista. Ilisi ang usa ka petsa aron makadugang.'],
@@ -509,7 +521,10 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const nearby=pick && item.nearbyDates?nearbyMatches(pick,matches,filter.nearby===pick.date,item.browseNearby && shortlist?filter:null):null;
   const swap=filter && item.shortlistSwap && shortlist?.length===3
     ? shortlistOptions(rows,nearby,shortlist,filter,eligible):null;
+  const priority=reviewing && canCompare && !searching && item.shortlistPriority
+    ? prioritize(shortlist,matches,plan.due,filter.priority):null;
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(priority?{priority}:{}),
     ...(locator?{locator}:{}),
     ...(nearby?{nearby}:{}),...(swap?{swap}:{}),
     ...(canAdjust?{adjustments,canUndo:!!filter.undo}:{}),
@@ -521,6 +536,50 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
     ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !byDay.length}:{}),
     outside:!!selected && !matches.some(d=>d.date===selected),
     rows};
+}
+
+// Restrict the comparison to saved dates that still match this user's filters.
+// Never sort the underlying shortlist or use workload to move past a deadline.
+const priorities=['soonest','lightest','nearest'];
+function prioritize(shortlist,matches,due,preference) {
+  const mode=priorities.includes(preference)?preference:priorities[0];
+  const saved=shortlist.filter(row=>matches.includes(row));
+  const early=saved.filter(row=>row.date<due);
+  const pool=early.length?early:saved;
+  pool.sort((a,b)=>{
+    if (mode==='lightest' && a.count!==b.count) return a.count-b.count;
+    const chronological=a.date.localeCompare(b.date);
+    return mode==='nearest' && early.length?-chronological:chronological;
+  });
+  const [pick,next]=pool;
+  // A stale recommendation must never switch the reference to a new winner.
+  const key=pick?['anchor',mode,due,...pool.map(row=>row.date+'-'+row.count)].join('-'):'';
+  return {mode,pick,key,modes:priorities.map(id=>'priority-'+id),matching:saved.length,late:!!pick && !early.length,
+    tie:mode==='lightest' && !!next && next.count===pick.count};
+}
+
+/**
+ * @param {ReturnType<typeof visitFreeModel> | undefined} finder
+ * @param {ReturnType<typeof preferredCopy>} c
+ * @param {string} lang
+ * @param {(day:string)=>string} date
+ * @param {string | undefined} due
+ */
+export function shortlistPriority(finder,c,lang,date,due) {
+  const p=finder?.priority;
+  if (!p || !due) return null;
+  const {mode,pick,key,matching,tie,late}=p;
+  const day=pick?weekdayDate(pick.date,lang,date(pick.date)):'';
+  const reference=finder.shortlist?.find(row=>row.date===finder.reference);
+  const active=!!pick && pick===reference;
+  const summary=c.priorityPool+' · '+matching+' / '+finder.shortlist?.length;
+  const reason=!pick?c.priorityNone:[late?c.priorityLate:c.priorityEarly,tie && c.priorityTie].filter(Boolean).join(' ');
+  const result=pick?[day,c.tasks+' · '+pick.count,suggestionTiming(pick.date,due,dateRequestCopy(lang))].join(' · '):'';
+  const difference=pick && reference && !active
+    ? [c.referenceLabel,date(reference.date),referenceDifference(pick,reference,c)].join(' · '):'';
+  return {summary,reason,result,difference,late,key:active?'':key,
+    action:pick?(active?c.referenceLabel:c.prioritySet)+' · '+day:'',
+    modes:pick?p.modes.map(key=>({key,label:c[key.slice(9)],active:key==='priority-'+mode})):[]};
 }
 
 // Only visible, eligible results can start a replacement. Keep the two

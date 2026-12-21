@@ -281,6 +281,12 @@ export function feedbackController(visit,role,request,render,lock) {
         filter.removed=false;
         if (!filter.saved.length) filter.reviewing=false;
       }
+      else if (current.priority?.pick && current.priority.modes.includes(action)) {
+        filter.priority=action.slice('priority-'.length);
+      }
+      else if (current.priority?.pick && current.priority.key===action) {
+        filter.reference=current.priority.pick.date;
+      }
       else if (current.reviewing && current.reference!==undefined &&
           current.shortlist.some(row=>'reference-'+row.date===action)) {
         const date=action.slice('reference-'.length);

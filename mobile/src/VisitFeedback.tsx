@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -42,6 +42,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const ideas=filterSuggestionRows(finder,p,lang,date,plan?.due);
     const hint=selectedDateHint(finder,p,lang,date,plan?.due);
     const near=nearbyRows(finder,p,lang,date,plan?.due);
+    const priority=shortlistPriority(finder,p,lang,date,plan?.due);
     const swap=shortlistReplacements(finder,p,lang,date,plan?.due);
     const fullHelp=swap?p.swapFull:p.fullList;
     function replacement(source:'main'|'near',value:string|undefined) {
@@ -130,6 +131,17 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         {!!swap?.message && <View style={{gap:4,padding:8,backgroundColor:'#edf6ee',borderRadius:10}}>
           <Text accessibilityLiveRegion="polite" style={s.label}>{swap.message}</Text>
           <Button tone="quiet" label={p.swapUndo} disabled={busy} onPress={()=>ref.current?.changeFinder('undoSwap')}/>
+        </View>}
+        {priority && <View style={{gap:6,padding:12,backgroundColor:'#edf6ee',borderRadius:12}}>
+          <Text accessibilityRole="header" style={s.label}>{p.priorityTitle}</Text>
+          <Text style={s.muted}>{priority.summary}</Text>
+          {priority.modes.map(mode=><View key={mode.key}>{toggle(mode.key,mode.label,mode.active)}</View>)}
+          {!!priority.result && <Text accessibilityLiveRegion="polite" style={s.label}>{priority.result}</Text>}
+          <Text style={[s.text,priority.late && {color:'#893709'}]}>{priority.reason}</Text>
+          {!!priority.difference && <Text style={s.text}>{priority.difference}</Text>}
+          {priority.key?<Button tone="secondary" label={priority.action} disabled={busy}
+            onPress={()=>ref.current?.changeFinder(priority.key)}/>:
+            !!priority.action && <Text accessibilityLiveRegion="polite" style={s.label}>{priority.action}</Text>}
         </View>}
         {refs.length>0 && <View style={{gap:6,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
           <Text style={s.label}>{p.referenceTitle}</Text>
