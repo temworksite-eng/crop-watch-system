@@ -1,5 +1,27 @@
 # FieldLens
 
+## Phase 62 · Replace a shortlisted date
+
+CropWatch 2.1.72 and Android Build 87 let farmers and assigned technicians replace a saved option without first removing it. The three-date limit, draft date and official deadline stay in place.
+
+### Replace and undo
+
+1. Open **Home → After visits → Date requests** on an eligible planned follow-up. Farmers can open **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. Assigned technicians can use **Compare follow-up dates** or the replacement comparison.
+2. Choose **Dates without visits** and shortlist three eligible days. Look for **Add by replacing** on a different result. It works in the main results, **Closest matching dates** and the earlier and lighter searches from a reference date.
+3. Review the proposed addition, its workload and timing against the official deadline. Each **Replace** button names the saved date you would remove. The differences show how much earlier or later the proposed addition is and how its task count differs. Saved dates outside the active filters are marked.
+4. Choose the date to replace or tap **Cancel replacement**. Replacing the reference clears it and ends its active comparison. **Undo replacement** restores the prior three dates and the removed reference unless you chose another valid reference.
+5. A new replacement supersedes the previous undo. Editing or clearing the shortlist, refreshing the schedule or closing the finder clears replacement history. Filter changes close the preview. **Undo filter changes** and **Undo replacement** are independent.
+6. Tap **Use** to change the draft. Confirm a request or suggestion separately. Only an approved farmer request moves the official deadline.
+
+**Example.** Your shortlist contains January 21, 22 and 23. You are considering January 20 instead of January 23. The preview shows that January 20 is three days earlier and compares the task counts. Replacing January 23 leaves the date in your picker alone.
+
+### Privacy, verification and rollback
+
+- Only visible eligible matches can be added. Confirmed and proposed visits, excluded requests and previously excluded responses remain out of results. The preview and undo stay in the open finder. No staff access, study eligibility, request payload or storage changes are needed.
+- Set `CROPWATCH_FIELDLENS_SHORTLIST_SWAP=1` with Phase 61 and its prerequisites. Eligible visit responses include `shortlistSwap: true`. Build 86 ignores that field. No new endpoint, database migration or backfill is required.
+- To roll back, set only the new flag to `0`, redeploy and reopen the visit. Check that a full shortlist again requires removing an option first, and that Phase 61 browsing and existing requests still work.
+- Run `node --test test/fieldlens-visit-shortlist-swap.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-shortlist-swap` and `python pilots/qa/fieldlens-visit-shortlist-swap-check.py` with project test dependencies. Set `CROPWATCH_CHROMIUM` to Chrome or Chromium for browser checks.
+
 ## Phase 61 · Browse and shortlist nearby dates
 
 CropWatch 2.1.71 and Android Build 86 extend Phase 60 so a farmer or assigned technician can compare more than the closest pair without changing a draft.

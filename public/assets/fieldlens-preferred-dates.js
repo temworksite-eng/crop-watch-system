@@ -79,6 +79,19 @@ const labels={
   reviewDates:['Compare dates','Ihambing ang pinili','Itandi ang gipili'],
   browseDates:['Back to matches','Bumalik sa mga tugma','Balik sa mga tugma'],
   clearDates:['Clear shortlist','I-clear ang listahan','Hawani ang lista'],
+  swapFull:['Your shortlist is full. Replace a date to save another.',
+    'Puno na ang listahan. Palitan ang isang petsa para makapagdagdag.',
+    'Puno na ang lista. Ilisi ang usa ka petsa aron makadugang.'],
+  swapOpen:['Add by replacing','Idagdag sa pamamagitan ng pagpapalit','Idugang pinaagi sa pag-ilis'],
+  swapTitle:['Add to shortlist','Idagdag sa listahan','Idugang sa lista'],
+  swapHelp:['Choose a date to remove. Differences show how the new date compares with each saved date. Your draft stays unchanged.',
+    'Piliin ang aalisin. Inihahambing ang bagong petsa sa bawat nasa listahan. Hindi magbabago ang draft mo.',
+    'Pilia ang tangtangon. Gitandi ang bag-ong petsa sa matag petsa sa lista. Dili mausab ang imong draft.'],
+  swapReference:['Replacing the reference clears it.','Maaalis ang batayang petsa kapag pinalitan.','Mawala ang basihang petsa kon ilisan.'],
+  swapReplace:['Replace','Palitan','Ilisi'],
+  swapCancel:['Cancel replacement','Kanselahin ang pagpapalit','Kanselaha ang pag-ilis'],
+  swapUndo:['Undo replacement','Ibalik ang pinalitang petsa','Ibalik ang giilisang petsa'],
+  swapDone:['Shortlist updated','Na-update ang listahan','Na-update ang lista'],
   fullList:['Remove a date to add another.','Mag-alis ng petsa para makapagdagdag.','Kuhaa ang usa ka petsa aron makadugang.'],
   otherFilter:['Outside current filters','Labas sa mga filter','Gawas sa mga filter'],
   removedDates:['Your schedule changed. Dates that no longer qualify were removed.',
@@ -311,7 +324,7 @@ export function nearbyRows(finder,c,lang,date,due) {
   const b=near.browse;
   const rows=near.options.map(({row,key})=>({
     ...(b?{saved:finder.shortlist.some(s=>s.date===row.date),day:day(row)}:{}),
-    key,label:c.use+' '+day(row),
+    key,...(finder.swap?{value:row.date}:{}),label:c.use+' '+day(row),
     difference:referenceDifference(row,near.base,c),
     detail:c.tasks+' · '+row.count+' · '+suggestionTiming(row.date,due,timing),
   }));
@@ -492,9 +505,13 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const pick=item.locateDate && filter && !reviewing && selected && item.choices.includes(selected)
     ? days.find(d=>d.date===selected):null;
   const locator=pick && locateSelection(pick,eligible,matches,plan.due,before,chosen,limit,page);
+  const rows=reviewing && !searching?shortlist:filter?options.slice((page-1)*3,page*3):[];
+  const nearby=pick && item.nearbyDates?nearbyMatches(pick,matches,filter.nearby===pick.date,item.browseNearby && shortlist?filter:null):null;
+  const swap=filter && item.shortlistSwap && shortlist?.length===3
+    ? shortlistOptions(rows,nearby,shortlist,filter,eligible):null;
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
     ...(locator?{locator}:{}),
-    ...(pick && item.nearbyDates?{nearby:nearbyMatches(pick,matches,filter.nearby===pick.date,item.browseNearby && shortlist?filter:null)}:{}),
+    ...(nearby?{nearby}:{}),...(swap?{swap}:{}),
     ...(canAdjust?{adjustments,canUndo:!!filter.undo}:{}),
     ...(taskLimit?{taskLimit}:{}),
     ...(earlier?{earlier:{active:searching,...(item.lighterDates?{lighter}:{}),base:reference,total:searching?options.length:0}}:{}),
@@ -503,7 +520,53 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
       filteredOut:shortlist.filter(row=>!matches.includes(row)).map(row=>row.date)}:{}),
     ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !byDay.length}:{}),
     outside:!!selected && !matches.some(d=>d.date===selected),
-    rows:reviewing && !searching?shortlist:filter?options.slice((page-1)*3,page*3):[]};
+    rows};
+}
+
+// Only visible, eligible results can start a replacement. Keep the two
+// surfaces distinct when the same day appears on both pages.
+function shortlistOptions(rows,nearby,shortlist,filter,eligible) {
+  const offers=[];
+  function add(source,row) {
+    if (shortlist.some(d=>d.date===row.date)) return;
+    const key=['swap',source,row.date,row.count].join('-');
+    offers.push({source,row,key});
+  }
+  for (const row of rows) add('main',row);
+  if (nearby?.browse) for (const option of nearby.options) add('near',option.row);
+  const pending=offers.find(o=>o.key===filter.swapKey);
+  const choices=pending?shortlist.map(row=>({row,key:['replace',pending.key,row.date,row.count].join('-')})):[];
+  const previous=filter.swapUndo;
+  const undo=previous && previous.saved.every(date=>eligible.some(d=>d.date===date)) &&
+    shortlist.some(d=>d.date===previous.added)?previous:null;
+  return {offers,pending,choices,undo};
+}
+
+/**
+ * @param {ReturnType<typeof visitFreeModel>} finder
+ * @param {ReturnType<typeof preferredCopy>} c
+ * @param {string} lang
+ * @param {(day:string)=>string} date
+ * @param {string | undefined} due
+ * @returns {{offers:Array<{source:string,key:string,value:string,day:string,active:boolean,detail:string}>,
+ *   choices:Array<{key:string,label:string,detail:string}>,message:string}|null}
+ */
+export function shortlistReplacements(finder,c,lang,date,due) {
+  const swap=finder?.swap;
+  if (!swap || !due) return null;
+  const day=value=>weekdayDate(value,lang,date(value));
+  const timing=dateRequestCopy(lang);
+  const offers=swap.offers.map(({row,source,key})=>({
+    source,key,value:row.date,day:day(row.date),active:swap.pending?.key===key,
+    detail:c.tasks+' · '+row.count+' · '+suggestionTiming(row.date,due,timing),
+  }));
+  const choices=swap.choices.map(({row,key})=>({
+    key,label:c.swapReplace+' '+day(row.date),
+    detail:[referenceDifference(swap.pending.row,row,c),finder.filteredOut?.includes(row.date) && c.otherFilter,
+      finder.reference===row.date && c.swapReference].filter(Boolean).join(' · '),
+  }));
+  const message=swap.undo?c.swapDone+' · '+date(swap.undo.removed)+' → '+date(swap.undo.added):'';
+  return {offers,choices,message};
 }
 
 export function referenceDifference(row,base,c) {

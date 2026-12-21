@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -42,6 +42,26 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const ideas=filterSuggestionRows(finder,p,lang,date,plan?.due);
     const hint=selectedDateHint(finder,p,lang,date,plan?.due);
     const near=nearbyRows(finder,p,lang,date,plan?.due);
+    const swap=shortlistReplacements(finder,p,lang,date,plan?.due);
+    const fullHelp=swap?p.swapFull:p.fullList;
+    function replacement(source:'main'|'near',value:string|undefined) {
+      if (!swap) return null;
+      const offer=swap.offers.find(o=>o.source===source && o.value===value);
+      if (!offer) return null;
+      const act=(key:string)=>ref.current?.changeFinder(key);
+      if (!offer.active) return <Button tone="quiet" label={p.swapOpen+' · '+offer.day}
+        disabled={busy} onPress={()=>act(offer.key)}/>;
+      return <View style={{gap:7,padding:10,backgroundColor:'#edf6ee',borderRadius:10}}>
+        <Text accessibilityLiveRegion="polite" style={s.label}>{p.swapTitle+' · '+offer.day}</Text>
+        <Text style={s.text}>{offer.detail}</Text>
+        <Text style={s.muted}>{p.swapHelp}</Text>
+        {swap.choices.map(choice=><View key={choice.key} style={{gap:3}}>
+          <Button tone="secondary" label={choice.label} disabled={busy} onPress={()=>act(choice.key)}/>
+          <Text style={s.text}>{choice.detail}</Text>
+        </View>)}
+        <Button tone="quiet" label={p.swapCancel} disabled={busy} onPress={()=>act('cancelSwap')}/>
+      </View>;
+    }
     const toggle=(key:string,label:string,on:boolean)=><Button label={label} selected={on}
       disabled={busy} tone={on?'primary':'secondary'} onPress={()=>ref.current?.changeFinder(key)}/>;
     return <View style={{gap:8}}>
@@ -81,16 +101,16 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
                 tone={mode.key===near.browse?.side?'primary':'secondary'} selected={mode.key===near.browse?.side}
                 disabled={busy} onPress={()=>ref.current?.changeFinder('browse-'+mode.key)}/>)}
             </View>}
-            {near.browse?.full && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.fullList}</Text>}
+            {near.browse?.full && <Text accessibilityLiveRegion="polite" style={s.muted}>{fullHelp}</Text>}
             {!!near.note && <Text accessibilityLiveRegion="polite" style={s.muted}>{near.note}</Text>}
             {near.rows.map(row=><View key={row.key} style={{gap:3}}>
               <Text style={s.label}>{row.difference}</Text>
               <Text style={s.muted}>{row.detail}</Text>
               <Button tone="secondary" label={row.label} disabled={busy || draft}
                 onPress={()=>ref.current?.changeFinder(row.key)}/>
-              {near.browse && <Button tone="quiet" label={(row.saved?p.removeDate:p.addDate)+' · '+row.day}
+              {replacement('near',row.value) ?? (near.browse && <Button tone="quiet" label={(row.saved?p.removeDate:p.addDate)+' · '+row.day}
                 selected={!!row.saved} disabled={busy || (!row.saved && near.browse.full)}
-                onPress={()=>ref.current?.changeFinder('pin-'+row.key)}/>}
+                onPress={()=>ref.current?.changeFinder('pin-'+row.key)}/>)}
             </View>)}
             {near.browse && near.browse.pages>1 && <>
               <Text accessibilityLiveRegion="polite" style={s.label}>{near.browse.pageText}</Text>
@@ -107,6 +127,10 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {toggle('review',finder.reviewing?p.browseDates:p.reviewDates+' · '+finder.shortlist.length+' / 3',!!finder.reviewing)}
           <Button tone="quiet" label={p.clearDates} disabled={busy} onPress={()=>ref.current?.changeFinder('clear')}/>
         </View>}
+        {!!swap?.message && <View style={{gap:4,padding:8,backgroundColor:'#edf6ee',borderRadius:10}}>
+          <Text accessibilityLiveRegion="polite" style={s.label}>{swap.message}</Text>
+          <Button tone="quiet" label={p.swapUndo} disabled={busy} onPress={()=>ref.current?.changeFinder('undoSwap')}/>
+        </View>}
         {refs.length>0 && <View style={{gap:6,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
           <Text style={s.label}>{p.referenceTitle}</Text>
           <Text style={s.muted}>{p.referenceHint}</Text>
@@ -120,7 +144,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {finder.earlier.lighter!==undefined && toggle('lighter',finder.earlier.lighter?p.backToList:p.findLighter,finder.earlier.lighter)}
           <Text style={s.muted}>{dateSearchHelp(finder.earlier,p)}</Text>
           {finder.earlier.active && <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>}
-          {finder.earlier.active && finder.shortlist?.length===3 && finder.rows.length>0 && <Text style={s.muted}>{p.fullList}</Text>}
+          {finder.earlier.active && finder.shortlist?.length===3 && finder.rows.length>0 && <Text style={s.muted}>{fullHelp}</Text>}
         </>}
         {ideas.length>0 && <View style={{gap:6,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
           <Text style={s.label}>{p.filterIdeas}</Text>
@@ -134,7 +158,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           onPress={()=>ref.current?.changeFinder('undoFilters')}/>}
         {finder.removed && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.removedDates}</Text>}
         {finder.shortlist && !finder.reviewing &&
-          <Text style={s.muted}>{finder.shortlist.length===3?p.fullList:p.shortlistHint}</Text>}
+          <Text style={s.muted}>{finder.shortlist.length===3?fullHelp:p.shortlistHint}</Text>}
         {finder.rows.map(row=>{
           const day=finder.weekdays?weekdayDate(row.date,lang,date(row.date)):date(row.date);
           const summary=finder.reviewing?deadlineSummary(p,row)+' · '+suggestionTiming(row.date,plan?.due,timing):
@@ -148,9 +172,9 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             {finder.reviewing && finder.filteredOut?.includes(row.date) && <Text style={s.muted}>{p.otherFilter}</Text>}
             {finder.earlier?.active && <Text style={s.label}>{referenceDifference(row,finder.earlier.base,p)}</Text>}
             {use}
-            <Button tone="quiet" label={(saved?p.removeDate:p.addDate)+' · '+date(row.date)} selected={saved}
+            {replacement('main',row.date) ?? <Button tone="quiet" label={(saved?p.removeDate:p.addDate)+' · '+date(row.date)} selected={saved}
               disabled={busy || (!saved && finder.shortlist.length===3)}
-              onPress={()=>ref.current?.changeFinder('shortlist',row.date)}/>
+              onPress={()=>ref.current?.changeFinder('shortlist',row.date)}/>}
           </View>;
         })}
         {(!finder.reviewing || finder.earlier?.active) && finder.pages>1 && <View style={s.row}>

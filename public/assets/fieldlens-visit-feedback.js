@@ -90,6 +90,9 @@ export function feedbackController(visit,role,request,render,lock) {
   let comparison,comparisonNotice,filter=null;
   const finder=()=>guideNotice==='stale' || comparisonNotice==='stale'?null:
     visitFreeModel(followup,comparison,guide,filter,preferred);
+  function resetReplacement() {
+    if (filter) { filter.swapKey=null;filter.swapUndo=null; }
+  }
   function refreshShortlist() {
     if (!filter?.saved?.length) return;
     const list=finder()?.shortlist;
@@ -161,6 +164,7 @@ export function feedbackController(visit,role,request,render,lock) {
     async compareDates() {
       if (disposed || saving || !followup?.deadlineGuide || guideNotice==='loading') return;
       const {signal}=current;
+      if (role==='technician') resetReplacement();
       guide=null;guideNotice='loading';display(null);
       try {
         const data=await request(signal,undefined,'resolution/dates');
@@ -181,6 +185,7 @@ export function feedbackController(visit,role,request,render,lock) {
       if (disposed || saving || role!=='farmer' || !followup?.preferredDates || !followup.dateRequest?.request ||
           ['loading','hidden','stale'].includes(comparisonNotice)) return;
       const {signal}=current;
+      resetReplacement();
       comparison=null;comparisonNotice='loading';display(null);
       try {
         const data=await request(signal,undefined,'resolution/preferred-dates');
@@ -205,6 +210,33 @@ export function feedbackController(visit,role,request,render,lock) {
         ? current.nearby.options.find(option=>'pin-'+option.key===action):null;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
+      else if (current.swap && action.startsWith('swap-')) {
+        if (!current.swap.offers.some(offer=>offer.key===action)) return;
+        filter.swapKey=action;
+        display(null);
+        return;
+      }
+      else if (action==='cancelSwap' && current.swap?.pending) filter.swapKey=null;
+      else if (action.startsWith('replace-') && current.swap?.pending) {
+        const choice=current.swap.choices.find(option=>option.key===action);
+        if (!choice) return;
+        const saved=current.shortlist.map(d=>d.date);
+        const removed=choice.row.date,added=current.swap.pending.row.date;
+        const reference=current.reference===removed?removed:null;
+        filter.swapUndo={saved,removed,added,reference};
+        filter.saved=saved.map(day=>day===removed?added:day);
+        filter.removed=false;
+        if (reference) { filter.reference=null;filter.earlierPage=0; }
+      }
+      else if (action==='undoSwap' && current.swap?.undo) {
+        const {saved,reference}=current.swap.undo;
+        filter.saved=saved;
+        if (!filter.reference || !saved.includes(filter.reference)) {
+          filter.reference=reference;
+          filter.earlierPage=0;
+        }
+        filter.swapUndo=null;
+      }
       else if (action==='nearby' && current.nearby) {
         filter={...filter,nearby:current.nearby.open?null:preferred,nearSide:'closest',nearPage:1};
       }
@@ -243,6 +275,7 @@ export function feedbackController(visit,role,request,render,lock) {
         if (saved.includes(value)) filter.saved=saved.filter(day=>day!==value);
         else if (saved.length<3) filter.saved=[...saved,value];
         else return;
+        resetReplacement();
         if (filter.saved.length<2 || !filter.saved.includes(filter.reference)) filter.reference=null;
         filter.earlierPage=0;
         filter.removed=false;
@@ -260,7 +293,7 @@ export function feedbackController(visit,role,request,render,lock) {
         filter={...filter,lighter:lighter && !closing,earlierPage:closing?0:1};
       }
       else if (action==='review' && current.shortlist?.length) filter={...filter,reviewing:!current.reviewing,earlierPage:0};
-      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],reference:null,earlierPage:0,removed:false,reviewing:false};
+      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],reference:null,earlierPage:0,removed:false,reviewing:false,swapUndo:null};
       else if (current.earlier?.active && action==='next' && current.page<current.pages) filter.earlierPage=current.page+1;
       else if (current.earlier?.active && action==='back' && current.page>1) filter.earlierPage=current.page-1;
       else if (current.reviewing) return;
@@ -277,6 +310,7 @@ export function feedbackController(visit,role,request,render,lock) {
       else if (action==='next' && current.page<current.pages) filter.page=current.page+1;
       else if (action==='back' && current.page>1) filter.page=current.page-1;
       else return;
+      if (filter) filter.swapKey=null;
       // Re-rank from the closest pair when the search criteria change.
       if (filter?.nearby && (['limit','before','any','undoFilters'].includes(action) ||
           /^day[0-6]$/.test(action) || action.startsWith('adjust-') ||
@@ -290,7 +324,7 @@ export function feedbackController(visit,role,request,render,lock) {
       const item=followup?.dateRequest;
       if (disposed || saving || picked || step || due || !(item?.request || item?.suggest) ||
           (value && !item.choices.includes(value))) return;
-      if (filter?.nearby && preferred!==value) filter.nearby=null;
+      if (filter && preferred!==value) { filter.nearby=null;filter.swapKey=null; }
       preferred=value;display(null);
     },
     prepareDateRequest(action) {

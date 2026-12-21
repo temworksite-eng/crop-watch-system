@@ -135,7 +135,8 @@ export function dateRequestModel(data,role) {
   const locate=suggestions && data.locateDate===true;
   const nearby=locate && data.nearbyDates===true;
   const browse=nearby && data.browseNearby===true;
-  return {...item,...(browse?{browseNearby:true}:{}),...(nearby?{nearbyDates:true}:{}),...(locate?{locateDate:true}:{}),...(suggestions?{filterSuggestions:true}:{}),...(limited?{dateTaskLimit:true}:{}),...(lighter?{lighterDates:true}:{}),...(earlier?{earlierDates:true}:{}),...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const swap=browse && data.shortlistSwap===true;
+  return {...item,...(swap?{shortlistSwap:true}:{}),...(browse?{browseNearby:true}:{}),...(nearby?{nearbyDates:true}:{}),...(locate?{locateDate:true}:{}),...(suggestions?{filterSuggestions:true}:{}),...(limited?{dateTaskLimit:true}:{}),...(lighter?{lighterDates:true}:{}),...(earlier?{earlierDates:true}:{}),...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 

@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -32,6 +32,23 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
   const ideas=filterSuggestionRows(f,c,lang,dateText,followup.due);
   const hint=selectedDateHint(f,c,lang,dateText,followup.due);
   const near=nearbyRows(f,c,lang,dateText,followup.due);
+  const swap=shortlistReplacements(f,c,lang,dateText,followup.due);
+  const fullHelp=swap?c.swapFull:c.fullList;
+  function replacement(source,day) {
+    const offer=swap?.offers.find(o=>o.source===source && o.value===day);
+    if (!offer) return '';
+    if (!offer.active) return `<button type="button" class="button quiet" data-finder="${safe(offer.key)}"
+      aria-label="${safe(c.swapOpen+' · '+offer.day)}">${safe(c.swapOpen)}</button>`;
+    return `<div class="shortlist-swap" role="group" aria-label="${safe(c.swapTitle)}">
+      <strong tabindex="-1">${safe(c.swapTitle+' · '+offer.day)}</strong>
+      <small>${safe(offer.detail)}</small>
+      <small>${safe(c.swapHelp)}</small>
+      ${swap.choices.map(choice=>`<button type="button" class="button outline" data-finder="${safe(choice.key)}">
+        ${safe(choice.label)}<span>${safe(choice.detail)}</span>
+      </button>`).join('')}
+      <button type="button" class="button quiet" data-finder="cancelSwap" data-return="${safe(offer.key)}">${safe(c.swapCancel)}</button>
+    </div>`;
+  }
   const toggle=(key,label,on,compact)=>`<button type="button" data-finder="${key}"
     aria-pressed="${on}" class="button ${on?'primary':'outline'}" aria-label="${safe(label)}">${compact?
       `<span class="weekday-full">${safe(label)}</span><span class="weekday-short">${safe(compact)}</span>`:safe(label)}</button>`;
@@ -72,12 +89,14 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
             ${near.browse.modes.map(m=>toggle('browse-'+m.key,m.label,near.browse.side===m.key)).join('')}
           </div>`:''}
           ${near.note?`<small role="status">${safe(near.note)}</small>`:''}
-          ${near.browse?.full?`<small role="status">${safe(c.fullList)}</small>`:''}
+          ${near.browse?.full?`<small role="status">${safe(fullHelp)}</small>`:''}
           ${near.rows.map(row=>{
             const use=`<button type="button" class="button outline" data-finder="${safe(row.key)}" ${draft?'disabled':''}>
               ${safe(row.label)}<span>${safe(row.difference)}</span><span>${safe(row.detail)}</span>
             </button>`;
             if (!near.browse) return use;
+            const replace=replacement('near',row.value);
+            if (replace) return `<div class="nearby-option">${use}${replace}</div>`;
             const label=row.saved?c.removeDate:c.addDate;
             return `<div class="nearby-option">
               ${use}
@@ -95,6 +114,10 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
       ${f.shortlist?.length?`<div class="shortlist-actions">
         ${toggle('review',f.reviewing?c.browseDates:c.reviewDates+' · '+f.shortlist.length+' / 3',f.reviewing)}
         <button type="button" class="button quiet" data-finder="clear">${safe(c.clearDates)}</button>
+      </div>`:''}
+      ${swap?.message?`<div class="shortlist-changed">
+        <small role="status">${safe(swap.message)}</small>
+        <button type="button" class="button quiet" data-finder="undoSwap">${safe(c.swapUndo)}</button>
       </div>`:''}
       ${refs.length?`<div class="date-reference" role="group" aria-label="${safe(c.referenceTitle)}">
         <strong>${safe(c.referenceTitle)}</strong>
@@ -121,8 +144,8 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
       </div>`:''}
       ${f.canUndo?`<button type="button" class="button quiet" data-finder="undoFilters">${safe(c.undoFilters)}</button>`:''}
       ${f.removed?`<small role="status">${safe(c.removedDates)}</small>`:''}
-      ${f.earlier?.active && f.shortlist.length===3 && f.rows.length?'<small>'+safe(c.fullList)+'</small>':''}
-      ${f.shortlist && !f.reviewing?`<small>${safe(f.shortlist.length===3?c.fullList:c.shortlistHint)}</small>`:''}
+      ${f.earlier?.active && f.shortlist.length===3 && f.rows.length?'<small>'+safe(fullHelp)+'</small>':''}
+      ${f.shortlist && !f.reviewing?`<small>${safe(f.shortlist.length===3?fullHelp:c.shortlistHint)}</small>`:''}
       ${f.rows.map(row=>{
         const day=f.weekdays?weekdayDate(row.date,lang,dateText(row.date)):dateText(row.date);
         const summary=f.reviewing?deadlineSummary(c,row)+' · '+suggestionTiming(row.date,followup.due,timing):
@@ -138,8 +161,8 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
           ${f.reviewing && f.filteredOut.includes(row.date)?`<small>${safe(c.otherFilter)}</small>`:''}
           ${f.earlier?.active?`<strong class="earlier-difference">${safe(referenceDifference(row,f.earlier.base,c))}</strong>`:''}
           ${use}
-          <button type="button" class="button quiet" data-shortlist="${row.date}" aria-pressed="${saved}"
-            aria-label="${safe(label+' · '+day)}" ${!saved && f.shortlist.length===3?'disabled':''}>${safe(label)}</button>
+          ${replacement('main',row.date) || `<button type="button" class="button quiet" data-shortlist="${row.date}" aria-pressed="${saved}"
+            aria-label="${safe(label+' · '+day)}" ${!saved && f.shortlist.length===3?'disabled':''}>${safe(label)}</button>`}
         </div>`;
       }).join('')}
       ${(!f.reviewing || f.earlier?.active) && f.pages>1?`<div class="finder-pages">
@@ -354,6 +377,12 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
     if (filter && !filter.disabled) {
       const action=filter.dataset.finder;
       controller.changeFinder(action);
+      if (action.startsWith('swap-') || action.startsWith('replace-') || ['cancelSwap','undoSwap'].includes(action)) {
+        const next=action==='cancelSwap'?'[data-finder="'+filter.dataset.return+'"]':
+          action==='undoSwap'?'[data-finder="review"]':action.startsWith('swap-')?'.shortlist-swap strong':'[data-finder="undoSwap"]';
+        root.querySelector(next)?.focus();
+        return;
+      }
       const same=root.querySelector('[data-finder="'+action+'"]:not(:disabled)');
       const changed=action.startsWith('locate-') || action.startsWith('nearby-')?root.querySelector('[data-free-date][aria-pressed="true"]'):
         action.startsWith('adjust-')?root.querySelector('[data-finder="undoFilters"]'):
