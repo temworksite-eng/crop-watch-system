@@ -97,6 +97,7 @@ export function feedbackController(visit,role,request,render,lock) {
     filter.removed=list.length<filter.saved.length;
     filter.saved=list.map(row=>row.date);
     if (list.length<2 || !filter.saved.includes(filter.reference)) filter.reference=null;
+    if (!filter.reference) filter.earlierPage=0;
     if (!list.length) filter.reviewing=false;
   }
   const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice,preferred,
@@ -207,6 +208,7 @@ export function feedbackController(visit,role,request,render,lock) {
         else if (saved.length<3) filter.saved=[...saved,value];
         else return;
         if (filter.saved.length<2 || !filter.saved.includes(filter.reference)) filter.reference=null;
+        filter.earlierPage=0;
         filter.removed=false;
         if (!filter.saved.length) filter.reviewing=false;
       }
@@ -214,9 +216,13 @@ export function feedbackController(visit,role,request,render,lock) {
           current.shortlist.some(row=>'reference-'+row.date===action)) {
         const date=action.slice('reference-'.length);
         filter.reference=current.reference===date?null:date;
+        filter.earlierPage=filter.reference && current.earlier?.active?1:0;
       }
-      else if (action==='review' && current.shortlist?.length) filter.reviewing=!current.reviewing;
-      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],reference:null,removed:false,reviewing:false};
+      else if (action==='earlier' && current.earlier) filter.earlierPage=current.earlier.active?0:1;
+      else if (action==='review' && current.shortlist?.length) filter={...filter,reviewing:!current.reviewing,earlierPage:0};
+      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],reference:null,earlierPage:0,removed:false,reviewing:false};
+      else if (current.earlier?.active && action==='next' && current.page<current.pages) filter.earlierPage=current.page+1;
+      else if (current.earlier?.active && action==='back' && current.page>1) filter.earlierPage=current.page-1;
       else if (current.reviewing) return;
       else if (action==='before') filter={...filter,before:!filter.before,page:1};
       else if (current.weekdays && (action==='any' || /^day[0-6]$/.test(action))) {

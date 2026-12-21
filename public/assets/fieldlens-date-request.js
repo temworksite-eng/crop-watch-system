@@ -128,7 +128,8 @@ export function dateRequestModel(data,role) {
   const weekdays=impact && data.preferredWeekdays===true;
   const shortlist=finder && weekdays && data.dateShortlist===true;
   const reference=shortlist && data.dateReference===true;
-  return {...item,...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const earlier=reference && data.earlierDates===true;
+  return {...item,...(earlier?{earlierDates:true}:{}),...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 

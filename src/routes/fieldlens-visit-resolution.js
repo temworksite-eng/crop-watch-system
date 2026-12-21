@@ -99,6 +99,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
         (req.actor.role==='technician' && plan.dateAlternative))) plan.visitFreeDates=true;
     if (plan.visitFreeDates && guide.dateShortlist) plan.dateShortlist=true;
     if (plan.dateShortlist && guide.dateReference) plan.dateReference=true;
+    if (plan.dateReference && guide.earlierDates) plan.earlierDates=true;
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     if (guide?.declinedDates && plan.preferredDates && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

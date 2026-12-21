@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -44,7 +44,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     return <View style={{gap:8}}>
       {toggle('toggle',p.find,finder.active)}
       {finder.active && <>
-        <Text style={s.muted}>{p.matchHelp}</Text>
+        {!finder.earlier?.active && <Text style={s.muted}>{p.matchHelp}</Text>}
         {!finder.reviewing && toggle('before',p.earlier,finder.before)}
         {!finder.reviewing && finder.weekdays && <>
           <Text style={s.label}>{p.weekdays}</Text>
@@ -56,7 +56,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             </View>)}
           </View>
         </>}
-        <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>
+        {!finder.earlier?.active && <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>}
         {!finder.reviewing && finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
         {!!finder.shortlist?.length && <View style={s.row}>
           {toggle('review',finder.reviewing?p.browseDates:p.reviewDates+' · '+finder.shortlist.length+' / 3',!!finder.reviewing)}
@@ -70,6 +70,12 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             {!!row.detail && <Text accessibilityLiveRegion="polite" style={s.text}>{row.detail}</Text>}
           </View>)}
         </View>}
+        {finder.earlier && <>
+          {toggle('earlier',finder.earlier.active?p.backToList:p.findEarlier,finder.earlier.active)}
+          <Text style={s.muted}>{p.earlyHelp}</Text>
+          {finder.earlier.active && <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>}
+          {finder.earlier.active && finder.shortlist?.length===3 && finder.rows.length>0 && <Text style={s.muted}>{p.fullList}</Text>}
+        </>}
         {finder.removed && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.removedDates}</Text>}
         {finder.shortlist && !finder.reviewing &&
           <Text style={s.muted}>{finder.shortlist.length===3?p.fullList:p.shortlistHint}</Text>}
@@ -84,13 +90,14 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           const saved=finder.shortlist.some(entry=>entry.date===row.date);
           return <View key={row.date} style={{gap:4,padding:6,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
             {finder.reviewing && finder.filteredOut?.includes(row.date) && <Text style={s.muted}>{p.otherFilter}</Text>}
+            {finder.earlier?.active && <Text style={s.label}>{referenceDifference(row,finder.earlier.base,p)}</Text>}
             {use}
             <Button tone="quiet" label={(saved?p.removeDate:p.addDate)+' · '+date(row.date)} selected={saved}
               disabled={busy || (!saved && finder.shortlist.length===3)}
               onPress={()=>ref.current?.changeFinder('shortlist',row.date)}/>
           </View>;
         })}
-        {!finder.reviewing && finder.pages>1 && <View style={s.row}>
+        {(!finder.reviewing || finder.earlier?.active) && finder.pages>1 && <View style={s.row}>
           <Button tone="quiet" label={p.pageBack} disabled={busy || finder.page===1} onPress={()=>ref.current?.changeFinder('back')}/>
           <Button tone="quiet" label={p.pageNext} disabled={busy || finder.page===finder.pages} onPress={()=>ref.current?.changeFinder('next')}/>
         </View>}

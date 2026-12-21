@@ -1,5 +1,31 @@
 # FieldLens
 
+## Phase 55 · Find earlier dates
+
+CropWatch 2.1.65 and Android Build 80 help farmers and assigned technicians find an earlier follow-up date with no more CropWatch tasks than their reference date. The search checks all 31 days in your personal comparison, including options on other pages.
+
+### Try the search
+
+1. From **Home → After visits → Date requests**, open a planned follow-up. As a farmer, use **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. An assigned technician can use **Compare follow-up dates** or **Compare replacement dates** on a pending request.
+2. Open **Dates without visits**. Shortlist two or three dates, tap **Compare dates** and choose one as your reference.
+3. Tap **Find earlier dates**. The earliest matches appear first, three at a time. Each match must fall strictly before the reference, have no more personal tasks, satisfy your weekday and deadline filters, and have no confirmed or proposed visits. Dates already on the shortlist are skipped.
+4. The highlighted line compares a result with the reference. The **Use** button shows its timing against the official deadline. These dates can differ. Check the impact before deciding.
+5. Tap **Shortlist** to add a result and return to comparison. With three dates already saved, use a result directly or choose **Back to shortlist** to remove a date first. **Back to matches** restores the original filters and page. An empty search lets you switch references or adjust the filters.
+6. Only **Use** or the full date picker fills the date field. Browsing leaves the current selection unchanged. Confirm a request or suggestion through the usual process. A technician still needs to approve a farmer request to move the deadline.
+
+**Example.** Your deadline is January 6 and the reference is January 24. A January 10 option with the same number of tasks is 14 days earlier than the reference and still four days after the deadline. Turn on **Before deadline only** to exclude that date.
+
+### Privacy, refresh and compatibility
+
+- **Refresh schedule** recalculates matches from the current private comparison. A date with a new visit drops out. Losing the reference or having fewer than two valid shortlisted dates closes the search. A stale comparison requires a fresh visit. Check any date already selected in the picker before continuing.
+- The search uses the same scope and exclusions as the Phase 51 finder. It never fetches the other person's schedule or stores searches. Administrators remain read-only, and existing protected rice-study exclusions apply.
+- Set `CROPWATCH_FIELDLENS_EARLIER_DATES=1` with Phase 54 and its prerequisites active. Eligible web and mobile visit responses include `earlierDates: true`. Build 79 ignores this field. No Supabase migration, backfill or new endpoint is required.
+- To roll back, set only `CROPWATCH_FIELDLENS_EARLIER_DATES=0`, redeploy and reopen the visit. Reference comparisons, shortlists, manual choices and saved requests remain available.
+
+### Verify
+
+Run `node --test test/fieldlens-visit-earlier.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-earlier` and `python pilots/qa/fieldlens-visit-earlier-check.py`. The browser check uses Playwright with `CROPWATCH_CHROMIUM` pointing to Chrome or Chromium. On a designated non-rice case, check all three roles, paging, changing the reference, a schedule refresh and cancellation.
+
 ## Phase 54 · Compare against a reference date
 
 CropWatch 2.1.64 and Android Build 79 let a farmer or assigned technician compare two or three shortlisted follow-up dates. Choose a reference to see how much earlier or later the other dates are and how many more or fewer CropWatch tasks you have on each one.

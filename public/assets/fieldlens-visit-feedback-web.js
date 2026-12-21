@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -34,7 +34,7 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
       `<span class="weekday-full">${safe(label)}</span><span class="weekday-short">${safe(compact)}</span>`:safe(label)}</button>`;
   return `<div class="visit-free-dates">
     ${toggle('toggle',c.find,f.active)}
-    ${f.active?`<small>${safe(c.matchHelp)}</small>
+    ${f.active?`${f.earlier?.active?'':'<small>'+safe(c.matchHelp)+'</small>'}
       ${f.reviewing?'':toggle('before',c.earlier,f.before)}
       ${!f.reviewing && f.weekdays?`<div class="weekday-options" role="group" aria-label="${safe(c.weekdays)}">
         <strong>${safe(c.weekdays)}</strong>
@@ -47,7 +47,7 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
           }).join('')}
         </div>
       </div>`:''}
-      <strong role="status">${safe(finderDescription(f,c))}</strong>
+      ${f.earlier?.active?'':`<strong role="status">${safe(finderDescription(f,c))}</strong>`}
       ${!f.reviewing && f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
       ${f.shortlist?.length?`<div class="shortlist-actions">
         ${toggle('review',f.reviewing?c.browseDates:c.reviewDates+' · '+f.shortlist.length+' / 3',f.reviewing)}
@@ -63,7 +63,13 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
           </button>`).join('')}
         </div>
       </div>`:''}
+      ${f.earlier?`<div class="earlier-dates">
+        ${toggle('earlier',f.earlier.active?c.backToList:c.findEarlier,f.earlier.active)}
+        <small>${safe(c.earlyHelp)}</small>
+        ${f.earlier.active?`<strong role="status">${safe(finderDescription(f,c))}</strong>`:''}
+      </div>`:''}
       ${f.removed?`<small role="status">${safe(c.removedDates)}</small>`:''}
+      ${f.earlier?.active && f.shortlist.length===3 && f.rows.length?'<small>'+safe(c.fullList)+'</small>':''}
       ${f.shortlist && !f.reviewing?`<small>${safe(f.shortlist.length===3?c.fullList:c.shortlistHint)}</small>`:''}
       ${f.rows.map(row=>{
         const day=f.weekdays?weekdayDate(row.date,lang,dateText(row.date)):dateText(row.date);
@@ -78,12 +84,13 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
         const label=saved?c.removeDate:c.addDate;
         return `<div class="shortlist-row">
           ${f.reviewing && f.filteredOut.includes(row.date)?`<small>${safe(c.otherFilter)}</small>`:''}
+          ${f.earlier?.active?`<strong class="earlier-difference">${safe(referenceDifference(row,f.earlier.base,c))}</strong>`:''}
           ${use}
           <button type="button" class="button quiet" data-shortlist="${row.date}" aria-pressed="${saved}"
             aria-label="${safe(label+' · '+day)}" ${!saved && f.shortlist.length===3?'disabled':''}>${safe(label)}</button>
         </div>`;
       }).join('')}
-      ${!f.reviewing && f.pages>1?`<div class="finder-pages">
+      ${(!f.reviewing || f.earlier?.active) && f.pages>1?`<div class="finder-pages">
         <button type="button" data-finder="back" class="button quiet" ${f.page===1?'disabled':''}>${safe(c.pageBack)}</button>
         <button type="button" data-finder="next" class="button quiet" ${f.page===f.pages?'disabled':''}>${safe(c.pageNext)}</button>
       </div>`:''}`:''}

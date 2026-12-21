@@ -39,6 +39,14 @@ const labels={
   shortlistHint:['Shortlist up to three dates across pages and filters. Only you can see them. Closing the finder clears the list.',
     'Pumili ng hanggang tatlong petsa sa mga pahina at filter. Ikaw lang ang makakakita. Mawawala ang listahan kapag isinara ang paghahanap.',
     'Pili og hangtod tulo ka petsa sa mga pahina ug filter. Ikaw ra ang makakita. Mawala ang lista kon sirad-an ang pagpangita.'],
+  findEarlier:['Find earlier dates','Maghanap ng mas maagang petsa','Pangita og mas sayong petsa'],
+  backToList:['Back to shortlist','Bumalik sa listahan','Balik sa lista'],
+  earlyHelp:['Other dates before your reference with no extra tasks. Your filters still apply. Earliest first.',
+    'Ibang petsa bago ang batayan na walang dagdag na gawain. Gamit pa rin ang mga filter mo. Pinakamaaga muna.',
+    'Ubang petsa sa wala pa ang basihan nga walay dugang nga buluhaton. Gigamit gihapon ang imong mga filter. Labing sayo una.'],
+  noEarlier:['No other date fits. Try a later reference or go back to matches and adjust your filters.',
+    'Walang ibang tugmang petsa. Pumili ng mas huling batayan o bumalik sa mga tugma at baguhin ang mga filter.',
+    'Walay laing petsa nga mohaom. Pili og mas ulahi nga basihan o balik sa mga tugma ug usba ang imong mga filter.'],
   referenceTitle:['Compare against a date','Ihambing sa isang petsa','Itandi sa usa ka petsa'],
   referenceHint:['Tap a date to compare your other options. Tap it again to clear. Your request stays unchanged.',
     'Pumili ng petsa para ihambing ang iba. Pindutin ulit para alisin. Hindi magbabago ang kahilingan mo.',
@@ -234,15 +242,31 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const reviewing=!!(shortlist?.length && filter?.reviewing);
   const canCompare=item.dateReference && shortlist?.length>=2;
   const reference=canCompare && shortlist.find(row=>row.date===filter?.reference);
-  const pages=Math.max(1,Math.ceil(matches.length/3));
-  const page=Math.min(filter?.page || 1,pages);
+  // Scan all filtered dates, including other pages. Do not overwrite the
+  // original page, picker, reference or deadline when exploring alternatives.
+  const earlier=reviewing && reference && item.earlierDates;
+  const searching=!!(earlier && filter?.earlierPage);
+  const options=searching?matches.filter(row=>row.date<reference.date && row.count<=reference.count &&
+    !saved.includes(row.date)).sort((a,b)=>a.date.localeCompare(b.date)):matches;
+  const pages=Math.max(1,Math.ceil(options.length/3));
+  const page=Math.min((searching?filter.earlierPage:filter?.page) || 1,pages);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(earlier?{earlier:{active:searching,base:reference,total:searching?options.length:0}}:{}),
     ...(canCompare?{reference:reference?.date || ''}:{}),
     ...(shortlist?{shortlist,reviewing,removed:!!filter?.removed,
       filteredOut:shortlist.filter(row=>!matches.includes(row)).map(row=>row.date)}:{}),
     ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !matches.length}:{}),
     outside:!!selected && !matches.some(d=>d.date===selected),
-    rows:reviewing?shortlist:filter?matches.slice((page-1)*3,page*3):[]};
+    rows:reviewing && !searching?shortlist:filter?options.slice((page-1)*3,page*3):[]};
+}
+
+export function referenceDifference(row,base,c) {
+  const amount=(n,one,many)=>Math.abs(n)===1?one:many.replace('{n}',String(Math.abs(n)));
+  const days=(Date.parse(row.date)-Date.parse(base.date))/86400000;
+  const tasks=row.count-base.count;
+  const timing=days<0?amount(days,c.soonerOne,c.soonerMany):amount(days,c.laterOne,c.laterMany);
+  const load=tasks===0?c.equalTasks:tasks<0?amount(tasks,c.fewerOne,c.fewerMany):amount(tasks,c.extraOne,c.extraMany);
+  return timing+' · '+load;
 }
 
 // Differences are relative to one shortlisted day, never to the official deadline.
@@ -256,23 +280,23 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
 export function referenceRows(finder,c,lang,date) {
   if (!finder?.reviewing || finder.reference===undefined || !finder.shortlist) return [];
   const base=finder.shortlist.find(row=>row.date===finder.reference);
-  const amount=(n,one,many)=>Math.abs(n)===1?one:many.replace('{n}',String(Math.abs(n)));
   return finder.shortlist.map(row=>{
     const label=weekdayDate(row.date,lang,date(row.date));
     const active=row===base;
     let detail='';
     if (base && !active) {
-      const days=(Date.parse(row.date)-Date.parse(base.date))/86400000;
-      const tasks=row.count-base.count;
-      const timing=days<0?amount(days,c.soonerOne,c.soonerMany):amount(days,c.laterOne,c.laterMany);
-      const load=tasks===0?c.equalTasks:tasks<0?amount(tasks,c.fewerOne,c.fewerMany):amount(tasks,c.extraOne,c.extraMany);
-      detail=timing+' · '+load;
+      detail=referenceDifference(row,base,c);
     } else if (active) detail=c.referenceLabel+' · '+c.tasks+' · '+row.count;
     return {key:'reference-'+row.date,label,active,detail};
   });
 }
 
 export function finderDescription(result,c) {
+  if (result.earlier?.active) {
+    if (!result.earlier.total) return c.noEarlier;
+    const start=(result.page-1)*3+1;
+    return c.matches+' · '+start+'–'+(start+result.rows.length-1)+' / '+result.earlier.total;
+  }
   if (result.reviewing) return c.reviewDates+' · '+result.shortlist.length+' / 3';
   if (result.noWeekdays) return c.noWeekdays;
   if (!result.total) return result.before && result.available?c.noEarly:c.noMatches;
