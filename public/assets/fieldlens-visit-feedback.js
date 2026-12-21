@@ -202,6 +202,16 @@ export function feedbackController(visit,role,request,render,lock) {
       if (!current || disposed || saving) return;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
+      else if (action==='nearby' && current.nearby) {
+        filter.nearby=current.nearby.open?null:preferred;
+      }
+      else if (action.startsWith('nearby-')) {
+        // Revalidate against the latest private schedule, selection and filters.
+        const choice=current.nearby?.options.find(option=>option.key===action);
+        if (!choice || picked || step || due) return;
+        preferred=choice.row.date;
+        filter={...filter,nearby:null,page:choice.page};
+      }
       else if (action==='undoFilters' && current.canUndo) {
         filter={...filter,...filter.undo,undo:null,earlierPage:current.earlier?.active?1:0};
       }
@@ -261,6 +271,7 @@ export function feedbackController(visit,role,request,render,lock) {
       const item=followup?.dateRequest;
       if (disposed || saving || picked || step || due || !(item?.request || item?.suggest) ||
           (value && !item.choices.includes(value))) return;
+      if (filter?.nearby && preferred!==value) filter.nearby=null;
       preferred=value;display(null);
     },
     prepareDateRequest(action) {

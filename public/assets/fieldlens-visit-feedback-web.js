@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -31,6 +31,7 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
   const refs=referenceRows(f,c,lang,dateText);
   const ideas=filterSuggestionRows(f,c,lang,dateText,followup.due);
   const hint=selectedDateHint(f,c,lang,dateText,followup.due);
+  const near=nearbyRows(f,c,lang,dateText,followup.due);
   const toggle=(key,label,on,compact)=>`<button type="button" data-finder="${key}"
     aria-pressed="${on}" class="button ${on?'primary':'outline'}" aria-label="${safe(label)}">${compact?
       `<span class="weekday-full">${safe(label)}</span><span class="weekday-short">${safe(compact)}</span>`:safe(label)}</button>`;
@@ -62,6 +63,17 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
         ${hint.key?`<button type="button" class="button outline" data-finder="${safe(hint.key)}">${safe(hint.label)}</button>`:''}
       </div>`:''}
       ${!hint && !f.reviewing && f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
+      ${near?`<div class="nearby-dates">
+        <button type="button" class="button outline" data-finder="nearby" aria-expanded="${near.open}">${safe(c.closest)}</button>
+        ${near.open?`<div class="nearby-options" role="group" aria-label="${safe(c.closest)}">
+          <strong>${safe(near.title)}</strong>
+          <small>${safe(c.closestHelp)}</small>
+          ${near.note?`<small role="status">${safe(near.note)}</small>`:''}
+          ${near.rows.map(row=>`<button type="button" class="button outline" data-finder="${safe(row.key)}" ${draft?'disabled':''}>
+            ${safe(row.label)}<span>${safe(row.difference)}</span><span>${safe(row.detail)}</span>
+          </button>`).join('')}
+        </div>`:''}
+      </div>`:''}
       ${f.shortlist?.length?`<div class="shortlist-actions">
         ${toggle('review',f.reviewing?c.browseDates:c.reviewDates+' · '+f.shortlist.length+' / 3',f.reviewing)}
         <button type="button" class="button quiet" data-finder="clear">${safe(c.clearDates)}</button>
@@ -325,10 +337,10 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       const action=filter.dataset.finder;
       controller.changeFinder(action);
       const same=root.querySelector('[data-finder="'+action+'"]:not(:disabled)');
-      const changed=action.startsWith('locate-')?root.querySelector('[data-free-date][aria-pressed="true"]'):
+      const changed=action.startsWith('locate-') || action.startsWith('nearby-')?root.querySelector('[data-free-date][aria-pressed="true"]'):
         action.startsWith('adjust-')?root.querySelector('[data-finder="undoFilters"]'):
         action==='undoFilters'?root.querySelector('.selected-date-hint button,.filter-ideas button'):null;
-      (same || changed || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:true});
+      (same || changed || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:!action.startsWith('nearby-')});
       return;
     }
     const match=event.target.closest('[data-free-date]');

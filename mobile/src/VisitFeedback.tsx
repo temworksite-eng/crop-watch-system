@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -41,6 +41,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const refs=referenceRows(finder,p,lang,date);
     const ideas=filterSuggestionRows(finder,p,lang,date,plan?.due);
     const hint=selectedDateHint(finder,p,lang,date,plan?.due);
+    const near=nearbyRows(finder,p,lang,date,plan?.due);
     const toggle=(key:string,label:string,on:boolean)=><Button label={label} selected={on}
       disabled={busy} tone={on?'primary':'secondary'} onPress={()=>ref.current?.changeFinder(key)}/>;
     return <View style={{gap:8}}>
@@ -70,6 +71,20 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             onPress={()=>ref.current?.changeFinder(hint.key)}/>}
         </View>}
         {!hint && !finder.reviewing && finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
+        {near && <>
+          {toggle('nearby',p.closest,near.open)}
+          {near.open && <View style={{gap:8,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
+            <Text style={s.label}>{near.title}</Text>
+            <Text style={s.muted}>{p.closestHelp}</Text>
+            {!!near.note && <Text accessibilityLiveRegion="polite" style={s.muted}>{near.note}</Text>}
+            {near.rows.map(row=><View key={row.key} style={{gap:3}}>
+              <Text style={s.label}>{row.difference}</Text>
+              <Text style={s.muted}>{row.detail}</Text>
+              <Button tone="secondary" label={row.label} disabled={busy || draft}
+                onPress={()=>ref.current?.changeFinder(row.key)}/>
+            </View>)}
+          </View>}
+        </>}
         {!!finder.shortlist?.length && <View style={s.row}>
           {toggle('review',finder.reviewing?p.browseDates:p.reviewDates+' · '+finder.shortlist.length+' / 3',!!finder.reviewing)}
           <Button tone="quiet" label={p.clearDates} disabled={busy} onPress={()=>ref.current?.changeFinder('clear')}/>

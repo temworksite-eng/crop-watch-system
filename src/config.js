@@ -118,6 +118,7 @@ export function readConfig(env = process.env) {
   const fieldLensLighterDates = fieldLensEarlierDates && env.CROPWATCH_FIELDLENS_LIGHTER_DATES === '1';
   const fieldLensDateTaskLimit = fieldLensLighterDates && env.CROPWATCH_FIELDLENS_DATE_TASK_LIMIT === '1';
   const fieldLensFilterSuggestions = fieldLensDateTaskLimit && env.CROPWATCH_FIELDLENS_FILTER_SUGGESTIONS === '1';
+  const fieldLensLocateDate = fieldLensFilterSuggestions && env.CROPWATCH_FIELDLENS_LOCATE_DATE === '1';
   const fieldLensPatterns = fieldLensReview && env.CROPWATCH_FIELDLENS_PATTERNS === '1';
   const fieldLensAdvisories = fieldLensPatterns && env.CROPWATCH_FIELDLENS_ADVISORIES === '1';
   return {
@@ -181,7 +182,8 @@ export function readConfig(env = process.env) {
     fieldLensLighterDates,
     fieldLensDateTaskLimit,
     fieldLensFilterSuggestions,
-    fieldLensLocateDate: fieldLensFilterSuggestions && env.CROPWATCH_FIELDLENS_LOCATE_DATE === '1',
+    fieldLensLocateDate,
+    fieldLensNearbyDates: fieldLensLocateDate && env.CROPWATCH_FIELDLENS_NEARBY_DATES === '1',
     fieldLensVisitTasks: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' &&
       env.CROPWATCH_FIELDLENS_VISIT_FEEDBACK === '1' && env.CROPWATCH_FIELDLENS_VISIT_RESOLUTION === '1' &&
       env.CROPWATCH_FIELDLENS_VISIT_TASKS === '1',

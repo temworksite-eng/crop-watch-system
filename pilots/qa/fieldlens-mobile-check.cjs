@@ -144,10 +144,10 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-locate-date','--visit-filter-suggestions','--visit-task-limit','--visit-lighter','--visit-earlier','--visit-reference','--visit-shortlist','--visit-weekdays','--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-nearby-dates','--visit-locate-date','--visit-filter-suggestions','--visit-task-limit','--visit-lighter','--visit-earlier','--visit-reference','--visit-shortlist','--visit-weekdays','--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[],prompt,newVisit;
-    const extraTasks=i=>['--visit-locate-date','--visit-filter-suggestions'].includes(process.argv[2])?(i===3?2:i===10?1:i===24?3:0):
+    const extraTasks=i=>['--visit-nearby-dates','--visit-locate-date','--visit-filter-suggestions'].includes(process.argv[2])?(i===3?2:i===10?1:i===24?3:0):
       process.argv[2]==='--visit-task-limit'?(i===24?3:i===10?1:0):
       process.argv[2]==='--visit-lighter' && i===24?2:0;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -221,6 +221,50 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-nearby-dates'){
+      Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,visitFreeDates:true,
+        preferredWeekdays:true,dateShortlist:true,dateReference:true,earlierDates:true,lighterDates:true,dateTaskLimit:true,
+        locateDate:true,filterSuggestions:true,due:'2027-01-06',dateRequest:{state:'pending',revision:1,date:'2027-01-04',updated:stamp}});
+      const toggle='Dates without visits',limit='Maximum other tasks',picker='Preferred date (Other tasks)';
+      const add=day=>'Shortlist · 2027-01-'+day,undo='Undo filter changes',before='Before deadline only';
+      const adjust='Adjust filters and show date',near='Closest matching dates';
+      const alt='Alternative date (Other tasks)',chosen='2027-01-26';
+      async function open(role){
+        await show(role);await press(role==='farmer'?'Compare my dates':'Compare follow-up dates');
+        await select(role==='farmer'?picker:alt,chosen);await press(toggle);
+      }
+      const prev='Use Monday, 2027-01-25',next='Use Wednesday, 2027-01-27';
+      await open('farmer');assert.ok(!button(near));await unmount();
+      record.nearbyDates=true;
+      await show('administrator');assert.ok(!button(near) && !button(toggle));await unmount();
+      await open('farmer');await press(near);
+      assert.ok(button(prev) && button(next));assert.equal(find('select',picker).value,chosen);
+      await press(near);assert.ok(!button(prev));await press(near);
+      const stale=button(prev).onPress;
+      newVisit=23;await press('Refresh schedule');
+      assert.ok(!button(prev) && button('Use Sunday, 2027-01-24'));
+      await act(async()=>{stale();});assert.equal(find('select',picker).value,chosen);
+      await press(next);assert.equal(find('select',picker).value,'2027-01-27');
+      assert.ok(button(add('27')) && !button(prev));await press(add('27'));
+      await press('Compare dates · 1 / 3');assert.ok(!button(near));await press('Back to matches');
+      await select(picker,chosen);await select(limit,'0');await press(before);await press(near);
+      assert.ok(button('Use Saturday, 2027-01-02') && !button(next));
+      await press(adjust);assert.ok(button(undo) && button(next));await press(next);
+      await press(undo);assert.equal(find('select',picker).value,'2027-01-27');
+      assert.equal(find('select',limit).value,'0');assert.deepEqual(writes,[]);
+      await select(picker,'');assert.ok(!button(near));
+      error=409;await press('Refresh schedule');assert.ok(!button(near) && !button(toggle));
+      error=null;newVisit=undefined;await unmount();
+      await open('technician');await press(near);await press(prev);
+      assert.equal(find('select',alt).value,'2027-01-25');assert.ok(button(add('25')));
+      assert.ok(button(accept).disabled);assert.deepEqual(writes,[]);
+      confirm=false;await press('Keep deadline and suggest date');assert.deepEqual(writes,[]);
+      confirm=true;await press('Keep deadline and suggest date');assert.deepEqual(writes,['suggest']);
+      assert.equal(record.alternative,'2027-01-25');assert.equal(record.due,'2027-01-06');
+      assert.ok(!button(near));await unmount();
+      console.log('Android Phase 60 closest dates, filters, stale refresh, undo, confirmation and roles passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-locate-date'){
       Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,visitFreeDates:true,
         preferredWeekdays:true,dateShortlist:true,dateReference:true,earlierDates:true,lighterDates:true,dateTaskLimit:true,

@@ -84,6 +84,15 @@ const labels={
   removedDates:['Your schedule changed. Dates that no longer qualify were removed.',
     'Nagbago ang iskedyul mo. Inalis ang mga petsang hindi na puwede.',
     'Nausab ang imong iskedyul. Gikuha ang mga petsa nga dili na pwede.'],
+  closest:['Closest matching dates','Mga pinakamalapit na tugmang petsa','Labing duol nga mga petsang angay'],
+  closestHelp:['Nearest match on each side of your selection, using your filters. Choosing a date only updates the draft.',
+    'Pinakamalapit na tugma bago at pagkatapos ng pinili mo, ayon sa mga filter. Draft lang ang mababago kapag pumili ka.',
+    'Labing duol nga tugma sa wala pa ug human sa imong gipili, sumala sa mga filter. Ang draft ra ang mausab kon mopili ka.'],
+  noneBefore:['No earlier match','Walang mas maagang tugma','Walay mas sayong tugma'],
+  noneAfter:['No later match','Walang mas huling tugma','Walay mas ulahing tugma'],
+  noOtherMatch:['No other match in these 31 days. Check your filters or choose another date.',
+    'Walang ibang tugma sa 31 araw na ito. Suriin ang mga filter o pumili ng ibang petsa.',
+    'Walay laing tugma niining 31 ka adlaw. Susiha ang mga filter o pagpili og laing petsa.'],
   showSelected:['Find my selected date','Hanapin ang pinili kong petsa','Pangitaa ang akong gipiling petsa'],
   adjustSelected:['Adjust filters and show date','Baguhin ang mga filter at ipakita ang petsa','Usba ang mga filter ug ipakita ang petsa'],
   resultPage:['Page {page} of {pages}','Pahina {page} sa {pages}','Panid {page} sa {pages}'],
@@ -251,6 +260,45 @@ export function impactPrompt(plan,selected,action,preview,lang,date) {
     action==='suggest' && item.previous?.date===selected && c.repeatWarning,
     action==='suggest'?c.offerHelp:action==='request'?c.help:'',c.confirm,
   ].filter(Boolean).join('\n');
+}
+
+// The list is ranked by workload, so adjacent results need not be adjacent dates.
+// Retain each winner's original page to show it in the ordinary finder on selection.
+function nearbyMatches(base,matches,open) {
+  if (!open) return {base,open,options:[]};
+  let before,after;
+  for (const [index,row] of matches.entries()) {
+    if (row.date===base.date) continue;
+    const earlier=row.date<base.date;
+    if (earlier?before && row.date<before.row.date:after && row.date>after.row.date) continue;
+    const page=Math.floor(index/3)+1;
+    const key=['nearby',base.date,base.count,row.date,row.count,page].join('-');
+    const option={row,page,key,earlier};
+    if (earlier) before=option;
+    else after=option;
+  }
+  return {base,open,options:[before,after].filter(Boolean)};
+}
+
+/**
+ * @param {ReturnType<typeof visitFreeModel>} finder
+ * @param {ReturnType<typeof preferredCopy>} c
+ * @param {string} lang
+ * @param {(day:string)=>string} date
+ * @param {string | undefined} due
+ */
+export function nearbyRows(finder,c,lang,date,due) {
+  const near=finder?.nearby;
+  if (!near || !due) return null;
+  const day=row=>weekdayDate(row.date,lang,date(row.date));
+  const timing=dateRequestCopy(lang);
+  const rows=near.options.map(({row,key})=>({
+    key,label:c.use+' '+day(row),
+    difference:referenceDifference(row,near.base,c),
+    detail:c.tasks+' · '+row.count+' · '+suggestionTiming(row.date,due,timing),
+  }));
+  const note=!rows.length?c.noOtherMatch:rows.length===2?'':near.options[0].earlier?c.noneAfter:c.noneBefore;
+  return {open:near.open,title:c.selected+' · '+day(near.base)+' · '+c.tasks+' · '+near.base.count,rows,note};
 }
 
 function filterChanges(row,due,before,chosen,limit) {
@@ -422,6 +470,7 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const locator=pick && locateSelection(pick,eligible,matches,plan.due,before,chosen,limit,page);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
     ...(locator?{locator}:{}),
+    ...(pick && item.nearbyDates?{nearby:nearbyMatches(pick,matches,filter.nearby===pick.date)}:{}),
     ...(canAdjust?{adjustments,canUndo:!!filter.undo}:{}),
     ...(taskLimit?{taskLimit}:{}),
     ...(earlier?{earlier:{active:searching,...(item.lighterDates?{lighter}:{}),base:reference,total:searching?options.length:0}}:{}),

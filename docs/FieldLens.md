@@ -1,5 +1,27 @@
 # FieldLens
 
+## Phase 60 · Closest matching dates
+
+CropWatch 2.1.70 and Android Build 85 let farmers and assigned technicians compare the nearest matching day before and after a selected follow-up date. This is optional and works even when the selected day has a visit or is hidden by filters.
+
+### Compare nearby days
+
+1. Open **Home → After visits → Date requests** on an eligible planned follow-up. Use **Compare my dates**, **Compare suggested date** or **Compare replacement dates** as a farmer. Assigned technicians can use **Compare follow-up dates** or the replacement comparison.
+2. Choose a date in the picker and open **Dates without visits**. If reviewing a shortlist or its alternatives, use **Back to matches** first.
+3. Open **Closest matching dates**. The search checks all 31 days on your own schedule. You may see one result on each side, one side only or no other match. Each result shows the difference in days and task count from your selection, the number of other tasks and the timing relative to the official deadline.
+4. Tap **Use** on a match to update the draft and jump to its page. The shortlist, filters and any existing **Undo filter changes** step stay intact. Use the regular picker to change your mind. Review the confirmation before sending a request or suggestion. Only an approved request moves the deadline.
+5. If no alternatives fit, check your weekday, maximum task and deadline filters. The Phase 59 lookup still helps you find your original selection. Neither tool can add a conflicting visit date to the matches.
+
+**Example.** A farmer selects Tuesday, January 5. A visit is proposed for Tuesday, Monday is the pending request and Wednesday is the deadline. If the remaining days qualify, the comparison shows Sunday, January 3 and Thursday, January 7. The latter is two days after the selection and one day after the deadline.
+
+### Privacy, verification and rollback
+
+- The comparison uses the same private schedule as the open finder. It skips the selection itself, confirmed and proposed visits, the official deadline and any dates excluded by the current request or a prior response. It respects all current filters, independently of rank or page. Refresh the schedule to recalculate matches. Stale visits require a fresh comparison.
+- The client keeps the comparison in the open form. Administrators receive no comparison controls or private workloads. There are no changes to rice-study eligibility, assignments, confirmation rules, storage or request payloads.
+- Set `CROPWATCH_FIELDLENS_NEARBY_DATES=1` with Phase 59 and its prerequisites enabled. Eligible visit responses include `nearbyDates: true`. Build 84 ignores this field. No migration, backfill or additional endpoint is required.
+- To roll back, set just this flag to `0`, redeploy and reopen the visit. Verify the Phase 59 lookup, Phase 58 filter suggestions and existing requests.
+- Run `node --test test/fieldlens-visit-nearby-dates.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-nearby-dates` and `python pilots/qa/fieldlens-visit-nearby-dates-check.py` with the project test dependencies. Set `CROPWATCH_CHROMIUM` to Chrome or Chromium for the browser check.
+
 ## Phase 59 · Find my selected date
 
 CropWatch 2.1.69 and Android Build 84 help farmers and assigned technicians return to a date they have already picked. The finder can show its page, preview the filters needed to include it, or explain why a visit or request rule excludes it.
