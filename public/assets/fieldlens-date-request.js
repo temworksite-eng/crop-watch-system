@@ -75,6 +75,22 @@ export function recoveryLabel(row,plan,c) {
   return row.date===plan.today?c.today+' · '+relation:relation;
 }
 
+export function weekdayName(day,lang) {
+  const names=lang==='fil'?['Linggo','Lunes','Martes','Miyerkules','Huwebes','Biyernes','Sabado']:
+    lang==='ceb'?['Domingo','Lunes','Martes','Miyerkules','Huwebes','Biyernes','Sabado']:
+    ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  return names[day];
+}
+
+// Philippine calendar dates are already normalized, independent of the device time zone.
+export function weekdayId(day) {
+  return new Date(day+'T00:00:00Z').getUTCDay();
+}
+
+export function weekdayDate(day,lang,label) {
+  return weekdayName(weekdayId(day),lang)+', '+label;
+}
+
 // Dates have already passed the visit or list projection. These are calendar
 // days in the server's Philippine date range, independent of device time.
 export function suggestionTiming(day,due,c) {
@@ -109,7 +125,8 @@ export function dateRequestModel(data,role) {
   const compare=!!alternative && !data.suggestionReply && data.suggestionCompare===true;
   const impact=data.requestImpact===true && (farmer || (pending && !!timing));
   const finder=impact && data.visitFreeDates===true && ((farmer && data.preferredDates===true) || suggest);
-  return {...item,...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const weekdays=impact && data.preferredWeekdays===true;
+  return {...item,...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 

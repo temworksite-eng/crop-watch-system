@@ -1,5 +1,28 @@
 # FieldLens
 
+## Phase 52 · Preferred weekdays
+
+CropWatch 2.1.62 and Android Build 77 let a farmer or assigned technician find follow-up dates that fit particular days of the week. For example, a farmer who can travel on Tuesdays and Sundays can see both days together, then narrow the list to dates before the deadline. A match only describes that person's CropWatch schedule. Check availability with the other person before making plans.
+
+### Find a date
+
+1. From **Home → After visits → Date requests**, open a planned follow-up. Farmers can also start from a visit or the suggested date review.
+2. As the farmer, choose **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. As the assigned technician with a pending request, choose **Compare follow-up dates** or **Compare replacement dates**.
+3. Open **Dates without visits**. Under **Preferred weekdays**, tap one or more days. Each count shows how many dates match that day within the next 31 calendar days including today, in Philippine time. **Before deadline only** updates all seven counts. Other tasks can still fall on those dates.
+4. Browse three matches at a time. Tap a weekday again to deselect it, or choose **Any day** to clear all weekday selections. Changing a filter starts at the first page and keeps any date already in the picker. Use the full date picker for another eligible day. Closing the filter clears the weekday choices.
+5. Review the weekday, date and impact before confirming. If the schedule is stale, refresh the visit. A farmer request or technician suggestion still needs the existing review process. Only the assigned technician approving a farmer request moves the deadline through this workflow. Filtering never books a visit.
+
+### Privacy and compatibility
+
+- Only the person viewing their own validated Phase 51 comparison sees weekday counts. The filter runs in memory on the device. It sends no weekday choices, creates no records and adds no schedule requests. Existing exclusions for visits, previous choices, deadline dates and protected rice reports still apply.
+- Pending requests in the date review list and the Phase 50 impact preview show weekday names in English, Filipino or Cebuano. Administrators retain read-only access without private filters, workloads or approval buttons.
+- Enable `CROPWATCH_FIELDLENS_PREFERRED_WEEKDAYS=1` with Phase 51 and its prerequisites active. Both API roots advertise `preferredWeekdays: true` on eligible responses. Build 76 ignores this field. No Supabase migration or backfill is needed.
+- To roll back, set only `CROPWATCH_FIELDLENS_PREFERRED_WEEKDAYS=0`, redeploy, then reopen the visit and refresh the date list. The previous date finder, full picker and saved requests continue to work.
+
+### Verify
+
+Run `node --test test/fieldlens-visit-weekdays.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-weekdays` and `python pilots/qa/fieldlens-visit-weekdays-check.py`. For browser checks, install Playwright and point `CROPWATCH_CHROMIUM` at Chromium or Chrome. Use designated non-rice test reports for phone checks. Test a pending request, two weekdays, an empty filter, a manual choice, cancellation and a stale refresh. Confirm that each role sees only its own allowed information.
+
 ## Phase 51 · Find dates without visits
 
 CropWatch 2.1.61 and Android Build 76 add two optional filters to the existing date comparisons. They help farmers and assigned technicians look for a follow-up day with no confirmed or proposed visits on their own CropWatch schedule. Other tasks can still fall on that day. Always check personal availability before sending.

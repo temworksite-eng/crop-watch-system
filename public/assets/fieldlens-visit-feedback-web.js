@@ -1,7 +1,7 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
 import { finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
-import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
+import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionPrompt, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
@@ -28,17 +28,29 @@ function guideMarkup({guide,guideNotice:notice,followup:m,due,preferred},c,role)
 function finderMarkup({finder:f,preferred,followup},lang,draft) {
   if (!f) return '';
   const c=preferredCopy(lang),timing=dateRequestCopy(lang);
-  const toggle=(key,label,on)=>`<button type="button" data-finder="${key}"
-    aria-pressed="${on}" class="button ${on?'primary':'outline'}">${safe(label)}</button>`;
+  const toggle=(key,label,on,compact)=>`<button type="button" data-finder="${key}"
+    aria-pressed="${on}" class="button ${on?'primary':'outline'}" aria-label="${safe(label)}">${compact?
+      `<span class="weekday-full">${safe(label)}</span><span class="weekday-short">${safe(compact)}</span>`:safe(label)}</button>`;
   return `<div class="visit-free-dates">
     ${toggle('toggle',c.find,f.active)}
     ${f.active?`<small>${safe(c.matchHelp)}</small>
       ${toggle('before',c.earlier,f.before)}
+      ${f.weekdays?`<div class="weekday-options" role="group" aria-label="${safe(c.weekdays)}">
+        <strong>${safe(c.weekdays)}</strong>
+        <small>${safe(c.weekHint)}</small>
+        <div class="weekday-grid">
+          ${toggle('any',c.anyDay,!f.weekdays.some(d=>d.selected))}
+          ${f.weekdays.map(d=>{
+            const name=weekdayName(d.id,lang);
+            return toggle('day'+d.id,name+' · '+d.count,d.selected,name.slice(0,3)+' · '+d.count);
+          }).join('')}
+        </div>
+      </div>`:''}
       <strong role="status">${safe(finderDescription(f,c))}</strong>
       ${f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
       ${f.rows.map(row=>`<button type="button" data-free-date="${row.date}"
         class="button ${preferred===row.date?'primary':'outline'}" aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>
-        ${safe(c.use+' '+dateText(row.date))}<span>${safe(c.tasks+' · '+row.count+' · '+recoveryLabel(row,followup,timing))}</span>
+        ${safe(c.use+' '+(f.weekdays?weekdayDate(row.date,lang,dateText(row.date)):dateText(row.date)))}<span>${safe(c.tasks+' · '+row.count+' · '+recoveryLabel(row,followup,timing))}</span>
       </button>`).join('')}
       ${f.pages>1?`<div class="finder-pages">
         <button type="button" data-finder="back" class="button quiet" ${f.page===1?'disabled':''}>${safe(c.pageBack)}</button>

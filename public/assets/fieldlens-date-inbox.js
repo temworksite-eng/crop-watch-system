@@ -1,4 +1,4 @@
-import { suggestionTiming, previousDeclineData, requestTiming, reviewText, expiredText, dateRequestCopy } from './fieldlens-date-request.js';
+import { weekdayDate, suggestionTiming, previousDeclineData, requestTiming, reviewText, expiredText, dateRequestCopy } from './fieldlens-date-request.js';
 
 // Home is a live, read-only index. All decisions stay on the visit form.
 export const dateInboxPath='/fieldlens/date-inbox';
@@ -168,14 +168,16 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,re
   if(!result)throw new Error('Invalid date requests.');
   const {today,asOf,counts}=result,t=dateInboxCopy(c.timeLanguage,suggestions);
   const compare=suggestions && data.suggestionCompare===true;
+  const calendar=day=>review && data.requestImpact===true && data.preferredWeekdays===true?
+    weekdayDate(day,c.timeLanguage,date(day,'date')):date(day,'date');
   const timingCopy=(review || compare) && dateRequestCopy(c.timeLanguage);
   const rows=result.items.map(({id,ref,crop,due,requested,state,updated,suggested,previousDecline})=>{
     const pending=state==='pending',expired=pending && requested<today;
     const timing=review && pending && requestTiming(today,due,requested,updated);
     const elapsed=expired && timing && data.expiredRequests===true?(Date.parse(today)-Date.parse(requested))/86400000:0;
-    const deadline=[t.due,date(due,'date'),due<today?c.past:due===today?c.today:''].filter(Boolean).join(' · ');
-    const choice=elapsed?expiredText(elapsed,timingCopy)+' · '+date(requested,'date'):
-      [t.requested,date(requested,'date'),expired?t.expired:''].filter(Boolean).join(' · ');
+    const deadline=[t.due,calendar(due),due<today?c.past:due===today?c.today:''].filter(Boolean).join(' · ');
+    const choice=elapsed?expiredText(elapsed,timingCopy)+' · '+calendar(requested):
+      [t.requested,calendar(requested),expired?t.expired:''].filter(Boolean).join(' · ');
     const impact=timing && data.requestImpact===true && requested>=today &&
       Date.parse(requested)<=Date.parse(today)+30*86400000;
     const passed=suggestions && suggested<today;

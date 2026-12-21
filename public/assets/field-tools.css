@@ -273,6 +273,19 @@
 .visit-free-dates [data-finder][aria-pressed="true"]::before { content:"✓"; margin-inline-end:.25rem; }
 .visit-free-dates button[data-free-date] { display:grid; gap:.15rem; text-align:start; justify-content:start; }
 .visit-free-dates [data-free-date] span { color:inherit; font-size:.9rem; font-weight:500; }
+.visit-free-dates .weekday-options { display:grid; gap:.4rem; min-width:0; container-type:inline-size; }
+.weekday-options > strong { font-size:1rem; }
+.visit-free-dates .weekday-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
+.visit-free-dates .weekday-grid button { min-width:0; min-height:44px; padding:.45rem .2rem; white-space:normal; font-size:.9rem; }
+.weekday-grid .weekday-short { display:none; }
+@container (max-width:19rem) {
+  .weekday-grid .weekday-full { display:none; }
+  .weekday-grid .weekday-short { display:inline; }
+  .visit-free-dates .weekday-grid button { gap:.1rem; font-size:.82rem; overflow-wrap:anywhere; }
+}
+@container (min-width:38rem) {
+  .visit-free-dates .weekday-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
 .visit-free-dates .finder-pages { display:flex; flex-wrap:wrap; gap:.25rem; }
 .finder-pages button { flex:1 1 7rem; min-height:44px; }
 .date-request .request-impact {

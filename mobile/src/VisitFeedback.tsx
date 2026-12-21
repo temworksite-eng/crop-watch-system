@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
-import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
+import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
@@ -45,10 +45,20 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {finder.active && <>
         <Text style={s.muted}>{p.matchHelp}</Text>
         {toggle('before',p.earlier,finder.before)}
+        {finder.weekdays && <>
+          <Text style={s.label}>{p.weekdays}</Text>
+          <Text style={s.muted}>{p.weekHint}</Text>
+          <View style={s.row}>
+            {toggle('any',p.anyDay,!finder.weekdays.some(d=>d.selected))}
+            {finder.weekdays.map(d=><View key={d.id}>
+              {toggle('day'+d.id,weekdayName(d.id,lang)+' · '+d.count,d.selected)}
+            </View>)}
+          </View>
+        </>}
         <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>
         {finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
         {finder.rows.map(row=><Button key={row.date}
-          label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count+' · '+recoveryLabel(row,plan,timing)}
+          label={p.use+' '+(finder.weekdays?weekdayDate(row.date,lang,date(row.date)):date(row.date))+' · '+p.tasks+' · '+row.count+' · '+recoveryLabel(row,plan,timing)}
           selected={preferred===row.date} tone={preferred===row.date?'primary':'secondary'}
           disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
         {finder.pages>1 && <View style={s.row}>

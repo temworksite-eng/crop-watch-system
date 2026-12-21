@@ -144,7 +144,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-weekdays','--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[],prompt;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -218,6 +218,38 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-weekdays'){
+      Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,visitFreeDates:true,
+        due:'2027-01-06',dateRequest:{state:'pending',revision:1,date:'2027-01-04',updated:stamp}});
+      const toggle='Dates without visits',early='Before deadline only',any='Any day',picker='Preferred date (Other tasks)';
+      await show('farmer');await press('Compare my dates');await press(toggle);
+      assert.ok(!button(any));await unmount();
+      record.preferredWeekdays=true;
+      await show('administrator');
+      assert.ok(has('New deadline · Monday, 2027-01-04') && !button(toggle) && !button(any));await unmount();
+      await show('farmer');await press('Compare my dates');await press(toggle);
+      assert.ok(button(any).selected);await press('More dates');await press('Tuesday · 4');
+      assert.ok(has('Matching dates · 1–3 / 4'));assert.ok(!button(any).selected);
+      await press('Thursday · 4');assert.ok(has('Matching dates · 1–3 / 8'));
+      await press(early);assert.ok(button('Thursday · 0').selected && button('Tuesday · 1').selected);
+      await press('Use Tuesday, 2027-01-05 · Other tasks · 0 · Before deadline');
+      await press('Tuesday · 1');assert.ok(has('No dates match those weekdays. Try another day or choose Any day.'));
+      assert.equal(find('select',picker).value,'2027-01-05');await press(any);
+      assert.ok(has('Matching dates · 1–2 / 2'));assert.equal(reads,2);
+      await select(picker,'2027-01-03');assert.ok(has('Your selected date is outside this filter. Your choice is unchanged.'));
+      confirm=false;await press('Change requested date');assert.ok(prompt.includes('Sunday, 2027-01-03'));
+      error=409;await press('Refresh schedule');assert.ok(!button(any) && button('Change requested date').disabled);
+      error=null;await unmount();
+      await show('technician');await press('Compare follow-up dates');await press(toggle);
+      await press('Thursday · 4');await press(toggle);await press(toggle);assert.ok(button(any).selected);
+      await press('Thursday · 4');await press('Use Thursday, 2027-01-07 · Other tasks · 2 · After deadline');
+      const suggest='Keep deadline and suggest date';
+      await press(suggest);assert.ok(prompt.includes('Thursday, 2027-01-07'));assert.deepEqual(writes,[]);
+      confirm=true;await press(suggest);assert.deepEqual(writes,['suggest']);assert.equal(record.due,'2027-01-06');
+      assert.equal(record.alternative,'2027-01-07');assert.ok(!button(toggle));await unmount();
+      console.log('Android Phase 52 private weekdays, counts, role limits, resets, stale handling and confirmation passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-free-dates'){
       Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,
         due:'2027-01-06',dateRequest:{state:'pending',revision:1,date:'2027-01-04',updated:stamp}});

@@ -190,7 +190,13 @@ export function feedbackController(visit,role,request,render,lock) {
       if (!current || disposed || saving) return;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
-      else if (action==='before') filter={before:!filter.before,page:1};
+      else if (action==='before') filter={...filter,before:!filter.before,page:1};
+      else if (current.weekdays && (action==='any' || /^day[0-6]$/.test(action))) {
+        const chosen=current.weekdays.filter(d=>d.selected).map(d=>d.id);
+        const id=Number(action.slice(3));
+        const weekdays=action==='any'?[]:chosen.includes(id)?chosen.filter(day=>day!==id):[...chosen,id];
+        filter={...filter,weekdays,page:1};
+      }
       else if (action==='next' && current.page<current.pages) filter.page=current.page+1;
       else if (action==='back' && current.page>1) filter.page=current.page-1;
       else return;

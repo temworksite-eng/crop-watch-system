@@ -1,5 +1,5 @@
 import { deadlineData, deadlineCopy, deadlineSummary } from './fieldlens-deadline-guide.js';
-import { dateRequestPrompt, suggestionTiming, dateRequestCopy, recoveryOptions, rankDates } from './fieldlens-date-request.js';
+import { weekdayId, weekdayDate, dateRequestPrompt, suggestionTiming, dateRequestCopy, recoveryOptions, rankDates } from './fieldlens-date-request.js';
 
 // Farmer-only projection. Phase 38's single-day farmer response stays unchanged.
 export function preferredData(data) {
@@ -36,6 +36,14 @@ const labels={
   matches:['Matching dates','Mga tugmang petsa','Mga petsang angay'],
   pageBack:['Previous dates','Mga nakaraang opsyon','Miaging mga kapilian'],
   pageNext:['More dates','Iba pang opsyon','Dugang mga kapilian'],
+  weekdays:['Preferred weekdays','Mga gustong araw','Mga gustong adlaw'],
+  anyDay:['Any day','Kahit anong araw','Bisan unsang adlaw'],
+  weekHint:['Choose one or more days. Counts show matching dates on your schedule only.',
+    'Pumili ng isa o higit pang araw. Bilang lang ito ng tugmang petsa sa iyong iskedyul.',
+    'Pili og usa o daghang adlaw. Ihap lang kini sa mga petsa nga mohaom sa imong iskedyul.'],
+  noWeekdays:['No dates match those weekdays. Try another day or choose Any day.',
+    'Walang petsang tugma sa mga araw na ito. Subukan ang ibang araw o piliin ang Kahit anong araw.',
+    'Walay petsa nga mohaom nianang mga adlawa. Sulayi ang laing adlaw o pilia ang Bisan unsang adlaw.'],
   matchHelp:['No confirmed or proposed visits on your CropWatch schedule. Days before the deadline come first, then fewer other tasks and earlier dates.',
     'Walang kumpirmado o mungkahing pagbisita sa iskedyul mo sa CropWatch. Una ang bago ang takda, saka ang mas kaunting gawain at mas maagang petsa.',
     'Walay gikumpirma o gisugyot nga pagbisita sa imong iskedyul sa CropWatch. Una ang sa dili pa ang takda, dayon ang mas gamay og buluhaton ug mas sayo nga petsa.'],
@@ -145,11 +153,12 @@ export function requestImpact(state,lang,date) {
   const rows=item.request?comparison?.days:item.keep && guide?.best?guide.days:null;
   const current=rows?.find(d=>d.date===plan.due);
   const next=rows?.find(d=>d.date===target);
+  const calendar=day=>item.preferredWeekdays?weekdayDate(day,lang,date(day)):date(day);
   const warning=next?.confirmed?c.visitCheck:next?.proposed?c.proposalCheck:'';
   return {
     title:proposing?c.proposal:c.approval,
-    from:c.deadline+' · '+date(plan.due),
-    to:c.move+' · '+date(target),
+    from:c.deadline+' · '+calendar(plan.due),
+    to:c.move+' · '+calendar(target),
     timing,
     workload:next?c.workload+' · '+(current?current.count+' → '+next.count:next.count):'',
     difference:next?(current?loadDifference(c,current,next):c.deadline+' · '+c.outside):'',
@@ -184,15 +193,23 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const eligible=days.filter(d=>d.confirmed===0 && d.proposed===0 &&
     item.choices.includes(d.date) && !excluded.includes(d.date));
   const before=!!filter?.before;
-  const matches=rankDates(eligible.filter(d=>!before || d.date<plan.due),plan.due,31);
+  const inRange=eligible.filter(d=>!before || d.date<plan.due);
+  // Counts ignore the selected weekdays so users can see what adding another day would do.
+  const chosen=item.preferredWeekdays && Array.isArray(filter?.weekdays)?filter.weekdays:[];
+  const weekdays=item.preferredWeekdays?[1,2,3,4,5,6,0].map(id=>({
+    id,selected:chosen.includes(id),count:inRange.filter(d=>weekdayId(d.date)===id).length,
+  })):null;
+  const matches=rankDates(inRange.filter(d=>!chosen.length || chosen.includes(weekdayId(d.date))),plan.due,31);
   const pages=Math.max(1,Math.ceil(matches.length/3));
   const page=Math.min(filter?.page || 1,pages);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !matches.length}:{}),
     outside:!!selected && !matches.some(d=>d.date===selected),
     rows:filter?matches.slice((page-1)*3,page*3):[]};
 }
 
 export function finderDescription(result,c) {
+  if (result.noWeekdays) return c.noWeekdays;
   if (!result.total) return result.before && result.available?c.noEarly:c.noMatches;
   const first=(result.page-1)*3+1;
   return c.matches+' · '+first+'–'+(first+result.rows.length-1)+' / '+result.total;

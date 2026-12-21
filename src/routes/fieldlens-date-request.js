@@ -145,6 +145,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     if (plan.dateReview && preferredDates.expiredRequests && plan.dateRequest.date<plan.today) plan.expiredRequests=true;
     if (preferredDates?.suggestionCompare && plan.alternative) plan.suggestionCompare=true;
     if (preferredDates?.requestImpact && plan.dateRequest && (plan.dateReview || req.actor.role==='farmer')) plan.requestImpact=true;
+    if (plan.requestImpact && preferredDates.preferredWeekdays) plan.preferredWeekdays=true;
     if (plan.requestImpact && preferredDates.visitFreeDates && (req.actor.role==='farmer' ||
         (req.actor.role==='technician' && plan.dateAlternative))) plan.visitFreeDates=true;
     if (preferredDates && role==='farmer') plan.preferredDates=true;

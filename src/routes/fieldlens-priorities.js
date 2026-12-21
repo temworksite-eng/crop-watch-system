@@ -72,12 +72,13 @@ export function registerDateInbox(router,requireSession,service,roles,suggestion
     });
 }
 
-export function registerDeclinedDates(router,requireSession,service,roles,replacements=false,review=false,expiredRequests=false,requestImpact=false) {
+export function registerDeclinedDates(router,requireSession,service,roles,replacements=false,review=false,expiredRequests=false,requestImpact=false,preferredWeekdays=false) {
   if (replacements && review) registerDateList(router,requireSession,service,roles,reviewPath,reviewFilters,
     'cw_fieldlens_date_review',(data,role,filter,page)=>{
       const result=dateInboxData(data,role,filter,page,false,true,true);
       if (result && expiredRequests) result.expiredRequests=true;
       if (result && requestImpact) result.requestImpact=true;
+      if (result && preferredWeekdays) result.preferredWeekdays=true;
       return result;
     });
   if (replacements) registerDateList(router,requireSession,service,roles,replacementPath,replacementFilters,
