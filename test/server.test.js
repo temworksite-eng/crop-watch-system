@@ -59,7 +59,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     '/mobile/google-services.json', '/CropWatch-update.patch', '/docs/SETUP_REVIEW.md']) {
     assert.equal((await fetch(base + name)).status, 404, name);
   }
-  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.68', androidBuild: 83 });
+  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.69', androidBuild: 84 });
   assert.match(await (await fetch(base + '/open?task=report')).text(), /Create an account/);
   const coverage = await fetch(base + '/coverage');
   assert.equal(coverage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');

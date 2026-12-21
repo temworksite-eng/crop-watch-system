@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -30,6 +30,7 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
   const c=preferredCopy(lang),timing=dateRequestCopy(lang);
   const refs=referenceRows(f,c,lang,dateText);
   const ideas=filterSuggestionRows(f,c,lang,dateText,followup.due);
+  const hint=selectedDateHint(f,c,lang,dateText,followup.due);
   const toggle=(key,label,on,compact)=>`<button type="button" data-finder="${key}"
     aria-pressed="${on}" class="button ${on?'primary':'outline'}" aria-label="${safe(label)}">${compact?
       `<span class="weekday-full">${safe(label)}</span><span class="weekday-short">${safe(compact)}</span>`:safe(label)}</button>`;
@@ -55,7 +56,12 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
         </div>
       </div>`:''}
       ${f.earlier?.active?'':`<strong role="status">${safe(finderDescription(f,c))}</strong>`}
-      ${!f.reviewing && f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
+      ${hint?`<div class="selected-date-hint">
+        <strong>${safe(hint.title)}</strong>
+        <small role="status">${safe(hint.detail)}</small>
+        ${hint.key?`<button type="button" class="button outline" data-finder="${safe(hint.key)}">${safe(hint.label)}</button>`:''}
+      </div>`:''}
+      ${!hint && !f.reviewing && f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
       ${f.shortlist?.length?`<div class="shortlist-actions">
         ${toggle('review',f.reviewing?c.browseDates:c.reviewDates+' · '+f.shortlist.length+' / 3',f.reviewing)}
         <button type="button" class="button quiet" data-finder="clear">${safe(c.clearDates)}</button>
@@ -319,8 +325,9 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       const action=filter.dataset.finder;
       controller.changeFinder(action);
       const same=root.querySelector('[data-finder="'+action+'"]:not(:disabled)');
-      const changed=action.startsWith('adjust-')?root.querySelector('[data-finder="undoFilters"]'):
-        action==='undoFilters'?root.querySelector('.filter-ideas button'):null;
+      const changed=action.startsWith('locate-')?root.querySelector('[data-free-date][aria-pressed="true"]'):
+        action.startsWith('adjust-')?root.querySelector('[data-finder="undoFilters"]'):
+        action==='undoFilters'?root.querySelector('.selected-date-hint button,.filter-ideas button'):null;
       (same || changed || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:true});
       return;
     }

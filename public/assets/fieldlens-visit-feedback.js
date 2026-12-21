@@ -205,6 +205,11 @@ export function feedbackController(visit,role,request,render,lock) {
       else if (action==='undoFilters' && current.canUndo) {
         filter={...filter,...filter.undo,undo:null,earlierPage:current.earlier?.active?1:0};
       }
+      else if (current.locator?.key && action===current.locator.key) {
+        const {next,target}=current.locator;
+        const {before,weekdays,limit,page}=filter;
+        filter={...filter,...next,page:target,undo:next?{before,weekdays,limit,page}:filter.undo};
+      }
       else if (action.startsWith('adjust-')) {
         const idea=current.adjustments?.find(row=>row.key===action);
         if (!idea) return;

@@ -1,5 +1,27 @@
 # FieldLens
 
+## Phase 59 · Find my selected date
+
+CropWatch 2.1.69 and Android Build 84 help farmers and assigned technicians return to a date they have already picked. The finder can show its page, preview the filters needed to include it, or explain why a visit or request rule excludes it.
+
+### Locate a date
+
+1. Open **Home → After visits → Date requests** on an eligible planned follow-up. Farmers can use **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. Assigned technicians can use **Compare follow-up dates** or **Compare replacement dates** on a pending request.
+2. Pick a date from the full picker or tap **Use** on a result. Open **Dates without visits**. While comparing a shortlist or searching for earlier or lighter dates, tap **Back to matches** to return to this view.
+3. If the date matches on another page, tap **Find my selected date**. CropWatch jumps to its ranked page without changing filters or replacing an existing undo step. On the web, keyboard focus moves to the selected result. No shortcut appears when the date is already visible.
+4. If filters hide the date, check the selected day, timing against the official deadline, proposed changes and destination page. Tap **Adjust filters and show date** to apply only what is needed. This can add a weekday, raise the maximum to the date’s task count or include dates after the deadline. Any matching dates and their order are recalculated across the full 31 days.
+5. **Undo filter changes** restores your prior filters and page where available. Your selected date and shortlist remain in place. A manual filter edit or closing the finder clears undo. A later adjustment replaces the previous undo step.
+6. If the date has a confirmed or proposed visit or belongs to an excluded request or response, the finder explains why it stays out of results. Review the full date picker before continuing. A search never changes the official deadline or sends a request. Only an approved farmer request moves the deadline.
+
+**Example.** You picked Sunday, January 24 with three other tasks. Your filters show only Fridays before a January 6 deadline with no other tasks. The preview lists all three changes and says the selected date is 18 days after the deadline. You can inspect the result, undo the changes or keep browsing.
+
+### Privacy and release checks
+
+- Only the viewer’s private schedule is used. **Refresh schedule** rebuilds the lookup from current counts, visit conflicts and the latest ranking. Refresh a stale visit before continuing. No filter state or private workload is added to the request. Administrator access and existing rice-study protections are unchanged.
+- Enable `CROPWATCH_FIELDLENS_LOCATE_DATE=1` with Phase 58 and its prerequisites active. Eligible visit responses include `locateDate: true`. Build 83 ignores the new field. No endpoint, database migration or backfill is needed.
+- For rollback, set only this flag to `0`, redeploy and reopen the visit. Check the Phase 58 suggestions, existing filters, manual choices and saved requests.
+- Run `node --test test/fieldlens-visit-locate-date.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-locate-date` and `python pilots/qa/fieldlens-visit-locate-date-check.py` with the project test dependencies. Set `CROPWATCH_CHROMIUM` to Chrome or Chromium for the browser check.
+
 ## Phase 58 · Filter suggestions
 
 CropWatch 2.1.68 and Android Build 83 help farmers and assigned technicians find a date when their filters leave no matches. Up to three suggestions show what would change, how many dates would match, and the first result with its timing against the official deadline.

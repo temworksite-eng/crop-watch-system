@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -40,6 +40,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const p=preferredCopy(lang),timing=dateRequestCopy(lang);
     const refs=referenceRows(finder,p,lang,date);
     const ideas=filterSuggestionRows(finder,p,lang,date,plan?.due);
+    const hint=selectedDateHint(finder,p,lang,date,plan?.due);
     const toggle=(key:string,label:string,on:boolean)=><Button label={label} selected={on}
       disabled={busy} tone={on?'primary':'secondary'} onPress={()=>ref.current?.changeFinder(key)}/>;
     return <View style={{gap:8}}>
@@ -62,7 +63,13 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           </View>
         </>}
         {!finder.earlier?.active && <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>}
-        {!finder.reviewing && finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
+        {hint && <View style={{gap:6,padding:10,borderRadius:8,borderLeftWidth:3,borderLeftColor:'#35785e'}}>
+          <Text style={s.label}>{hint.title}</Text>
+          <Text accessibilityLiveRegion="polite" style={s.muted}>{hint.detail}</Text>
+          {!!hint.key && <Button tone="secondary" label={hint.label} disabled={busy}
+            onPress={()=>ref.current?.changeFinder(hint.key)}/>}
+        </View>}
+        {!hint && !finder.reviewing && finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
         {!!finder.shortlist?.length && <View style={s.row}>
           {toggle('review',finder.reviewing?p.browseDates:p.reviewDates+' · '+finder.shortlist.length+' / 3',!!finder.reviewing)}
           <Button tone="quiet" label={p.clearDates} disabled={busy} onPress={()=>ref.current?.changeFinder('clear')}/>

@@ -84,6 +84,15 @@ const labels={
   removedDates:['Your schedule changed. Dates that no longer qualify were removed.',
     'Nagbago ang iskedyul mo. Inalis ang mga petsang hindi na puwede.',
     'Nausab ang imong iskedyul. Gikuha ang mga petsa nga dili na pwede.'],
+  showSelected:['Find my selected date','Hanapin ang pinili kong petsa','Pangitaa ang akong gipiling petsa'],
+  adjustSelected:['Adjust filters and show date','Baguhin ang mga filter at ipakita ang petsa','Usba ang mga filter ug ipakita ang petsa'],
+  resultPage:['Page {page} of {pages}','Pahina {page} sa {pages}','Panid {page} sa {pages}'],
+  visitExcluded:['Dates with visits stay out of these results. Your choice is unchanged.',
+    'Hindi kasama rito ang mga petsang may pagbisita. Hindi nagbago ang pinili mo.',
+    'Dili apil dinhi ang mga petsa nga adunay pagbisita. Wala mausab ang imong gipili.'],
+  requestExcluded:['The finder skips dates already used in this request or a previous response. Your choice is unchanged.',
+    'Hindi kasama ang mga petsang nagamit sa kahilingang ito o sa dating tugon. Hindi nagbago ang pinili mo.',
+    'Dili apil ang mga petsa nga gigamit sa hangyo o sa miaging tubag. Wala mausab ang imong gipili.'],
   filterIdeas:['Filter suggestions','Mga mungkahing filter','Mga sugyot nga filter'],
   filterHelp:['Choose a change to see matching dates. Your selected date and deadline stay the same.',
     'Pumili ng pagbabago para makita ang mga tugmang petsa. Hindi magbabago ang pinili mong petsa at ang takda.',
@@ -244,16 +253,75 @@ export function impactPrompt(plan,selected,action,preview,lang,date) {
   ].filter(Boolean).join('\n');
 }
 
+function filterChanges(row,due,before,chosen,limit) {
+  const day=weekdayId(row.date);
+  const add=chosen.length && !chosen.includes(day)?day:null;
+  const raise=limit!==null && row.count>limit?row.count:null;
+  const later=before && row.date>due;
+  return {add,raise,later,date:row.date,steps:Number(add!==null)+Number(raise!==null)+Number(later)};
+}
+
+function filterChangeLabel(add,raise,later,c,lang) {
+  return [
+    later && c.allowLater,
+    add!==null && c.addWeekday.replace('{day}',weekdayName(add,lang)),
+    raise!==null && c.raiseLimit.replace('{n}',String(raise)),
+  ].filter(Boolean).join(' + ');
+}
+
+function adjustedFilters(before,chosen,limit,add,raise,later) {
+  return {before:before && !later,weekdays:add===null?chosen:[...chosen,add],limit:raise ?? limit};
+}
+
+function matchesFilters(row,{before,weekdays,limit},due) {
+  return (!before || row.date<due) && (!weekdays.length || weekdays.includes(weekdayId(row.date))) &&
+    (limit===null || row.count<=limit);
+}
+
+// Resolve the current pick against this snapshot, even when other days match.
+// Only display filters may change. The date picker and visit exclusions are independent.
+function locateSelection(row,eligible,matches,due,before,chosen,limit,page) {
+  if (!eligible.includes(row)) return {row};
+  const {add,raise,later,steps}=filterChanges(row,due,before,chosen,limit);
+  const next=steps?adjustedFilters(before,chosen,limit,add,raise,later):null;
+  const list=next?rankDates(eligible.filter(d=>matchesFilters(d,next,due)),due,31):matches;
+  const index=list.indexOf(row);
+  if (index<0) return null;
+  const target=Math.floor(index/3)+1;
+  if (!steps && page===target) return null;
+  const pages=Math.ceil(list.length/3);
+  const key=['locate',row.date,add,raise,Number(later),target,pages].join('-');
+  return {row,key,next,target,pages,add,raise,later};
+}
+
+/**
+ * @param {ReturnType<typeof visitFreeModel>} finder
+ * @param {ReturnType<typeof preferredCopy>} c
+ * @param {string} lang
+ * @param {(day:string)=>string} date
+ * @param {string | undefined} due
+ */
+export function selectedDateHint(finder,c,lang,date,due) {
+  const link=finder?.locator;
+  if (!link || !due) return null;
+  const {row}=link;
+  const title=c.selected+' · '+weekdayDate(row.date,lang,date(row.date));
+  const timing=suggestionTiming(row.date,due,dateRequestCopy(lang));
+  if (!link.key) {
+    const detail=[row.confirmed && c.confirmed+' · '+row.confirmed,row.proposed && c.proposed+' · '+row.proposed,
+      row.confirmed || row.proposed?c.visitExcluded:c.requestExcluded].filter(Boolean).join(' · ');
+    return {title,detail,label:'',key:''};
+  }
+  const page=c.resultPage.replace('{page}',String(link.target)).replace('{pages}',String(link.pages));
+  const change=filterChangeLabel(link.add,link.raise,link.later,c,lang);
+  return {title,detail:[timing,change,page].filter(Boolean).join(' · '),
+    key:link.key,label:link.next?c.adjustSelected:c.showSelected};
+}
+
 // Every proposal starts with a real candidate. Only these three filters may
 // change. Visit, request, shortlist and reference exclusions are already applied.
 function suggestFilters(pool,due,before,chosen,limit,earliestFirst) {
-  const changes=pool.map(row=>{
-    const day=weekdayId(row.date);
-    const add=chosen.length && !chosen.includes(day)?day:null;
-    const raise=limit!==null && row.count>limit?row.count:null;
-    const later=before && row.date>due;
-    return {add,raise,later,date:row.date,steps:Number(add!==null)+Number(raise!==null)+Number(later)};
-  }).sort((a,b)=>Number(a.later)-Number(b.later) || a.steps-b.steps ||
+  const changes=pool.map(row=>filterChanges(row,due,before,chosen,limit)).sort((a,b)=>Number(a.later)-Number(b.later) || a.steps-b.steps ||
     (a.raise || 0)-(b.raise || 0) || a.date.localeCompare(b.date));
 
   const ideas=[];
@@ -261,10 +329,8 @@ function suggestFilters(pool,due,before,chosen,limit,earliestFirst) {
     // Skip duplicates and changes that go further than another working option.
     if (!steps || ideas.some(i=>(!i.later || later) && (i.add===null || i.add===add) &&
         (i.raise===null || (raise!==null && i.raise<=raise)))) continue;
-    const next={before:before && !later,weekdays:add===null?chosen:[...chosen,add],limit:raise ?? limit};
-    const rows=pool.filter(row=>(!next.before || row.date<due) &&
-      (!next.weekdays.length || next.weekdays.includes(weekdayId(row.date))) &&
-      (next.limit===null || row.count<=next.limit));
+    const next=adjustedFilters(before,chosen,limit,add,raise,later);
+    const rows=pool.filter(row=>matchesFilters(row,next,due));
     const first=earliestFirst?rows.sort((a,b)=>a.date.localeCompare(b.date))[0]:rankDates(rows,due,1)[0];
     // An old button cannot apply a different proposal after a schedule refresh.
     const key=['adjust',add,raise,Number(later),first.date,rows.length].join('-');
@@ -286,11 +352,7 @@ export function filterSuggestionRows(finder,c,lang,date,due) {
   if (!due || !finder?.adjustments?.length) return [];
   const timing=dateRequestCopy(lang);
   return finder.adjustments.map(({key,add,raise,later,count,first})=>{
-    const label=[
-      later && c.allowLater,
-      add!==null && c.addWeekday.replace('{day}',weekdayName(add,lang)),
-      raise!==null && c.raiseLimit.replace('{n}',String(raise)),
-    ].filter(Boolean).join(' + ');
+    const label=filterChangeLabel(add,raise,later,c,lang);
     const total=count===1?c.oneDate:c.dateCount.replace('{n}',String(count));
     return {key,label,detail:total+' · '+date(first)+' · '+suggestionTiming(first,due,timing)};
   });
@@ -355,7 +417,11 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
     : [];
   const pages=Math.max(1,Math.ceil(options.length/3));
   const page=Math.min((searching?filter.earlierPage:filter?.page) || 1,pages);
+  const pick=item.locateDate && filter && !reviewing && selected && item.choices.includes(selected)
+    ? days.find(d=>d.date===selected):null;
+  const locator=pick && locateSelection(pick,eligible,matches,plan.due,before,chosen,limit,page);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(locator?{locator}:{}),
     ...(canAdjust?{adjustments,canUndo:!!filter.undo}:{}),
     ...(taskLimit?{taskLimit}:{}),
     ...(earlier?{earlier:{active:searching,...(item.lighterDates?{lighter}:{}),base:reference,total:searching?options.length:0}}:{}),
