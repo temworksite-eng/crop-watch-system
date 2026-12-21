@@ -67,11 +67,29 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
         <button type="button" class="button outline" data-finder="nearby" aria-expanded="${near.open}">${safe(c.closest)}</button>
         ${near.open?`<div class="nearby-options" role="group" aria-label="${safe(c.closest)}">
           <strong>${safe(near.title)}</strong>
-          <small>${safe(c.closestHelp)}</small>
+          <small>${safe(near.browse?c.browseHelp:c.closestHelp)}</small>
+          ${near.browse?`<div class="nearby-modes" role="group" aria-label="${safe(c.closest)}">
+            ${near.browse.modes.map(m=>toggle('browse-'+m.key,m.label,near.browse.side===m.key)).join('')}
+          </div>`:''}
           ${near.note?`<small role="status">${safe(near.note)}</small>`:''}
-          ${near.rows.map(row=>`<button type="button" class="button outline" data-finder="${safe(row.key)}" ${draft?'disabled':''}>
-            ${safe(row.label)}<span>${safe(row.difference)}</span><span>${safe(row.detail)}</span>
-          </button>`).join('')}
+          ${near.browse?.full?`<small role="status">${safe(c.fullList)}</small>`:''}
+          ${near.rows.map(row=>{
+            const use=`<button type="button" class="button outline" data-finder="${safe(row.key)}" ${draft?'disabled':''}>
+              ${safe(row.label)}<span>${safe(row.difference)}</span><span>${safe(row.detail)}</span>
+            </button>`;
+            if (!near.browse) return use;
+            const label=row.saved?c.removeDate:c.addDate;
+            return `<div class="nearby-option">
+              ${use}
+              <button type="button" class="button quiet" data-finder="pin-${safe(row.key)}" aria-pressed="${row.saved}"
+                aria-label="${safe(label+' · '+row.day)}" ${!row.saved && near.browse.full?'disabled':''}>${safe(label)}</button>
+            </div>`;
+          }).join('')}
+          ${near.browse?.pages>1?`<div class="nearby-pages">
+            <small role="status">${safe(near.browse.pageText)}</small>
+            <button type="button" class="button quiet" data-finder="browse-back" ${near.browse.page===1?'disabled':''}>${safe(c.nearBack)}</button>
+            <button type="button" class="button quiet" data-finder="browse-next" ${near.browse.page===near.browse.pages?'disabled':''}>${safe(c.nearNext)}</button>
+          </div>`:''}
         </div>`:''}
       </div>`:''}
       ${f.shortlist?.length?`<div class="shortlist-actions">
@@ -340,7 +358,9 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       const changed=action.startsWith('locate-') || action.startsWith('nearby-')?root.querySelector('[data-free-date][aria-pressed="true"]'):
         action.startsWith('adjust-')?root.querySelector('[data-finder="undoFilters"]'):
         action==='undoFilters'?root.querySelector('.selected-date-hint button,.filter-ideas button'):null;
-      (same || changed || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:!action.startsWith('nearby-')});
+      const paging=action==='browse-next' || action==='browse-back';
+      const target=paging?root.querySelector('.nearby-option button'):same || changed;
+      (target || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:!paging && !action.startsWith('nearby-')});
       return;
     }
     const match=event.target.closest('[data-free-date]');

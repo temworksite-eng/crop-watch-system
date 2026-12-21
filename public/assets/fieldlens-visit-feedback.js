@@ -200,10 +200,21 @@ export function feedbackController(visit,role,request,render,lock) {
     changeFinder(action,value='') {
       const current=finder();
       if (!current || disposed || saving) return;
+      const browse=current.nearby?.browse;
+      const nearbyPin=browse && action.startsWith('pin-nearby-')
+        ? current.nearby.options.find(option=>'pin-'+option.key===action):null;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
       else if (action==='nearby' && current.nearby) {
-        filter.nearby=current.nearby.open?null:preferred;
+        filter={...filter,nearby:current.nearby.open?null:preferred,nearSide:'closest',nearPage:1};
+      }
+      else if (browse && action.startsWith('browse-')) {
+        const side=action.slice(7);
+        if (side==='next' && browse.page<browse.pages) filter.nearPage=browse.page+1;
+        else if (side==='back' && browse.page>1) filter.nearPage=browse.page-1;
+        else if (side==='closest' || (side==='earlier' && browse.earlier) || (side==='later' && browse.later)) {
+          filter={...filter,nearSide:side,nearPage:1};
+        } else return;
       }
       else if (action.startsWith('nearby-')) {
         // Revalidate against the latest private schedule, selection and filters.
@@ -226,7 +237,8 @@ export function feedbackController(visit,role,request,render,lock) {
         const {before,weekdays,limit,page}=filter;
         filter={...filter,...idea.next,undo:{before,weekdays,limit,page},page:1,earlierPage:current.earlier?.active?1:0};
       }
-      else if (action==='shortlist' && current.shortlist && current.rows.some(row=>row.date===value)) {
+      else if (current.shortlist && (nearbyPin || (action==='shortlist' && current.rows.some(row=>row.date===value)))) {
+        if (nearbyPin) value=nearbyPin.row.date;
         const saved=current.shortlist.map(row=>row.date);
         if (saved.includes(value)) filter.saved=saved.filter(day=>day!==value);
         else if (saved.length<3) filter.saved=[...saved,value];
@@ -265,6 +277,13 @@ export function feedbackController(visit,role,request,render,lock) {
       else if (action==='next' && current.page<current.pages) filter.page=current.page+1;
       else if (action==='back' && current.page>1) filter.page=current.page-1;
       else return;
+      // Re-rank from the closest pair when the search criteria change.
+      if (filter?.nearby && (['limit','before','any','undoFilters'].includes(action) ||
+          /^day[0-6]$/.test(action) || action.startsWith('adjust-') ||
+          (action.startsWith('locate-') && current.locator?.next))) {
+        filter.nearSide='closest';
+        filter.nearPage=1;
+      }
       display(null);
     },
     selectPreferred(value) {

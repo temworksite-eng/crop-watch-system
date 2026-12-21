@@ -85,6 +85,14 @@ const labels={
     'Nagbago ang iskedyul mo. Inalis ang mga petsang hindi na puwede.',
     'Nausab ang imong iskedyul. Gikuha ang mga petsa nga dili na pwede.'],
   closest:['Closest matching dates','Mga pinakamalapit na tugmang petsa','Labing duol nga mga petsang angay'],
+  closestPair:['Closest','Pinakamalapit','Labing duol'],
+  nearEarlier:['Earlier','Mas maaga','Mas sayo'],
+  nearLater:['Later','Mas huli','Mas ulahi'],
+  browseHelp:['Browse matches before or after your selection, nearest first. Shortlist up to three without changing your pick.',
+    'Tingnan ang mga tugma bago o pagkatapos ng pinili mo, pinakamalapit muna. Maglista ng hanggang tatlo nang hindi binabago ang pinili mo.',
+    'Tan-awa ang mga tugma sa wala pa o human sa imong gipili, labing duol una. Ilista ang hangtod tulo nga dili mausab ang imong gipili.'],
+  nearNext:['More nearby dates','Iba pang malapit na petsa','Ubang duol nga petsa'],
+  nearBack:['Previous nearby dates','Mga naunang malapit na petsa','Miaging duol nga mga petsa'],
   closestHelp:['Nearest match on each side of your selection, using your filters. Choosing a date only updates the draft.',
     'Pinakamalapit na tugma bago at pagkatapos ng pinili mo, ayon sa mga filter. Draft lang ang mababago kapag pumili ka.',
     'Labing duol nga tugma sa wala pa ug human sa imong gipili, sumala sa mga filter. Ang draft ra ang mausab kon mopili ka.'],
@@ -262,22 +270,30 @@ export function impactPrompt(plan,selected,action,preview,lang,date) {
   ].filter(Boolean).join('\n');
 }
 
-// The list is ranked by workload, so adjacent results need not be adjacent dates.
-// Retain each winner's original page to show it in the ordinary finder on selection.
-function nearbyMatches(base,matches,open) {
+// Preserve the workload-ranked page for Use. Browse the same filtered rows
+// by calendar distance from the pick, independently of ordinary result paging.
+function nearbyMatches(base,matches,open,browseFilter) {
   if (!open) return {base,open,options:[]};
-  let before,after;
+  const earlier=[],later=[];
   for (const [index,row] of matches.entries()) {
     if (row.date===base.date) continue;
-    const earlier=row.date<base.date;
-    if (earlier?before && row.date<before.row.date:after && row.date>after.row.date) continue;
     const page=Math.floor(index/3)+1;
     const key=['nearby',base.date,base.count,row.date,row.count,page].join('-');
-    const option={row,page,key,earlier};
-    if (earlier) before=option;
-    else after=option;
+    const prior=row.date<base.date;
+    (prior?earlier:later).push({row,page,key,earlier:prior});
   }
-  return {base,open,options:[before,after].filter(Boolean)};
+  earlier.sort((a,b)=>b.row.date.localeCompare(a.row.date));
+  later.sort((a,b)=>a.row.date.localeCompare(b.row.date));
+  const pair=[earlier[0],later[0]].filter(Boolean);
+  if (!browseFilter) return {base,open,options:pair};
+  const side=browseFilter.nearSide==='earlier' && earlier.length?'earlier':
+    browseFilter.nearSide==='later' && later.length?'later':'closest';
+  const list=side==='earlier'?earlier:side==='later'?later:pair;
+  const pages=Math.max(1,Math.ceil(list.length/3));
+  const requested=Number.isSafeInteger(browseFilter.nearPage)?browseFilter.nearPage:1;
+  const page=Math.max(1,Math.min(pages,requested));
+  const browse={side,page,pages,earlier:earlier.length,later:later.length};
+  return {base,open,browse,options:list.slice((page-1)*3,page*3)};
 }
 
 /**
@@ -292,13 +308,21 @@ export function nearbyRows(finder,c,lang,date,due) {
   if (!near || !due) return null;
   const day=row=>weekdayDate(row.date,lang,date(row.date));
   const timing=dateRequestCopy(lang);
+  const b=near.browse;
   const rows=near.options.map(({row,key})=>({
+    ...(b?{saved:finder.shortlist.some(s=>s.date===row.date),day:day(row)}:{}),
     key,label:c.use+' '+day(row),
     difference:referenceDifference(row,near.base,c),
     detail:c.tasks+' · '+row.count+' · '+suggestionTiming(row.date,due,timing),
   }));
-  const note=!rows.length?c.noOtherMatch:rows.length===2?'':near.options[0].earlier?c.noneAfter:c.noneBefore;
-  return {open:near.open,title:c.selected+' · '+day(near.base)+' · '+c.tasks+' · '+near.base.count,rows,note};
+  const note=!rows.length?c.noOtherMatch:(b && b.side!=='closest') || rows.length===2?'':near.options[0].earlier?c.noneAfter:c.noneBefore;
+  const browse=b && rows.length?{
+    ...b,full:finder.shortlist.length===3,
+    pageText:c.resultPage.replace('{page}',String(b.page)).replace('{pages}',String(b.pages)),
+    modes:[{key:'closest',label:c.closestPair},{key:'earlier',label:c.nearEarlier+' · '+b.earlier},
+      {key:'later',label:c.nearLater+' · '+b.later}].filter(m=>m.key==='closest'||b[m.key]),
+  }:null;
+  return {open:near.open,...(browse?{browse}:{}),title:c.selected+' · '+day(near.base)+' · '+c.tasks+' · '+near.base.count,rows,note};
 }
 
 function filterChanges(row,due,before,chosen,limit) {
@@ -470,7 +494,7 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const locator=pick && locateSelection(pick,eligible,matches,plan.due,before,chosen,limit,page);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
     ...(locator?{locator}:{}),
-    ...(pick && item.nearbyDates?{nearby:nearbyMatches(pick,matches,filter.nearby===pick.date)}:{}),
+    ...(pick && item.nearbyDates?{nearby:nearbyMatches(pick,matches,filter.nearby===pick.date,item.browseNearby && shortlist?filter:null)}:{}),
     ...(canAdjust?{adjustments,canUndo:!!filter.undo}:{}),
     ...(taskLimit?{taskLimit}:{}),
     ...(earlier?{earlier:{active:searching,...(item.lighterDates?{lighter}:{}),base:reference,total:searching?options.length:0}}:{}),

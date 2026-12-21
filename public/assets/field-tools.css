@@ -299,6 +299,12 @@
 .visit-free-dates .nearby-options { padding:.65rem; border:1px solid #b8d4c6; border-radius:.8rem; background:#fff; }
 .visit-free-dates .nearby-options > strong { font-size:.96rem; line-height:1.4; }
 .visit-free-dates .nearby-options button { display:grid; gap:.18rem; justify-content:start; text-align:start; }
+.visit-free-dates .nearby-modes, .visit-free-dates .nearby-pages { display:flex; gap:.3rem; flex-wrap:wrap; }
+.visit-free-dates .nearby-modes button, .visit-free-dates .nearby-pages button, .visit-free-dates .nearby-option .quiet {
+  display:block; min-width:0; text-align:center; flex:1 1 auto; font-size:.9rem; padding:.4rem .6rem;
+}
+.visit-free-dates .nearby-option { display:grid; grid-template-columns:minmax(0,1fr); border-bottom:1px solid #d0e2d7; gap:.15rem; }
+.visit-free-dates .nearby-pages small { flex:1 0 100%; text-align:center; }
 .visit-free-dates .nearby-options button span { color:inherit; font-size:.89rem; font-weight:500; }
 .visit-free-dates .selected-date-hint { display:grid; gap:.4rem; min-width:0; padding:.65rem; border-inline-start:3px solid #35785e; background:#fff; border-radius:.5rem; }
 .visit-free-dates .selected-date-hint > strong { font-size:.96rem; line-height:1.4; }

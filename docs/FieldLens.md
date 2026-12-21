@@ -1,5 +1,26 @@
 # FieldLens
 
+## Phase 61 · Browse and shortlist nearby dates
+
+CropWatch 2.1.71 and Android Build 86 extend Phase 60 so a farmer or assigned technician can compare more than the closest pair without changing a draft.
+
+### Browse nearby dates
+
+1. On **Home → After visits → Date requests**, open an eligible planned follow-up. Farmers can use **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. Assigned technicians can use **Compare follow-up dates** or the replacement comparison.
+2. Pick a date. In **Dates without visits**, open **Closest matching dates**. If reviewing your shortlist, return to **Back to matches** first.
+3. **Closest** shows the nearest available match on either side. **Earlier** and **Later** each show a count for the full filtered 31-day schedule. A direction appears only when there are matches. Use **More nearby dates** and **Previous nearby dates** to browse three at a time, nearest first. The main result page stays in place.
+4. Use **Shortlist** or **Remove** to update the same three private slots as the main results. Saving an option leaves your selected date unchanged. Open **Compare dates** to review the shortlist, choose a reference or look for an earlier or lighter alternative.
+5. Tap **Use** to change the draft and see that date in the main results. Check the deadline and workload, then confirm or cancel as usual. Only an approved farmer request moves the official deadline.
+
+**Example.** You selected January 24. The first three earlier matches are January 23, 22 and 21. Open **More nearby dates** to shortlist January 20. Now switch to **Later** to compare January 25. Both dates can be shortlisted while January 24 remains selected.
+
+### Filters, privacy and release
+
+- Earlier and later are relative to the selected day. Deadline text still refers to the official deadline. Weekdays, task limits, deadline filters and existing visit and request exclusions apply on every page. Editing a filter returns to the closest pair. Refresh recalculates the list and removes newly ineligible saved dates.
+- The shortlist stays in the open finder. Closing the finder clears it. Administrators receive no private workloads or browsing controls. The rice study, assignments, permissions and existing submissions are unchanged. No new endpoint, migration or backfill is needed.
+- Enable `CROPWATCH_FIELDLENS_BROWSE_NEARBY=1` with Phase 60 and its prerequisites. Eligible responses include `browseNearby: true`. Build 85 ignores that field. To roll back, set only the new flag to `0`, redeploy, reopen the visit and verify the Phase 60 pair and main shortlist still work.
+- Run `node --test test/fieldlens-visit-browse-nearby.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-browse-nearby` and `python pilots/qa/fieldlens-visit-browse-nearby-check.py` with the project test dependencies. Set `CROPWATCH_CHROMIUM` to Chrome or Chromium for browser checks.
+
 ## Phase 60 · Closest matching dates
 
 CropWatch 2.1.70 and Android Build 85 let farmers and assigned technicians compare the nearest matching day before and after a selected follow-up date. This is optional and works even when the selected day has a visit or is hidden by filters.

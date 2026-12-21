@@ -75,14 +75,32 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {toggle('nearby',p.closest,near.open)}
           {near.open && <View style={{gap:8,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
             <Text style={s.label}>{near.title}</Text>
-            <Text style={s.muted}>{p.closestHelp}</Text>
+            <Text style={s.muted}>{near.browse?p.browseHelp:p.closestHelp}</Text>
+            {near.browse && <View style={s.row}>
+              {near.browse.modes.map(mode=><Button key={mode.key} label={mode.label}
+                tone={mode.key===near.browse?.side?'primary':'secondary'} selected={mode.key===near.browse?.side}
+                disabled={busy} onPress={()=>ref.current?.changeFinder('browse-'+mode.key)}/>)}
+            </View>}
+            {near.browse?.full && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.fullList}</Text>}
             {!!near.note && <Text accessibilityLiveRegion="polite" style={s.muted}>{near.note}</Text>}
             {near.rows.map(row=><View key={row.key} style={{gap:3}}>
               <Text style={s.label}>{row.difference}</Text>
               <Text style={s.muted}>{row.detail}</Text>
               <Button tone="secondary" label={row.label} disabled={busy || draft}
                 onPress={()=>ref.current?.changeFinder(row.key)}/>
+              {near.browse && <Button tone="quiet" label={(row.saved?p.removeDate:p.addDate)+' · '+row.day}
+                selected={!!row.saved} disabled={busy || (!row.saved && near.browse.full)}
+                onPress={()=>ref.current?.changeFinder('pin-'+row.key)}/>}
             </View>)}
+            {near.browse && near.browse.pages>1 && <>
+              <Text accessibilityLiveRegion="polite" style={s.label}>{near.browse.pageText}</Text>
+              <View style={s.row}>
+                <Button tone="quiet" label={p.nearBack} disabled={busy || near.browse.page===1}
+                  onPress={()=>ref.current?.changeFinder('browse-back')}/>
+                <Button tone="quiet" label={p.nearNext} disabled={busy || near.browse.page===near.browse.pages}
+                  onPress={()=>ref.current?.changeFinder('browse-next')}/>
+              </View>
+            </>}
           </View>}
         </>}
         {!!finder.shortlist?.length && <View style={s.row}>
