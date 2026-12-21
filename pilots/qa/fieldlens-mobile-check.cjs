@@ -144,10 +144,10 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-shortlist-priority','--visit-shortlist-swap','--visit-browse-nearby','--visit-nearby-dates','--visit-locate-date','--visit-filter-suggestions','--visit-task-limit','--visit-lighter','--visit-earlier','--visit-reference','--visit-shortlist','--visit-weekdays','--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-schedule-priority','--visit-shortlist-priority','--visit-shortlist-swap','--visit-browse-nearby','--visit-nearby-dates','--visit-locate-date','--visit-filter-suggestions','--visit-task-limit','--visit-lighter','--visit-earlier','--visit-reference','--visit-shortlist','--visit-weekdays','--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[],prompt,newVisit;
-    const extraTasks=i=>['--visit-shortlist-priority','--visit-shortlist-swap','--visit-browse-nearby','--visit-nearby-dates','--visit-locate-date','--visit-filter-suggestions'].includes(process.argv[2])?(i===3?2:i===10?1:i===24?3:0):
+    const extraTasks=i=>['--visit-schedule-priority','--visit-shortlist-priority','--visit-shortlist-swap','--visit-browse-nearby','--visit-nearby-dates','--visit-locate-date','--visit-filter-suggestions'].includes(process.argv[2])?(i===3?2:i===10?1:i===24?3:0):
       process.argv[2]==='--visit-task-limit'?(i===24?3:i===10?1:0):
       process.argv[2]==='--visit-lighter' && i===24?2:0;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -221,7 +221,7 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
-    if(['--visit-shortlist-priority','--visit-shortlist-swap'].includes(process.argv[2])){
+    if(['--visit-schedule-priority','--visit-shortlist-priority','--visit-shortlist-swap'].includes(process.argv[2])){
       Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,visitFreeDates:true,
         preferredWeekdays:true,dateShortlist:true,dateReference:true,earlierDates:true,lighterDates:true,dateTaskLimit:true,
         browseNearby:true,nearbyDates:true,locateDate:true,filterSuggestions:true,due:'2027-01-06',dateRequest:{state:'pending',revision:1,date:'2027-01-04',updated:stamp}});
@@ -242,6 +242,46 @@ async function exercise() {
       }
       await full('farmer');assert.ok(!button(add) && button('Shortlist · '+friday).disabled);await unmount();
       record.shortlistSwap=true;
+      if(process.argv[2]==='--visit-schedule-priority'){
+        const check='Check all matching dates',hide='Hide schedule comparison',close='Closest to deadline';
+        const first='Saturday, 2027-01-02',third='Sunday, 2027-01-03',fifth='Tuesday, 2027-01-05';
+        const swap=day=>'Add by replacing · '+day;
+        record.shortlistPriority=true;
+        await full('farmer');await press(review);assert.ok(button(close) && !button(check));await unmount();
+        record.schedulePriority=true;
+        await show('administrator');assert.ok(!button(check));await unmount();
+        for(const role of ['farmer','technician']){
+          const best=role==='farmer'?first:third;
+          await full(role);await press(review);await press(monday);await press(check);
+          assert.ok(button(hide).selected && button(swap(best)));
+          await press(swap(best));
+          const stale=button(replace).onPress;
+          await press(close);await act(async()=>{stale();});
+          assert.ok(button(swap(fifth)) && !button(undo) && !button(replace));
+          await press(swap(fifth));await press(cancel);assert.ok(button(monday).selected);
+          await press(swap(fifth));await press(replace);
+          assert.ok(!button(monday) && !button(swap(fifth)) && button(undo));
+          await press(undo);assert.ok(button(monday).selected && button(swap(fifth)));
+          await press('Remove · 2027-01-23');
+          const addMatch='Shortlist · '+fifth;
+          const old=button(addMatch).onPress;
+          await press(hide);await act(async()=>{old();});assert.ok(button('Back to matches') && button(check));
+          await press(check);await press('Fewest tasks');assert.ok(button('Shortlist · '+best));
+          await press(close);await press(addMatch);
+          assert.ok(button('Remove · 2027-01-05') && !button(addMatch));
+          assert.equal(find('select',role==='farmer'?picker:alt).value,chosen);assert.deepEqual(writes,[]);
+          await unmount();
+        }
+        await full('technician');await press(review);await press(check);await press(swap(third));await press(replace);
+        await press(items('button').find(x=>x.props.label.startsWith('Use Sunday, 2027-01-03 · Other tasks · 2')).props.label);
+        assert.equal(find('select',alt).value,'2027-01-03');
+        confirm=false;await press('Keep deadline and suggest date');assert.deepEqual(writes,[]);
+        confirm=true;await press('Keep deadline and suggest date');assert.deepEqual(writes,['suggest']);
+        assert.equal(record.alternative,'2027-01-03');assert.equal(record.due,'2027-01-06');
+        await unmount();
+        console.log('Android Phase 64 all matching dates, isolated schedules, stale actions, undo and confirmation passed.');
+        return;
+      }
       if(process.argv[2]==='--visit-shortlist-priority'){
         const soon='Earliest date',light='Fewest tasks',closest='Closest to deadline';
         const set='Set as reference · Saturday, 2027-01-23';

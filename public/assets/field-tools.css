@@ -290,6 +290,12 @@
   display:grid; gap:.45rem; padding:.75rem; background:#edf6ee; color:#143e2e;
   border:1px solid #b8d4c6; border-radius:.8rem; min-width:0; overflow-wrap:anywhere;
 }
+.shortlist-priority .schedule-comparison {
+  display:grid; gap:.45rem; min-width:0; border-top:1px solid #b8d4c6; padding-top:.6rem;
+}
+.shortlist-priority .schedule-comparison [role="status"] {
+  padding:.6rem; background:#fff; border-radius:.6rem; min-width:0;
+}
 .shortlist-priority [role="status"] { display:grid; gap:.3rem; }
 .shortlist-priority .priority-late { color:#893709; font-weight:700; }
 .visit-free-dates .shortlist-priority button { white-space:normal; min-width:0; min-height:44px; overflow-wrap:anywhere; }

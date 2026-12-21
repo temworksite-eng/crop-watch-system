@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { scheduleComparison, shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -42,10 +42,11 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const ideas=filterSuggestionRows(finder,p,lang,date,plan?.due);
     const hint=selectedDateHint(finder,p,lang,date,plan?.due);
     const near=nearbyRows(finder,p,lang,date,plan?.due);
+    const schedule=scheduleComparison(finder,p,lang,date,plan?.due);
     const priority=shortlistPriority(finder,p,lang,date,plan?.due);
     const swap=shortlistReplacements(finder,p,lang,date,plan?.due);
     const fullHelp=swap?p.swapFull:p.fullList;
-    function replacement(source:'main'|'near',value:string|undefined) {
+    function replacement(source:'main'|'near'|'schedule',value:string|undefined) {
       if (!swap) return null;
       const offer=swap.offers.find(o=>o.source===source && o.value===value);
       if (!offer) return null;
@@ -142,6 +143,19 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {priority.key?<Button tone="secondary" label={priority.action} disabled={busy}
             onPress={()=>ref.current?.changeFinder(priority.key)}/>:
             !!priority.action && <Text accessibilityLiveRegion="polite" style={s.label}>{priority.action}</Text>}
+          {schedule && <View style={{gap:7,paddingTop:8,borderTopColor:'#b8d4c6',borderTopWidth:1}}>
+            {toggle('checkSchedule',schedule.label,schedule.open)}
+            {schedule.open && <View style={{gap:5,padding:9,backgroundColor:'#fff',borderRadius:10}}>
+              <Text style={s.muted}>{schedule.summary}</Text>
+              <Text style={s.label} accessibilityLiveRegion="polite">{schedule.title}</Text>
+              {!!schedule.detail && <Text style={s.text}>{schedule.detail}</Text>}
+              {!!schedule.difference && <Text style={s.text}>{schedule.difference}</Text>}
+              {!!schedule.reason && <Text style={[s.text,schedule.late && {color:'#893709'}]}>{schedule.reason}</Text>}
+            </View>}
+            {schedule.add?<Button tone="secondary" label={schedule.labelAdd} disabled={busy}
+              onPress={()=>ref.current?.changeFinder(schedule.add)}/>:
+              schedule.day?replacement('schedule',schedule.day):null}
+          </View>}
         </View>}
         {refs.length>0 && <View style={{gap:6,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
           <Text style={s.label}>{p.referenceTitle}</Text>

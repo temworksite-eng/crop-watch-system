@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { scheduleComparison, shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -32,6 +32,7 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
   const ideas=filterSuggestionRows(f,c,lang,dateText,followup.due);
   const hint=selectedDateHint(f,c,lang,dateText,followup.due);
   const near=nearbyRows(f,c,lang,dateText,followup.due);
+  const schedule=scheduleComparison(f,c,lang,dateText,followup.due);
   const priority=shortlistPriority(f,c,lang,dateText,followup.due);
   const swap=shortlistReplacements(f,c,lang,dateText,followup.due);
   const fullHelp=swap?c.swapFull:c.fullList;
@@ -133,6 +134,18 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
           ${!priority.key && priority.action?`<strong>${safe(priority.action)}</strong>`:''}
         </div>
         ${priority.key?`<button type="button" class="button outline" data-finder="${safe(priority.key)}">${safe(priority.action)}</button>`:''}
+        ${schedule?`<div class="schedule-comparison">
+          ${toggle('checkSchedule',schedule.label,schedule.open)}
+          ${schedule.open?`<div role="status" aria-atomic="true">
+            <small>${safe(schedule.summary)}</small>
+            <strong>${safe(schedule.title)}</strong>
+            ${schedule.detail?`<span>${safe(schedule.detail)}</span>`:''}
+            ${schedule.difference?`<small>${safe(schedule.difference)}</small>`:''}
+            ${schedule.reason?`<small class="${schedule.late?'priority-late':''}">${safe(schedule.reason)}</small>`:''}
+          </div>`:''}
+          ${schedule.add?`<button type="button" class="button outline" data-finder="${safe(schedule.add)}">${safe(schedule.labelAdd)}</button>`:
+            schedule.day?replacement('schedule',schedule.day):''}
+        </div>`:''}
       </section>`:''}
       ${refs.length?`<div class="date-reference" role="group" aria-label="${safe(c.referenceTitle)}">
         <strong>${safe(c.referenceTitle)}</strong>
@@ -392,6 +405,10 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
     if (filter && !filter.disabled) {
       const action=filter.dataset.finder;
       controller.changeFinder(action);
+      if (action.startsWith('save-match-')) {
+        root.querySelector('[data-finder="checkSchedule"]')?.focus();
+        return;
+      }
       if (action.startsWith('anchor-')) {
         root.querySelector('.date-reference [aria-pressed="true"]')?.focus();
         return;

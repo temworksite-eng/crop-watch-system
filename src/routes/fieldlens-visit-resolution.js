@@ -108,6 +108,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
     if (plan.nearbyDates && guide.browseNearby) plan.browseNearby=true;
     if (plan.browseNearby && guide.shortlistSwap) plan.shortlistSwap=true;
     if (plan.shortlistSwap && guide.shortlistPriority) plan.shortlistPriority=true;
+    if (plan.shortlistPriority && guide.schedulePriority) plan.schedulePriority=true;
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     if (guide?.declinedDates && plan.preferredDates && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

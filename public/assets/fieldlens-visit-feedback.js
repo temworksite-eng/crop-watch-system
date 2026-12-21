@@ -208,6 +208,7 @@ export function feedbackController(visit,role,request,render,lock) {
       const browse=current.nearby?.browse;
       const nearbyPin=browse && action.startsWith('pin-nearby-')
         ? current.nearby.options.find(option=>'pin-'+option.key===action):null;
+      const schedulePin=current.schedule?.add && current.schedule.add===action?current.schedule.extra:null;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
       else if (current.swap && action.startsWith('swap-')) {
@@ -269,8 +270,10 @@ export function feedbackController(visit,role,request,render,lock) {
         const {before,weekdays,limit,page}=filter;
         filter={...filter,...idea.next,undo:{before,weekdays,limit,page},page:1,earlierPage:current.earlier?.active?1:0};
       }
-      else if (current.shortlist && (nearbyPin || (action==='shortlist' && current.rows.some(row=>row.date===value)))) {
+      else if (action==='checkSchedule' && current.schedule) filter.checkSchedule=!current.schedule.best;
+      else if (current.shortlist && (nearbyPin || schedulePin || (action==='shortlist' && current.rows.some(row=>row.date===value)))) {
         if (nearbyPin) value=nearbyPin.row.date;
+        if (schedulePin) value=schedulePin.date;
         const saved=current.shortlist.map(row=>row.date);
         if (saved.includes(value)) filter.saved=saved.filter(day=>day!==value);
         else if (saved.length<3) filter.saved=[...saved,value];
@@ -281,7 +284,7 @@ export function feedbackController(visit,role,request,render,lock) {
         filter.removed=false;
         if (!filter.saved.length) filter.reviewing=false;
       }
-      else if (current.priority?.pick && current.priority.modes.includes(action)) {
+      else if ((current.priority?.pick || current.schedule) && current.priority.modes.includes(action)) {
         filter.priority=action.slice('priority-'.length);
       }
       else if (current.priority?.pick && current.priority.key===action) {
@@ -299,7 +302,7 @@ export function feedbackController(visit,role,request,render,lock) {
         filter={...filter,lighter:lighter && !closing,earlierPage:closing?0:1};
       }
       else if (action==='review' && current.shortlist?.length) filter={...filter,reviewing:!current.reviewing,earlierPage:0};
-      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],reference:null,earlierPage:0,removed:false,reviewing:false,swapUndo:null};
+      else if (action==='clear' && current.shortlist?.length) filter={...filter,checkSchedule:false,saved:[],reference:null,earlierPage:0,removed:false,reviewing:false,swapUndo:null};
       else if (current.earlier?.active && action==='next' && current.page<current.pages) filter.earlierPage=current.page+1;
       else if (current.earlier?.active && action==='back' && current.page>1) filter.earlierPage=current.page-1;
       else if (current.reviewing) return;

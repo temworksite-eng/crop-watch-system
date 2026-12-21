@@ -136,7 +136,9 @@ export function dateRequestModel(data,role) {
   const nearby=locate && data.nearbyDates===true;
   const browse=nearby && data.browseNearby===true;
   const swap=browse && data.shortlistSwap===true;
-  return {...item,...(swap && data.shortlistPriority===true?{shortlistPriority:true}:{}),...(swap?{shortlistSwap:true}:{}),...(browse?{browseNearby:true}:{}),...(nearby?{nearbyDates:true}:{}),...(locate?{locateDate:true}:{}),...(suggestions?{filterSuggestions:true}:{}),...(limited?{dateTaskLimit:true}:{}),...(lighter?{lighterDates:true}:{}),...(earlier?{earlierDates:true}:{}),...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const priority=swap && data.shortlistPriority===true;
+  return {...item,...(priority && data.schedulePriority===true?{schedulePriority:true}:{}),
+    ...(priority?{shortlistPriority:true}:{}),...(swap?{shortlistSwap:true}:{}),...(browse?{browseNearby:true}:{}),...(nearby?{nearbyDates:true}:{}),...(locate?{locateDate:true}:{}),...(suggestions?{filterSuggestions:true}:{}),...(limited?{dateTaskLimit:true}:{}),...(lighter?{lighterDates:true}:{}),...(earlier?{earlierDates:true}:{}),...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
