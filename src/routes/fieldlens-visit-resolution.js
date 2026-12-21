@@ -97,6 +97,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
     if (plan.requestImpact && guide.preferredWeekdays) plan.preferredWeekdays=true;
     if (plan.requestImpact && guide.visitFreeDates && (req.actor.role==='farmer' ||
         (req.actor.role==='technician' && plan.dateAlternative))) plan.visitFreeDates=true;
+    if (plan.visitFreeDates && guide.dateShortlist) plan.dateShortlist=true;
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     if (guide?.declinedDates && plan.preferredDates && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

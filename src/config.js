@@ -111,6 +111,7 @@ export function readConfig(env = process.env) {
   const fieldLensSuggestionCompare = fieldLensExpiredRequests && env.CROPWATCH_FIELDLENS_SUGGESTION_COMPARE === '1';
   const fieldLensRequestImpact = fieldLensSuggestionCompare && env.CROPWATCH_FIELDLENS_REQUEST_IMPACT === '1';
   const fieldLensVisitFreeDates = fieldLensRequestImpact && env.CROPWATCH_FIELDLENS_VISIT_FREE_DATES === '1';
+  const fieldLensPreferredWeekdays = fieldLensVisitFreeDates && env.CROPWATCH_FIELDLENS_PREFERRED_WEEKDAYS === '1';
   const fieldLensPatterns = fieldLensReview && env.CROPWATCH_FIELDLENS_PATTERNS === '1';
   const fieldLensAdvisories = fieldLensPatterns && env.CROPWATCH_FIELDLENS_ADVISORIES === '1';
   return {
@@ -167,7 +168,8 @@ export function readConfig(env = process.env) {
     fieldLensSuggestionCompare,
     fieldLensRequestImpact,
     fieldLensVisitFreeDates,
-    fieldLensPreferredWeekdays: fieldLensVisitFreeDates && env.CROPWATCH_FIELDLENS_PREFERRED_WEEKDAYS === '1',
+    fieldLensPreferredWeekdays,
+    fieldLensDateShortlist: fieldLensPreferredWeekdays && env.CROPWATCH_FIELDLENS_DATE_SHORTLIST === '1',
     fieldLensVisitTasks: fieldLensReview && env.CROPWATCH_FIELDLENS_VISITS === '1' &&
       env.CROPWATCH_FIELDLENS_VISIT_FEEDBACK === '1' && env.CROPWATCH_FIELDLENS_VISIT_RESOLUTION === '1' &&
       env.CROPWATCH_FIELDLENS_VISIT_TASKS === '1',

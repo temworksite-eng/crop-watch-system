@@ -34,8 +34,8 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
   return `<div class="visit-free-dates">
     ${toggle('toggle',c.find,f.active)}
     ${f.active?`<small>${safe(c.matchHelp)}</small>
-      ${toggle('before',c.earlier,f.before)}
-      ${f.weekdays?`<div class="weekday-options" role="group" aria-label="${safe(c.weekdays)}">
+      ${f.reviewing?'':toggle('before',c.earlier,f.before)}
+      ${!f.reviewing && f.weekdays?`<div class="weekday-options" role="group" aria-label="${safe(c.weekdays)}">
         <strong>${safe(c.weekdays)}</strong>
         <small>${safe(c.weekHint)}</small>
         <div class="weekday-grid">
@@ -47,12 +47,32 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
         </div>
       </div>`:''}
       <strong role="status">${safe(finderDescription(f,c))}</strong>
-      ${f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
-      ${f.rows.map(row=>`<button type="button" data-free-date="${row.date}"
-        class="button ${preferred===row.date?'primary':'outline'}" aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>
-        ${safe(c.use+' '+(f.weekdays?weekdayDate(row.date,lang,dateText(row.date)):dateText(row.date)))}<span>${safe(c.tasks+' · '+row.count+' · '+recoveryLabel(row,followup,timing))}</span>
-      </button>`).join('')}
-      ${f.pages>1?`<div class="finder-pages">
+      ${!f.reviewing && f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
+      ${f.shortlist?.length?`<div class="shortlist-actions">
+        ${toggle('review',f.reviewing?c.browseDates:c.reviewDates+' · '+f.shortlist.length+' / 3',f.reviewing)}
+        <button type="button" class="button quiet" data-finder="clear">${safe(c.clearDates)}</button>
+      </div>`:''}
+      ${f.removed?`<small role="status">${safe(c.removedDates)}</small>`:''}
+      ${f.shortlist && !f.reviewing?`<small>${safe(f.shortlist.length===3?c.fullList:c.shortlistHint)}</small>`:''}
+      ${f.rows.map(row=>{
+        const day=f.weekdays?weekdayDate(row.date,lang,dateText(row.date)):dateText(row.date);
+        const summary=f.reviewing?deadlineSummary(c,row)+' · '+suggestionTiming(row.date,followup.due,timing):
+          c.tasks+' · '+row.count+' · '+recoveryLabel(row,followup,timing);
+        const use=`<button type="button" data-free-date="${row.date}"
+          class="button ${preferred===row.date?'primary':'outline'}" aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>
+          ${safe(c.use+' '+day)}<span>${safe(summary)}</span>
+        </button>`;
+        if (!f.shortlist) return use;
+        const saved=f.shortlist.some(entry=>entry.date===row.date);
+        const label=saved?c.removeDate:c.addDate;
+        return `<div class="shortlist-row">
+          ${f.reviewing && f.filteredOut.includes(row.date)?`<small>${safe(c.otherFilter)}</small>`:''}
+          ${use}
+          <button type="button" class="button quiet" data-shortlist="${row.date}" aria-pressed="${saved}"
+            aria-label="${safe(label+' · '+day)}" ${!saved && f.shortlist.length===3?'disabled':''}>${safe(label)}</button>
+        </div>`;
+      }).join('')}
+      ${!f.reviewing && f.pages>1?`<div class="finder-pages">
         <button type="button" data-finder="back" class="button quiet" ${f.page===1?'disabled':''}>${safe(c.pageBack)}</button>
         <button type="button" data-finder="next" class="button quiet" ${f.page===f.pages?'disabled':''}>${safe(c.pageNext)}</button>
       </div>`:''}`:''}
@@ -248,6 +268,14 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
   };
   root.onclick=async event=>{
     if (root.disabled) return;
+    const pin=event.target.closest('[data-shortlist]');
+    if (pin && !pin.disabled) {
+      const value=pin.dataset.shortlist;
+      controller.changeFinder('shortlist',value);
+      const same=Array.from(root.querySelectorAll('[data-shortlist]')).find(el=>el.dataset.shortlist===value);
+      (same || root.querySelector('[data-finder="review"],[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:true});
+      return;
+    }
     const filter=event.target.closest('[data-finder]');
     if (filter && !filter.disabled) {
       const action=filter.dataset.finder;

@@ -44,8 +44,8 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {toggle('toggle',p.find,finder.active)}
       {finder.active && <>
         <Text style={s.muted}>{p.matchHelp}</Text>
-        {toggle('before',p.earlier,finder.before)}
-        {finder.weekdays && <>
+        {!finder.reviewing && toggle('before',p.earlier,finder.before)}
+        {!finder.reviewing && finder.weekdays && <>
           <Text style={s.label}>{p.weekdays}</Text>
           <Text style={s.muted}>{p.weekHint}</Text>
           <View style={s.row}>
@@ -56,12 +56,32 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           </View>
         </>}
         <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>
-        {finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
-        {finder.rows.map(row=><Button key={row.date}
-          label={p.use+' '+(finder.weekdays?weekdayDate(row.date,lang,date(row.date)):date(row.date))+' · '+p.tasks+' · '+row.count+' · '+recoveryLabel(row,plan,timing)}
-          selected={preferred===row.date} tone={preferred===row.date?'primary':'secondary'}
-          disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
-        {finder.pages>1 && <View style={s.row}>
+        {!finder.reviewing && finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
+        {!!finder.shortlist?.length && <View style={s.row}>
+          {toggle('review',finder.reviewing?p.browseDates:p.reviewDates+' · '+finder.shortlist.length+' / 3',!!finder.reviewing)}
+          <Button tone="quiet" label={p.clearDates} disabled={busy} onPress={()=>ref.current?.changeFinder('clear')}/>
+        </View>}
+        {finder.removed && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.removedDates}</Text>}
+        {finder.shortlist && !finder.reviewing &&
+          <Text style={s.muted}>{finder.shortlist.length===3?p.fullList:p.shortlistHint}</Text>}
+        {finder.rows.map(row=>{
+          const day=finder.weekdays?weekdayDate(row.date,lang,date(row.date)):date(row.date);
+          const summary=finder.reviewing?deadlineSummary(p,row)+' · '+suggestionTiming(row.date,plan?.due,timing):
+            p.tasks+' · '+row.count+' · '+recoveryLabel(row,plan,timing);
+          const use=<Button key={row.date} label={p.use+' '+day+' · '+summary}
+            selected={preferred===row.date} tone={preferred===row.date?'primary':'secondary'}
+            disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>;
+          if (!finder.shortlist) return use;
+          const saved=finder.shortlist.some(entry=>entry.date===row.date);
+          return <View key={row.date} style={{gap:4,padding:6,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
+            {finder.reviewing && finder.filteredOut?.includes(row.date) && <Text style={s.muted}>{p.otherFilter}</Text>}
+            {use}
+            <Button tone="quiet" label={(saved?p.removeDate:p.addDate)+' · '+date(row.date)} selected={saved}
+              disabled={busy || (!saved && finder.shortlist.length===3)}
+              onPress={()=>ref.current?.changeFinder('shortlist',row.date)}/>
+          </View>;
+        })}
+        {!finder.reviewing && finder.pages>1 && <View style={s.row}>
           <Button tone="quiet" label={p.pageBack} disabled={busy || finder.page===1} onPress={()=>ref.current?.changeFinder('back')}/>
           <Button tone="quiet" label={p.pageNext} disabled={busy || finder.page===finder.pages} onPress={()=>ref.current?.changeFinder('next')}/>
         </View>}

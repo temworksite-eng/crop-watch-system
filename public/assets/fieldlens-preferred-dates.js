@@ -36,6 +36,19 @@ const labels={
   matches:['Matching dates','Mga tugmang petsa','Mga petsang angay'],
   pageBack:['Previous dates','Mga nakaraang opsyon','Miaging mga kapilian'],
   pageNext:['More dates','Iba pang opsyon','Dugang mga kapilian'],
+  shortlistHint:['Shortlist up to three dates across pages and filters. Only you can see them. Closing the finder clears the list.',
+    'Pumili ng hanggang tatlong petsa sa mga pahina at filter. Ikaw lang ang makakakita. Mawawala ang listahan kapag isinara ang paghahanap.',
+    'Pili og hangtod tulo ka petsa sa mga pahina ug filter. Ikaw ra ang makakita. Mawala ang lista kon sirad-an ang pagpangita.'],
+  addDate:['Shortlist','Idagdag sa listahan','Idugang sa lista'],
+  removeDate:['Remove','Alisin','Kuhaa'],
+  reviewDates:['Compare dates','Ihambing ang pinili','Itandi ang gipili'],
+  browseDates:['Back to matches','Bumalik sa mga tugma','Balik sa mga tugma'],
+  clearDates:['Clear shortlist','I-clear ang listahan','Hawani ang lista'],
+  fullList:['Remove a date to add another.','Mag-alis ng petsa para makapagdagdag.','Kuhaa ang usa ka petsa aron makadugang.'],
+  otherFilter:['Outside current filters','Labas sa mga filter','Gawas sa mga filter'],
+  removedDates:['Your schedule changed. Dates that no longer qualify were removed.',
+    'Nagbago ang iskedyul mo. Inalis ang mga petsang hindi na puwede.',
+    'Nausab ang imong iskedyul. Gikuha ang mga petsa nga dili na pwede.'],
   weekdays:['Preferred weekdays','Mga gustong araw','Mga gustong adlaw'],
   anyDay:['Any day','Kahit anong araw','Bisan unsang adlaw'],
   weekHint:['Choose one or more days. Counts show matching dates on your schedule only.',
@@ -200,15 +213,23 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
     id,selected:chosen.includes(id),count:inRange.filter(d=>weekdayId(d.date)===id).length,
   })):null;
   const matches=rankDates(inRange.filter(d=>!chosen.length || chosen.includes(weekdayId(d.date))),plan.due,31);
+  // Keep only date keys in the open form. Rebuild workloads from the current
+  // private schedule, independently of the page and the active filters.
+  const saved=Array.isArray(filter?.saved)?filter.saved:[];
+  const shortlist=item.dateShortlist?rankDates(eligible.filter(d=>saved.includes(d.date)),plan.due,3):null;
+  const reviewing=!!(shortlist?.length && filter?.reviewing);
   const pages=Math.max(1,Math.ceil(matches.length/3));
   const page=Math.min(filter?.page || 1,pages);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(shortlist?{shortlist,reviewing,removed:!!filter?.removed,
+      filteredOut:shortlist.filter(row=>!matches.includes(row)).map(row=>row.date)}:{}),
     ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !matches.length}:{}),
     outside:!!selected && !matches.some(d=>d.date===selected),
-    rows:filter?matches.slice((page-1)*3,page*3):[]};
+    rows:reviewing?shortlist:filter?matches.slice((page-1)*3,page*3):[]};
 }
 
 export function finderDescription(result,c) {
+  if (result.reviewing) return c.reviewDates+' · '+result.shortlist.length+' / 3';
   if (result.noWeekdays) return c.noWeekdays;
   if (!result.total) return result.before && result.available?c.noEarly:c.noMatches;
   const first=(result.page-1)*3+1;

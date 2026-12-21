@@ -1,5 +1,30 @@
 # FieldLens
 
+## Phase 53 · Compare shortlisted dates
+
+CropWatch 2.1.63 and Android Build 78 let farmers and assigned technicians compare up to three possible follow-up dates from the same visit, even when those dates appear on different pages. A shortlist stays private to the open form. Adding a date does not send a request, reserve a visit or change a deadline.
+
+### Compare options
+
+1. Open **Home → After visits → Date requests** and choose a planned follow-up. As the farmer, open **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. As the assigned technician reviewing a pending request, use **Compare follow-up dates** or **Compare replacement dates**.
+2. Turn on **Dates without visits** and tap **Shortlist** under a match. Use **More dates**, **Preferred weekdays** or **Before deadline only** to find other options. At three dates, choose **Remove** before adding a different one.
+3. Tap **Compare dates**. Each option shows its weekday, task counts and how far it falls before or after the current deadline. Earlier-than-deadline dates come first, followed by later dates. Within each group, dates with fewer tasks appear first, with ties ordered by date. A label identifies dates outside the current filters.
+4. Choose **Back to matches** to keep browsing. **Remove** drops one date and **Clear shortlist** drops all of them. These controls leave the date field unchanged. Closing **Dates without visits** or reopening the visit clears the shortlist.
+5. To fill the date field, tap **Use** on a date or select an eligible date manually. Review the impact before confirming. A farmer request still needs technician approval. A technician suggestion still needs a fresh request from the farmer. The administrator view stays read-only.
+
+**Example.** Shortlist a Tuesday before the deadline, then show only Thursdays and shortlist a Thursday with fewer tasks. Compare both dates and check the timing before choosing. The count describes your own CropWatch tasks. Confirm the other person’s availability separately.
+
+### Refresh, privacy and rollback
+
+- **Refresh schedule** rechecks shortlisted dates against the current personal schedule. Dates with a new confirmed or proposed visit drop out of the shortlist. A notice explains the change. Review any date already in the picker before continuing. A stale comparison requires a fresh visit.
+- The existing Phase 51 exclusions and rice-study protections still apply. Only the private 31-day comparison supplies matches. No shortlist is stored on the server, sent to another person, added to the submission payload or queued for offline replay.
+- Set `CROPWATCH_FIELDLENS_DATE_SHORTLIST=1` with Phase 52 and its prerequisites enabled. Eligible web and mobile visit responses include `dateShortlist: true`. Older clients ignore the flag. No Supabase migration or backfill is needed.
+- For rollback, set only `CROPWATCH_FIELDLENS_DATE_SHORTLIST=0`, redeploy and reopen the visit. Existing weekday filters, manual choices and saved requests remain available.
+
+### Verify
+
+Run `node --test test/fieldlens-visit-shortlist.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-shortlist` and `python pilots/qa/fieldlens-visit-shortlist-check.py`. The browser script uses Playwright and reads `CROPWATCH_CHROMIUM` for a custom Chrome or Chromium executable. Check a non-rice test visit with all three roles, including a filter change, a refreshed schedule, cancellation, a confirmed request or suggestion and flag rollback.
+
 ## Phase 52 · Preferred weekdays
 
 CropWatch 2.1.62 and Android Build 77 let a farmer or assigned technician find follow-up dates that fit particular days of the week. For example, a farmer who can travel on Tuesdays and Sundays can see both days together, then narrow the list to dates before the deadline. A match only describes that person's CropWatch schedule. Check availability with the other person before making plans.

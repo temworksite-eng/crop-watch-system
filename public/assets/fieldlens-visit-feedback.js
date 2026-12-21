@@ -90,6 +90,14 @@ export function feedbackController(visit,role,request,render,lock) {
   let comparison,comparisonNotice,filter=null;
   const finder=()=>guideNotice==='stale' || comparisonNotice==='stale'?null:
     visitFreeModel(followup,comparison,guide,filter,preferred);
+  function refreshShortlist() {
+    if (!filter?.saved?.length) return;
+    const list=finder()?.shortlist;
+    if (!list) return;
+    filter.removed=list.length<filter.saved.length;
+    filter.saved=list.map(row=>row.date);
+    if (!list.length) filter.reviewing=false;
+  }
   const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice,preferred,
     comparison,comparisonNotice,finder:finder()});
   async function load(body,isFollowup=false) {
@@ -157,6 +165,7 @@ export function feedbackController(visit,role,request,render,lock) {
         if (signal.aborted) return;
         guide=deadlineModel(data,role,followup);
         guideNotice=guide?null:'stale';
+        if (role==='technician') refreshShortlist();
       } catch (error) {
         if (signal.aborted) return;
         if ([401,403].includes(error.status)) {
@@ -176,6 +185,7 @@ export function feedbackController(visit,role,request,render,lock) {
         if (signal.aborted || !followup) return;
         comparison=preferredModel(data,followup);
         comparisonNotice=comparison?null:'stale';
+        refreshShortlist();
       } catch (error) {
         if (signal.aborted || !followup) return;
         if ([401,403].includes(error.status)) {
@@ -185,11 +195,22 @@ export function feedbackController(visit,role,request,render,lock) {
       }
       display(null);
     },
-    changeFinder(action) {
+    changeFinder(action,value='') {
       const current=finder();
       if (!current || disposed || saving) return;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
+      else if (action==='shortlist' && current.shortlist && current.rows.some(row=>row.date===value)) {
+        const saved=current.shortlist.map(row=>row.date);
+        if (saved.includes(value)) filter.saved=saved.filter(day=>day!==value);
+        else if (saved.length<3) filter.saved=[...saved,value];
+        else return;
+        filter.removed=false;
+        if (!filter.saved.length) filter.reviewing=false;
+      }
+      else if (action==='review' && current.shortlist?.length) filter.reviewing=!current.reviewing;
+      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],removed:false,reviewing:false};
+      else if (current.reviewing) return;
       else if (action==='before') filter={...filter,before:!filter.before,page:1};
       else if (current.weekdays && (action==='any' || /^day[0-6]$/.test(action))) {
         const chosen=current.weekdays.filter(d=>d.selected).map(d=>d.id);

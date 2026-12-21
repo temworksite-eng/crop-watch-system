@@ -144,9 +144,9 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-weekdays','--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-shortlist','--visit-weekdays','--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
-    let activate,error,reads=0,confirm=true,writes=[],prompt;
+    let activate,error,reads=0,confirm=true,writes=[],prompt,newVisit;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
     modules['react-native'].Alert={alert:(_,message,options)=>{prompt=message;if(confirm)options[1].onPress();}};
     const visit={today:'2027-01-02',day:'2027-01-01',state:'completed',revision:3,active:true};
@@ -163,7 +163,7 @@ async function exercise() {
         if(error)throw Object.assign(new Error(),{status:error});
         return {...record,role,requestRevision:record.dateRequest.revision,asOf:'2027-01-02T00:00:00Z',
           days:Array.from({length:31},(_,i)=>({date:new Date(Date.UTC(2027,0,2+i)).toISOString().slice(0,10),
-            confirmed:i===1?1:0,proposed:0,followups:0,checks:0,plans:0}))};
+            confirmed:i===1 || i===newVisit?1:0,proposed:0,followups:0,checks:0,plans:0}))};
       }
       if(path.endsWith('/resolution/dates')){
         assert.ok(!options.method);reads++;
@@ -218,6 +218,44 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-shortlist'){
+      Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,visitFreeDates:true,
+        preferredWeekdays:true,due:'2027-01-06',dateRequest:{state:'pending',revision:1,date:'2027-01-04',updated:stamp}});
+      const toggle='Dates without visits',picker='Preferred date (Other tasks)',back='Back to matches';
+      const add=day=>'Shortlist · 2027-01-'+day,remove=day=>'Remove · 2027-01-'+day;
+      const review=n=>'Compare dates · '+n+' / 3';
+      await show('farmer');await press('Compare my dates');await press(toggle);assert.ok(!button(add('05')));await unmount();
+      record.dateShortlist=true;
+      await show('administrator');assert.ok(!button(toggle) && !button(add('05')) && !button(review(1)));await unmount();
+      await show('farmer');await press('Compare my dates');await press(toggle);
+      await press(add('05'));await press('More dates');await press(add('08'));await press(add('09'));
+      assert.ok(button(add('10')).disabled && button(remove('08')).selected);
+      assert.equal(find('select',picker).value,'');assert.equal(reads,2);
+      await press('Tuesday · 4');await press(review(3));
+      assert.ok(!button('More dates') && !button('Any day') && has('Outside current filters'));
+      await press(remove('08'));assert.ok(!button(remove('08')));
+      await press(back);assert.ok(button('Tuesday · 4').selected && button(remove('05')));
+      newVisit=3;await press('Refresh schedule');
+      assert.ok(has('Your schedule changed. Dates that no longer qualify were removed.'));
+      await press(review(1));assert.ok(button(remove('09')) && !button(remove('05')));
+      await press('Use Saturday, 2027-01-09 · Other tasks · 0 · 3 days after deadline');
+      await press('Clear shortlist');assert.equal(find('select',picker).value,'2027-01-09');
+      confirm=false;await press('Change requested date');assert.ok(prompt.includes('Saturday, 2027-01-09'));
+      await press('Any day');await press(add('02'));await press(toggle);await press(toggle);
+      assert.ok(!button(review(1)));await press(add('02'));error=409;await press('Refresh schedule');
+      assert.ok(!button(review(1)) && button('Change requested date').disabled);
+      error=null;await unmount();
+      await show('technician');await press('Compare follow-up dates');await press(toggle);
+      await press(add('03'));await press(review(1));await press(remove('03'));assert.ok(!button(back));
+      await press(add('03'));await press(review(1));
+      const use=items('button').find(x=>x.props.label.startsWith('Use Sunday, 2027-01-03 · Other tasks · 2')).props.label;
+      assert.ok(use.includes('3 days before deadline'));await press(use);
+      assert.ok(button(accept).disabled);assert.deepEqual(writes,[]);confirm=true;
+      await press('Keep deadline and suggest date');assert.deepEqual(writes,['suggest']);
+      assert.equal(record.due,'2027-01-06');assert.equal(record.alternative,'2027-01-03');assert.ok(!button(toggle));
+      await unmount();console.log('Android Phase 53 shortlist, filters, schedule changes, stale, manual, approval and rollback checks passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-weekdays'){
       Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,visitFreeDates:true,
         due:'2027-01-06',dateRequest:{state:'pending',revision:1,date:'2027-01-04',updated:stamp}});
