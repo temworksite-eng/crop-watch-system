@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -39,6 +39,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     if (!finder) return null;
     const p=preferredCopy(lang),timing=dateRequestCopy(lang);
     const refs=referenceRows(finder,p,lang,date);
+    const ideas=filterSuggestionRows(finder,p,lang,date,plan?.due);
     const toggle=(key:string,label:string,on:boolean)=><Button label={label} selected={on}
       disabled={busy} tone={on?'primary':'secondary'} onPress={()=>ref.current?.changeFinder(key)}/>;
     return <View style={{gap:8}}>
@@ -81,6 +82,16 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           {finder.earlier.active && <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>}
           {finder.earlier.active && finder.shortlist?.length===3 && finder.rows.length>0 && <Text style={s.muted}>{p.fullList}</Text>}
         </>}
+        {ideas.length>0 && <View style={{gap:6,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
+          <Text style={s.label}>{p.filterIdeas}</Text>
+          <Text style={s.muted}>{p.filterHelp}</Text>
+          {ideas.map(({key,label,detail})=><View key={key} style={{gap:4}}>
+            <Text style={s.text}>{detail}</Text>
+            <Button tone="secondary" label={label} disabled={busy} onPress={()=>ref.current?.changeFinder(key)}/>
+          </View>)}
+        </View>}
+        {finder.canUndo && <Button tone="quiet" label={p.undoFilters} disabled={busy}
+          onPress={()=>ref.current?.changeFinder('undoFilters')}/>}
         {finder.removed && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.removedDates}</Text>}
         {finder.shortlist && !finder.reviewing &&
           <Text style={s.muted}>{finder.shortlist.length===3?p.fullList:p.shortlistHint}</Text>}

@@ -1,5 +1,28 @@
 # FieldLens
 
+## Phase 58 · Filter suggestions
+
+CropWatch 2.1.68 and Android Build 83 help farmers and assigned technicians find a date when their filters leave no matches. Up to three suggestions show what would change, how many dates would match, and the first result with its timing against the official deadline.
+
+### Try a suggestion
+
+1. Open **Home → After visits → Date requests** on an eligible planned follow-up. Farmers can use **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. Assigned technicians can use **Compare follow-up dates** or **Compare replacement dates** on a pending request.
+2. Open **Dates without visits**. Try **Before deadline only**, a low **Maximum other tasks** and a weekday with zero matches. If another eligible date exists, **Filter suggestions** offers ways to include it.
+3. Check the preview. CropWatch can add a weekday, raise the limit just enough, include dates after the deadline, or combine necessary changes. It prioritizes keeping an active deadline filter, then fewer changes, smaller workload increases and earlier dates. It skips changes that would relax a working suggestion further.
+4. Tap a suggestion to see the results from page one. It changes only the listed filters. It never fills or clears the selected date. **Undo filter changes** restores the previous filters while keeping your current date and shortlist. Changing a filter manually or closing the finder clears undo. A new suggestion replaces the last undo step.
+5. **Find earlier dates** and **Find lighter dates** also show suggestions when filters hide every qualifying option. The reference date, comparison rules and shortlist exclusions still apply. If no date can meet those rules, try another reference.
+6. Tap **Use** or open the full date picker to choose a date. Check its timing and confirm a request or suggestion separately. Only a technician approving a farmer request moves the deadline.
+
+**Example.** You prefer Sundays with no other tasks before January 6. January 3 has two tasks, Friday January 1 has none and January 17 is the first free Sunday after the deadline. CropWatch can offer **Add Friday**, **Raise task limit to 2** or **Include dates after the deadline**. The last option shows that January 17 is 11 days late.
+
+### Privacy and release checks
+
+- Suggestions use only the viewer’s existing 31-day schedule. Confirmed or proposed visits, the official deadline and request exclusions remain ineligible. Workload counts reflect recorded tasks. They do not estimate hours. Suggestions do not imply that another person is available.
+- **Refresh schedule** recomputes the previews. A stale comparison requires a fresh visit. The filters and undo history stay in the open finder. They are never included in a saved request. Administrator access remains read-only. Existing rice-study exclusions and approval rules remain in force.
+- Enable `CROPWATCH_FIELDLENS_FILTER_SUGGESTIONS=1` with Phase 57 and its prerequisites active. Eligible visit responses include `filterSuggestions: true`. Build 82 ignores this field. No new endpoint, Supabase migration or backfill is required.
+- To roll back, set only this flag to `0`, redeploy and reopen the visit. Verify the Phase 57 workload filter, earlier and lighter date comparisons, manual date picker and saved requests.
+- Run `node --test test/fieldlens-visit-filter-suggestions.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-filter-suggestions` and `python pilots/qa/fieldlens-visit-filter-suggestions-check.py` with the usual project dependencies. Set `CROPWATCH_CHROMIUM` to Chrome or Chromium for the browser check.
+
 ## Phase 57 · Maximum other tasks
 
 CropWatch 2.1.67 and Android Build 82 let farmers and assigned technicians filter visit-free follow-up dates by their own workload. The number beside each limit shows how many dates would match. CropWatch counts recorded tasks. It cannot estimate hours of work or another person's availability.

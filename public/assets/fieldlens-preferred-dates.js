@@ -1,5 +1,5 @@
 import { deadlineData, deadlineCopy, deadlineSummary } from './fieldlens-deadline-guide.js';
-import { weekdayId, weekdayDate, dateRequestPrompt, suggestionTiming, dateRequestCopy, recoveryOptions, rankDates } from './fieldlens-date-request.js';
+import { weekdayId, weekdayName, weekdayDate, dateRequestPrompt, suggestionTiming, dateRequestCopy, recoveryOptions, rankDates } from './fieldlens-date-request.js';
 
 // Farmer-only projection. Phase 38's single-day farmer response stays unchanged.
 export function preferredData(data) {
@@ -84,6 +84,14 @@ const labels={
   removedDates:['Your schedule changed. Dates that no longer qualify were removed.',
     'Nagbago ang iskedyul mo. Inalis ang mga petsang hindi na puwede.',
     'Nausab ang imong iskedyul. Gikuha ang mga petsa nga dili na pwede.'],
+  filterIdeas:['Filter suggestions','Mga mungkahing filter','Mga sugyot nga filter'],
+  filterHelp:['Choose a change to see matching dates. Your selected date and deadline stay the same.',
+    'Pumili ng pagbabago para makita ang mga tugmang petsa. Hindi magbabago ang pinili mong petsa at ang takda.',
+    'Pagpili og kausaban aron makita ang mga petsa nga mohaom. Dili mausab ang imong gipiling petsa ug ang takda.'],
+  addWeekday:['Add {day}','Idagdag ang {day}','Idugang ang {day}'],
+  raiseLimit:['Raise task limit to {n}','Itaas ang limitasyon sa {n} gawain','Ipataas ang limitasyon sa {n} ka buluhaton'],
+  allowLater:['Include dates after the deadline','Isama ang mga petsa pagkatapos ng takda','Ilakip ang mga petsa human sa takda'],
+  undoFilters:['Undo filter changes','Ibalik ang dating mga filter','Ibalik ang miaging mga filter'],
   maxTasks:['Maximum other tasks','Pinakamaraming iba pang gawain','Kinadaghanang ubang buluhaton'],
   unlimited:['No limit','Walang limitasyon','Walay limitasyon'],
   oneDate:['1 date','1 petsa','1 ka petsa'],
@@ -236,6 +244,58 @@ export function impactPrompt(plan,selected,action,preview,lang,date) {
   ].filter(Boolean).join('\n');
 }
 
+// Every proposal starts with a real candidate. Only these three filters may
+// change. Visit, request, shortlist and reference exclusions are already applied.
+function suggestFilters(pool,due,before,chosen,limit,earliestFirst) {
+  const changes=pool.map(row=>{
+    const day=weekdayId(row.date);
+    const add=chosen.length && !chosen.includes(day)?day:null;
+    const raise=limit!==null && row.count>limit?row.count:null;
+    const later=before && row.date>due;
+    return {add,raise,later,date:row.date,steps:Number(add!==null)+Number(raise!==null)+Number(later)};
+  }).sort((a,b)=>Number(a.later)-Number(b.later) || a.steps-b.steps ||
+    (a.raise || 0)-(b.raise || 0) || a.date.localeCompare(b.date));
+
+  const ideas=[];
+  for (const {add,raise,later,steps} of changes) {
+    // Skip duplicates and changes that go further than another working option.
+    if (!steps || ideas.some(i=>(!i.later || later) && (i.add===null || i.add===add) &&
+        (i.raise===null || (raise!==null && i.raise<=raise)))) continue;
+    const next={before:before && !later,weekdays:add===null?chosen:[...chosen,add],limit:raise ?? limit};
+    const rows=pool.filter(row=>(!next.before || row.date<due) &&
+      (!next.weekdays.length || next.weekdays.includes(weekdayId(row.date))) &&
+      (next.limit===null || row.count<=next.limit));
+    const first=earliestFirst?rows.sort((a,b)=>a.date.localeCompare(b.date))[0]:rankDates(rows,due,1)[0];
+    // An old button cannot apply a different proposal after a schedule refresh.
+    const key=['adjust',add,raise,Number(later),first.date,rows.length].join('-');
+    ideas.push({key,add,raise,later,next,first:first.date,count:rows.length});
+    if (ideas.length===3) break;
+  }
+  return ideas;
+}
+
+/**
+ * @param {ReturnType<typeof visitFreeModel>} finder
+ * @param {ReturnType<typeof preferredCopy>} c
+ * @param {string} lang
+ * @param {(day:string)=>string} date
+ * @param {string | undefined} due
+ * @returns {Array<{key:string,label:string,detail:string}>}
+ */
+export function filterSuggestionRows(finder,c,lang,date,due) {
+  if (!due || !finder?.adjustments?.length) return [];
+  const timing=dateRequestCopy(lang);
+  return finder.adjustments.map(({key,add,raise,later,count,first})=>{
+    const label=[
+      later && c.allowLater,
+      add!==null && c.addWeekday.replace('{day}',weekdayName(add,lang)),
+      raise!==null && c.raiseLimit.replace('{n}',String(raise)),
+    ].filter(Boolean).join(' + ');
+    const total=count===1?c.oneDate:c.dateCount.replace('{n}',String(count));
+    return {key,label,detail:total+' · '+date(first)+' · '+suggestionTiming(first,due,timing)};
+  });
+}
+
 // Filter a validated, private 31-day snapshot. The original picker remains
 // chronological and is the only source of dates that can be submitted.
 export function visitFreeModel(plan,comparison,guide,filter,selected) {
@@ -280,17 +340,23 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const earlier=reviewing && reference && item.earlierDates;
   const searching=!!(earlier && filter?.earlierPage && (!filter.lighter || item.lighterDates));
   const lighter=searching && !!filter.lighter;
+  const inSearch=row=>!saved.includes(row.date) && (lighter
+    ? row.count<reference.count
+    : row.date<reference.date && row.count<=reference.count);
   let options=matches;
   if (searching) {
     // Lighter dates retain the deadline-first ranking across the whole schedule.
-    options=matches.filter(row=>!saved.includes(row.date) && (lighter
-      ? row.count<reference.count
-      : row.date<reference.date && row.count<=reference.count));
+    options=matches.filter(inSearch);
     if (!lighter) options.sort((a,b)=>a.date.localeCompare(b.date));
   }
+  const canAdjust=item.filterSuggestions && filter && (!reviewing || searching);
+  const adjustments=canAdjust && !options.length
+    ? suggestFilters(searching?eligible.filter(inSearch):eligible,plan.due,before,chosen,limit,searching && !lighter)
+    : [];
   const pages=Math.max(1,Math.ceil(options.length/3));
   const page=Math.min((searching?filter.earlierPage:filter?.page) || 1,pages);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(canAdjust?{adjustments,canUndo:!!filter.undo}:{}),
     ...(taskLimit?{taskLimit}:{}),
     ...(earlier?{earlier:{active:searching,...(item.lighterDates?{lighter}:{}),base:reference,total:searching?options.length:0}}:{}),
     ...(canCompare?{reference:reference?.date || ''}:{}),

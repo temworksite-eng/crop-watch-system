@@ -202,6 +202,15 @@ export function feedbackController(visit,role,request,render,lock) {
       if (!current || disposed || saving) return;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
+      else if (action==='undoFilters' && current.canUndo) {
+        filter={...filter,...filter.undo,undo:null,earlierPage:current.earlier?.active?1:0};
+      }
+      else if (action.startsWith('adjust-')) {
+        const idea=current.adjustments?.find(row=>row.key===action);
+        if (!idea) return;
+        const {before,weekdays,limit,page}=filter;
+        filter={...filter,...idea.next,undo:{before,weekdays,limit,page},page:1,earlierPage:current.earlier?.active?1:0};
+      }
       else if (action==='shortlist' && current.shortlist && current.rows.some(row=>row.date===value)) {
         const saved=current.shortlist.map(row=>row.date);
         if (saved.includes(value)) filter.saved=saved.filter(day=>day!==value);
@@ -229,14 +238,14 @@ export function feedbackController(visit,role,request,render,lock) {
       else if (current.earlier?.active && action==='back' && current.page>1) filter.earlierPage=current.page-1;
       else if (current.reviewing) return;
       else if (action==='limit' && current.taskLimit?.options.some(option=>option.value===value)) {
-        filter={...filter,limit:value===''?null:Number(value),page:1};
+        filter={...filter,undo:null,limit:value===''?null:Number(value),page:1};
       }
-      else if (action==='before') filter={...filter,before:!filter.before,page:1};
+      else if (action==='before') filter={...filter,undo:null,before:!filter.before,page:1};
       else if (current.weekdays && (action==='any' || /^day[0-6]$/.test(action))) {
         const chosen=current.weekdays.filter(d=>d.selected).map(d=>d.id);
         const id=Number(action.slice(3));
         const weekdays=action==='any'?[]:chosen.includes(id)?chosen.filter(day=>day!==id):[...chosen,id];
-        filter={...filter,weekdays,page:1};
+        filter={...filter,undo:null,weekdays,page:1};
       }
       else if (action==='next' && current.page<current.pages) filter.page=current.page+1;
       else if (action==='back' && current.page>1) filter.page=current.page-1;

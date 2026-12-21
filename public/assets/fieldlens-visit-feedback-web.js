@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -29,6 +29,7 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
   if (!f) return '';
   const c=preferredCopy(lang),timing=dateRequestCopy(lang);
   const refs=referenceRows(f,c,lang,dateText);
+  const ideas=filterSuggestionRows(f,c,lang,dateText,followup.due);
   const toggle=(key,label,on,compact)=>`<button type="button" data-finder="${key}"
     aria-pressed="${on}" class="button ${on?'primary':'outline'}" aria-label="${safe(label)}">${compact?
       `<span class="weekday-full">${safe(label)}</span><span class="weekday-short">${safe(compact)}</span>`:safe(label)}</button>`;
@@ -75,6 +76,14 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
         <small>${safe(dateSearchHelp(f.earlier,c))}</small>
         ${f.earlier.active?`<strong role="status">${safe(finderDescription(f,c))}</strong>`:''}
       </div>`:''}
+      ${ideas.length?`<div class="filter-ideas" role="group" aria-label="${safe(c.filterIdeas)}">
+        <strong>${safe(c.filterIdeas)}</strong>
+        <small>${safe(c.filterHelp)}</small>
+        ${ideas.map(idea=>`<button type="button" class="button outline" data-finder="${safe(idea.key)}">
+          ${safe(idea.label)}<span>${safe(idea.detail)}</span>
+        </button>`).join('')}
+      </div>`:''}
+      ${f.canUndo?`<button type="button" class="button quiet" data-finder="undoFilters">${safe(c.undoFilters)}</button>`:''}
       ${f.removed?`<small role="status">${safe(c.removedDates)}</small>`:''}
       ${f.earlier?.active && f.shortlist.length===3 && f.rows.length?'<small>'+safe(c.fullList)+'</small>':''}
       ${f.shortlist && !f.reviewing?`<small>${safe(f.shortlist.length===3?c.fullList:c.shortlistHint)}</small>`:''}
@@ -310,7 +319,9 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       const action=filter.dataset.finder;
       controller.changeFinder(action);
       const same=root.querySelector('[data-finder="'+action+'"]:not(:disabled)');
-      (same || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:true});
+      const changed=action.startsWith('adjust-')?root.querySelector('[data-finder="undoFilters"]'):
+        action==='undoFilters'?root.querySelector('.filter-ideas button'):null;
+      (same || changed || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:true});
       return;
     }
     const match=event.target.closest('[data-free-date]');
