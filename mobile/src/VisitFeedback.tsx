@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -38,6 +38,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
   function finderPanel(draft:boolean) {
     if (!finder) return null;
     const p=preferredCopy(lang),timing=dateRequestCopy(lang);
+    const refs=referenceRows(finder,p,lang,date);
     const toggle=(key:string,label:string,on:boolean)=><Button label={label} selected={on}
       disabled={busy} tone={on?'primary':'secondary'} onPress={()=>ref.current?.changeFinder(key)}/>;
     return <View style={{gap:8}}>
@@ -60,6 +61,14 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         {!!finder.shortlist?.length && <View style={s.row}>
           {toggle('review',finder.reviewing?p.browseDates:p.reviewDates+' · '+finder.shortlist.length+' / 3',!!finder.reviewing)}
           <Button tone="quiet" label={p.clearDates} disabled={busy} onPress={()=>ref.current?.changeFinder('clear')}/>
+        </View>}
+        {refs.length>0 && <View style={{gap:6,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>
+          <Text style={s.label}>{p.referenceTitle}</Text>
+          <Text style={s.muted}>{p.referenceHint}</Text>
+          {refs.map(row=><View key={row.key}>
+            {toggle(row.key,row.label,row.active)}
+            {!!row.detail && <Text accessibilityLiveRegion="polite" style={s.text}>{row.detail}</Text>}
+          </View>)}
         </View>}
         {finder.removed && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.removedDates}</Text>}
         {finder.shortlist && !finder.reviewing &&

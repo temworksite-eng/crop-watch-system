@@ -39,6 +39,20 @@ const labels={
   shortlistHint:['Shortlist up to three dates across pages and filters. Only you can see them. Closing the finder clears the list.',
     'Pumili ng hanggang tatlong petsa sa mga pahina at filter. Ikaw lang ang makakakita. Mawawala ang listahan kapag isinara ang paghahanap.',
     'Pili og hangtod tulo ka petsa sa mga pahina ug filter. Ikaw ra ang makakita. Mawala ang lista kon sirad-an ang pagpangita.'],
+  referenceTitle:['Compare against a date','Ihambing sa isang petsa','Itandi sa usa ka petsa'],
+  referenceHint:['Tap a date to compare your other options. Tap it again to clear. Your request stays unchanged.',
+    'Pumili ng petsa para ihambing ang iba. Pindutin ulit para alisin. Hindi magbabago ang kahilingan mo.',
+    'Pili og petsa aron itandi ang uban. Pislita pag-usab aron tangtangon. Dili mausab ang imong hangyo.'],
+  referenceLabel:['Reference date','Batayang petsa','Basihang petsa'],
+  soonerOne:['1 day earlier','1 araw na mas maaga','1 ka adlaw nga mas sayo'],
+  soonerMany:['{n} days earlier','{n} araw na mas maaga','{n} ka adlaw nga mas sayo'],
+  laterOne:['1 day later','1 araw na mas huli','1 ka adlaw nga mas ulahi'],
+  laterMany:['{n} days later','{n} araw na mas huli','{n} ka adlaw nga mas ulahi'],
+  equalTasks:['Same task count','Parehong bilang ng gawain','Parehong gidaghanon sa buluhaton'],
+  extraOne:['1 more task','1 dagdag na gawain','1 ka dugang nga buluhaton'],
+  extraMany:['{n} more tasks','{n} dagdag na gawain','{n} ka dugang nga buluhaton'],
+  fewerOne:['1 fewer task','1 bawas na gawain','1 ka buluhaton nga mas gamay'],
+  fewerMany:['{n} fewer tasks','{n} bawas na gawain','{n} ka buluhaton nga mas gamay'],
   addDate:['Shortlist','Idagdag sa listahan','Idugang sa lista'],
   removeDate:['Remove','Alisin','Kuhaa'],
   reviewDates:['Compare dates','Ihambing ang pinili','Itandi ang gipili'],
@@ -218,14 +232,44 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const saved=Array.isArray(filter?.saved)?filter.saved:[];
   const shortlist=item.dateShortlist?rankDates(eligible.filter(d=>saved.includes(d.date)),plan.due,3):null;
   const reviewing=!!(shortlist?.length && filter?.reviewing);
+  const canCompare=item.dateReference && shortlist?.length>=2;
+  const reference=canCompare && shortlist.find(row=>row.date===filter?.reference);
   const pages=Math.max(1,Math.ceil(matches.length/3));
   const page=Math.min(filter?.page || 1,pages);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(canCompare?{reference:reference?.date || ''}:{}),
     ...(shortlist?{shortlist,reviewing,removed:!!filter?.removed,
       filteredOut:shortlist.filter(row=>!matches.includes(row)).map(row=>row.date)}:{}),
     ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !matches.length}:{}),
     outside:!!selected && !matches.some(d=>d.date===selected),
     rows:reviewing?shortlist:filter?matches.slice((page-1)*3,page*3):[]};
+}
+
+// Differences are relative to one shortlisted day, never to the official deadline.
+// Recompute from the viewer's current snapshot instead of caching task counts.
+/**
+ * @param {ReturnType<typeof visitFreeModel> | undefined} finder
+ * @param {ReturnType<typeof preferredCopy>} c
+ * @param {string} lang
+ * @param {(day:string)=>string} date
+ */
+export function referenceRows(finder,c,lang,date) {
+  if (!finder?.reviewing || finder.reference===undefined || !finder.shortlist) return [];
+  const base=finder.shortlist.find(row=>row.date===finder.reference);
+  const amount=(n,one,many)=>Math.abs(n)===1?one:many.replace('{n}',String(Math.abs(n)));
+  return finder.shortlist.map(row=>{
+    const label=weekdayDate(row.date,lang,date(row.date));
+    const active=row===base;
+    let detail='';
+    if (base && !active) {
+      const days=(Date.parse(row.date)-Date.parse(base.date))/86400000;
+      const tasks=row.count-base.count;
+      const timing=days<0?amount(days,c.soonerOne,c.soonerMany):amount(days,c.laterOne,c.laterMany);
+      const load=tasks===0?c.equalTasks:tasks<0?amount(tasks,c.fewerOne,c.fewerMany):amount(tasks,c.extraOne,c.extraMany);
+      detail=timing+' · '+load;
+    } else if (active) detail=c.referenceLabel+' · '+c.tasks+' · '+row.count;
+    return {key:'reference-'+row.date,label,active,detail};
+  });
 }
 
 export function finderDescription(result,c) {

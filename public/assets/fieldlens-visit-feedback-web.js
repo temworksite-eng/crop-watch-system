@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -28,6 +28,7 @@ function guideMarkup({guide,guideNotice:notice,followup:m,due,preferred},c,role)
 function finderMarkup({finder:f,preferred,followup},lang,draft) {
   if (!f) return '';
   const c=preferredCopy(lang),timing=dateRequestCopy(lang);
+  const refs=referenceRows(f,c,lang,dateText);
   const toggle=(key,label,on,compact)=>`<button type="button" data-finder="${key}"
     aria-pressed="${on}" class="button ${on?'primary':'outline'}" aria-label="${safe(label)}">${compact?
       `<span class="weekday-full">${safe(label)}</span><span class="weekday-short">${safe(compact)}</span>`:safe(label)}</button>`;
@@ -51,6 +52,16 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
       ${f.shortlist?.length?`<div class="shortlist-actions">
         ${toggle('review',f.reviewing?c.browseDates:c.reviewDates+' · '+f.shortlist.length+' / 3',f.reviewing)}
         <button type="button" class="button quiet" data-finder="clear">${safe(c.clearDates)}</button>
+      </div>`:''}
+      ${refs.length?`<div class="date-reference" role="group" aria-label="${safe(c.referenceTitle)}">
+        <strong>${safe(c.referenceTitle)}</strong>
+        <small>${safe(c.referenceHint)}</small>
+        <div aria-live="polite" aria-atomic="true">
+          ${refs.map(row=>`<button type="button" class="button ${row.active?'primary':'outline'}"
+            data-finder="${row.key}" aria-pressed="${row.active}">
+            ${safe(row.label)}${row.detail?`<span>${safe(row.detail)}</span>`:''}
+          </button>`).join('')}
+        </div>
       </div>`:''}
       ${f.removed?`<small role="status">${safe(c.removedDates)}</small>`:''}
       ${f.shortlist && !f.reviewing?`<small>${safe(f.shortlist.length===3?c.fullList:c.shortlistHint)}</small>`:''}

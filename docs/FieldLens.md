@@ -1,5 +1,29 @@
 # FieldLens
 
+## Phase 54 · Compare against a reference date
+
+CropWatch 2.1.64 and Android Build 79 let a farmer or assigned technician compare two or three shortlisted follow-up dates. Choose a reference to see how much earlier or later the other dates are and how many more or fewer CropWatch tasks you have on each one.
+
+### Try a comparison
+
+1. From **Home → After visits → Date requests**, open a planned follow-up. Farmers can use **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. Assigned technicians can use **Compare follow-up dates** or **Compare replacement dates** on a pending request.
+2. Open **Dates without visits**. Use **Shortlist** to keep two or three dates, then tap **Compare dates**. Existing filters and manual date selection still work.
+3. Under **Compare against a date**, tap one date. The highlighted reference shows your task count. Each other option shows the time and task difference relative to that date. Tap another to switch, or tap the reference again to clear it.
+4. To fill the date field, use the separate **Use** button on the option you want or choose a date manually. The original deadline, request preview and approval process stay in place. Check the deadline impact before confirming.
+
+**Example.** If Tuesday has three other tasks and Thursday has one, choosing Tuesday as the reference shows Thursday as **2 days later · 2 fewer tasks**. The deadline comparison in **If approved** still uses the official deadline. The task count is personal and cannot establish the other person’s availability.
+
+### Refresh and privacy
+
+- **Back to matches** preserves a reference across filters and pages. A successful **Refresh schedule** recalculates differences. Removing the reference, losing its eligibility or dropping below two dates clears it. A stale schedule hides the comparison until you reopen the visit.
+- The reference stays in the open form and disappears when you close the finder, clear the shortlist or leave the visit. It is never sent with the date request. No new data is collected, and administrators remain read-only without access to personal schedules. Existing protected rice-study exclusions apply.
+- Enable `CROPWATCH_FIELDLENS_DATE_REFERENCE=1` with Phase 53 and its prerequisites active. Eligible visit responses on both API roots include `dateReference: true`. Build 78 ignores this field. No new endpoint, Supabase migration or backfill is required.
+- For rollback, set only `CROPWATCH_FIELDLENS_DATE_REFERENCE=0`, redeploy and reopen the visit. The original shortlist and all existing saved requests remain available.
+
+### Verify
+
+Run `node --test test/fieldlens-visit-reference.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-reference` and `python pilots/qa/fieldlens-visit-reference-check.py`. The browser check uses Playwright with `CROPWATCH_CHROMIUM` pointing to a Chrome or Chromium executable. On a designated non-rice test case, check all three roles, a changed reference, an unchanged date field, a schedule refresh and cancellation.
+
 ## Phase 53 · Compare shortlisted dates
 
 CropWatch 2.1.63 and Android Build 78 let farmers and assigned technicians compare up to three possible follow-up dates from the same visit, even when those dates appear on different pages. A shortlist stays private to the open form. Adding a date does not send a request, reserve a visit or change a deadline.

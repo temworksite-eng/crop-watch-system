@@ -149,6 +149,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     if (plan.requestImpact && preferredDates.visitFreeDates && (req.actor.role==='farmer' ||
         (req.actor.role==='technician' && plan.dateAlternative))) plan.visitFreeDates=true;
     if (plan.visitFreeDates && preferredDates.dateShortlist) plan.dateShortlist=true;
+    if (plan.dateShortlist && preferredDates.dateReference) plan.dateReference=true;
     if (preferredDates && role==='farmer') plan.preferredDates=true;
     if (preferredDates?.declinedDates && role==='farmer' && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

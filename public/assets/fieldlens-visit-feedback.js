@@ -96,6 +96,7 @@ export function feedbackController(visit,role,request,render,lock) {
     if (!list) return;
     filter.removed=list.length<filter.saved.length;
     filter.saved=list.map(row=>row.date);
+    if (list.length<2 || !filter.saved.includes(filter.reference)) filter.reference=null;
     if (!list.length) filter.reviewing=false;
   }
   const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice,preferred,
@@ -205,11 +206,17 @@ export function feedbackController(visit,role,request,render,lock) {
         if (saved.includes(value)) filter.saved=saved.filter(day=>day!==value);
         else if (saved.length<3) filter.saved=[...saved,value];
         else return;
+        if (filter.saved.length<2 || !filter.saved.includes(filter.reference)) filter.reference=null;
         filter.removed=false;
         if (!filter.saved.length) filter.reviewing=false;
       }
+      else if (current.reviewing && current.reference!==undefined &&
+          current.shortlist.some(row=>'reference-'+row.date===action)) {
+        const date=action.slice('reference-'.length);
+        filter.reference=current.reference===date?null:date;
+      }
       else if (action==='review' && current.shortlist?.length) filter.reviewing=!current.reviewing;
-      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],removed:false,reviewing:false};
+      else if (action==='clear' && current.shortlist?.length) filter={...filter,saved:[],reference:null,removed:false,reviewing:false};
       else if (current.reviewing) return;
       else if (action==='before') filter={...filter,before:!filter.before,page:1};
       else if (current.weekdays && (action==='any' || /^day[0-6]$/.test(action))) {
