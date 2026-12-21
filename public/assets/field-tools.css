@@ -290,6 +290,7 @@
   display:grid; gap:.45rem; padding:.75rem; background:#edf6ee; color:#143e2e;
   border:1px solid #b8d4c6; border-radius:.8rem; min-width:0; overflow-wrap:anywhere;
 }
+.shortlist-priority .backup-dates,
 .shortlist-priority .schedule-comparison {
   display:grid; gap:.45rem; min-width:0; border-top:1px solid #b8d4c6; padding-top:.6rem;
 }

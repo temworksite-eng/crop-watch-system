@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { scheduleComparison, shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { backupComparison, scheduleComparison, shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -42,11 +42,12 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const ideas=filterSuggestionRows(finder,p,lang,date,plan?.due);
     const hint=selectedDateHint(finder,p,lang,date,plan?.due);
     const near=nearbyRows(finder,p,lang,date,plan?.due);
+    const backup=backupComparison(finder,p,lang,date,plan?.due);
     const schedule=scheduleComparison(finder,p,lang,date,plan?.due);
     const priority=shortlistPriority(finder,p,lang,date,plan?.due);
     const swap=shortlistReplacements(finder,p,lang,date,plan?.due);
     const fullHelp=swap?p.swapFull:p.fullList;
-    function replacement(source:'main'|'near'|'schedule',value:string|undefined) {
+    function replacement(source:'main'|'near'|'schedule'|'backup',value:string|undefined) {
       if (!swap) return null;
       const offer=swap.offers.find(o=>o.source===source && o.value===value);
       if (!offer) return null;
@@ -155,6 +156,26 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             {schedule.add?<Button tone="secondary" label={schedule.labelAdd} disabled={busy}
               onPress={()=>ref.current?.changeFinder(schedule.add)}/>:
               schedule.day?replacement('schedule',schedule.day):null}
+            {backup && (backup.total?<View style={{gap:7,paddingTop:8,borderTopColor:'#b8d4c6',borderTopWidth:1}}>
+              {toggle('backups',backup.label,!!backup.page)}
+              {!!backup.page && <>
+                <Text style={s.muted}>{p.backupHelp}</Text>
+                <View style={{gap:5,padding:9,backgroundColor:'#fff',borderRadius:10}}>
+                  <Text style={s.muted}>{backup.title}</Text>
+                  <Text style={s.label} accessibilityLiveRegion="polite">{backup.day}</Text>
+                  <Text style={[s.text,backup.late && {color:'#893709'}]}>{backup.detail}</Text>
+                  <Text style={s.text}>{backup.difference}</Text>
+                </View>
+                {backup.add?<Button tone="secondary" label={backup.labelAdd} disabled={busy}
+                  onPress={()=>ref.current?.changeFinder(backup.add)}/>:replacement('backup',backup.value)}
+                {backup.total>1 && <View style={s.row}>
+                  <Button tone="secondary" label={p.backupPrev} disabled={busy || backup.page===1}
+                    onPress={()=>ref.current?.changeFinder('backupPrev')}/>
+                  <Button tone="secondary" label={p.backupNext} disabled={busy || backup.page===backup.total}
+                    onPress={()=>ref.current?.changeFinder('backupNext')}/>
+                </View>}
+              </>}
+            </View>:<Text style={s.muted}>{p.backupNone}</Text>)}
           </View>}
         </View>}
         {refs.length>0 && <View style={{gap:6,padding:10,borderRadius:12,borderWidth:1,borderColor:'#b8d4c6'}}>

@@ -91,7 +91,7 @@ export function feedbackController(visit,role,request,render,lock) {
   const finder=()=>guideNotice==='stale' || comparisonNotice==='stale'?null:
     visitFreeModel(followup,comparison,guide,filter,preferred);
   function resetReplacement() {
-    if (filter) { filter.swapKey=null;filter.swapUndo=null; }
+    if (filter) { filter.swapKey=null;filter.swapUndo=null;filter.backupPage=0; }
   }
   function refreshShortlist() {
     if (!filter?.saved?.length) return;
@@ -209,8 +209,13 @@ export function feedbackController(visit,role,request,render,lock) {
       const nearbyPin=browse && action.startsWith('pin-nearby-')
         ? current.nearby.options.find(option=>'pin-'+option.key===action):null;
       const schedulePin=current.schedule?.add && current.schedule.add===action?current.schedule.extra:null;
+      const backup=current.backups;
+      const backupPin=backup?.add && backup.add===action?backup.row:null;
       if (action==='toggle') filter=filter?null:{before:false,page:1};
       else if (!filter) return;
+      else if (action==='backups' && backup?.total) filter.backupPage=backup.page?0:1;
+      else if (action==='backupPrev' && backup?.page>1) filter.backupPage=backup.page-1;
+      else if (action==='backupNext' && backup?.page && backup.page<backup.total) filter.backupPage=backup.page+1;
       else if (current.swap && action.startsWith('swap-')) {
         if (!current.swap.offers.some(offer=>offer.key===action)) return;
         filter.swapKey=action;
@@ -224,6 +229,7 @@ export function feedbackController(visit,role,request,render,lock) {
         const saved=current.shortlist.map(d=>d.date);
         const removed=choice.row.date,added=current.swap.pending.row.date;
         const reference=current.reference===removed?removed:null;
+        filter.backupPage=0;
         filter.swapUndo={saved,removed,added,reference};
         filter.saved=saved.map(day=>day===removed?added:day);
         filter.removed=false;
@@ -232,6 +238,7 @@ export function feedbackController(visit,role,request,render,lock) {
       else if (action==='undoSwap' && current.swap?.undo) {
         const {saved,reference}=current.swap.undo;
         filter.saved=saved;
+        filter.backupPage=0;
         if (!filter.reference || !saved.includes(filter.reference)) {
           filter.reference=reference;
           filter.earlierPage=0;
@@ -271,9 +278,10 @@ export function feedbackController(visit,role,request,render,lock) {
         filter={...filter,...idea.next,undo:{before,weekdays,limit,page},page:1,earlierPage:current.earlier?.active?1:0};
       }
       else if (action==='checkSchedule' && current.schedule) filter.checkSchedule=!current.schedule.best;
-      else if (current.shortlist && (nearbyPin || schedulePin || (action==='shortlist' && current.rows.some(row=>row.date===value)))) {
+      else if (current.shortlist && (nearbyPin || schedulePin || backupPin || (action==='shortlist' && current.rows.some(row=>row.date===value)))) {
         if (nearbyPin) value=nearbyPin.row.date;
         if (schedulePin) value=schedulePin.date;
+        if (backupPin) value=backupPin.date;
         const saved=current.shortlist.map(row=>row.date);
         if (saved.includes(value)) filter.saved=saved.filter(day=>day!==value);
         else if (saved.length<3) filter.saved=[...saved,value];
@@ -285,6 +293,7 @@ export function feedbackController(visit,role,request,render,lock) {
         if (!filter.saved.length) filter.reviewing=false;
       }
       else if ((current.priority?.pick || current.schedule) && current.priority.modes.includes(action)) {
+        if (filter.backupPage) filter.backupPage=1;
         filter.priority=action.slice('priority-'.length);
       }
       else if (current.priority?.pick && current.priority.key===action) {
@@ -319,7 +328,10 @@ export function feedbackController(visit,role,request,render,lock) {
       else if (action==='next' && current.page<current.pages) filter.page=current.page+1;
       else if (action==='back' && current.page>1) filter.page=current.page-1;
       else return;
-      if (filter) filter.swapKey=null;
+      if (filter) {
+        filter.swapKey=null;
+        if (!filter.reviewing || !filter.checkSchedule || filter.earlierPage) filter.backupPage=0;
+      }
       // Re-rank from the closest pair when the search criteria change.
       if (filter?.nearby && (['limit','before','any','undoFilters'].includes(action) ||
           /^day[0-6]$/.test(action) || action.startsWith('adjust-') ||

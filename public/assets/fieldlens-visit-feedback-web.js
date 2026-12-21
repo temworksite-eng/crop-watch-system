@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { scheduleComparison, shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { backupComparison, scheduleComparison, shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -32,6 +32,7 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
   const ideas=filterSuggestionRows(f,c,lang,dateText,followup.due);
   const hint=selectedDateHint(f,c,lang,dateText,followup.due);
   const near=nearbyRows(f,c,lang,dateText,followup.due);
+  const backup=backupComparison(f,c,lang,dateText,followup.due);
   const schedule=scheduleComparison(f,c,lang,dateText,followup.due);
   const priority=shortlistPriority(f,c,lang,dateText,followup.due);
   const swap=shortlistReplacements(f,c,lang,dateText,followup.due);
@@ -145,6 +146,22 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
           </div>`:''}
           ${schedule.add?`<button type="button" class="button outline" data-finder="${safe(schedule.add)}">${safe(schedule.labelAdd)}</button>`:
             schedule.day?replacement('schedule',schedule.day):''}
+          ${backup?backup.total?`<div class="backup-dates">
+            ${toggle('backups',backup.label,!!backup.page)}
+            ${backup.page?`<small>${safe(c.backupHelp)}</small>
+              <div role="status" aria-atomic="true">
+                <small>${safe(backup.title)}</small>
+                <strong tabindex="-1">${safe(backup.day)}</strong>
+                <span class="${backup.late?'priority-late':''}">${safe(backup.detail)}</span>
+                <small>${safe(backup.difference)}</small>
+              </div>
+              ${backup.add?`<button type="button" class="button outline" data-finder="${safe(backup.add)}">${safe(backup.labelAdd)}</button>`:
+                replacement('backup',backup.value)}
+              ${backup.total>1?`<div class="shortlist-actions">
+                <button type="button" class="button outline" data-finder="backupPrev" ${backup.page===1?'disabled':''}>${safe(c.backupPrev)}</button>
+                <button type="button" class="button outline" data-finder="backupNext" ${backup.page===backup.total?'disabled':''}>${safe(c.backupNext)}</button>
+              </div>`:''}`:''}
+          </div>`:`<small>${safe(c.backupNone)}</small>`:''}
         </div>`:''}
       </section>`:''}
       ${refs.length?`<div class="date-reference" role="group" aria-label="${safe(c.referenceTitle)}">
@@ -405,6 +422,14 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
     if (filter && !filter.disabled) {
       const action=filter.dataset.finder;
       controller.changeFinder(action);
+      if (action==='backupNext' || action==='backupPrev') {
+        root.querySelector('.backup-dates [role="status"] strong')?.focus();
+        return;
+      }
+      if (action.startsWith('save-backup-')) {
+        (root.querySelector('[data-finder="backups"]') || root.querySelector('[data-finder="checkSchedule"]'))?.focus();
+        return;
+      }
       if (action.startsWith('save-match-')) {
         root.querySelector('[data-finder="checkSchedule"]')?.focus();
         return;

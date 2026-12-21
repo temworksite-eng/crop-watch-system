@@ -160,6 +160,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     if (plan.browseNearby && preferredDates.shortlistSwap) plan.shortlistSwap=true;
     if (plan.shortlistSwap && preferredDates.shortlistPriority) plan.shortlistPriority=true;
     if (plan.shortlistPriority && preferredDates.schedulePriority) plan.schedulePriority=true;
+    if (plan.schedulePriority && preferredDates.backupDates) plan.backupDates=true;
     if (preferredDates && role==='farmer') plan.preferredDates=true;
     if (preferredDates?.declinedDates && role==='farmer' && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

@@ -1,5 +1,28 @@
 # FieldLens
 
+## Phase 65 · Ranked backup dates
+
+CropWatch 2.1.75 and Android Build 90 help a farmer or the assigned technician find another follow-up date when the best match does not work. Backups use the viewer’s private schedule and the priority chosen in Phase 63.
+
+### Find another day
+
+1. Open **Home → After visits → Date requests** for an eligible planned follow-up. Choose **Compare my dates** as the farmer or **Compare follow-up dates** as the assigned technician.
+2. In **Dates without visits**, save two or three eligible days. Choose **Compare dates** and a priority, then **Check all matching dates → Show backup dates**.
+3. **Next backup** and **Previous backup** move through the remaining days. Each card compares the day and task count with the best match across the 31-day schedule. It also shows the distance from the official deadline. If no other unsaved day matches, return to the results and adjust your filters.
+4. Choose **Shortlist** to add a backup to two saved dates. On a full list, **Add by replacing** shows which saved day would be removed and what would change. Cancel, or replace one date and use **Undo replacement** if needed.
+5. A saved backup is only a comparison option. Choose **Use** to change the draft. Sending a request or suggestion still requires confirmation. Only an approved farmer request moves the official deadline.
+
+For example, your deadline is June 15 and your closest match is June 13 with three tasks. The next available day before the deadline is June 10 with one task. The backup card shows three days earlier, two fewer tasks and five days before the deadline.
+
+### Ranking and safeguards
+
+- The finder excludes the best match, all saved dates, confirmed or proposed visits and dates excluded by the current request. Weekday, task and deadline filters apply across every page.
+- Days before the deadline come first. **Earliest date** uses chronological order. **Fewest tasks** puts lighter days first within each group and breaks ties with the earlier day. **Closest to deadline** starts with the nearest earlier day, then shows later days in chronological order. Late backups are marked. **Before deadline only** excludes them.
+- Changing priorities restarts at the first backup. Hiding the comparison, leaving the shortlist, editing it or refreshing the schedule closes backup browsing. Controls for a previous date cannot save a different day. The selection, task counts and backups stay local. Administrators retain read-only access. Existing rice-study protections are unchanged.
+- Enable `CROPWATCH_FIELDLENS_BACKUP_DATES=1` with Phase 64 and its prerequisites. Eligible visit responses include `backupDates: true`. Build 89 ignores the extra flag. This release needs no new endpoint, migration or backfill.
+- To roll back, set only the new flag to `0`, redeploy and reopen the visit. Check that Phase 64 still shows the best match and Phase 62 replacement and undo still work.
+- Run `node --test test/fieldlens-visit-backup-dates.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-backup-dates` and `python pilots/qa/fieldlens-visit-backup-dates-check.py` with project dependencies and `CROPWATCH_CHROMIUM` set to Chrome or Chromium.
+
 ## Phase 64 · Check all matching dates
 
 CropWatch 2.1.74 and Android Build 89 let farmers and assigned technicians check whether a date outside their private shortlist fits their chosen priority better. The check uses the same 31-day schedule as the finder, including results on other pages.
