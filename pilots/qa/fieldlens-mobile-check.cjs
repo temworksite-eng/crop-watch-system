@@ -144,7 +144,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[],prompt;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -218,6 +218,35 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-request-impact'){
+      record.dateReview=true;record.preferredDates=true;record.dateAlternative=true;
+      record.dateRequest={state:'pending',revision:1,date:'2027-01-03',updated:stamp};
+      const heading='If approved',proposal='If requested and approved';
+      await show('technician');assert.ok(!has(heading));await unmount();
+      record.requestImpact=true;
+      await show('administrator');assert.ok(has(heading) && has('1 day after deadline'));
+      assert.ok(!button(accept) && !button(keep) && !button('Compare my dates'));await unmount();
+      await show('farmer');assert.ok(has(heading));assert.equal(reads,0);
+      await press('Compare my dates');assert.ok(has('Your other tasks · 0 → 1'));
+      assert.ok(has('You have a visit on this date. Check the time before deciding.'));
+      await select('Preferred date (Other tasks)','2027-01-05');
+      assert.ok(has('3 days after deadline') && has('Your other tasks · 0 → 0'));
+      confirm=false;await press('Change requested date');assert.ok(prompt.includes('2027-01-05'));
+      assert.ok(prompt.includes('2027-01-02'));assert.deepEqual(writes,[]);await unmount();
+      await show('technician');error=409;await press('Compare follow-up dates');
+      assert.ok(!has(heading) && button(accept).disabled);error=null;await press('Refresh feedback');
+      await press('Compare follow-up dates');assert.ok(has('Your other tasks · 3 → 2'));
+      const picker='Alternative date (Other tasks)';
+      await select(picker,'2027-01-04');assert.ok(has(proposal) && button(accept).disabled);
+      await press('Keep deadline and suggest date');assert.ok(prompt.includes(proposal));
+      await select(picker,'');assert.ok(has(heading));await press(accept);
+      assert.ok(prompt.includes('Approving moves the official deadline.') && prompt.includes('2027-01-03'));
+      assert.deepEqual(writes,[]);confirm=true;await press(accept);
+      assert.deepEqual(writes,['accept']);assert.equal(record.due,'2027-01-03');
+      assert.ok(!has(heading));await unmount();
+      console.log('Android Phase 50 pending request, private comparison, draft, admin, cancellation, stale and acceptance passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-suggestion-compare'){
       const compare='Compare suggested date',use='Use suggested date',decline='Decline suggestion';
       record.dateRequest={state:'kept',revision:2,date:'2027-01-04',updated:stamp};

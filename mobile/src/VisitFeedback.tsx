@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
-import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from '../../public/assets/fieldlens-date-request.js';
+import { impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionModel, resolutionPrompt, resolutionRequest,
@@ -70,6 +70,19 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     const item=plan?.dateRequest,c=dateRequestCopy(lang);
     if (!item) return plan?.dateRequestUnavailable?<Text style={s.muted}>{c.error}</Text>:null;
     const draft=!!(picked || step || due);
+    const preview=requestImpact({followup:plan,preferred,comparison,guide,comparisonNotice,guideNotice},lang,date);
+    const impact=preview && <View accessibilityLiveRegion="polite"
+      style={{gap:4,padding:12,borderRadius:10,backgroundColor:'white',borderLeftWidth:4,borderLeftColor:'#257457'}}>
+      <Text style={s.label}>{preview.title}</Text>
+      <Text style={s.muted}>{preview.from}</Text>
+      <Text style={s.label}>{preview.to}</Text>
+      <Text style={s.text}>{preview.timing}</Text>
+      {!!preview.workload && <>
+        <Text style={s.muted}>{preview.workload}</Text>
+        <Text style={s.muted}>{preview.difference}</Text>
+      </>}
+      {!!preview.warning && <Text style={[s.label,{color:'#79480e'}]}>{preview.warning}</Text>}
+    </View>;
     const load=item.accept && guide?.days.find(row=>row.date===item.date);
     const option=alternativeOption(item,guide);
     const recovery=item.suggest && guide?.best?recoveryOptions(item,guide.days,plan.due):[];
@@ -77,10 +90,10 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     function button(action:'request'|'withdraw'|'accept'|'keep'|'suggest'|'decline',label:string,disabled=false) {
       if (!item?.[action]) return null;
       return <Button label={label} tone={action==='request' || action==='accept'?'primary':'secondary'}
-        disabled={busy || draft || disabled || comparisonNotice==='stale' || (!!item.elapsed && guideNotice==='stale')} onPress={()=>{
+        disabled={busy || draft || disabled || comparisonNotice==='stale' || ((!!item.elapsed || !!item.requestImpact) && guideNotice==='stale')} onPress={()=>{
           const send=ref.current?.prepareDateRequest(action);
           if (!send || busy) return;
-          Alert.alert(label,dateRequestPrompt(c,action,plan,preferred,date),[
+          Alert.alert(label,impactPrompt(plan,preferred,action,preview,lang,date),[
             {text:t('Go back'),style:'cancel'},{text:label,onPress:()=>void send()},
           ]);
         }}/>;
@@ -135,6 +148,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {item.request && <Select label={c.date+(comparison?' ('+g.tasks+')':'')} value={preferred || ''} disabled={busy || draft} translateOptions={false}
         options={[{value:'',label:r.date},...item.choices.map((value:string)=>({value,label:preferredOption(comparison,value,date)}))]}
         onChange={value=>ref.current?.selectPreferred(value)}/>}
+      {(!item.suggest || !preferred) && impact}
       {button('request',item.withdraw?c.replace:c.request,!preferred)}
       {button('withdraw',c.withdraw,!!preferred)}
       {button('accept',c.accept,!!preferred)}
@@ -163,6 +177,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         {!!chosen && <Text style={s.muted}>{deadlineSummary(g,chosen)}</Text>}
         {!!item.previous && preferred===item.previous.date &&
           <Text accessibilityRole="alert" style={s.label}>{c.repeatWarning}</Text>}
+        {!!preferred && impact}
         {button('suggest',c.suggest,!preferred)}
       </View>}
     </View>;

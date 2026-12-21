@@ -16,7 +16,7 @@ qa['STATE'].update(assigned=True, status='Under Investigation')
 case = '/incidents/' + qa['CASE']
 
 
-def check(browser, width, role, recovery=False):
+def check(browser, width, role, recovery=False, impact=False):
     ctx = browser.new_context(viewport={'width': width, 'height': 850}, reduced_motion='reduce',
                               service_workers='block', timezone_id='America/Los_Angeles')
     errors, reads = [], []
@@ -66,7 +66,7 @@ def check(browser, width, role, recovery=False):
                     row.update(previousDecline=dict(date='2026-12-22', declinedAt='2026-12-17T05:30:00Z'))
                 rows.append(row)
             return route.fulfill(json={**base, 'page': number, 'filter': bucket, 'role': role,
-                                       'counts': counts, 'items': rows, 'expiredRequests': recovery})
+                                       'counts': counts, 'items': rows, 'expiredRequests': recovery, 'requestImpact': impact})
         return qa['handle'](route, qa['ACTORS'][role])
 
     ctx.route('**/*', handle)
@@ -109,6 +109,12 @@ def check(browser, width, role, recovery=False):
     expect(panel.locator('li').first).to_contain_text('Last day to approve · Waiting 2 days')
     expect(panel).to_contain_text('Deadline overdue · Waiting since yesterday')
     expect(panel).to_contain_text('Deadline today · Sent today')
+    if impact:
+        expect(panel.locator('li').first).to_contain_text('1 day before deadline')
+        expect(panel.locator('li').nth(1)).to_contain_text('5 days after deadline')
+        expect(panel).not_to_contain_text('Your other tasks')
+    else:
+        expect(panel.locator('li').first).not_to_contain_text('1 day before deadline')
     expect(panel).to_contain_text({'technician': 'Review date request', 'administrator': 'View request',
                                    'farmer': 'Manage request'}[role])
     expect(panel.locator(f'a[href="{case}#case-visit"]').first).to_be_visible()
@@ -116,7 +122,7 @@ def check(browser, width, role, recovery=False):
     if os.getenv('CROPWATCH_RESOLUTION_PREVIEW'):
         page.set_viewport_size({'width': width, 'height': 2000})
         panel.evaluate("e => e.scrollIntoView({block:'center', behavior:'instant'})")
-        panel.screenshot(path=Path(os.environ['CROPWATCH_RESOLUTION_PREVIEW']) / f'review-{role}.png')
+        panel.screenshot(path=Path(os.environ['CROPWATCH_RESOLUTION_PREVIEW']) / f'{"impact-inbox" if impact else "review"}-{role}.png')
         page.set_viewport_size({'width': width, 'height': 850})
     for lang, title in [('fil', 'Suriin ngayon'), ('ceb', 'Susiha karon'), ('en', 'Review today')]:
         page.evaluate("async lang => (await import('/assets/i18n.js')).setLanguage(lang)", lang)

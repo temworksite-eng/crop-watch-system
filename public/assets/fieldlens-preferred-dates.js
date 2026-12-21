@@ -1,5 +1,5 @@
 import { deadlineData, deadlineCopy, deadlineSummary } from './fieldlens-deadline-guide.js';
-import { dateRequestCopy, recoveryOptions, rankDates } from './fieldlens-date-request.js';
+import { dateRequestPrompt, suggestionTiming, dateRequestCopy, recoveryOptions, rankDates } from './fieldlens-date-request.js';
 
 // Farmer-only projection. Phase 38's single-day farmer response stays unchanged.
 export function preferredData(data) {
@@ -31,6 +31,17 @@ export function preferredModel(data,plan) {
 }
 
 const labels={
+  approval:['If approved','Kung aaprubahan','Kon aprobahan'],
+  proposal:['If requested and approved','Kung hihilingin at aaprubahan','Kon hangyoon ug aprobahan'],
+  move:['New deadline','Bagong takda','Bag-ong takda'],
+  workload:['Your other tasks','Iba mo pang gawain','Uban nimong buluhaton'],
+  visitCheck:['You have a visit on this date. Check the time before deciding.',
+    'May pagbisita ka sa petsang ito. Suriin ang oras bago magpasya.',
+    'May pagbisita ka niining petsaha. Susiha ang oras una mohukom.'],
+  proposalCheck:['A visit is proposed for this date. Check your availability.',
+    'May mungkahing pagbisita sa petsang ito. Tingnan kung puwede ka.',
+    'May gisugyot nga pagbisita niining petsaha. Susiha kon bakante ka.'],
+  approveChange:['Approving moves the official deadline.','Babaguhin ng pag-apruba ang takda.','Mausab ang takda kon aprobahan.'],
   compareOffer:['Compare suggested date','Ihambing ang mungkahing petsa','Itandi ang gisugyot nga petsa'],
   otherDays:['Other dates','Iba pang petsa','Ubang petsa'],
   alternatives:['Other dates before the deadline come first, then fewer tasks and earlier days. You can still choose manually.',
@@ -65,6 +76,13 @@ export function preferredCopy(lang) {
   return {...deadlineCopy(lang),...Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))};
 }
 
+function loadDifference(c,due,offered) {
+  const difference=due && offered?offered.count-due.count:null;
+  return difference===null?'':difference===0?c.sameLoad:
+    difference===1?c.oneMore:difference===-1?c.oneFewer:
+    (difference>0?c.more:c.fewer).replace('{n}',String(Math.abs(difference)));
+}
+
 // The offer and deadline may fall outside the schedule. A missing workload
 // is unknown, never zero. Both rows come from one farmer-only snapshot.
 export function offerRows(result,plan,lang,date) {
@@ -73,10 +91,7 @@ export function offerRows(result,plan,lang,date) {
   const c=preferredCopy(lang),copy=dateRequestCopy(lang);
   const due=result.days.find(d=>d.date===plan.due);
   const offered=result.days.find(d=>d.date===item.alternative);
-  const difference=due && offered?offered.count-due.count:null;
-  const note=difference===null?'':difference===0?c.sameLoad:
-    difference===1?c.oneMore:difference===-1?c.oneFewer:
-    (difference>0?c.more:c.fewer).replace('{n}',String(Math.abs(difference)));
+  const note=loadDifference(c,due,offered);
   return [
     {title:c.deadline+' · '+date(plan.due),summary:due?deadlineSummary(c,due):c.outside,note:''},
     {title:copy.offered+' · '+date(item.alternative),summary:offered?deadlineSummary(c,offered):c.outside,note},
@@ -96,4 +111,46 @@ export function preferredRows(result,plan,selected,lang,date) {
 export function preferredOption(result,value,date) {
   const row=result?.days.find(day=>day.date===value);
   return date(value)+(row?' ('+row.count+')':'');
+}
+
+// Pending dates and unsent drafts share one preview. Never use a one-day
+// staff lookup or a different person's counts as a private comparison.
+export function requestImpact(state,lang,date) {
+  const {followup:plan,preferred:selected,comparison,guide,guideNotice,comparisonNotice}=state;
+  const item=plan?.dateRequest;
+  if (!item?.requestImpact || comparisonNotice==='stale' || guideNotice==='stale') return null;
+  const proposing=!!selected && item.suggest;
+  if (selected ? (!(item.request || proposing) || !item.choices.includes(selected))
+      : item.state!=='pending') return null;
+  const target=selected || item.date;
+  const c=preferredCopy(lang),timing=suggestionTiming(target,plan.due,dateRequestCopy(lang));
+  if (!timing || target<plan.today || Date.parse(target)>Date.parse(plan.today)+30*86400000) return null;
+  const rows=item.request?comparison?.days:item.keep && guide?.best?guide.days:null;
+  const current=rows?.find(d=>d.date===plan.due);
+  const next=rows?.find(d=>d.date===target);
+  const warning=next?.confirmed?c.visitCheck:next?.proposed?c.proposalCheck:'';
+  return {
+    title:proposing?c.proposal:c.approval,
+    from:c.deadline+' · '+date(plan.due),
+    to:c.move+' · '+date(target),
+    timing,
+    workload:next?c.workload+' · '+(current?current.count+' → '+next.count:next.count):'',
+    difference:next?(current?loadDifference(c,current,next):c.deadline+' · '+c.outside):'',
+    warning,
+  };
+}
+
+export function impactPrompt(plan,selected,action,preview,lang,date) {
+  const c=dateRequestCopy(lang);
+  const original=dateRequestPrompt(c,action,plan,selected,date);
+  if (!preview || !['accept','request','suggest'].includes(action)) return original;
+  const item=plan.dateRequest;
+  return [
+    action==='accept'?preferredCopy(lang).approveChange:preview.title,
+    item.suggestionCompare && c.offered+' · '+date(item.alternative),
+    selected && item.state==='pending' && c.pending+' · '+date(item.date),
+    preview.from,preview.to+' · '+preview.timing,preview.workload,preview.warning,
+    action==='suggest' && item.previous?.date===selected && c.repeatWarning,
+    action==='suggest'?c.offerHelp:action==='request'?c.help:'',c.confirm,
+  ].filter(Boolean).join('\n');
 }

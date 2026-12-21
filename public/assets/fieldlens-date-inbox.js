@@ -176,6 +176,8 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,re
     const deadline=[t.due,date(due,'date'),due<today?c.past:due===today?c.today:''].filter(Boolean).join(' · ');
     const choice=elapsed?expiredText(elapsed,timingCopy)+' · '+date(requested,'date'):
       [t.requested,date(requested,'date'),expired?t.expired:''].filter(Boolean).join(' · ');
+    const impact=timing && data.requestImpact===true && requested>=today &&
+      Date.parse(requested)<=Date.parse(today)+30*86400000;
     const passed=suggestions && suggested<today;
     const label=elapsed?(role==='technician'?timingCopy.recoverTech:role==='farmer'?timingCopy.recoverFarmer:timingCopy.recoverAdmin):
       role==='technician'?t.review:role==='farmer'?(passed?t.another:t.manage):t.view;
@@ -183,7 +185,8 @@ export function dateInboxModel(data,filter,page,c,date,role,suggestions=false,re
       suggestion:previousDecline?(previousDecline.date===requested?t.sameDay:t.previous)+' · '+date(previousDecline.date,'date'):
         suggestions?[t.suggested,date(suggested,'date'),passed?t.passed:suggested===today?t.today:''].filter(Boolean).join(' · '):undefined,
       ...(compare?{timing:suggestionTiming(suggested,due,timingCopy)}:timing?{timing:reviewText(timing,timingCopy)}:{}),
-      preference:state==='accepted'?undefined:choice,changed:c.refreshed+' · '+date(updated,'both'),
+      preference:state==='accepted'?undefined:impact?choice+' · '+suggestionTiming(requested,due,timingCopy):choice,
+      changed:c.refreshed+' · '+date(updated,'both'),
       reasons:[{source:'case-visit',title:pending || suggestions?label:t[state],urgent:due<today || expired || passed || !!timing?.reason}]};
   });
   const hint=filter==='urgent'?t.urgentHint:filter==='replacements'?t.replacementsHint:suggestions?(filter==='passed'?t.passedHint:t[role]):filter==='pending'?t[role]:filter==='expired'?t.expiredHint:t.decisionsHint;

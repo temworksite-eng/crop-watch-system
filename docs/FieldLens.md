@@ -1,5 +1,28 @@
 # FieldLens
 
+## Phase 50 · Date request impact preview
+
+CropWatch 2.1.60 and Android Build 75 show what a follow-up date change would mean before anyone commits to it. Open **Home → After visits → Date requests**. Eligible pending requests show the number of days before or after the official deadline, alongside the existing waiting time and review priority. Open a report to see **If approved**. The preview works in English, Filipino and Cebuano.
+
+| Role | What to check |
+|---|---|
+| Farmer | Open **Manage request** or choose a preferred date on a planned follow-up. Use **Compare my dates**, **Compare suggested date** or **Compare replacement dates** where offered. Try another day in the picker. Clear it to see the pending request again. |
+| Assigned technician | Open **Review date request**. Use **Compare follow-up dates** to see your workload. Selecting an alternative previews what would happen **If requested and approved**. Clear the alternative to return to the pending decision. |
+| Administrator | Open **View request** for the official date, proposed date and difference. This preview is read-only and contains no personal workload comparison. |
+
+For example, a farmer requests January 2 instead of January 5. The preview shows **3 days before deadline**. If the farmer has no other tasks on January 5 and one on January 2, **Your other tasks · 0 → 1** shows that difference. A confirmed or proposed visit on the new day prompts a time check. This is a same-day reminder. CropWatch does not infer an actual time conflict or check external calendars.
+
+- Workloads are optional. A farmer and a technician each see only their own comparison, excluding this follow-up. The earlier single-day administrative lookup is unchanged. Home displays timing only.
+- Eligible days run from today through 30 days ahead in Philippine time. If the current deadline is outside that range, the preview shows only the new day's known count and identifies the missing comparison. An expired preference cannot be approved. Use Phase 48 to choose a replacement.
+- Review the dates before confirming. **Go back** or cancel to keep editing. Sending or changing a request, withdrawing it, declining a suggestion or proposing an alternative leaves the deadline intact. **Accept requested date** changes the deadline and planner through the existing revision-checked workflow. Previewing sends no notification and reserves no visit.
+- A temporary schedule error leaves calendar timing and the manual picker available. Refresh feedback after a stale response, another person's update or midnight. The existing role, assignment and rice-study exclusions apply.
+
+### Release controls and verification
+
+- Set `CROPWATCH_FIELDLENS_REQUEST_IMPACT=1` with Phase 49 and its prerequisites enabled. No migration, backfill or new endpoint is needed. Both API roots expose the optional `requestImpact` flag on the Phase 47 list and eligible visit responses. Existing authorized schedules load on demand. The client computes the preview locally and keeps all counts out of submissions.
+- For rollback set only `CROPWATCH_FIELDLENS_REQUEST_IMPACT=0` and redeploy. Refresh the report. The Phase 49 suggestion comparison and original manual controls remain available. Build 74 ignores the new property.
+- Run `node --test test/fieldlens-visit-request-impact.test.js`, `python pilots/qa/fieldlens-visit-request-impact-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-request-impact`. Verify a canceled draft, an accepted change, the read-only view, privacy, a stale schedule and an earlier client. Use dedicated test accounts and a non-rice case.
+
 ## Phase 49 · Suggested date comparison
 
 CropWatch 2.1.59 and Android Build 74 help a farmer check a technician’s suggestion before replying. Open **Home → After visits → Suggested dates**. Each suggestion shows how many calendar days it falls before or after the official follow-up deadline. The **Available**, **Today** and **Passed** filters use Philippine dates. Refresh the report after midnight or another person’s update.

@@ -144,6 +144,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     if (replies && preferredDates?.dateReview && plan.dateRequest.state==='pending') plan.dateReview=true;
     if (plan.dateReview && preferredDates.expiredRequests && plan.dateRequest.date<plan.today) plan.expiredRequests=true;
     if (preferredDates?.suggestionCompare && plan.alternative) plan.suggestionCompare=true;
+    if (preferredDates?.requestImpact && plan.dateRequest && (plan.dateReview || req.actor.role==='farmer')) plan.requestImpact=true;
     if (preferredDates && role==='farmer') plan.preferredDates=true;
     if (preferredDates?.declinedDates && role==='farmer' && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

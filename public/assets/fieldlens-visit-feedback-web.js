@@ -1,7 +1,7 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
-import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel, dateRequestPrompt } from './fieldlens-date-request.js';
+import { impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
 import { resolutionCopy, resolutionLabel, resolutionPrompt, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
@@ -58,13 +58,21 @@ function dateRequestMarkup(state,lang) {
   const c=dateRequestCopy(lang),item=m.dateRequest;
   if (!item) return m.dateRequestUnavailable?'<small role="status">'+safe(c.error)+'</small>':'';
   const draft=!!(picked || step || due);
+  const preview=requestImpact(state,lang,dateText);
+  const impact=preview?`<div class="request-impact" data-request-impact role="status">
+    <strong>${safe(preview.title)}</strong>
+    <small>${safe(preview.from)}</small><b>${safe(preview.to)}</b>
+    <span>${safe(preview.timing)}</span>
+    ${preview.workload?'<small>'+safe(preview.workload)+'</small><small>'+safe(preview.difference)+'</small>':''}
+    ${preview.warning?'<strong>'+safe(preview.warning)+'</strong>':''}
+  </div>`:'';
   const load=item.accept && guide?.days.find(row=>row.date===item.date);
   const option=alternativeOption(item,guide),g=deadlineCopy(lang);
   const recovery=item.suggest && guide?.best?recoveryOptions(item,guide.days,m.due):[];
   const chosen=item.suggest && preferred && guide?.days.find(day=>day.date===preferred);
   const button=(action,label,disabled=false)=>item[action]?
     `<button type="button" class="button ${['accept','request'].includes(action)?'primary':'outline'}"
-      data-date-action="${action}" ${draft || disabled || state.comparisonNotice==='stale' || (item.elapsed && state.guideNotice==='stale')?'disabled':''}>${safe(label)}</button>`:'';
+      data-date-action="${action}" ${draft || disabled || state.comparisonNotice==='stale' || ((item.elapsed || item.requestImpact) && state.guideNotice==='stale')?'disabled':''}>${safe(label)}</button>`:'';
   return `<div class="deadline-guide date-request" role="group" aria-label="${safe(c.title)}">
     <h3>${safe(c.title)}</h3>
     ${item.state!=='none'?`<div role="status">
@@ -105,6 +113,7 @@ function dateRequestMarkup(state,lang) {
       <select data-preferred ${draft?'disabled':''}><option value="">${safe(resolutionCopy(lang).date)}</option>
       ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(preferredOption(comparison,day,dateText))}</option>`).join('')}
       </select></label>`:''}
+    ${!item.suggest || !preferred?impact:''}
     ${button('request',item.withdraw?c.replace:c.request,!preferred)}
     ${button('withdraw',c.withdraw,!!preferred)}
     ${button('accept',c.accept,!!preferred)}${button('keep',c.keep,!!preferred)}
@@ -128,6 +137,7 @@ function dateRequestMarkup(state,lang) {
         </select></label>
       ${chosen?'<small role="status">'+safe(deadlineSummary(g,chosen))+'</small>':''}
       ${item.previous && preferred===item.previous.date?'<strong role="alert">'+safe(c.repeatWarning)+'</strong>':''}
+      ${preferred?impact:''}
       ${button('suggest',c.suggest,!preferred)}
     </div>`:''}
   </div>`;
@@ -213,7 +223,8 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       const action=dateAction.dataset.dateAction;
       const send=controller.prepareDateRequest(action);
       if (!send) return;
-      const message=dateRequestPrompt(dateRequestCopy(getLanguage()),action,state.followup,state.preferred,dateText);
+      const lang=getLanguage();
+      const message=impactPrompt(state.followup,state.preferred,action,requestImpact(state,lang,dateText),lang,dateText);
       const label=dateAction.textContent;
       if (await confirmAction(label,message,label) && root.isConnected && !root.disabled) await send();
       return;

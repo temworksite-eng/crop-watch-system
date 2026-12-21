@@ -148,7 +148,12 @@ def check(browser, output):
     upload.set_input_files(image)
     expect(guide).to_contain_text('Very dark.')
     expect(guide.locator('.ec-found')).to_have_count(2)
-    page.locator('form[data-action=clarify] [data-remove]').click()
+    remove = page.locator('form[data-action=clarify] [data-remove]')
+    # Bring the control into view after image decoding changes the mobile layout.
+    remove.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+    expect(remove).to_be_enabled()
+    remove.click()
+    expect(remove).to_have_count(0)
     expect(guide.locator('.ec-found')).to_have_count(1)
     expect(guide).not_to_contain_text('Very dark.')
     upload.set_input_files(image)

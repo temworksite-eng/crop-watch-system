@@ -73,7 +73,7 @@ async function findSubmission(req, key) {
     .eq('farmer_id', req.actor.id).eq('submission_key', key).maybeSingle());
 }
 
-export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false, fieldLensDateInbox = false, fieldLensPreferredDates = false, fieldLensDateAlternative = false, fieldLensDateSuggestions = false, fieldLensSuggestionReply = false, fieldLensDeclinedDates = false, fieldLensReplacementRequests = false, fieldLensDateReview = false, fieldLensExpiredRequests = false, fieldLensSuggestionCompare = false) {
+export function incidentRoutes(clients, requireSession, notify, fieldLensReview = false, fieldLensFollowups = false, fieldLensVisits = false, fieldLensComparison = false, fieldLensInvestigations = false, fieldLensKnowledge = false, fieldLensRecovery = false, fieldLensStudy = false, fieldLensFraming = false, fieldLensMatchStudy = false, fieldLensQuestionReview = false, fieldLensCoach = false, fieldLensReplies = false, fieldLensReplyAssistant = false, fieldLensCaseBrief = false, fieldLensNextSteps = false, fieldLensPriorities = false, fieldLensFarmerActions = false, fieldLensAdminDesk = false, fieldLensWeek = false, fieldLensVisitGuide = false, fieldLensVisitTime = false, fieldLensVisitCheckin = false, fieldLensVisitFeedback = false, fieldLensVisitResolution = false, fieldLensVisitTasks = false, fieldLensVisitDeadlines = false, fieldLensDeadlineGuide = false, fieldLensDateRequest = false, fieldLensDateInbox = false, fieldLensPreferredDates = false, fieldLensDateAlternative = false, fieldLensDateSuggestions = false, fieldLensSuggestionReply = false, fieldLensDeclinedDates = false, fieldLensReplacementRequests = false, fieldLensDateReview = false, fieldLensExpiredRequests = false, fieldLensSuggestionCompare = false, fieldLensRequestImpact = false) {
   const router = Router();
   const farmerOnly = roleRequired('farmer');
   const limitSubmissions = rateLimit({
@@ -115,7 +115,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
   const dateReview = fieldLensDateReview && replacementRoles.length>0;
   const expiredRequests = dateReview && fieldLensExpiredRequests;
   const suggestionCompare = expiredRequests && fieldLensSuggestionCompare;
-  if (declineRoles.length) registerDeclinedDates(router,requireSession,clients.service,declineRoles,replacementRoles.length>0,dateReview,expiredRequests);
+  const requestImpact = suggestionCompare && fieldLensRequestImpact;
+  if (declineRoles.length) registerDeclinedDates(router,requireSession,clients.service,declineRoles,replacementRoles.length>0,dateReview,expiredRequests,requestImpact);
   if (inboxRoles.length) registerDateInbox(router,requireSession,clients.service,inboxRoles);
   if (suggestionRoles.length) registerDateInbox(router,requireSession,clients.service,suggestionRoles,true,suggestionCompare);
   if (weekRoles.length) registerWeek(router, requireSession, clients.service, weekRoles, {
@@ -143,7 +144,7 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
       dateAlternative:alternatives,
       suggestionReply:fieldLensSuggestionReply && suggestionRoles.length>0,
       declinedDates:declineRoles.includes('farmer'),
-      replacementRequests:replacementRoles.length>0, dateReview, expiredRequests, suggestionCompare,
+      replacementRequests:replacementRoles.length>0, dateReview, expiredRequests, suggestionCompare, requestImpact,
     } : null);
 
   router.get('/barangays', requireSession, farmerOnly, async (req, res) => {

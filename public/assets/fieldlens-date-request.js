@@ -107,7 +107,8 @@ export function dateRequestModel(data,role) {
   const timing=pending && data.dateReview===true && requestTiming(data.today,data.due,item.date,item.updated);
   const elapsed=expired && timing && data.expiredRequests===true?(start-Date.parse(item.date))/86400000:0;
   const compare=!!alternative && !data.suggestionReply && data.suggestionCompare===true;
-  return {...item,...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const impact=data.requestImpact===true && (farmer || (pending && !!timing));
+  return {...item,...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 
