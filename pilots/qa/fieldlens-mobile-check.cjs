@@ -144,7 +144,7 @@ async function exercise() {
   const button=label=>find('button',label);
   const select=(label,value)=>act(async()=>find('select',label).onChange(value));
   const press=label=>act(async()=>{await button(label).onPress();});
-  if(['--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
+  if(['--visit-free-dates','--visit-request-impact','--visit-suggestion-compare','--visit-expired-requests','--visit-date-request','--visit-preferred-dates','--visit-date-alternative','--visit-suggestion-reply'].includes(process.argv[2])){
     const {FieldVisit}=screen('FieldVisits');
     let activate,error,reads=0,confirm=true,writes=[],prompt;
     modules['react-native'].AppState={addEventListener:(_,fn)=>{activate=fn;return {remove(){}};}};
@@ -218,6 +218,43 @@ async function exercise() {
     const accept='Accept requested date',keep='Keep current deadline',field='Preferred date';
     await show('farmer');assert.ok(!button(send));await unmount();
     record.dateRequest={state:'none',revision:0,date:null,updated:null};
+    if(process.argv[2]==='--visit-free-dates'){
+      Object.assign(record,{dateReview:true,preferredDates:true,dateAlternative:true,requestImpact:true,
+        due:'2027-01-06',dateRequest:{state:'pending',revision:1,date:'2027-01-04',updated:stamp}});
+      const toggle='Dates without visits',early='Before deadline only';
+      await show('farmer');await press('Compare my dates');
+      assert.ok(has('If approved') && !button(toggle));await unmount();
+      record.visitFreeDates=true;
+      await show('administrator');assert.ok(has('If approved') && !button(toggle));await unmount();
+      await show('farmer');assert.ok(!button(toggle));
+      await press('Compare my dates');await press(toggle);
+      assert.ok(has('Matching dates · 1–3 / 28') && button('Previous dates').disabled);
+      assert.ok(!button('Use 2027-01-03 · Other tasks · 1 · Before deadline'));
+      await press('More dates');assert.ok(has('Matching dates · 4–6 / 28'));
+      await press('Previous dates');await press(early);
+      assert.ok(has('Matching dates · 1–2 / 2'));assert.ok(!button('More dates'));
+      await press('Use 2027-01-05 · Other tasks · 0 · Before deadline');
+      const picker='Preferred date (Other tasks)';
+      assert.equal(find('select',picker).value,'2027-01-05');
+      await select(picker,'2027-01-03');
+      assert.ok(has('Your selected date is outside this filter. Your choice is unchanged.'));
+      assert.ok(has('You have a visit on this date. Check the time before deciding.'));
+      await press(toggle);assert.equal(find('select',picker).value,'2027-01-03');
+      confirm=false;await press('Change requested date');assert.ok(prompt.includes('2027-01-03'));
+      error=409;await press('Refresh schedule');assert.ok(!button(toggle) && button('Change requested date').disabled);
+      error=null;await unmount();
+      await show('technician');await press('Compare follow-up dates');await press(toggle);
+      await press(early);assert.ok(has('Matching dates · 1–2 / 2'));
+      await press('Use 2027-01-03 · Other tasks · 2 · Before deadline');
+      assert.ok(button(accept).disabled && has('If requested and approved'));
+      const suggest='Keep deadline and suggest date';
+      await press(suggest);assert.deepEqual(writes,[]);
+      confirm=true;await press(suggest);
+      assert.deepEqual(writes,['suggest']);assert.equal(record.due,'2027-01-06');
+      assert.equal(record.alternative,'2027-01-03');assert.ok(!button(toggle));await unmount();
+      console.log('Android Phase 51 scoped filters, navigation, draft, manual override, stale, rollback and technician suggestion passed.');
+      return;
+    }
     if(process.argv[2]==='--visit-request-impact'){
       record.dateReview=true;record.preferredDates=true;record.dateAlternative=true;
       record.dateRequest={state:'pending',revision:1,date:'2027-01-03',updated:stamp};

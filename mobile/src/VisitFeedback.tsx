@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -15,13 +15,14 @@ import { Button, colors, s, Select } from './ui';
 
 type Props={profile:Profile;visit:Visit;path:string;busy:boolean;lock:(value:boolean)=>void};
 type State={model?:ReturnType<typeof feedbackModel>;picked?:string|null;notice?:string|null;
+  finder?:ReturnType<typeof visitFreeModel>;
   comparison?:ReturnType<typeof preferredModel>;comparisonNotice?:string|null;
   guide?:ReturnType<typeof deadlineModel>;guideNotice?:string|null;preferred?:string;
   followup?:ReturnType<typeof resolutionModel>;followupNotice?:string|null;step?:string;due?:string};
 
 export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
   const lang=useContext(CopyLanguage),c=feedbackCopy(lang),r=resolutionCopy(lang),t=useCopy(),date=useDates();
-  const [{model:m,picked,notice,followup:plan,followupNotice,step,due,guide,guideNotice,preferred,comparison,comparisonNotice},set]=useState<State>({notice:'loading'});
+  const [{model:m,picked,notice,followup:plan,followupNotice,step,due,guide,guideNotice,preferred,comparison,comparisonNotice,finder},set]=useState<State>({notice:'loading'});
   const g=deadlineCopy(lang);
   const ref=useRef<ReturnType<typeof feedbackController>|null>(null);
   const {id,role}=profile;
@@ -34,6 +35,29 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     return ()=>{sub.remove();controller.dispose();ref.current=null;};
   },[id,role,path,visit,lock]);
   if (notice==='hidden') return null;
+  function finderPanel(draft:boolean) {
+    if (!finder) return null;
+    const p=preferredCopy(lang),timing=dateRequestCopy(lang);
+    const toggle=(key:string,label:string,on:boolean)=><Button label={label} selected={on}
+      disabled={busy} tone={on?'primary':'secondary'} onPress={()=>ref.current?.changeFinder(key)}/>;
+    return <View style={{gap:8}}>
+      {toggle('toggle',p.find,finder.active)}
+      {finder.active && <>
+        <Text style={s.muted}>{p.matchHelp}</Text>
+        {toggle('before',p.earlier,finder.before)}
+        <Text accessibilityLiveRegion="polite" style={s.label}>{finderDescription(finder,p)}</Text>
+        {finder.outside && <Text accessibilityLiveRegion="polite" style={s.muted}>{p.outsideFilter}</Text>}
+        {finder.rows.map(row=><Button key={row.date}
+          label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count+' · '+recoveryLabel(row,plan,timing)}
+          selected={preferred===row.date} tone={preferred===row.date?'primary':'secondary'}
+          disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
+        {finder.pages>1 && <View style={s.row}>
+          <Button tone="quiet" label={p.pageBack} disabled={busy || finder.page===1} onPress={()=>ref.current?.changeFinder('back')}/>
+          <Button tone="quiet" label={p.pageNext} disabled={busy || finder.page===finder.pages} onPress={()=>ref.current?.changeFinder('next')}/>
+        </View>}
+      </>}
+    </View>;
+  }
   function myDates(draft:boolean) {
     if (!plan?.preferredDates || !plan.dateRequest?.request || comparisonNotice==='hidden') return null;
     const p=preferredCopy(lang),compare=plan.dateRequest.suggestionCompare;
@@ -50,13 +74,16 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         <Text style={s.text}>{row.summary}</Text>
         {!!row.note && <Text style={s.muted}>{row.note}</Text>}
       </View>)}
-      <Text style={s.subhead}>{compare?p.otherDays:recovery?recovery.recover:comparison.fresh?p.fresh:p.title}</Text>
-      <Text style={s.muted}>{compare?p.alternatives:recovery?recovery.ranked:p.why}</Text>
-      {comparison.fresh && <Text style={s.muted}>{p.exclusions}</Text>}
-      {comparison.suggestions.map(row=><Button key={row.date}
-        label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count+(recovery?' · '+recoveryLabel(row,plan,recovery):'')}
-        tone={preferred===row.date?'primary':'secondary'} selected={preferred===row.date}
-        disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
+      {finderPanel(draft)}
+      {!finder?.active && <>
+        <Text style={s.subhead}>{compare?p.otherDays:recovery?recovery.recover:comparison.fresh?p.fresh:p.title}</Text>
+        <Text style={s.muted}>{compare?p.alternatives:recovery?recovery.ranked:p.why}</Text>
+        {comparison.fresh && <Text style={s.muted}>{p.exclusions}</Text>}
+        {comparison.suggestions.map(row=><Button key={row.date}
+          label={p.use+' '+date(row.date)+' · '+p.tasks+' · '+row.count+(recovery?' · '+recoveryLabel(row,plan,recovery):'')}
+          tone={preferred===row.date?'primary':'secondary'} selected={preferred===row.date}
+          disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
+      </>}
       {preferredRows(comparison,plan,preferred,lang,date).map(row=><View key={row.title}>
         <Text accessibilityLiveRegion="polite" style={s.label}>{row.title}</Text>
         <Text style={s.text}>{row.summary}</Text>
@@ -157,7 +184,8 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         <Text style={s.muted}>{preferred?c.clearOffer:c.offerHelp}</Text>
         {!!item.elapsed && !guide && !guideNotice &&
           <Button label={c.recover} tone="secondary" disabled={busy} onPress={()=>void ref.current?.compareDates()}/>}
-        {!!recovery.length && <>
+        {finderPanel(draft)}
+        {!finder?.active && !!recovery.length && <>
           <Text style={s.subhead}>{c.recover}</Text>
           <Text style={s.muted}>{c.ranked}</Text>
           {recovery.map(row=><Button key={row.date}
@@ -165,7 +193,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             tone={preferred===row.date?'primary':'secondary'} selected={preferred===row.date}
             disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(row.date)}/>)}
         </>}
-        {!!option && preferred!==option.date && <>
+        {!finder?.active && !!option && preferred!==option.date && <>
           {!!item.previous && <Text style={s.muted}>{c.skipPrevious}</Text>}
           <Text style={s.muted}>{c.lightest}</Text>
           <Button label={g.use+' '+date(option.date)+' · '+g.tasks+' · '+option.count}

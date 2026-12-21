@@ -65,9 +65,9 @@ export function recoveryOptions(item,days,due) {
 }
 
 /** @param {{date:string,count:number}[]} days */
-export function rankDates(days,due) {
+export function rankDates(days,due,limit=3) {
   return days.slice().sort((a,b)=>Number(a.date>due)-Number(b.date>due) ||
-    a.count-b.count || a.date.localeCompare(b.date)).slice(0,3);
+    a.count-b.count || a.date.localeCompare(b.date)).slice(0,limit);
 }
 
 export function recoveryLabel(row,plan,c) {
@@ -108,7 +108,8 @@ export function dateRequestModel(data,role) {
   const elapsed=expired && timing && data.expiredRequests===true?(start-Date.parse(item.date))/86400000:0;
   const compare=!!alternative && !data.suggestionReply && data.suggestionCompare===true;
   const impact=data.requestImpact===true && (farmer || (pending && !!timing));
-  return {...item,...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const finder=impact && data.visitFreeDates===true && ((farmer && data.preferredDates===true) || suggest);
+  return {...item,...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 

@@ -1,5 +1,32 @@
 # FieldLens
 
+## Phase 51 · Find dates without visits
+
+CropWatch 2.1.61 and Android Build 76 add two optional filters to the existing date comparisons. They help farmers and assigned technicians look for a follow-up day with no confirmed or proposed visits on their own CropWatch schedule. Other tasks can still fall on that day. Always check personal availability before sending.
+
+### Try the filters
+
+1. Open **Home → After visits → Date requests** and open a planned follow-up. A farmer can also start from a visit or **Suggested dates → Review suggestion**.
+2. As a farmer, tap **Compare my dates**, **Compare suggested date** or **Compare replacement dates**, depending on the current request. As the assigned technician reviewing a pending request, use **Compare follow-up dates** or **Compare replacement dates**.
+3. Turn on **Dates without visits**. Use **More dates** and **Previous dates** to browse three options at a time. Choose **Before deadline only** for days strictly earlier than the official deadline. Turn it off to include later days. Tap **Dates without visits** again for the original shortcuts.
+4. Pick an option to fill the date field and review the Phase 50 impact preview. You can also select any eligible day manually. If your selected date falls outside the filter, it stays selected and a message explains why. Changing the filter, browsing and canceling a confirmation never send a request.
+5. The farmer sends a preference for approval. A technician's alternative still requires a new farmer request. Only the assigned technician's approval changes the deadline through this request workflow.
+
+**Example.** A farmer has a confirmed visit on Tuesday and a proposed visit on Wednesday. Both days disappear from these shortcuts. Thursday with one recovery update can still appear. The technician can see different matches because each comparison uses only the viewer’s own tasks. Administrators keep the read-only Phase 50 timing view without these private filters.
+
+### Match rules and privacy
+
+- The window covers today through 30 days ahead in Philippine time. Exclude the official deadline, a pending request, the current suggestion and its original request, and relevant declined dates. A pass through the remaining dates keeps only those with zero confirmed and zero proposed visits. Dates before the deadline come first, then fewer other tasks, then earlier dates.
+- A deadline that is today or has already passed has no earlier eligible matches. Turn off **Before deadline only** to check later days. If no day qualifies in the full window, use the original comparison and manual picker.
+- The feature works in English, Filipino and Cebuano. No location, external calendar or other participant’s schedule is consulted. Filtering uses the existing private snapshot locally. There is no new request to the server when switching filters or pages. No selection, preference or visit is saved automatically.
+- Refresh the schedule after changes. Refresh feedback if a revision is stale or the Philippine date has changed. If comparison is unavailable, the filters stay hidden. A temporary lookup failure still permits manual selection. Existing authorization and rice-study protections apply.
+
+### Release controls and verification
+
+- Set `CROPWATCH_FIELDLENS_VISIT_FREE_DATES=1` with Phase 50 and its prerequisites enabled. No migration or backfill is required. The existing resolution and date-request responses on both API roots include `visitFreeDates` for eligible farmers and assigned technicians. The lists, schedule responses, request bodies and approval endpoints are unchanged.
+- To roll back set only `CROPWATCH_FIELDLENS_VISIT_FREE_DATES=0`, deploy and refresh the visit. The Phase 50 preview, schedule comparisons and original shortcuts remain available. Build 75 ignores the extra property.
+- Run `node --test test/fieldlens-visit-free-dates.test.js`, `python pilots/qa/fieldlens-visit-free-dates-check.py` and `node pilots/qa/fieldlens-mobile-check.cjs --visit-free-dates`. On a designated non-rice test report check the two schedules, empty results, pagination, a manually chosen visit day, cancellation, an expired preference and read-only administrator access.
+
 ## Phase 50 · Date request impact preview
 
 CropWatch 2.1.60 and Android Build 75 show what a follow-up date change would mean before anyone commits to it. Open **Home → After visits → Date requests**. Eligible pending requests show the number of days before or after the official deadline, alongside the existing waiting time and review priority. Open a report to see **If approved**. The preview works in English, Filipino and Cebuano.

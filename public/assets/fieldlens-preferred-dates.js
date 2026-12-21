@@ -31,6 +31,23 @@ export function preferredModel(data,plan) {
 }
 
 const labels={
+  find:['Dates without visits','Mga petsang walang pagbisita','Mga petsa nga walay pagbisita'],
+  earlier:['Before deadline only','Bago ang takda lang','Sa dili pa ang takda lang'],
+  matches:['Matching dates','Mga tugmang petsa','Mga petsang angay'],
+  pageBack:['Previous dates','Mga nakaraang opsyon','Miaging mga kapilian'],
+  pageNext:['More dates','Iba pang opsyon','Dugang mga kapilian'],
+  matchHelp:['No confirmed or proposed visits on your CropWatch schedule. Days before the deadline come first, then fewer other tasks and earlier dates.',
+    'Walang kumpirmado o mungkahing pagbisita sa iskedyul mo sa CropWatch. Una ang bago ang takda, saka ang mas kaunting gawain at mas maagang petsa.',
+    'Walay gikumpirma o gisugyot nga pagbisita sa imong iskedyul sa CropWatch. Una ang sa dili pa ang takda, dayon ang mas gamay og buluhaton ug mas sayo nga petsa.'],
+  noEarly:['No matching dates before the deadline. Turn off this filter to include later days.',
+    'Walang tugma bago ang takda. Alisin ang filter para isama ang mga susunod na araw.',
+    'Walay angay sa dili pa ang takda. Tangtanga ang filter aron maapil ang sunod nga mga adlaw.'],
+  noMatches:['No matches in these 31 days. You can still choose a date manually.',
+    'Walang tugma sa 31 araw na ito. Maaari ka pa ring pumili ng petsa.',
+    'Walay angay niining 31 ka adlaw. Makapili gihapon ka og petsa.'],
+  outsideFilter:['Your selected date is outside this filter. Your choice is unchanged.',
+    'Hindi sakop ng filter ang pinili mong petsa. Hindi nagbago ang pinili mo.',
+    'Wala sa filter ang imong gipiling petsa. Wala mausab ang imong gipili.'],
   approval:['If approved','Kung aaprubahan','Kon aprobahan'],
   proposal:['If requested and approved','Kung hihilingin at aaprubahan','Kon hangyoon ug aprobahan'],
   move:['New deadline','Bagong takda','Bag-ong takda'],
@@ -153,4 +170,30 @@ export function impactPrompt(plan,selected,action,preview,lang,date) {
     action==='suggest' && item.previous?.date===selected && c.repeatWarning,
     action==='suggest'?c.offerHelp:action==='request'?c.help:'',c.confirm,
   ].filter(Boolean).join('\n');
+}
+
+// Filter a validated, private 31-day snapshot. The original picker remains
+// chronological and is the only source of dates that can be submitted.
+export function visitFreeModel(plan,comparison,guide,filter,selected) {
+  const item=plan?.dateRequest;
+  if (!item?.visitFreeDates) return null;
+  const days=item.request?comparison?.days:item.suggest && guide?.best?guide.days:null;
+  if (!Array.isArray(days) || days.length!==31) return null;
+  const excluded=[plan.due,item.previous?.date,item.alternative,item.reply?.date];
+  if (item.alternative || item.reply || item.state==='pending') excluded.push(item.date);
+  const eligible=days.filter(d=>d.confirmed===0 && d.proposed===0 &&
+    item.choices.includes(d.date) && !excluded.includes(d.date));
+  const before=!!filter?.before;
+  const matches=rankDates(eligible.filter(d=>!before || d.date<plan.due),plan.due,31);
+  const pages=Math.max(1,Math.ceil(matches.length/3));
+  const page=Math.min(filter?.page || 1,pages);
+  return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    outside:!!selected && !matches.some(d=>d.date===selected),
+    rows:filter?matches.slice((page-1)*3,page*3):[]};
+}
+
+export function finderDescription(result,c) {
+  if (!result.total) return result.before && result.available?c.noEarly:c.noMatches;
+  const first=(result.page-1)*3+1;
+  return c.matches+' · '+first+'–'+(first+result.rows.length-1)+' / '+result.total;
 }

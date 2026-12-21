@@ -1,4 +1,4 @@
-import { preferredModel } from './fieldlens-preferred-dates.js';
+import { preferredModel, visitFreeModel } from './fieldlens-preferred-dates.js';
 import { dateRequestBody } from './fieldlens-date-request.js';
 import { deadlineModel } from './fieldlens-deadline-guide.js';
 import { resolutionModel, resolutionRequest, resolutionSteps } from './fieldlens-visit-resolution.js';
@@ -87,9 +87,11 @@ export function feedbackRequest(model,action) {
 export function feedbackController(visit,role,request,render,lock) {
   let current,model,picked,saving=false,disposed=false;
   let followup,step,due,followupNotice,guide,guideNotice,preferred;
-  let comparison,comparisonNotice;
+  let comparison,comparisonNotice,filter=null;
+  const finder=()=>guideNotice==='stale' || comparisonNotice==='stale'?null:
+    visitFreeModel(followup,comparison,guide,filter,preferred);
   const display=notice=>render({model,picked,notice,followup,step,due,followupNotice,guide,guideNotice,preferred,
-    comparison,comparisonNotice});
+    comparison,comparisonNotice,finder:finder()});
   async function load(body,isFollowup=false) {
     if (disposed || saving) return;
     current?.abort();
@@ -99,7 +101,7 @@ export function feedbackController(visit,role,request,render,lock) {
     model=null;picked=null;saving=!!body;
     followup=null;step='';due='';followupNotice=null;
     guide=null;guideNotice=null;preferred='';
-    comparison=null;comparisonNotice=null;
+    comparison=null;comparisonNotice=null;filter=null;
     if (saving) lock(true);
     display(saving?'saving':'loading');
     try {
@@ -181,6 +183,17 @@ export function feedbackController(visit,role,request,render,lock) {
         }
         comparisonNotice=error.status===404?'hidden':error.status===409?'stale':'error';
       }
+      display(null);
+    },
+    changeFinder(action) {
+      const current=finder();
+      if (!current || disposed || saving) return;
+      if (action==='toggle') filter=filter?null:{before:false,page:1};
+      else if (!filter) return;
+      else if (action==='before') filter={before:!filter.before,page:1};
+      else if (action==='next' && current.page<current.pages) filter.page=current.page+1;
+      else if (action==='back' && current.page>1) filter.page=current.page-1;
+      else return;
       display(null);
     },
     selectPreferred(value) {

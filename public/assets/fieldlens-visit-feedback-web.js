@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -25,7 +25,30 @@ function guideMarkup({guide,guideNotice:notice,followup:m,due,preferred},c,role)
   </div>`;
 }
 
-function preferredMarkup({comparison:result,comparisonNotice:notice,followup:m,preferred},lang,draft) {
+function finderMarkup({finder:f,preferred,followup},lang,draft) {
+  if (!f) return '';
+  const c=preferredCopy(lang),timing=dateRequestCopy(lang);
+  const toggle=(key,label,on)=>`<button type="button" data-finder="${key}"
+    aria-pressed="${on}" class="button ${on?'primary':'outline'}">${safe(label)}</button>`;
+  return `<div class="visit-free-dates">
+    ${toggle('toggle',c.find,f.active)}
+    ${f.active?`<small>${safe(c.matchHelp)}</small>
+      ${toggle('before',c.earlier,f.before)}
+      <strong role="status">${safe(finderDescription(f,c))}</strong>
+      ${f.outside?'<small role="status">'+safe(c.outsideFilter)+'</small>':''}
+      ${f.rows.map(row=>`<button type="button" data-free-date="${row.date}"
+        class="button ${preferred===row.date?'primary':'outline'}" aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>
+        ${safe(c.use+' '+dateText(row.date))}<span>${safe(c.tasks+' · '+row.count+' · '+recoveryLabel(row,followup,timing))}</span>
+      </button>`).join('')}
+      ${f.pages>1?`<div class="finder-pages">
+        <button type="button" data-finder="back" class="button quiet" ${f.page===1?'disabled':''}>${safe(c.pageBack)}</button>
+        <button type="button" data-finder="next" class="button quiet" ${f.page===f.pages?'disabled':''}>${safe(c.pageNext)}</button>
+      </div>`:''}`:''}
+  </div>`;
+}
+
+function preferredMarkup(state,lang,draft) {
+  const {comparison:result,comparisonNotice:notice,followup:m,preferred}=state;
   if (!m.preferredDates || !m.dateRequest?.request || notice==='hidden') return '';
   const c=preferredCopy(lang),compare=m.dateRequest.suggestionCompare;
   const recovery=(m.dateRequest.elapsed || compare) && dateRequestCopy(lang);
@@ -39,14 +62,15 @@ function preferredMarkup({comparison:result,comparisonNotice:notice,followup:m,p
     ${compare?`<div role="status">${offerRows(result,m,lang,dateText).map(row=>
       '<strong>'+safe(row.title)+'</strong><span>'+safe(row.summary)+'</span>'+
       (row.note?'<small>'+safe(row.note)+'</small>':'')).join('')}</div>`:''}
-    <strong>${safe(compare?c.otherDays:recovery?recovery.recover:result.fresh?c.fresh:c.title)}</strong>
+    ${finderMarkup(state,lang,draft)}
+    ${state.finder?.active?'':`<strong>${safe(compare?c.otherDays:recovery?recovery.recover:result.fresh?c.fresh:c.title)}</strong>
     <small>${safe(compare?c.alternatives:recovery?recovery.ranked:c.why)}</small>
     ${result.fresh?'<small>'+safe(c.exclusions)+'</small>':''}
     <div class="preferred-options">${result.suggestions.map(row=>
       `<button type="button" class="button ${preferred===row.date?'primary':'outline'}" data-use-date="${row.date}"
         aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>
         ${safe(c.use+' '+dateText(row.date))}<span>${safe(c.tasks+' · '+row.count)}</span>
-        ${recovery?'<span>'+safe(recoveryLabel(row,m,recovery))+'</span>':''}</button>`).join('')}</div>
+        ${recovery?'<span>'+safe(recoveryLabel(row,m,recovery))+'</span>':''}</button>`).join('')}</div>`}
     <div role="status">${rows.map(row=>'<strong>'+safe(row.title)+'</strong><span>'+safe(row.summary)+'</span>').join('')}</div>
     <small>${safe(c.scope)}</small><small>${safe(c.updated+' · '+dateText(result.asOf,'time'))}</small>
     ${button}
@@ -121,14 +145,15 @@ function dateRequestMarkup(state,lang) {
       <small>${safe(preferred?c.clearOffer:c.offerHelp)}</small>
       ${item.elapsed && !guide && !state.guideNotice?
         '<button type="button" class="button outline" data-compare>'+safe(c.recover)+'</button>':''}
-      ${recovery.length?`<strong>${safe(c.recover)}</strong><small>${safe(c.ranked)}</small>
+      ${finderMarkup(state,lang,draft)}
+      ${!state.finder?.active && recovery.length?`<strong>${safe(c.recover)}</strong><small>${safe(c.ranked)}</small>
         <div class="preferred-options">${recovery.map(row=>
           `<button type="button" class="button ${preferred===row.date?'primary':'outline'}" data-recovery-date="${row.date}"
             aria-pressed="${preferred===row.date}" ${draft?'disabled':''}>
             ${safe(g.use+' '+dateText(row.date))}<span>${safe(g.tasks+' · '+row.count)}</span>
             <span>${safe(recoveryLabel(row,m,c))}</span></button>`).join('')}</div>`:''}
-      ${item.previous && option && preferred!==option.date?'<small>'+safe(c.skipPrevious)+'</small>':''}
-      ${option && preferred!==option.date?`<small>${safe(c.lightest)}</small>
+      ${!state.finder?.active && item.previous && option && preferred!==option.date?'<small>'+safe(c.skipPrevious)+'</small>':''}
+      ${!state.finder?.active && option && preferred!==option.date?`<small>${safe(c.lightest)}</small>
         <button type="button" data-use-alternative class="button outline" ${draft?'disabled':''}>
           ${safe(g.use+' '+dateText(option.date)+' · '+g.tasks+' · '+option.count)}</button>`:''}
       <label class="field">${safe(c.alternative+(guide?' ('+g.tasks+')':''))}
@@ -211,6 +236,20 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
   };
   root.onclick=async event=>{
     if (root.disabled) return;
+    const filter=event.target.closest('[data-finder]');
+    if (filter && !filter.disabled) {
+      const action=filter.dataset.finder;
+      controller.changeFinder(action);
+      const same=root.querySelector('[data-finder="'+action+'"]:not(:disabled)');
+      (same || root.querySelector('[data-free-date],[data-finder="toggle"]'))?.focus({preventScroll:true});
+      return;
+    }
+    const match=event.target.closest('[data-free-date]');
+    if (match && !match.disabled && state.finder?.rows.some(row=>row.date===match.dataset.freeDate)) {
+      controller.selectPreferred(match.dataset.freeDate);
+      root.querySelector('[data-preferred],[data-alternative]')?.focus();
+      return;
+    }
     const use=event.target.closest('[data-use-offer],[data-use-alternative]');
     if (use && !use.disabled) {
       const item=state.followup?.dateRequest;
