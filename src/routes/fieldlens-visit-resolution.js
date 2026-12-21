@@ -101,6 +101,7 @@ export function registerVisitResolution(router,route,requireSession,limit,notify
     if (plan.dateShortlist && guide.dateReference) plan.dateReference=true;
     if (plan.dateReference && guide.earlierDates) plan.earlierDates=true;
     if (plan.earlierDates && guide.lighterDates) plan.lighterDates=true;
+    if (plan.lighterDates && guide.dateTaskLimit) plan.dateTaskLimit=true;
     if (guide?.preferredDates && req.actor.role==='farmer' && plan.dateRequest) plan.preferredDates=true;
     if (guide?.declinedDates && plan.preferredDates && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

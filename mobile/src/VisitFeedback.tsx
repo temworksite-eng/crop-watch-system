@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
-import { dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
+import { taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from '../../public/assets/fieldlens-date-request.js';
 import { deadlineCopy, deadlineModel, deadlineOption, deadlineSummary } from '../../public/assets/fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy, feedbackModel } from '../../public/assets/fieldlens-visit-feedback.js';
@@ -46,6 +46,10 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {finder.active && <>
         {!finder.earlier?.active && <Text style={s.muted}>{p.matchHelp}</Text>}
         {!finder.reviewing && toggle('before',p.earlier,finder.before)}
+        {!finder.reviewing && finder.taskLimit && <Select label={p.maxTasks} value={finder.taskLimit.value}
+          disabled={busy} translateOptions={false} options={taskLimitOptions(finder.taskLimit,p)}
+          onChange={value=>ref.current?.changeFinder('limit',value)}/>}
+        {finder.reviewing && !!finder.taskLimit?.value && <Text style={s.muted}>{p.maxTasks+' · '+finder.taskLimit.value}</Text>}
         {!finder.reviewing && finder.weekdays && <>
           <Text style={s.label}>{p.weekdays}</Text>
           <Text style={s.muted}>{p.weekHint}</Text>

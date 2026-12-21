@@ -130,7 +130,8 @@ export function dateRequestModel(data,role) {
   const reference=shortlist && data.dateReference===true;
   const earlier=reference && data.earlierDates===true;
   const lighter=earlier && data.lighterDates===true;
-  return {...item,...(lighter?{lighterDates:true}:{}),...(earlier?{earlierDates:true}:{}),...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
+  const limited=lighter && data.dateTaskLimit===true;
+  return {...item,...(limited?{dateTaskLimit:true}:{}),...(lighter?{lighterDates:true}:{}),...(earlier?{earlierDates:true}:{}),...(reference?{dateReference:true}:{}),...(shortlist?{dateShortlist:true}:{}),...(weekdays?{preferredWeekdays:true}:{}),...(finder?{visitFreeDates:true}:{}),...(impact?{requestImpact:true}:{}),...(compare?{suggestionCompare:true}:{}),...(elapsed?{elapsed}:{}),...(timing?{timing}:{}),...(previous?{previous}:{}),choices,expired,suggest,alternative,decline,reply,freshDates,request:farmer,withdraw:farmer && pending,
     accept:decide && !expired && Date.parse(item.date)<=start+30*86400000,keep:decide};
 }
 

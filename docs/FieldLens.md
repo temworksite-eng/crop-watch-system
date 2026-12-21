@@ -1,5 +1,28 @@
 # FieldLens
 
+## Phase 57 · Maximum other tasks
+
+CropWatch 2.1.67 and Android Build 82 let farmers and assigned technicians filter visit-free follow-up dates by their own workload. The number beside each limit shows how many dates would match. CropWatch counts recorded tasks. It cannot estimate hours of work or another person's availability.
+
+### Choose a workload limit
+
+1. Open **Home → After visits → Date requests** and an eligible planned follow-up. Farmers can use **Compare my dates**, **Compare suggested date** or **Compare replacement dates**. Assigned technicians can use **Compare follow-up dates** or **Compare replacement dates** on a pending request.
+2. Open **Dates without visits**. **Maximum other tasks** starts at **No limit**. Choose **0** for a day with no other recorded tasks, **1** for at most one, or a higher limit. Alongside 0, 1 and 2, CropWatch offers the higher counts found on your eligible dates. A limit includes days exactly at that number.
+3. Pick weekdays or turn on **Before deadline only**. The counts beside the limits reflect both filters. Weekday counts reflect the deadline and workload limit. All counts cover the full 31-day comparison. Results still exclude confirmed and proposed visits, the deadline and dates ineligible for this request.
+4. Check the three dates on each page. Changing the limit returns to the first page. Dates before the deadline come first, then fewer tasks and earlier dates within each group. If the limit rules out every remaining date, raise it or choose **No limit**.
+5. Shortlist up to three dates. **Compare dates** keeps saved dates visible and marks those outside the current filters. **Find earlier dates** and **Find lighter dates** respect your limit, even when you choose a busier reference. Use **Back to matches** to change the limit.
+6. Check the timing against the official deadline before confirming. Filters never fill or clear the picker. You can still choose a date manually, including one outside the limit. Only an approved request moves the deadline.
+
+**Example.** Five Sundays have 0, 1, 0, 3 and 0 other tasks. Selecting **0** leaves three Sundays. A shortlisted Sunday with three tasks stays available as a reference, while the one-task Sunday is excluded from both searches.
+
+### Privacy, refresh and release
+
+- **Refresh schedule** updates counts and keeps the chosen limit. Closing the finder clears the filters and shortlist. A stale schedule requires a fresh visit. Recheck your existing selection if its workload changes.
+- Only the viewer's existing private schedule is used. The limit stays in the open form and is never sent with a request. Administrators retain their read-only view. Existing permissions, protected rice-study exclusions and revision checks apply.
+- Set `CROPWATCH_FIELDLENS_DATE_TASK_LIMIT=1` with Phase 56 and its prerequisites active. Eligible visit responses include `dateTaskLimit: true`. Build 81 ignores it. No new API, Supabase migration or backfill is required.
+- For rollback, set only this flag to `0`, redeploy and reopen the visit. Verify that the Phase 56 searches, date picker and saved requests still work.
+- Run `node --test test/fieldlens-visit-task-limit.test.js`, `node pilots/qa/fieldlens-mobile-check.cjs --visit-task-limit` and `python pilots/qa/fieldlens-visit-task-limit-check.py` with the project test dependencies. Set `CROPWATCH_CHROMIUM` to Chrome or Chromium for browser checks.
+
 ## Phase 56 · Find lighter dates
 
 CropWatch 2.1.66 and Android Build 81 let farmers and assigned technicians find days with fewer personal tasks than a shortlisted reference. A lighter day can be earlier or later. CropWatch counts recorded tasks and cannot estimate how long they will take or whether another person is available.

@@ -84,6 +84,13 @@ const labels={
   removedDates:['Your schedule changed. Dates that no longer qualify were removed.',
     'Nagbago ang iskedyul mo. Inalis ang mga petsang hindi na puwede.',
     'Nausab ang imong iskedyul. Gikuha ang mga petsa nga dili na pwede.'],
+  maxTasks:['Maximum other tasks','Pinakamaraming iba pang gawain','Kinadaghanang ubang buluhaton'],
+  unlimited:['No limit','Walang limitasyon','Walay limitasyon'],
+  oneDate:['1 date','1 petsa','1 ka petsa'],
+  dateCount:['{n} dates','{n} petsa','{n} ka petsa'],
+  noUnderLimit:['No matching day is within your task limit. Raise it or choose No limit.',
+    'Walang tugmang araw sa limitasyon mo sa gawain. Itaas ito o piliin ang Walang limitasyon.',
+    'Walay adlaw nga mohaom sa imong limitasyon sa buluhaton. Ipataas kini o pilia ang Walay limitasyon.'],
   weekdays:['Preferred weekdays','Mga gustong araw','Mga gustong adlaw'],
   anyDay:['Any day','Kahit anong araw','Bisan unsang adlaw'],
   weekHint:['Choose one or more days. Counts show matching dates on your schedule only.',
@@ -242,12 +249,25 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
     item.choices.includes(d.date) && !excluded.includes(d.date));
   const before=!!filter?.before;
   const inRange=eligible.filter(d=>!before || d.date<plan.due);
-  // Counts ignore the selected weekdays so users can see what adding another day would do.
   const chosen=item.preferredWeekdays && Array.isArray(filter?.weekdays)?filter.weekdays:[];
+  // Each count previews its own filter while respecting the other two.
+  const byDay=inRange.filter(d=>!chosen.length || chosen.includes(weekdayId(d.date)));
+  const limit=item.dateTaskLimit && Number.isSafeInteger(filter?.limit) && filter.limit>=0?filter.limit:null;
+  const withinLimit=d=>limit===null || d.count<=limit;
   const weekdays=item.preferredWeekdays?[1,2,3,4,5,6,0].map(id=>({
-    id,selected:chosen.includes(id),count:inRange.filter(d=>weekdayId(d.date)===id).length,
+    id,selected:chosen.includes(id),count:inRange.filter(d=>withinLimit(d) && weekdayId(d.date)===id).length,
   })):null;
-  const matches=rankDates(inRange.filter(d=>!chosen.length || chosen.includes(weekdayId(d.date))),plan.due,31);
+  const matches=rankDates(byDay.filter(withinLimit),plan.due,31);
+  // Retain the chosen ceiling even when the refreshed workload no longer includes it.
+  let taskLimit;
+  if (item.dateTaskLimit) {
+    const values=new Set([0,1,2,...eligible.map(d=>d.count)]);
+    if (limit!==null) values.add(limit);
+    taskLimit={value:limit===null?'':String(limit),empty:!!byDay.length && !matches.length,
+      options:[{value:'',count:byDay.length},...[...values].sort((a,b)=>a-b).map(n=>({
+        value:String(n),count:byDay.filter(d=>d.count<=n).length,
+      }))]};
+  }
   // Keep only date keys in the open form. Rebuild workloads from the current
   // private schedule, independently of the page and the active filters.
   const saved=Array.isArray(filter?.saved)?filter.saved:[];
@@ -271,11 +291,12 @@ export function visitFreeModel(plan,comparison,guide,filter,selected) {
   const pages=Math.max(1,Math.ceil(options.length/3));
   const page=Math.min((searching?filter.earlierPage:filter?.page) || 1,pages);
   return {active:!!filter,before,page,pages,total:matches.length,available:eligible.length,
+    ...(taskLimit?{taskLimit}:{}),
     ...(earlier?{earlier:{active:searching,...(item.lighterDates?{lighter}:{}),base:reference,total:searching?options.length:0}}:{}),
     ...(canCompare?{reference:reference?.date || ''}:{}),
     ...(shortlist?{shortlist,reviewing,removed:!!filter?.removed,
       filteredOut:shortlist.filter(row=>!matches.includes(row)).map(row=>row.date)}:{}),
-    ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !matches.length}:{}),
+    ...(weekdays?{weekdays,noWeekdays:!!chosen.length && !!inRange.length && !byDay.length}:{}),
     outside:!!selected && !matches.some(d=>d.date===selected),
     rows:reviewing && !searching?shortlist:filter?options.slice((page-1)*3,page*3):[]};
 }
@@ -311,6 +332,13 @@ export function referenceRows(finder,c,lang,date) {
   });
 }
 
+/** @param {NonNullable<NonNullable<ReturnType<typeof visitFreeModel>>['taskLimit']>} limit */
+export function taskLimitOptions(limit,c) {
+  return limit.options.map(({value,count})=>({
+    value,label:(value || c.unlimited)+' · '+(count===1?c.oneDate:c.dateCount.replace('{n}',String(count))),
+  }));
+}
+
 export function dateSearchHelp(search,c) {
   if (search.lighter) return c.lightHelp;
   return !search.active && search.lighter!==undefined?c.searchHelp:c.earlyHelp;
@@ -324,6 +352,7 @@ export function finderDescription(result,c) {
     return c.matches+' · '+start+'–'+(start+result.rows.length-1)+' / '+result.earlier.total;
   }
   if (result.reviewing) return c.reviewDates+' · '+result.shortlist.length+' / 3';
+  if (result.taskLimit?.empty) return c.noUnderLimit;
   if (result.noWeekdays) return c.noWeekdays;
   if (!result.total) return result.before && result.available?c.noEarly:c.noMatches;
   const first=(result.page-1)*3+1;

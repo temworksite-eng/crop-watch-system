@@ -152,6 +152,7 @@ export function registerDateRequests(router,route,requireSession,limit,notify,se
     if (plan.dateShortlist && preferredDates.dateReference) plan.dateReference=true;
     if (plan.dateReference && preferredDates.earlierDates) plan.earlierDates=true;
     if (plan.earlierDates && preferredDates.lighterDates) plan.lighterDates=true;
+    if (plan.lighterDates && preferredDates.dateTaskLimit) plan.dateTaskLimit=true;
     if (preferredDates && role==='farmer') plan.preferredDates=true;
     if (preferredDates?.declinedDates && role==='farmer' && plan.suggestionReply) plan.freshDates=true;
     res.json(plan);

@@ -228,6 +228,9 @@ export function feedbackController(visit,role,request,render,lock) {
       else if (current.earlier?.active && action==='next' && current.page<current.pages) filter.earlierPage=current.page+1;
       else if (current.earlier?.active && action==='back' && current.page>1) filter.earlierPage=current.page-1;
       else if (current.reviewing) return;
+      else if (action==='limit' && current.taskLimit?.options.some(option=>option.value===value)) {
+        filter={...filter,limit:value===''?null:Number(value),page:1};
+      }
       else if (action==='before') filter={...filter,before:!filter.before,page:1};
       else if (current.weekdays && (action==='any' || /^day[0-6]$/.test(action))) {
         const chosen=current.weekdays.filter(d=>d.selected).map(d=>d.id);

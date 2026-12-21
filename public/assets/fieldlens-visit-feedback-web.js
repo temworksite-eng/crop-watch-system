@@ -1,6 +1,6 @@
 import { api, confirmAction, dateText, escapeHtml as safe } from './ui.js';
 import { getLanguage } from './i18n.js';
-import { dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
+import { taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredOption, preferredRows } from './fieldlens-preferred-dates.js';
 import { weekdayName, weekdayDate, suggestionTiming, expiredText, recoveryOptions, recoveryLabel, alternativeOption, reviewText, dateRequestCopy, dateRequestLabel } from './fieldlens-date-request.js';
 import { deadlineCopy, deadlineOption, deadlineSummary } from './fieldlens-deadline-guide.js';
 import { feedbackController, feedbackCopy } from './fieldlens-visit-feedback.js';
@@ -36,6 +36,12 @@ function finderMarkup({finder:f,preferred,followup},lang,draft) {
     ${toggle('toggle',c.find,f.active)}
     ${f.active?`${f.earlier?.active?'':'<small>'+safe(c.matchHelp)+'</small>'}
       ${f.reviewing?'':toggle('before',c.earlier,f.before)}
+      ${f.taskLimit && !f.reviewing?`<label class="field">${safe(c.maxTasks)}
+        <select data-task-limit>
+          ${taskLimitOptions(f.taskLimit,c).map(option=>`<option value="${option.value}" ${f.taskLimit.value===option.value?'selected':''}>${safe(option.label)}</option>`).join('')}
+        </select>
+      </label>`:''}
+      ${f.reviewing && f.taskLimit?.value?`<small>${safe(c.maxTasks+' · '+f.taskLimit.value)}</small>`:''}
       ${!f.reviewing && f.weekdays?`<div class="weekday-options" role="group" aria-label="${safe(c.weekdays)}">
         <strong>${safe(c.weekdays)}</strong>
         <small>${safe(c.weekHint)}</small>
@@ -277,6 +283,10 @@ export function mountVisitFeedback(root,path,visit,role,life,lock) {
       ${['loading','saving','stale'].includes(notice)?'':button('refresh',c.refresh,'quiet')}`;
   }
   root.onchange=event=>{
+    if (event.target.matches('[data-task-limit]') && !root.disabled) {
+      controller.changeFinder('limit',event.target.value);
+      root.querySelector('[data-task-limit]')?.focus({preventScroll:true});return;
+    }
     if (event.target.matches('[data-preferred],[data-alternative]') && !root.disabled) {
       controller.selectPreferred(event.target.value);
       root.querySelector('[data-preferred],[data-alternative]')?.focus({preventScroll:true});return;
