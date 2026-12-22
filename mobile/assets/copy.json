@@ -1,4 +1,8 @@
 [
+  ["Go to case actions", "Pumunta sa mga aksyon sa kaso", "Adto sa mga aksyon sa kaso"],
+  ["Open visit", "Buksan ang pagbisita", "Ablihi ang pagbisita"],
+  ["Step {step} of {total}", "Hakbang {step} sa {total}", "Lakang {step} sa {total}"],
+  ["Field tools", "Mga tool sa bukid", "Mga gamit sa uma"],
   ["Next step", "Susunod na hakbang", "Sunod nga lakang"],
   ["Recovery summary", "Buod ng pagbangon", "Katingbanan sa pagbangon"],
   ["Farmer updates", "Mga balita mula sa magsasaka", "Mga balita gikan sa mag-uuma"],

@@ -1,7 +1,6 @@
 import { VoiceQuery } from './VoiceNote';
 import { type ComponentRef, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { api, origin } from './api';
 import { Files } from './Files';
@@ -10,7 +9,7 @@ import { uploadFile } from './sync';
 import type { LocalFile, Role } from './contracts';
 import { CopyLanguage, useCopy } from './copy';
 import { Text, TextInput } from './Typography';
-import { ActionGrid, Button, Message, colors, errorText, s } from './ui';
+import { ActionGrid, Button, KeyboardSafeArea, useKeyboardVisible, Message, colors, errorText, s } from './ui';
 
 export type BantayDestination = 'profile' | 'newReport' | 'reports' | 'resources' | 'conversations' | 'replies' | 'newReports' | 'unassigned' | 'locations';
 type Guide = { welcome: string; replies: { label: string; text: string; links: { label: string; target: BantayDestination }[] }[] };
@@ -18,7 +17,7 @@ type Draft = { ready: boolean; submission_key: string; media: string[] };
 type Turn = { question: string; reply: Reply; at?: string };
 type SavedChat = { revision: string | null; turns: Turn[] };
 type Reply = { saved?: boolean; title?: string; message: string; links: { href: string; label: string }[]; draft?: Draft };
-type Props = { role: Role; owner: string; thread?: string; caseId?: string; inConversation?: boolean; inline?: boolean; hideLauncher?: boolean; openCase: (id: string) => void; navigate: (target: BantayDestination, guide?:string) => void } | {
+type Props = { role: Role; owner: string; thread?: string; caseId?: string; inConversation?: boolean; inline?: boolean; openCase: (id: string) => void; navigate: (target: BantayDestination, guide?:string) => void } | {
   role?: undefined; signIn: () => void; register: () => void;
 };
 
@@ -60,14 +59,57 @@ const guides: Record<Role, Guide> = {
   },
 };
 
-export function Bantay(props: Props) {
-  const t = useCopy();
-  const language = useContext(CopyLanguage);
-  const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const { height } = useWindowDimensions();
+function useMotionSettings() {
   const [reduced, setReduced] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    let present = true;
+    const reduce = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    const foregroundChange = AppState.addEventListener('change', state => setForeground(state === 'active'));
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (present) setReduced(value); }).catch(() => undefined);
+    return () => { present = false; reduce.remove(); foregroundChange.remove(); };
+  }, []);
+  return { reduced, foreground };
+}
+
+export function BantayButton({ open, onPress }: { open: boolean; onPress: () => void }) {
+  const t = useCopy();
+  const { reduced, foreground } = useMotionSettings();
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (open || reduced || !foreground) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 1800, useNativeDriver: true, isInteraction: false }),
+      Animated.delay(800),
+    ]));
+    loop.start();
+    return () => { loop.stop(); pulse.setValue(0); };
+  }, [open, reduced, foreground, pulse]);
+
+  return (
+    <View pointerEvents="box-none" style={styles.slot}>
+      {!open && !reduced && foreground && <Animated.View importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.ring, {
+        opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [.8, 0] }),
+        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.16] }) }],
+      }]} />}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Open Bantay')} accessibilityState={{ expanded: open }}
+        onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.launcher, { opacity: pressed ? .78 : 1 }]}>
+        <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
+      </Pressable>
+    </View>
+  );
+}
+
+export function Bantay(props: Props & { open: boolean; onClose: () => void }) {
+  const t = useCopy();
+  const language = useContext(CopyLanguage);
+  const { open, onClose } = props;
+  const [expanded, setExpanded] = useState(false);
+  const { height, width, fontScale } = useWindowDimensions();
+  const keyboard = useKeyboardVisible();
+  const compact = keyboard || height / fontScale < 460;
+  const { reduced, foreground } = useMotionSettings();
   const [question, setQuestion] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const inline = Boolean(props.role && props.inline);
@@ -199,26 +241,7 @@ export function Bantay(props: Props) {
       void Linking.openURL(url.href).catch(() => setError('Could not open this link.'));
     }
   }
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    let present = true;
-    const reduce = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    const foregroundChange = AppState.addEventListener('change', state => setForeground(state === 'active'));
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (present) setReduced(value); }).catch(() => undefined);
-    return () => { present = false; reduce.remove(); foregroundChange.remove(); };
-  }, []);
-  useEffect(() => {
-    if (visible || reduced || !foreground) return;
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 1800, useNativeDriver: true, isInteraction: false }),
-      Animated.delay(800),
-    ]));
-    loop.start();
-    return () => { loop.stop(); pulse.setValue(0); };
-  }, [visible, reduced, foreground, pulse]);
-
-  function close() { setOpen(false); setError(''); }
+  function close() { onClose(); setError(''); }
   function resize() {
     if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpanded(value => !value);
@@ -226,11 +249,11 @@ export function Bantay(props: Props) {
   const guide = props.role ? guides[props.role] : undefined;
 
   const content = <>
-          <View style={[styles.header, inline && {backgroundColor:colors.white,borderBottomWidth:1,borderColor:colors.line}]}>
+          <View style={[styles.header, compact && { paddingVertical: 3 }, inline && {backgroundColor:colors.white,borderBottomWidth:1,borderColor:colors.line}]}>
             <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
             <View style={{ flex: 1 }}>
-              <Text accessibilityRole="header" style={[styles.title,inline && {color:colors.dark}]}>Bantay</Text>
-              <Text style={{ color: inline ? colors.forest : colors.sage }}>{t(inline ? 'AI assistant · Private chat' : 'AI assistant · CropWatch')}</Text>
+              <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.title,inline && {color:colors.dark}]}>Bantay</Text>
+              {!compact && <Text style={{ color: inline ? colors.forest : colors.sage }}>{t(inline ? 'AI assistant · Private chat' : 'AI assistant · CropWatch')}</Text>}
             </View>
             {guide && !inline && <Pressable accessibilityRole="button" accessibilityLabel={t(expanded ? 'Restore Bantay size' : 'Expand Bantay')}
               accessibilityState={{ expanded }} onPress={resize} style={styles.close}>
@@ -240,7 +263,7 @@ export function Bantay(props: Props) {
               <Text style={{ fontSize: 24, color: colors.white }}>×</Text>
             </Pressable>}
           </View>
-          {props.role && <View style={{paddingHorizontal:12,borderBottomWidth:1,borderColor:colors.line}}>
+          {props.role && !keyboard && <View style={{paddingHorizontal:12,borderBottomWidth:1,borderColor:colors.line}}>
             <Pressable accessibilityRole="checkbox" accessibilityState={{checked:!!revision,disabled:busy || checking}}
               onPress={toggleSaving} disabled={busy || checking} style={{flexDirection:'row',gap:9,alignItems:'center',minHeight:44}}>
               <View style={{borderRadius:5,borderWidth:1,borderColor:colors.forest,width:20,height:20,alignItems:'center',
@@ -274,9 +297,7 @@ export function Bantay(props: Props) {
               <Button label="Sign in" onPress={() => { close(); props.signIn(); }} />
               <Button label="Create an account" tone="secondary" onPress={() => { close(); props.register(); }} />
             </ActionGrid>}
-          </ScrollView>
-          {props.role && <View style={styles.controls}>
-            {draft ? <View style={styles.quickRow}>
+            {props.role && !keyboard && (draft ? <View style={[styles.quickRow, width / fontScale < 280 && {flexDirection: 'column'}]}>
               <Button label={attach ? 'Hide files' : t('Files ({count})', { count: media.length })} tone="secondary" disabled={busy || picking}
                 onPress={() => { setAttach(!attach); requestAnimationFrame(() => log.current?.scrollToEnd()); }} />
               <Button label="Cancel" tone="quiet" disabled={busy || picking} onPress={() => void send('cancel')} />
@@ -284,16 +305,20 @@ export function Bantay(props: Props) {
                 Alert.alert(t('Submit the reviewed report?'), t('Send this report with {count} attachments to the agriculture office?', { count:media.length }), [
                   { text:t('Back'), style:'cancel' }, { text:t('Submit'), onPress:() => void send('Confirm submission',true) },
                 ])} />}
-            </View> : !props.inConversation && <View accessibilityLabel={t('Quick replies')} style={styles.quickRow}>
+            </View> : !props.inConversation && <View accessibilityLabel={t('Quick replies')} style={[styles.quickRow, width / fontScale < 280 && {flexDirection: 'column'}]}>
               {guide?.replies.map(reply => <Pressable key={reply.label} accessibilityRole="button" disabled={busy}
                 onPress={() => setTurns(old => [...old.slice(-99),{ question:t(reply.label),
                   reply:{title:'CropWatch guide',message:reply.text,links:reply.links.map(link => ({href:'action:'+link.target,label:link.label}))} }])}
                 style={({ pressed }) => [styles.quickReply, pressed && styles.quickActive]}>
                 <Text style={styles.quickLabel}>{t(reply.label)}</Text>
               </Pressable>)}
-            </View>}
+            </View>)}
+          </ScrollView>
+          {props.role && <View style={styles.controls}>
             <Message text={error} error />
-            {(inline || open) && !busy && !picking && <VoiceQuery value={question} change={setQuestion} limit={500} />}
+            {(inline || open) && !busy && !picking && <View style={keyboard ? {display:'none'} : undefined}>
+              <VoiceQuery value={question} change={setQuestion} limit={500} />
+            </View>}
             <View style={[s.row,{paddingVertical:5}]}>
               <TextInput accessibilityLabel={t("Ask Bantay")} placeholder={t("Ask Bantay…")} style={[s.text,{flex:1,backgroundColor:colors.canvas,
                 borderRadius:19, minHeight:46,maxHeight:90,padding:10}]} multiline maxLength={500} editable={!busy}
@@ -303,35 +328,22 @@ export function Bantay(props: Props) {
           </View>}
   </>;
   if (inline) return <View style={{flex:1,backgroundColor:colors.white}}>{content}</View>;
-  if (props.role && props.hideLauncher && !open) return null;
-  return <>
-    <View pointerEvents="box-none" style={[styles.position, thread ? { top: 4, bottom: undefined, right: 8, transform:[{scale:0.8}] } : null]}>
-      {!open && !reduced && foreground && <Animated.View importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.ring, {
-        opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [.8, 0] }),
-        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.34] }) }],
-      }]} />}
-      <Pressable accessibilityRole="button" accessibilityLabel={t('Open Bantay')} accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(true)} style={({ pressed }) => [styles.launcher, { opacity: pressed ? .78 : 1 }]}>
-        <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
-      </Pressable>
-    </View>
-    <Modal visible={open} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={close}>
-      <SafeAreaView style={styles.overlay}>
+  return <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType={reduced ? 'none' : 'fade'} onRequestClose={close}>
+      <KeyboardSafeArea style={styles.overlay}>
         <Pressable importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill} onPress={close} />
-        <View accessibilityViewIsModal style={[styles.panel, expanded && styles.expanded, props.role ? { height: height * (expanded ? .9 : .78) } : null]}>
+        <View accessibilityViewIsModal style={[styles.panel, expanded && styles.expanded, props.role ? { height: height * (expanded ? .9 : .78) } : null, compact && { maxHeight: '100%', height: '100%' }]}>
           {content}
         </View>
-      </SafeAreaView>
-    </Modal>
-  </>;
+      </KeyboardSafeArea>
+  </Modal>;
 }
 
 const styles = StyleSheet.create({
-  position: { position: 'absolute', right: 16, bottom: 12, zIndex: 8, width: 58, height: 58 },
-  launcher: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 29,
-    backgroundColor: colors.forest, borderColor: '#48765c', borderWidth: 1, elevation: 4 },
-  ring: { ...StyleSheet.absoluteFill, borderColor: colors.leaf, borderWidth: 2, borderRadius: 29 },
-  avatar: { width: 44, height: 44 },
+  slot: { width: 56, height: 56, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  launcher: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24,
+    backgroundColor: colors.forest, borderColor: '#48765c', borderWidth: 1 },
+  ring: { position: 'absolute', width: 48, height: 48, borderColor: colors.leaf, borderWidth: 2, borderRadius: 24 },
+  avatar: { width: 38, height: 38 },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', padding: 14, backgroundColor: 'rgba(15,34,23,0.35)' },
   panel: { width: '100%', maxWidth: 500, maxHeight: '92%', borderRadius: 22, overflow: 'hidden', borderColor: colors.line,
     borderWidth: 1, backgroundColor: colors.white },
@@ -343,7 +355,7 @@ const styles = StyleSheet.create({
   log: { flex: 1 },
   content: { padding: 12, gap: 10 },
   controls: { paddingHorizontal: 9, paddingTop: 6, borderTopWidth: 1, borderColor: colors.line },
-  quickRow: { flexDirection: 'row', gap: 4 },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   quickReply: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: 3, paddingVertical: 5, borderWidth: 1, borderColor: colors.line, borderRadius: 10 },
   quickActive: { backgroundColor: colors.sage },

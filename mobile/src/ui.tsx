@@ -1,6 +1,6 @@
 import { Text, TextInput } from './Typography';
-import { Children, createContext, useContext, useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextInputProps, useWindowDimensions } from 'react-native';
+import { Children, useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, type StyleProp, type ViewStyle, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextInputProps, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCopy } from './copy';
 import { Icon, type IconName } from './Icons';
@@ -12,24 +12,25 @@ export const colors = {
   gold: '#f7e7ba', danger: '#87382f', leaf: '#428151', forest: '#15422d', skeleton: '#dbe6d9',
 };
 export const roleName = { farmer: 'Farmer', technician: 'Technician', administrator: 'Administrator' };
+export const pageWidth = 740;
 type Tone = 'primary' | 'secondary' | 'quiet' | 'danger';
 export const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.canvas },
-  scroll: { padding: 14, paddingBottom: 22, gap: 13, width: '100%', maxWidth: 740, alignSelf: 'center' },
-  card: { backgroundColor: colors.glass, borderRadius: 21, padding: 15, gap: 12,
+  scroll: { padding: 14, paddingBottom: 20, gap: 10, width: '100%', maxWidth: pageWidth, alignSelf: 'center' },
+  card: { backgroundColor: colors.glass, borderRadius: 17, padding: 13, gap: 9, minWidth: 0,
     borderWidth: 1, borderColor: colors.line, borderCurve: 'continuous', boxShadow: colors.cardShadow },
   skeletonCard: { borderRadius: 18, padding: 14, gap: 9, borderWidth: 1,
     borderColor: colors.line, backgroundColor: colors.glass },
   skeletonLine: { backgroundColor: colors.skeleton, borderRadius: 6, height: 12 },
-  heading: { fontSize: 36, fontFamily: 'LeagueGothic', fontWeight: '400', letterSpacing: 0.7, color: colors.ink },
-  subhead: { fontSize: 28, fontFamily: 'LeagueGothic', fontWeight: '400', color: colors.ink, letterSpacing: 0.55 },
+  heading: { fontSize: 33, fontFamily: 'LeagueGothic', fontWeight: '400', letterSpacing: 0.5, color: colors.ink },
+  subhead: { fontSize: 25, fontFamily: 'LeagueGothic', fontWeight: '400', color: colors.ink, letterSpacing: 0.4 },
   text: { color: colors.ink, fontSize: 16, lineHeight: 23 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
   label: { color: colors.ink, fontWeight: '700', fontSize: 14 },
   input: { minHeight: 49, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 10, fontSize: 16,
     borderColor: '#a6b5a5', borderWidth: 1, backgroundColor: '#fffefa', color: colors.ink },
   field: { gap: 6 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, alignItems: 'center' },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, alignItems: 'center', minWidth: 0 },
   rule: { height: 1, backgroundColor: colors.line, marginVertical: 4 },
   button: { minHeight: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 13 },
   pill: { alignSelf: 'flex-start', borderRadius: 30, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: colors.sage },
@@ -38,11 +39,32 @@ export const s = StyleSheet.create({
   hero: { backgroundColor: colors.dark, borderRadius: 23, padding: 20, gap: 9 },
 });
 
-export const FloatingControlSpace = createContext(false);
+export function useKeyboardVisible() {
+  const [keyboard, setKeyboard] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const open = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const close = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => { open.remove(); close.remove(); };
+  }, []);
+  return keyboard;
+}
+
+// Android edge-to-edge windows and each native modal need their own keyboard insets.
+export function KeyboardSafeArea({ children, style = s.safe }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const android = Platform.OS === 'android';
+  const keyboard = useKeyboardVisible();
+  return <KeyboardAvoidingView style={{ flex: 1 }} behavior={android ? 'padding' : undefined}>
+    <SafeAreaView style={style} edges={android && keyboard ? ['left', 'right', 'top'] : undefined}>
+      {children}
+    </SafeAreaView>
+  </KeyboardAvoidingView>;
+}
 
 export function Page({ children, scrollEnabled=true, centered=false, scrollRef }: { children: ReactNode; scrollEnabled?:boolean; centered?:boolean; scrollRef?:Ref<ComponentRef<typeof ScrollView>> }) {
-  const floating = useContext(FloatingControlSpace);
-  return <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, floating && { paddingBottom: 82 }, centered && {flexGrow:1,justifyContent:'center',maxWidth:480}]}>{children}</ScrollView>;
+  const { width, height } = useWindowDimensions();
+  return <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll,
+    { paddingHorizontal: width < 360 ? 10 : width < 600 ? 14 : 20 },
+    centered && {flexGrow:1,justifyContent:height < 600 ? 'flex-start' : 'center',maxWidth:480}]}>{children}</ScrollView>;
 }
 export function Title({ title, subtitle, literal = false }: { title: string; subtitle?: string; literal?: boolean }) {
   const t = useCopy();
@@ -53,12 +75,12 @@ export function Card({ title, children, literal = false, onLayout }: { title?: s
   const t = useCopy();
   return <View style={s.card} onLayout={onLayout}>{title ? <Text accessibilityRole="header" style={s.subhead}>{literal ? title : t(title)}</Text> : null}{children}</View>;
 }
-export function Button({ label, onPress, disabled, icon, selected, tone = 'primary' }: {
-  label: string; onPress: () => void; disabled?: boolean; selected?: boolean; tone?: Tone; icon?: IconName;
+export function Button({ label, onPress, disabled, icon, selected, expanded, tone = 'primary' }: {
+  label: string; onPress: () => void; disabled?: boolean; selected?: boolean; expanded?: boolean; tone?: Tone; icon?: IconName;
 }) {
   const t = useCopy();
   const filled = ['primary', 'danger'].includes(tone);
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled, ...(selected === undefined ? {} : {selected}) }} disabled={disabled}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled, selected, expanded }} disabled={disabled}
     onPress={onPress} style={({ pressed }) => [s.button, {
       flexDirection: 'row', gap: 9, flexShrink: 1, minWidth: 0, borderCurve: 'continuous', opacity: disabled ? 0.52 : pressed ? 0.76 : 1,
       backgroundColor: tone === 'danger' ? colors.danger : tone === 'primary' ? colors.pine
@@ -109,10 +131,16 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 }
 /** Short action groups reflow by available width and system text size. */
 export function ActionGrid({ children }: { children: ReactNode }) {
-  const { width, fontScale } = useWindowDimensions();
-  const columns = width / fontScale < 320 ? 1 : 2;
-  return <View style={{flexDirection:'row',flexWrap:'wrap',gap:10,alignItems:'stretch'}}>
-    {Children.toArray(children).map((child,index)=><View key={index} style={{flexBasis:columns===1?'100%':'46%',flexGrow:1,minWidth:0}}>{child}</View>)}
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const items = Children.toArray(children);
+  const columns = width >= 280 * fontScale ? 2 : 1;
+  const gap = 7;
+  if (!items.length) return null;
+  return <View onLayout={event => setWidth(event.nativeEvent.layout.width)}
+    style={{flexDirection:'row',flexWrap:'wrap',gap,alignItems:'stretch'}}>
+    {items.map((child,index)=><View key={index}
+      style={{flexBasis:columns===1?'100%':Math.floor((width-gap)/2),flexGrow:1,minWidth:0}}>{child}</View>)}
   </View>;
 }
 
@@ -150,13 +178,16 @@ export function Select({ label, value, options, onChange, search = false, disabl
       <Text style={[s.text, { flex: 1 }]}>{(current ? labelFor(current.label) : t('Choose an option'))}</Text><Text style={s.label}>⌄</Text>
     </Pressable>
     <Modal visible={visible} onRequestClose={() => setVisible(false)} animationType="slide" presentationStyle="pageSheet">
-      <SafeAreaView style={s.safe}>
-        <View style={{ padding: 18, gap: 9 }}>
-          <Title title={label} />
-          {search && <Field label="Search options" value={query} onChangeText={setQuery} />}
-          <Button label="Back" tone="secondary" onPress={() => setVisible(false)} />
-        </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }}>
+      <KeyboardSafeArea>
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 20 }}>
+          <View style={{ paddingVertical: 12, gap: 9 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flex: 1 }}><Title title={label} /></View>
+              <Button label="Back" tone="secondary" onPress={() => setVisible(false)} />
+            </View>
+            {search && <Field label="Search options" value={query} onChangeText={setQuery} />}
+          </View>
           {shown.map(item => <Pressable key={item.value} accessibilityRole="button"
             accessibilityState={{ selected: value === item.value }} onPress={() => { onChange(item.value); setVisible(false); }}
             style={{ paddingVertical: 13, paddingHorizontal: 12, marginVertical: 2, minHeight: 48,
@@ -166,7 +197,7 @@ export function Select({ label, value, options, onChange, search = false, disabl
           </Pressable>)}
           {!shown.length && <Text style={s.muted}>{t("No matching options.")}</Text>}
         </ScrollView>
-      </SafeAreaView>
+      </KeyboardSafeArea>
     </Modal>
   </View>;
 }

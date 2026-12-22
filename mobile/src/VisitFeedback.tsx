@@ -11,7 +11,7 @@ import type { Profile } from './contracts';
 import { api } from './api';
 import { CopyLanguage, useCopy, useDates } from './copy';
 import { Text } from './Typography';
-import { Button, colors, s, Select } from './ui';
+import { ActionGrid, Button, colors, s, Select } from './ui';
 
 type Props={profile:Profile;visit:Visit;path:string;busy:boolean;lock:(value:boolean)=>void};
 type State={model?:ReturnType<typeof feedbackModel>;picked?:string|null;notice?:string|null;
@@ -126,18 +126,18 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             </>}
           </View>}
         </>}
-        {!!finder.shortlist?.length && <View style={s.row}>
+        {!!finder.shortlist?.length && <ActionGrid>
           {toggle('review',finder.reviewing?p.browseDates:p.reviewDates+' · '+finder.shortlist.length+' / 3',!!finder.reviewing)}
           <Button tone="quiet" label={p.clearDates} disabled={busy} onPress={()=>ref.current?.changeFinder('clear')}/>
-        </View>}
+        </ActionGrid>}
         {!!swap?.message && <View style={{gap:4,padding:8,backgroundColor:'#edf6ee',borderRadius:10}}>
           <Text accessibilityLiveRegion="polite" style={s.label}>{swap.message}</Text>
           <Button tone="quiet" label={p.swapUndo} disabled={busy} onPress={()=>ref.current?.changeFinder('undoSwap')}/>
         </View>}
-        {priority && <View style={{gap:6,padding:12,backgroundColor:'#edf6ee',borderRadius:12}}>
+        {priority && <View style={{gap:6,padding:8,backgroundColor:'#edf6ee',borderRadius:12}}>
           <Text accessibilityRole="header" style={s.label}>{p.priorityTitle}</Text>
           <Text style={s.muted}>{priority.summary}</Text>
-          {priority.modes.map(mode=><View key={mode.key}>{toggle(mode.key,mode.label,mode.active)}</View>)}
+          <ActionGrid>{priority.modes.map(mode=><View key={mode.key}>{toggle(mode.key,mode.label,mode.active)}</View>)}</ActionGrid>
           {!!priority.result && <Text accessibilityLiveRegion="polite" style={s.label}>{priority.result}</Text>}
           <Text style={[s.text,priority.late && {color:'#893709'}]}>{priority.reason}</Text>
           {!!priority.difference && <Text style={s.text}>{priority.difference}</Text>}
@@ -156,7 +156,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
             {schedule.add?<Button tone="secondary" label={schedule.labelAdd} disabled={busy}
               onPress={()=>ref.current?.changeFinder(schedule.add)}/>:
               schedule.day?replacement('schedule',schedule.day):null}
-            {backup && (backup.total?<View style={{gap:7,paddingTop:8,borderTopColor:'#b8d4c6',borderTopWidth:1}}>
+            {backup && (backup.total?<View style={{gap:7,padding:6,borderRadius:10,backgroundColor:'#fff9e9'}}>
               {toggle('backups',backup.label,!!backup.page)}
               {!!backup.page && <>
                 <Text style={s.muted}>{p.backupHelp}</Text>
@@ -168,12 +168,12 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
                 </View>
                 {backup.add?<Button tone="secondary" label={backup.labelAdd} disabled={busy}
                   onPress={()=>ref.current?.changeFinder(backup.add)}/>:replacement('backup',backup.value)}
-                {backup.total>1 && <View style={s.row}>
+                {backup.total>1 && <ActionGrid>
                   <Button tone="secondary" label={p.backupPrev} disabled={busy || backup.page===1}
                     onPress={()=>ref.current?.changeFinder('backupPrev')}/>
                   <Button tone="secondary" label={p.backupNext} disabled={busy || backup.page===backup.total}
                     onPress={()=>ref.current?.changeFinder('backupNext')}/>
-                </View>}
+                </ActionGrid>}
               </>}
             </View>:<Text style={s.muted}>{p.backupNone}</Text>)}
           </View>}
@@ -241,7 +241,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {!!comparisonNotice && <Text accessibilityLiveRegion="polite" style={s.muted}>{p[comparisonNotice]}</Text>}
       {comparisonNotice!=='stale' && comparisonNotice!=='loading' && check}
     </>;
-    return <View style={{gap:9,padding:12,backgroundColor:'white',borderRadius:10}}>
+    return <View style={{gap:9,padding:6,backgroundColor:'white',borderRadius:10}}>
       {offerRows(comparison,plan,lang,date).map(row=><View key={row.title}>
         <Text accessibilityLiveRegion="polite" style={s.label}>{row.title}</Text>
         <Text style={s.text}>{row.summary}</Text>
@@ -298,7 +298,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           ]);
         }}/>;
     }
-    return <View style={{gap:9,padding:12,backgroundColor:colors.sage,borderRadius:10}}>
+    return <View style={{gap:9,padding:8,backgroundColor:colors.sage,borderRadius:10}}>
       <Text style={s.subhead}>{c.title}</Text>
       {item.state!=='none' && <>
         <Text accessibilityLiveRegion="polite" style={s.label}>
@@ -320,19 +320,19 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {((item.request && !item.alternative) || item.state==='pending') && <Text style={s.muted}>{c.help}</Text>}
       {!!load && <Text style={s.text}>{deadlineSummary(g,load)}</Text>}
       {draft && <Text style={s.muted}>{c.draft}</Text>}
-      {!!item.previous && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+      {!!item.previous && <View style={{gap:8,padding:6,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.label}>{c.previous+' · '+date(item.previous.date)}</Text>
         <Text style={s.muted}>{date(item.previous.declinedAt,'time')}</Text>
         <Text style={s.muted}>{item.previous.date===item.date?(item.request?c.mineAgain:c.changedMind):c.different}</Text>
       </View>}
-      {!!item.reply && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+      {!!item.reply && <View style={{gap:8,padding:6,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{c.pending+' · '+date(item.date)}</Text>
         <Text accessibilityLiveRegion="polite" style={s.label}>
           {(item.request?c.declinedByYou:c.declined)+' · '+date(item.reply.date)}
         </Text>
         <Text style={s.muted}>{date(item.reply.declinedAt,'time')}</Text>
       </View>}
-      {!!item.alternative && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+      {!!item.alternative && <View style={{gap:8,padding:6,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{c.pending+' · '+date(item.date)}</Text>
         <Text accessibilityLiveRegion="polite" style={s.label}>{c.offered+' · '+date(item.alternative)}</Text>
         {!!item.suggestionCompare && <Text style={s.muted}>{[item.alternative===plan.today?c.today:'',
@@ -344,19 +344,30 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         {button('decline',c.decline,!!preferred)}
         {item.decline && !!preferred && <Text style={s.muted}>{c.clearOffer}</Text>}
       </View>}
-      {myDates(draft)}
       {item.request && <Select label={c.date+(comparison?' ('+g.tasks+')':'')} value={preferred || ''} disabled={busy || draft} translateOptions={false}
         options={[{value:'',label:r.date},...item.choices.map((value:string)=>({value,label:preferredOption(comparison,value,date)}))]}
         onChange={value=>ref.current?.selectPreferred(value)}/>}
       {(!item.suggest || !preferred) && impact}
       {button('request',item.withdraw?c.replace:c.request,!preferred)}
       {button('withdraw',c.withdraw,!!preferred)}
-      {button('accept',c.accept,!!preferred)}
-      {button('keep',c.keep,!!preferred)}
-      {item.suggest && <View style={{gap:8,padding:10,backgroundColor:'white',borderRadius:10}}>
+      {(item.accept || item.keep) && <ActionGrid>
+        {button('accept',c.accept,!!preferred)}
+        {button('keep',c.keep,!!preferred)}
+      </ActionGrid>}
+      {item.keep && deadlineComparison()}
+      {myDates(draft)}
+      {item.suggest && <View style={{gap:8,padding:6,backgroundColor:'white',borderRadius:10}}>
         <Text style={s.muted}>{preferred?c.clearOffer:c.offerHelp}</Text>
         {!!item.elapsed && !guide && !guideNotice &&
           <Button label={c.recover} tone="secondary" disabled={busy} onPress={()=>void ref.current?.compareDates()}/>}
+        <Select label={c.alternative+(guide?' ('+g.tasks+')':'')} value={preferred || ''} disabled={busy || draft}
+          translateOptions={false} options={[{value:'',label:r.date},...item.choices.map((value:string)=>
+            ({value,label:preferredOption(guide,value,date)}))]} onChange={value=>ref.current?.selectPreferred(value)}/>
+        {!!chosen && <Text style={s.muted}>{deadlineSummary(g,chosen)}</Text>}
+        {!!item.previous && preferred===item.previous.date &&
+          <Text accessibilityRole="alert" style={s.label}>{c.repeatWarning}</Text>}
+        {!!preferred && impact}
+        {button('suggest',c.suggest,!preferred)}
         {finderPanel(draft)}
         {!finder?.active && !!recovery.length && <>
           <Text style={s.subhead}>{c.recover}</Text>
@@ -372,14 +383,6 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
           <Button label={g.use+' '+date(option.date)+' · '+g.tasks+' · '+option.count}
             tone="secondary" disabled={busy || draft} onPress={()=>ref.current?.selectPreferred(option.date)}/>
         </>}
-        <Select label={c.alternative+(guide?' ('+g.tasks+')':'')} value={preferred || ''} disabled={busy || draft}
-          translateOptions={false} options={[{value:'',label:r.date},...item.choices.map((value:string)=>
-            ({value,label:preferredOption(guide,value,date)}))]} onChange={value=>ref.current?.selectPreferred(value)}/>
-        {!!chosen && <Text style={s.muted}>{deadlineSummary(g,chosen)}</Text>}
-        {!!item.previous && preferred===item.previous.date &&
-          <Text accessibilityRole="alert" style={s.label}>{c.repeatWarning}</Text>}
-        {!!preferred && impact}
-        {button('suggest',c.suggest,!preferred)}
       </View>}
     </View>;
   }
@@ -427,9 +430,9 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {text:t('Go back'),style:'cancel'}, {text:c[action],onPress:()=>void send()},
     ]);
   }
-  return <View style={{gap:9,padding:14,backgroundColor:colors.sage,borderRadius:12}}>
+  return <View style={{gap:9,padding:8,backgroundColor:colors.sage,borderRadius:12}}>
     <Text style={s.subhead}>{c.title}</Text>
-    <Text style={s.muted}>{c.help}</Text>
+    {!plan && <Text style={s.muted}>{c.help}</Text>}
     {notice && <Text accessibilityLiveRegion="polite" style={s.text}>{c[notice]}</Text>}
     {m && <>
       <Text accessibilityLiveRegion="polite" style={s.label}>{m.active?c.farmer+' · '+c[m.response]:c.empty}</Text>
@@ -438,15 +441,15 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
         <Text style={s.label}>{m.acknowledged?c.seen+' · '+date(m.acknowledged,'time'):c.pending}</Text>
         {!plan && <Text style={s.muted}>{c.meaning}</Text>}
         {!!followupNotice && <Text style={s.text} accessibilityLiveRegion="polite">{r[followupNotice]}</Text>}
-        {plan && <View style={{gap:10,padding:12,backgroundColor:'#fff',borderRadius:12}}>
+        {plan && <View style={{gap:10,padding:8,backgroundColor:'#fff',borderRadius:12}}>
           <Text style={s.subhead}>{r.title}</Text>
           <Text style={s.label} accessibilityLiveRegion="polite">{resolutionLabel(plan,lang,date)}</Text>
           {!!plan.step && <Text style={s.text}>{(plan.stage==='reopened'?r.previous+' · ':'')+r[plan.step]}</Text>}
           <Text style={s.muted}>{date(plan.updated,'time')}</Text>
-          <Text style={s.muted}>{plan.resolve?r.reply:r.help}</Text>
           {dateRequest()}
+          <Text style={s.muted}>{plan.resolve?r.reply:r.help}</Text>
           {plan.report && <Button label={r.report} disabled={busy || !!step || !!due || !!preferred} onPress={()=>followup('report')}/>}
-          {(!plan.plan || plan.dateRequest?.keep) && deadlineComparison()}
+          {!plan.plan && !plan.dateRequest?.keep && deadlineComparison()}
           {plan.plan && <>
             <Text style={s.label}>{r.choose}</Text>
             {resolutionSteps.map((key:string)=>

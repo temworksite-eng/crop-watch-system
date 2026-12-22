@@ -21,6 +21,7 @@ const localRequests = [], localDrafts = [];
 const brief = {id:'fixture-brief',area:group.areaCode,crop:'Rice',sign:'spots',earlier:group.earlier,recent:group.recent,
   state:'requested',requestedAt:'fixture',advisoryId:null};
 let target, chosen, sentPlan, refreshed=false, attempts=0;
+let keyboardDismissals = 0;
 const modules = {
   'react':React, 'react/jsx-runtime':require('react/jsx-runtime'),
   'expo-crypto':{randomUUID:()=> 'fixed-draft'},
@@ -36,7 +37,7 @@ const modules = {
   './Icons':{Icon:'icon'},
   './Files':{Files:'files'},
   '../../public/assets/location-data.js':require('../../public/assets/location-data.js'),
-  'react-native':{Pressable:'pressable',View:'view',Image:'image',Linking:{openURL:async url=>{target=url;}}},
+  'react-native':{Keyboard:{dismiss:()=>{keyboardDismissals++;}},Pressable:'pressable',View:'view',Image:'image',Linking:{openURL:async url=>{target=url;}}},
   './copy':{useCopy:()=>x=>x,useDates:()=>x=>x,CopyLanguage:React.createContext('en')},
   './Typography':{Text:'text'},
   '../assets/caraga.json':mobile('./assets/caraga.json'),
@@ -46,7 +47,7 @@ const modules = {
   '../../public/assets/fieldlens-plans.js':require('../../public/assets/fieldlens-plans.js'),
   '../../public/assets/fieldlens.js':require('../../public/assets/fieldlens.js'),
   './ui':{Busy:'busy',Button:'button',Card:'card',Select:'select',Message:'message',Badge:'badge',Title:'title',
-    Page:'page',Skeleton:'skeleton',Field:'field',colors:{},s:{},errorText:e=>e.message,
+    Page:'page',Skeleton:'skeleton',Field:'field',ActionGrid:'action-grid',colors:{},s:{},errorText:e=>e.message,
     useResource:()=>({data:record,refresh:()=>{refreshed=true;}})},
   './api':{origin,apiUrl:x=>origin+x, api:async(owner,url,options)=>{
     if (url.startsWith('/fieldlens/context/')) {
@@ -3508,8 +3509,12 @@ async function exercise() {
   assert.deepEqual(contexts.at(-1),{owner:'farmer',url:'/fieldlens/context/1630400000'});
   assert.ok(items('text').some(e=>e.props.children==='Showers'));
   assert.ok(items('text').some(e=>e.props.children==='0.750'));
-  await press('Continue');
-  await press('Continue');
+  const initialDismissals = keyboardDismissals;
+  for (const step of [1, 2, 3]) {
+    assert.equal(items('view').find(node => node.props.accessibilityRole === 'progressbar').props.accessibilityValue.now, step);
+    if (step < 3) await press('Continue');
+  }
+  assert.equal(keyboardDismissals, initialDismissals + 2);
   await press('Submit report');
   assert.deepEqual(submitted,draft);
   await unmount();

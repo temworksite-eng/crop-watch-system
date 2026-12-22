@@ -5,7 +5,7 @@ import { visitTaskCopy, visitTaskModel, visitTasksPath, readWeek, weekModel, pri
 import { api, ApiError } from './api';
 import { CopyLanguage, useDates } from './copy';
 import { Text } from './Typography';
-import { Button, Card, colors, Message, s, useResource } from './ui';
+import { ActionGrid, Button, Card, colors, Message, s, useResource } from './ui';
 
 type Task='all'|'technician'|'farmer'|'pending'|'urgent'|'replacements'|'expired'|'decisions'|'available'|'today'|'passed'|'declined'|'late'|'soon';
 export type PriorityView={only?:boolean;task?:Task;day?:number;filter:'action'|'waiting';page:number;expanded:boolean};
@@ -84,6 +84,7 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
   },[page,model]);
   if(model===null)return null;
   return <Card title={inbox?i.title:task?t.title:planning?c.week:c.title} literal>
+    <ActionGrid>
     {visitTasks && !tasksUnavailable && !planning && <Button label={inbox?t.title:task?c.back:t.title} tone="secondary"
       onPress={()=>switchTask(task && !inbox?undefined:'all')}/>}
     {!!task && dateInbox && (!inbox || suggestions || declines) && !inboxUnavailable &&
@@ -95,37 +96,31 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       <Button label={declinedCopy(lang).title} tone="secondary" onPress={()=>switchTask('declined')}/>}
     {week && !task && !unavailable && <Button label={planning?c.back:c.week} tone="secondary"
       onPress={()=>switchDay(planning?undefined:0)}/>}
-    {only!==null && <View style={s.row}>
-      {[false,true].map(value=><View key={String(value)} style={{flexGrow:1,flexBasis:'45%'}}>
-        <Button label={value?c.deadlineOnly:c.allWork} selected={value===only}
+    </ActionGrid>
+    {only!==null && <ActionGrid>
+      {[false,true].map(value=><Button key={String(value)} label={value?c.deadlineOnly:c.allWork} selected={value===only}
           tone={value===only?'primary':'secondary'} onPress={()=>set({filter,day,only:value,page:1,expanded:false})}/>
-      </View>)}
-    </View>}
+      )}
+    </ActionGrid>}
     {result.loading && <Text accessibilityLiveRegion="polite" style={s.muted}>{c.loading}</Text>}
     {result.error && <Message text={only?c.deadlineError:inbox?i.error:task?t.error:planning?c.weekError:c.error} error/>}
     {!!model && <>
       {'cells' in model?<>
         <Text style={s.muted}>{c.weekHint}</Text>
         {model.deadlineFallback?<Message text={c.deadlineMissing}/>:only?<Text style={s.muted}>{c.deadlineHint}</Text>:null}
-        <View style={s.row}>
-          {model.cells.map((cell:{offset:number;label:string})=><View key={cell.offset} style={{flexGrow:1,flexBasis:'45%'}}>
-            <Button label={cell.label} selected={day===cell.offset} tone={day===cell.offset?'primary':'secondary'}
-              onPress={()=>switchDay(cell.offset)}/>
-          </View>)}
-        </View>
+        <ActionGrid>
+          {model.cells.map((cell:{offset:number;label:string})=><Button key={cell.offset}
+            label={cell.label} selected={day===cell.offset} tone={day===cell.offset?'primary':'secondary'} onPress={()=>switchDay(cell.offset)}/>)}
+        </ActionGrid>
         <Text accessibilityLiveRegion="polite" style={s.label}>{model.heading}</Text>
-      </>:inbox?<View style={s.row}>
-        {(declines?['declined','late','soon'] as const:suggestions?['available','today','passed'] as const:review?['pending','urgent','replacements','expired','decisions'] as const:replacements?['pending','replacements','expired','decisions'] as const:['pending','expired','decisions'] as const).map(key=><View key={key} style={{flexGrow:1,flexBasis:'45%'}}>
-          <Button label={i[key]+' ('+model.counts[key]+')'} selected={task===key}
-            tone={task===key?'primary':'secondary'} onPress={()=>switchTask(key)}/>
-        </View>)}
-      </View>:task?<>
-        <View style={s.row}>
-          {(['all','technician','farmer'] as const).map(key=><View key={key} style={{flexGrow:1,flexBasis:'45%'}}>
-            <Button label={t[key]+' ('+model.counts[key]+')'} selected={task===key}
-              tone={task===key?'primary':'secondary'} onPress={()=>switchTask(key)}/>
-          </View>)}
-        </View>
+      </>:inbox?<ActionGrid>
+        {(declines?['declined','late','soon'] as const:suggestions?['available','today','passed'] as const:review?['pending','urgent','replacements','expired','decisions'] as const:replacements?['pending','replacements','expired','decisions'] as const:['pending','expired','decisions'] as const).map(key=><Button key={key}
+          label={i[key]+' ('+model.counts[key]+')'} selected={task===key} tone={task===key?'primary':'secondary'} onPress={()=>switchTask(key)}/>)}
+      </ActionGrid>:task?<>
+        <ActionGrid>
+          {(['all','technician','farmer'] as const).map(key=><Button key={key}
+            label={t[key]+' ('+model.counts[key]+')'} selected={task===key} tone={task===key?'primary':'secondary'} onPress={()=>switchTask(key)}/>)}
+        </ActionGrid>
         {task!=='farmer' && <Text style={s.label}>{t.overdue} ({model.counts.overdue})</Text>}
       </>:<View style={s.row}>
         {(['action','waiting'] as const).map(key=><Button key={key}
@@ -137,7 +132,7 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       {model.partial && <Message text={c.partial}/>}
       {!model.rows.length && <Message text={task==='urgent'?i.urgentEmpty:inbox?i.empty:task?t.empty:only?c.deadlineEmpty:planning?c.weekEmpty:c.empty}/>}
       {model.rows.slice(0,expanded?15:3).map(row=><View key={row.id} style={{
-        gap:6,padding:12,borderLeftWidth:4,borderLeftColor:row.reasons[0].urgent?'#a35116':colors.pine,
+        gap:5,padding:9,borderLeftWidth:3,borderLeftColor:row.reasons[0].urgent?'#a35116':colors.pine,
         backgroundColor:row.reasons[0].urgent?'#fff6e7':'#f3f8f3',borderRadius:12,
       }}>
         <Text accessibilityRole="header" style={s.label}>{row.ref}</Text>

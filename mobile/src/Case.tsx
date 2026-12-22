@@ -31,7 +31,7 @@ import { caseStatuses } from './Map';
 import { Files } from './Files';
 import { uploadFile } from './sync';
 import type { Case, Incident, LocalFile, Person, PhotoReview, Profile } from './contracts';
-import { Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, errorText, s, useResource } from './ui';
+import { ActionGrid, Busy, Button, Card, Field, Message, Page, Select, Skeleton, StatusPill, Title, colors, errorText, s, useResource } from './ui';
 
 const actionNames: Record<string, string> = {
   assign: 'Assign technician', transfer: 'Reassign technician', review: 'Start review', review_note: 'Add internal review note',
@@ -76,6 +76,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
+  const [showTools, setShowTools] = useState(false);
   const [status, setStatus] = useState<string>(initialStatus || '');
   const useCache = profile.role==='farmer' && page===1 && !query && !status && !work;
   const cache = useResource(() => !online && useCache ? loadCache<Incident[]>(profile.id,'farmer-reports',24*60*60_000).catch(() => undefined)
@@ -93,17 +94,14 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
       throw error;
     }
   }, [profile.id, page, query, status, online, work]);
+  const tools = result.data;
+  const staff = profile.role !== 'farmer';
+  const hasTools = tools && (tools.fieldlensStudy || tools.fieldlensFraming || tools.fieldlensRecovery || tools.fieldlensVisits ||
+    (staff && (tools.fieldlensQuestionReview || tools.fieldlensInvestigations)));
+  const searchReports = () => { setPage(1); setQuery(search.trim()); result.refresh(); };
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
-    {online && result.data?.fieldlensStudy && <StudyCenter key={'study:'+profile.id} owner={profile.id} farmer={profile.role==='farmer'}/>}
-    {online && result.data?.fieldlensQuestionReview && profile.role!=='farmer' &&
-      <QuestionReview key={'question:'+profile.id} owner={profile.id} admin={profile.role==='administrator'}/>}
-    {online && result.data?.fieldlensFraming && <FramingCenter key={'framing:'+profile.id} owner={profile.id} open={open}/>}
-    {online && result.data?.fieldlensRecovery && <RecoveryQueue key={profile.id} owner={profile.id} open={open} />}
-    {online && result.data?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
-    {online && result.data?.fieldlensInvestigations && profile.role!=='farmer' &&
-      <InvestigationQueue owner={profile.id} open={open} />}
     {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
     {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
       : 'Connect to load reports. Saved drafts remain available on this device.'} />}
@@ -111,11 +109,28 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
       <Text style={s.text}>{t(item.crop)} · {item.location.label}</Text><StatusPill status={item.status} />
       <Text style={s.muted}>{t('Last synchronized')} · {dateText(new Date(cache.data!.at).toISOString())}</Text>
     </Card>)}
-    <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
-      value={status} onChange={value => { setPage(1); setStatus(value); }} />
-    <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
-      onSubmitEditing={() => { setPage(1); setQuery(search.trim()); result.refresh(); }} />
-    <Button label="Search reports" tone="secondary" onPress={() => { setPage(1); setQuery(search.trim()); result.refresh(); }} />
+    <Card>
+      <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
+        onSubmitEditing={searchReports} />
+      <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
+        value={status} onChange={value => { setPage(1); setStatus(value); }} />
+      <ActionGrid>
+        <Button label="Search reports" icon="reports" onPress={searchReports} />
+        {!!(search || status || query) && <Button label="Clear" tone="secondary"
+          onPress={() => { setSearch(''); setQuery(''); setStatus(''); setPage(1); }} />}
+      </ActionGrid>
+    </Card>
+    {online && hasTools && <>
+      <Button label="Field tools" icon="leaf" tone="secondary" expanded={showTools} onPress={() => setShowTools(visible => !visible)} />
+      {showTools && <Card>
+        {tools.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
+        {staff && tools.fieldlensInvestigations && <InvestigationQueue owner={profile.id} open={open} />}
+        {tools.fieldlensRecovery && <RecoveryQueue owner={profile.id} open={open} />}
+        {staff && tools.fieldlensQuestionReview && <QuestionReview owner={profile.id} admin={profile.role==='administrator'} />}
+        {tools.fieldlensFraming && <FramingCenter owner={profile.id} open={open} />}
+        {tools.fieldlensStudy && <StudyCenter owner={profile.id} farmer={!staff} />}
+      </Card>}
+    </>}
     {online && result.loading && <Skeleton label="Loading reports…" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data?.incidents.map(item => <ReportRow key={item.id} item={item} open={open} />)}
@@ -234,7 +249,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const farmerJump=profile.role==='farmer' && destination &&
     ['case-actions','case-visit','case-recovery','case-report'].includes(destination) && destination;
   const jump=staffJump || (next && farmerJump);
-  const links=!!brief || next || !!staffJump;
+  const links=!!brief || next || !!staffJump || !!data?.fieldlens?.visits;
   // Preserve a requested destination while the case permission check is pending.
   const pending=useRef(staffJump || farmerJump);
   useEffect(()=>{
@@ -260,10 +275,10 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     ?? (data.photos.length ? apiUrl(base+'/photos/'+data.photos[0].id) : undefined);
   // Cards are direct children of the page. Timeline entries are measured
   // inside their card, so add its offset after any expansion or reflow.
-  const anchor=(source:string)=>links?(event:LayoutChangeEvent)=>{
+  const anchor=(source:string)=>(event:LayoutChangeEvent)=>{
     positions.current[source]=event.nativeEvent.layout.y;
     if(pending.current===source)scroll.current?.scrollTo({y:Math.max(0,positions.current[source]-12),animated:false});
-  }:undefined;
+  };
   function openSource(source:string){
     const offsets=positions.current;
     const parent=source.startsWith('case-')?0:offsets.timeline;
@@ -275,29 +290,34 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
   const recovery=data.fieldlens?.recovery && !detail.loading && <RecoveryPlan key={'recovery:'+profile.id+id}
     onPlan={next?setPlanSnapshot:undefined} data={review?{...data,fieldlens:{...data.fieldlens,review}}:data}
     profile={profile} match={match} check={check} />;
+  const canAct = choices(data, profile).length > 0;
+  const caseActions = canAct && <Actions
+    key={profile.role==='farmer' ? data.actions.find(item=>item.action_type==='request_info')?.id || id : id}
+    guidance={detail.loading?null:guidedRound(data,profile)} onLayout={anchor('case-actions')}
+    profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
+      setSuccess('Case update recorded.'); detail.refresh();
+    }} />;
   return <Page scrollRef={scroll}>
     <Card>
       <View style={{ flexDirection:'row',alignItems:'flex-start',gap:11 }}>
       {!!thumbnail && <CaseThumbnail owner={profile.id} uri={thumbnail} />}
-      <View style={{ flex:1,gap:6 }}>
+      <View style={{ flex:1,minWidth:0,gap:4 }}>
       <Title title={incident.reference_number} subtitle={t(incident.crop) + ' · ' + incident.location.label} literal />
       <StatusPill status={incident.status} />
       <Text style={s.muted}>{t("Reported")} {dateText(incident.created_at)}</Text>
-      <Button label="Report conversations" tone="secondary" icon="chat" onPress={openConversations} />
       </View></View>
+      <ActionGrid>
+        {canAct && <Button label="Go to case actions" onPress={() => openSource('case-actions')} />}
+        {appointment && snapshot != null && <Button label="Open visit" tone="secondary" onPress={() => openSource('case-visit')} />}
+        <Button label="Report conversations" tone="secondary" icon="chat" onPress={openConversations} />
+      </ActionGrid>
     </Card>
     {detail.loading && <Busy label="Checking case access…" />}
     <Message text={success} />
     {next && <FarmerSteps data={data} profile={profile} openSource={openSource} visit={snapshot} plan={planSnapshot}/>}
     {brief && <View onLayout={anchor('case-brief')}><CaseBrief initiallyOpen={jump==='case-brief'} key={'brief:'+profile.id+id} model={brief} openSource={openSource}
       visit={data.fieldlens?.visits?snapshot:null} /></View>}
-    {data.fieldlens?.investigations && profile.role!=='farmer' && <View onLayout={anchor('case-investigation')}><FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
-      data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)}
-      onRecorded={data.fieldlens.recovery ? log=>setCheck(recoveryCheck(log)) : undefined} /></View>}
-    {(next || jump) && recovery?<View onLayout={anchor('case-recovery')}
-      style={planSnapshot && planSnapshot!=='error' && !planSnapshot.items.length?{display:'none'}:undefined}>{recovery}</View>:recovery}
-    {links && appointment?<View onLayout={anchor('case-visit')}
-      style={snapshot===null?{display:'none'}:undefined}>{appointment}</View>:appointment}
+    {profile.role === 'farmer' && caseActions}
     <Card title="Farmer’s observation" onLayout={anchor('case-report')}>
       <Text style={s.label}>{incident.location.label}</Text>
       <Text style={s.muted}>{t("Observed")} {dateText(incident.observed_on)}</Text>
@@ -306,6 +326,14 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
         uri: apiUrl(base + '/photos/' + photo.id), name: 'report photo ' + (index + 1), type: 'image/webp',
       }))]} />
     </Card>
+    {profile.role !== 'farmer' && caseActions}
+    {links && appointment?<View onLayout={anchor('case-visit')}
+      style={snapshot===null?{display:'none'}:undefined}>{appointment}</View>:appointment}
+    {data.fieldlens?.investigations && profile.role!=='farmer' && <View onLayout={anchor('case-investigation')}><FieldInvestigations key={'investigation:'+profile.id+id} {...editor}
+      data={review?{...data,fieldlens:{...data.fieldlens,review}}:data} match={match} visit={visit} resetVisit={()=>setVisit(undefined)}
+      onRecorded={data.fieldlens.recovery ? log=>setCheck(recoveryCheck(log)) : undefined} /></View>}
+    {(next || jump) && recovery?<View onLayout={anchor('case-recovery')}
+      style={planSnapshot && planSnapshot!=='error' && !planSnapshot.items.length?{display:'none'}:undefined}>{recovery}</View>:recovery}
     {data.fieldlens?.comparison && profile.role === 'farmer' &&
       <ComparisonPermission key={profile.id+incident.id} owner={profile.id} base={base} onChange={()=>bumpPermission(v=>v+1)} />}
     {data.fieldlens?.enabled && profile.role !== 'farmer' &&
@@ -322,12 +350,6 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
       {!!assignment && <Text style={s.text}>{t('Assigned to {technician} by {administrator}.', { technician: assignment.technician_name, administrator: assignment.administrator_name })}</Text>}
       <CasePeople owner={profile.id} people={data.people} />
     </Card>}
-    {choices(data, profile).length > 0 && <Actions
-      key={profile.role==='farmer' ? data.actions.find(item=>item.action_type==='request_info')?.id || id : id}
-      guidance={detail.loading?null:guidedRound(data,profile)} onLayout={anchor('case-actions')}
-      profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
-      setSuccess('Case update recorded.'); detail.refresh();
-    }} />}
     <Card title="Case timeline" onLayout={anchor('timeline')}>
       {data.actions.map(action => <View key={action.id} onLayout={anchor('action-'+action.id)} style={{ gap: 5, paddingVertical: 8, borderBottomColor: '#d8dfd1', borderBottomWidth: 1 }}>
         <Text style={s.label}>{t(actionNames[action.action_type] || 'Case update')}</Text>

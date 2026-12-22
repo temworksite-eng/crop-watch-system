@@ -1,7 +1,7 @@
 import { FieldContext } from './FieldContext';
 import { Text } from './Typography';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { Alert, Keyboard, View, type ScrollView } from 'react-native';
 import geography from '../assets/caraga.json';
 import { barangayNameRequired, barangayVerificationNote, inspectBarangay } from '../../public/assets/location-data.js';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
@@ -13,7 +13,7 @@ import { rice } from '../../public/assets/fieldlens-study.js';
 import { Files } from './Files';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
 import { FarmerCoach, ObservationGuide } from './evidence-coach';
-import { Badge, Button, Card, Field, Message, Page, Select, Title, colors, errorText, s } from './ui';
+import { ActionGrid, Badge, Button, Card, Field, Message, Page, Select, Title, colors, errorText, s } from './ui';
 
 const provinces = [...geography.provinces, ...geography.municipalities.filter(item => item.provinceCode === null)];
 const steps = ['Incident details', 'Add photo', 'Review and submit'];
@@ -81,6 +81,11 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
   const dateText = useDates();
   const t = useCopy();
   const [step, setStep] = useState(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    Keyboard.dismiss();
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [step, draft.status]);
   const [otherCrop, setOtherCrop] = useState(!!draft.fields.crop && !crops.includes(draft.fields.crop));
   const [fields, setFields] = useState<Fields>(draft.fields);
   const fieldsRef = useRef(fields);
@@ -125,14 +130,14 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
   }
   function next() {
     const error = validateStep(fields, 0) || validateStep(fields, 1);
-    if (error) { setMessage(error); return; }
+    if (error) { setMessage(error); scroll.current?.scrollTo({ y: 0, animated: true }); return; }
     setGuidedEdit(false);
     setMessage(''); setStep(value => value + 1);
   }
   const set = (key: keyof Fields) => (value: string) => { void update({ [key]: value }); };
   const changeFiles = (files: LocalFile[]) => edit({ files });
 
-  return <Page>
+  return <Page scrollRef={scroll}>
     <Title title={draft.status === 'submitted' ? 'Report received' : 'Report an incident'}
       subtitle={draft.status !== 'saved' ? undefined : draft.version > 0 && !draft.pending && draft.files.every(file => file.stageId)
         ? 'Draft synced to your account.' : 'Edits are saved automatically on this phone.'} />
@@ -175,12 +180,12 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
         </View>}
       </Card> : <>
         <Card title={steps[step]}>
-          <View style={{ flexDirection: 'row', gap: 7, alignItems: 'flex-start' }}>{steps.map((title, index) =>
-            <View key={title} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-              <View style={{ width: 31, height: 31, borderRadius: 16, backgroundColor: index === step ? colors.pine : colors.sage,
-                alignItems: 'center', justifyContent: 'center' }}><Text style={[s.label, index === step && { color: colors.white }]}>{index + 1}</Text></View>
-              <Text style={[s.muted, { textAlign: 'center' }]}>{t(title)}</Text>
-            </View>)}</View>
+          <Text style={s.label}>{t('Step {step} of {total}', { step: step + 1, total: steps.length })}</Text>
+          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityRole="progressbar"
+            accessibilityValue={{ min: 1, now: step + 1, max: steps.length }} accessibilityLabel={t(steps[step])}>
+            {steps.map((title, index) => <View key={title} style={{ flex: 1, height: 5, borderRadius: 3,
+              backgroundColor: index <= step ? colors.pine : colors.sage }} />)}
+          </View>
           {step === 0 && <>
             <Select label="Crop" value={otherCrop ? 'other' : fields.crop}
               options={[...crops.map(value => ({ value, label: value })), { value: 'other', label: 'Other crop' }]}
@@ -224,15 +229,15 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
             <Message text={online ? 'CropWatch shows a reference number when the server receives the report.'
               : 'Offline. This report will wait on this device until CropWatch reconnects.'} />
           </>}
-          <View style={s.row}>
+          <ActionGrid>
             {step > 0 && <Button label="Previous step" tone="quiet" disabled={busy} onPress={() => setStep(value => value - 1)} />}
             {step < 2 ? <Button label="Continue" disabled={busy} onPress={next} />
               : <Button label={online ? 'Submit report' : 'Queue report'} disabled={busy} onPress={() => {
                 const error = validateStep(fields, 0) || validateStep(fields, 1);
-                if (error) { setMessage(error); return; }
+                if (error) { setMessage(error); scroll.current?.scrollTo({ y: 0, animated: true }); return; }
                 void run(() => queue({ ...draft, fields: fieldsRef.current }));
               }} />}
-          </View>
+          </ActionGrid>
         </Card>
         <Button label="Save and close" tone="secondary" disabled={busy} onPress={() => { void run(async () => {
           await edit({ fields: fieldsRef.current }); close();

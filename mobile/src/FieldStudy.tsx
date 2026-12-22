@@ -95,10 +95,10 @@ type CenterProps={owner:string;farmer:boolean};
 export function StudyCenter(props:CenterProps) {
   const [open,setOpen]=useState(false);
   const c=studyCopy(useContext(CopyLanguage));
-  return <Card>
-    <Button label={c.title} tone="secondary" selected={open} onPress={()=>setOpen(!open)}/>
+  return <View style={{ gap: 7 }}>
+    <Button label={c.title} tone="secondary" expanded={open} onPress={()=>setOpen(!open)}/>
     {open && <StudyDetails {...props}/>}
-  </Card>;
+  </View>;
 }
 
 function StudyDetails({owner,farmer}:CenterProps){

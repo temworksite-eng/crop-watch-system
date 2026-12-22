@@ -251,7 +251,7 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
         </View>}
       <View style={{ flex: 1, minWidth: 140, gap: 4 }}><Text style={s.subhead}>{profile.full_name}</Text><Badge>{t(roleName[profile.role])}</Badge></View>
     </View>
-    <View style={s.row}><Button label="Change picture" tone="secondary" disabled={busy} onPress={() => { void changePicture(); }} />
+    <ActionGrid><Button label="Change picture" tone="secondary" disabled={busy} onPress={() => { void changePicture(); }} />
       {!!picture.data && <Button label="Remove picture" tone="quiet" disabled={busy} onPress={() => Alert.alert(
         t('Remove profile picture?'), t('CropWatch will display your initials.'), [
           { text: t('Cancel'), style: 'cancel' },
@@ -262,7 +262,7 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
           } },
         ],
       )} />}
-    </View>
+    </ActionGrid>
   </Card>
   <Card title="About">
     <Text style={s.label}>{t("Email")}</Text><Text style={s.text}>{account.email || t('Email unavailable')}</Text>
@@ -317,10 +317,10 @@ export function Inbox({ owner, online, openCase, initialScope, openAdvisory }: {
       }} />
       <Button label="Refresh" tone="quiet" disabled={!online || result.loading} onPress={result.refresh} />
     </View>
-    <View style={s.row}>{[['','All'],['reports','My reports'],['updates','Updates'],
+    <ActionGrid>{[['','All'],['reports','My reports'],['updates','Updates'],
       ...(openAdvisory ? [['announcements','Agricultural advisories']] : [])].map(([key,label]) =>
-      <Button key={key} tone={scope===key?'primary':'secondary'} label={label} onPress={() => { setScope(key);setPage(1); }} />)}
-    </View>
+      <Button key={key} tone={scope===key?'primary':'secondary'} selected={scope===key} label={label} onPress={() => { setScope(key);setPage(1); }} />)}
+    </ActionGrid>
     <Select label="Notification filter" value={filter} options={[{ label: 'All updates', value: '' },
       { label: 'Unread', value: 'unread' }, { label: 'Read', value: 'read' }]} onChange={value => { setPage(1); setFilter(value); }} />
     {result.loading && online && <Skeleton label="Loading notifications…" />}

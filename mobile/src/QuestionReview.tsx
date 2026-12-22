@@ -5,7 +5,7 @@ import { questionView } from '../../public/assets/fieldlens-question-copy.js';
 import { api } from './api';
 import { CopyLanguage } from './copy';
 import { Text } from './Typography';
-import { Button, Card, colors, Field, Select, s } from './ui';
+import { Button, colors, Field, Select, s } from './ui';
 
 type Option={value:string;label:string};
 type Input={id:string;label:string;value:string;options:Option[]|null};
@@ -40,8 +40,8 @@ export function QuestionReview({owner,admin}:{owner:string;admin:boolean}){
     refresh();
   }
   const panel={backgroundColor:colors.sage,padding:14,borderRadius:14,gap:8};
-  return <Card>
-    <Button label={v.c.title} tone="secondary" selected={open} onPress={toggle}/>
+  return <View style={{ gap: 7 }}>
+    <Button label={v.c.title} tone="secondary" expanded={open} onPress={toggle}/>
     {open && <>
       {v.sample && <Text style={s.label}>{v.c.sample}</Text>}
       {!!v.status && <Text accessibilityLiveRegion="polite" style={v.error?{color:colors.danger}:s.label}>{v.status}</Text>}
@@ -71,5 +71,5 @@ export function QuestionReview({owner,admin}:{owner:string;admin:boolean}){
       {v.actions.map((a:Action,i:number)=><Button key={a.id} label={a.label} disabled={a.disabled}
         tone={a.id==='erase'?'danger':i?'secondary':'primary'} onPress={()=>session.run(a.id,language)}/>)}
     </>}
-  </Card>;
+  </View>;
 }

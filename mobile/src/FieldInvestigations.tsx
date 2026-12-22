@@ -238,10 +238,10 @@ type Queue={page:number;total:number;counts:Record<Filter,number>;items:{
 }[]};
 export function InvestigationQueue(props:QueueProps) {
   const [expanded,expand]=useState(false);
-  return <Card>
-    <Button label={f.queue} tone="secondary" selected={expanded} onPress={()=>expand(!expanded)} />
+  return <View style={{ gap: 7 }}>
+    <Button label={f.queue} tone="secondary" expanded={expanded} onPress={()=>expand(!expanded)} />
     {expanded && <Tasks {...props} />}
-  </Card>;
+  </View>;
 }
 
 function Tasks({owner,open}:QueueProps) {

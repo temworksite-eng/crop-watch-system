@@ -1,6 +1,5 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppState, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { fetch as streamFetch } from 'expo/fetch';
 import { Image } from 'expo-image';
 import { randomUUID } from 'expo-crypto';
@@ -15,7 +14,7 @@ import { cleanTemp } from './PhotoTools';
 import { uploadFile } from './sync';
 import { useDictation } from './VoiceNote';
 import { Text, TextInput } from './Typography';
-import { ActionGrid, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, roleName, errorText, s, useResource } from './ui';
+import { ActionGrid, Button, Card, Field, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, roleName, errorText, s, useResource } from './ui';
 
 type Kind = 'message' | 'question' | 'update';
 type Conversation = {
@@ -262,6 +261,8 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     }
   },[profile.id, online, path, accessVersion],true);
   const [history, setHistory] = useState<{ messages: Entry[]; more: boolean }>();
+  const { height } = useWindowDimensions();
+  const keyboard = useKeyboardVisible();
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [draftBusy, setDraftBusy] = useState(false);
@@ -316,14 +317,15 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const showReport = (profile.role !== 'technician' || current.tools?.assigned) && !!item.incident_id && !current.tools?.actions.some(action => action.href?.startsWith('/incidents/'+item.incident_id));
   const showDraft = profile.role==='farmer' && !!item.draft_key;
   return <View style={{flex:1,backgroundColor:colors.white}}>
-    <View style={[s.row,{paddingLeft:12,paddingRight:68,paddingVertical:8,minHeight:64,borderBottomWidth:1,borderColor:colors.line}]}>
+    <View style={[s.row,{paddingHorizontal:12,paddingVertical:keyboard || height < 420 ? 2 : 8,borderBottomWidth:1,borderColor:colors.line}]}>
       <Avatar item={item} profile={profile} />
       <View style={{flex:1}}>
         <Text style={s.label} numberOfLines={1}>{item.participant_role === 'office' ? t('Agriculture office') : participant(item,profile)}</Text>
-        <Text style={s.muted}>{t(contactRole)}</Text>
+        {!keyboard && height >= 420 && <Text style={s.muted}>{t(contactRole)}</Text>}
       </View>
     </View>
     <ScrollView ref={list} style={{flex:1}} contentContainerStyle={{padding:12,gap:8}} keyboardShouldPersistTaps="handled"
+      onLayout={() => { if (nearEnd.current) list.current?.scrollToEnd({animated:false}); }}
       maintainVisibleContentPosition={{minIndexForVisible:0}} automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
       onContentSizeChange={() => { if (nearEnd.current) list.current?.scrollToEnd({animated:false}); }}
       onScroll={({ nativeEvent:e }) => {
@@ -340,7 +342,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     </ScrollView>
     <Message text={feedback} error />
     <Message text={receipt} />
-    {(showReport || showDraft || !!current.tools?.actions.length) && <ScrollView horizontal keyboardShouldPersistTaps="handled"
+    {!keyboard && (showReport || showDraft || !!current.tools?.actions.length) && <ScrollView horizontal keyboardShouldPersistTaps="handled"
       style={{flexGrow:0}} contentContainerStyle={{gap:6,paddingHorizontal:12,paddingVertical:4}}>
       {showReport && <Button label={item.reference_number || 'View report'} tone="quiet" onPress={() => openCase(item.incident_id!)} />}
       {showDraft && <Button label="Review report draft" disabled={draftBusy || data.loading} onPress={async () => {
@@ -395,6 +397,8 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
   id: string; person?: string; office?: boolean; starting?: boolean; onSent: () => void;
 }) {
   const t = useCopy();
+  const { width, height, fontScale } = useWindowDimensions();
+  const stackSend = width / fontScale < 300;
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
   const dictation = useDictation(text, setText);
@@ -478,10 +482,13 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
   }
   const editing = !working && !retrying;
   const micDisabled = !editing || dictation.requesting;
+  const input = <TextInput accessibilityLabel={t('Message')} placeholder={t('Write a message…')} editable={editing} value={text} multiline
+        maxLength={2000} onChangeText={setText} style={[s.text,{flex:stackSend ? undefined : 1,minWidth:0,minHeight:48,maxHeight:height < 420 ? 68 : 120,backgroundColor:colors.canvas,
+          borderRadius:22,paddingHorizontal:14,paddingVertical:9}]} />;
   const controls = <>
     <Message text={message} error />
     <Message text={dictation.message} />
-    {office && !text && !photo && !dictating && <View style={[s.row,{gap:4}]}>
+    {office && height >= 420 && !text && !photo && !dictating && <View style={[s.row,{gap:4}]}>
       <Button label="Ask Bantay" tone="quiet" disabled={!editing} onPress={() => setText('Bantay, ')} />
       <Button label="Talk to staff" tone="quiet" disabled={!editing} onPress={() => setText('office')} />
     </View>}
@@ -489,7 +496,8 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
       <Text numberOfLines={1} style={[s.muted,{flex:1}]}>{photo.name}</Text>
       <Button label="Remove" tone="quiet" onPress={() => setAttachment()} disabled={!editing} />
     </View>}
-    <View style={[s.row, {gap:4, flexWrap:'nowrap'}]}>
+    {stackSend && input}
+    <View style={[s.row, {gap:4, flexWrap:stackSend?'wrap':'nowrap'}]}>
       {dictation.showMic && <Pressable accessibilityRole="button" disabled={micDisabled}
         accessibilityLabel={t(dictation.listening ? 'Stop dictation' : 'Dictate message')}
         accessibilityState={{disabled:micDisabled, selected:dictation.listening}}
@@ -500,14 +508,13 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
         disabled={!editing || !online || dictating} onPress={choosePhoto} style={{padding:12}}>
         <Icon name="addPhoto" />
       </Pressable>
-      <TextInput accessibilityLabel={t('Message')} placeholder={t('Write a message…')} editable={editing} value={text} multiline
-        maxLength={2000} onChangeText={setText} style={[s.text,{flex:1,minHeight:46,maxHeight:104,backgroundColor:colors.canvas,
-          borderRadius:22,paddingHorizontal:14,paddingVertical:9}]} />
+      {!stackSend && input}
       {!starting && <Button label={working?'…':retrying?'Retry':'Send'}
         disabled={working || dictating || !online || (!text.trim() && !photo)} onPress={send} />}
     </View>
   </>;
-  if (!starting) return <View style={{padding:8,gap:4,borderTopWidth:1,borderColor:colors.line}}>{controls}</View>;
+  if (!starting) return <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0,maxHeight:'60%',borderTopWidth:1,borderColor:colors.line}}
+    contentContainerStyle={{padding:8,gap:4}}>{controls}</ScrollView>;
   return <Card>
     <Field label="Subject" maxLength={120} value={subject} onChangeText={setSubject} editable={editing} />
     {controls}
@@ -573,7 +580,7 @@ function AssignTechnician({ owner, path, initialReference, close, saved }: {
   }
 
   return <Modal visible animationType="slide" onRequestClose={() => { if (!busy) close(); }}>
-    <SafeAreaView style={{flex:1,backgroundColor:colors.white}}>
+    <KeyboardSafeArea style={{flex:1,backgroundColor:colors.white}}>
       <Page>
         <Title title="Assign a technician" />
         <Field label="Find a report by reference" value={reference} onChangeText={setReference}
@@ -600,6 +607,6 @@ function AssignTechnician({ owner, path, initialReference, close, saved }: {
             onPress={submit} />
         </ActionGrid>
       </Page>
-    </SafeAreaView>
+    </KeyboardSafeArea>
   </Modal>;
 }

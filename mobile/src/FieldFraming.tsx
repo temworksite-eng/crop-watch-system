@@ -182,10 +182,10 @@ export function FramingCase({owner,id,memory}:{owner:string;id:string;memory:Fra
 
 export function FramingCenter(props:CenterProps){
   const c=framingCopy(useContext(CopyLanguage)),[expanded,setExpanded]=useState(false);
-  return <Card>
-    <Button label={c.title} tone="secondary" selected={expanded} onPress={()=>setExpanded(!expanded)}/>
+  return <View style={{ gap: 7 }}>
+    <Button label={c.title} tone="secondary" expanded={expanded} onPress={()=>setExpanded(!expanded)}/>
     {expanded && <Details {...props}/>}
-  </Card>;
+  </View>;
 }
 
 function Details({owner,open}:CenterProps){

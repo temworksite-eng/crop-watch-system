@@ -220,10 +220,10 @@ function RecoveryForm({plan,action,path,owner,refresh,cancel,done,onStale}:{
 
 export function RecoveryQueue({owner,open}:{owner:string;open:(id:string)=>void}) {
   const [expanded,setExpanded]=useState(false);
-  return <Card>
-    <Button label={r.queue} selected={expanded} tone="secondary" onPress={()=>setExpanded(!expanded)} />
+  return <View style={{ gap: 7 }}>
+    <Button label={r.queue} expanded={expanded} tone="secondary" onPress={()=>setExpanded(!expanded)} />
     {expanded && <RecoveryList owner={owner} open={open} />}
-  </Card>;
+  </View>;
 }
 
 function RecoveryList({owner,open}:{owner:string;open:(id:string)=>void}) {

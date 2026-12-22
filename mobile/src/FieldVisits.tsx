@@ -14,7 +14,7 @@ import { canTime, visitTimeLabel } from '../../public/assets/fieldlens-visit-tim
 import { api, ApiError } from './api';
 import { CopyLanguage, useCopy, useDates } from './copy';
 import type { Profile } from './contracts';
-import { Button, Busy, Card, colors, errorText, Message, Select, s, useResource } from './ui';
+import { ActionGrid, Button, Busy, Card, colors, errorText, Message, Select, s, useResource } from './ui';
 
 type State = keyof typeof visitStates;
 export type Visit = {
@@ -92,6 +92,11 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide,time
       {can.overdue && <Text style={s.label}>{t('Past due')}</Text>}
       {visit.preferred && <Text style={s.text}>{t('Farmer’s preferred date')} · {date(visit.preferred)}</Text>}
     </View>}
+    <Message text={error} error />
+    {saved && <Message text="Visit updated." />}
+    {control('confirm',true)}
+    {can.complete && <Text style={s.muted}>{t(completionHelp)}</Text>}
+    {control('complete',true)}
     {visit.active && visit.state!=='completed' && <Text style={s.muted}>{t(visitHelp)}</Text>}
     {feedback && !uncertain && canGiveFeedback(visit) && <VisitFeedback key={'feedback:'+visit.revision}
       profile={profile} path={path} visit={visit} busy={busy} lock={setBusy}/>}
@@ -101,9 +106,6 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide,time
       profile={profile} path={path} visit={visit} busy={busy} lock={setBusy}/>}
     {guide && !uncertain && canCompareDates(visit,profile.role) && <VisitGuide key={visit.revision}
       owner={profile.id} role={profile.role} path={path} visit={visit} picked={picked} pick={choose} busy={busy}/>}
-    {control('confirm',true)}
-    {can.complete && <Text style={s.muted}>{t(completionHelp)}</Text>}
-    {control('complete',true)}
     {(can.propose || can.reschedule) && <Select label={can.propose?'Visit date':'Preferred date (optional)'}
       value={picked} translateOptions={false} disabled={busy || conflict}
       options={[{value:'',label:t(can.propose?'Choose a date':'No preference')},
@@ -111,8 +113,6 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide,time
       onChange={choose} />}
     {control('propose',!can.complete)}
     {control('reschedule')}
-    <Message text={error} error />
-    {saved && <Message text="Visit updated." />}
     {control('cancel')}
     <Button label="Refresh visit" tone="quiet" disabled={busy} onPress={refresh} />
   </Card>;
@@ -175,7 +175,7 @@ function DateComparison({owner,role,path,visit,busy,picked,pick,unavailable}:Gui
     {selected && <Text style={s.label} accessibilityLiveRegion="polite">{c.chosen} · {label(selected)}</Text>}
     {!all && model.preferred && <><Text style={s.label}>{c.preferred}</Text>{option(model.preferred)}</>}
     <Text style={s.label}>{all?c.all:c.ideas}</Text>
-    {(all?model.alternatives:model.suggestions).map(option)}
+    <ActionGrid>{(all?model.alternatives:model.suggestions).map(option)}</ActionGrid>
     <Button label={all?c.less:c.more} tone="secondary" onPress={()=>expand(!all)} disabled={busy}/>
     {refresh}
     <Text style={s.muted}>{date(model.asOf,'time')}</Text>
@@ -184,10 +184,10 @@ function DateComparison({owner,role,path,visit,busy,picked,pick,unavailable}:Gui
 
 export function VisitSchedule(props:ScheduleProps) {
   const [expanded,toggle]=useState(false);
-  return <Card>
-    <Button label={scheduleTitle} tone="secondary" selected={expanded} onPress={()=>toggle(!expanded)} />
+  return <View style={{ gap: 7 }}>
+    <Button label={scheduleTitle} tone="secondary" expanded={expanded} onPress={()=>toggle(!expanded)} />
     {expanded && <VisitList {...props} />}
-  </Card>;
+  </View>;
 }
 
 function VisitList({owner,open}:ScheduleProps) {

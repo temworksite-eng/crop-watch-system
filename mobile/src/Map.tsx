@@ -70,10 +70,8 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
       <Button label="Refresh" tone="secondary" icon="map" disabled={!online} onPress={result.refresh}/>
     </ActionGrid>
     <Select label="Case status" options={[{value:'',label:'All reports'},...caseStatuses.map(value=>({value,label:value}))]} value={status} onChange={value=>{setStatus(value);setPage(1);setSelected('');}}/>
-    <Button label={exporting ? 'Exporting…' : 'Export CSV'} tone="secondary" icon="reports" disabled={!online || exporting} onPress={() => void exportCsv()}/>
-    <Message text={exportMessage?.text} error={exportMessage?.error}/>
     {!listOnly&&online&&<>
-      <View style={{height:Math.max(340,Math.min(height*.55,500)),borderRadius:20,borderCurve:'continuous',overflow:'hidden',backgroundColor:colors.sage,borderWidth:1,borderColor:colors.line}}
+      <View style={{height:Math.max(180,Math.min(height*.55,500)),borderRadius:20,borderCurve:'continuous',overflow:'hidden',backgroundColor:colors.sage,borderWidth:1,borderColor:colors.line}}
         onTouchStart={()=>setTouching(true)} onTouchEnd={()=>setTouching(false)} onTouchCancel={()=>setTouching(false)}>
         <WebView<{}> key={language + ':' + revision} ref={web} source={document} originWhitelist={['https://*','http://localhost:*','http://127.0.0.1:*','http://10.0.2.2:*','about:blank']}
           style={{flex:1,backgroundColor:colors.sage}} javaScriptEnabled domStorageEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
@@ -101,6 +99,8 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
     {!online&&<Message text="Connect to load report locations. Your local drafts are available from Home."/>}
     {online&&result.loading&&<Skeleton label="Loading locations…" variant="detail"/>}
     {online&&result.error&&<><Message text={result.error} error/><Button label="Retry" tone="secondary" onPress={result.refresh}/></>}
+    <Button label={exporting ? 'Exporting…' : 'Export CSV'} tone="secondary" icon="reports" disabled={!online || exporting} onPress={() => void exportCsv()}/>
+    <Message text={exportMessage?.text} error={exportMessage?.error}/>
     {online&&result.data&&<Card title="Approximate reporting areas">
       {!items.length&&<Text style={s.muted}>{t("No authorized reports match this selection.")}</Text>}
       {items.map(item=><View key={item.id} style={{gap:4}}><ReportRow item={item} open={openCase}/>{!canPin(item)&&<Text style={s.muted}>{t("Map pin pending catalog match")}</Text>}</View>)}
