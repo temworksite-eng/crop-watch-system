@@ -52,6 +52,10 @@ export function DisplayOptions() {
       <Switch accessibilityLabel={t(label)} value={state[name]} onValueChange={enabled => change(name, enabled)} />
     </View>)}</>;
 }
+export function FieldPhoto() {
+  return <Image accessible={false} pointerEvents="none" source={require('../assets/field.webp')}
+    contentFit="cover" style={StyleSheet.absoluteFill} />;
+}
 function FieldVideo() {
   const [ready,setReady] = useState(false);
   const player = useVideoPlayer(origin + '/assets/mindanao-field.mp4', instance => {
@@ -75,7 +79,7 @@ export function FieldHero({ online }: { online: boolean }) {
     return () => { live = false; clearInterval(poll); changed.remove(); listener.remove(); };
   },[]);
   return <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={StyleSheet.absoluteFill}>
-    <Image accessible={false} source={require('../assets/field.webp')} contentFit="cover" style={StyleSheet.absoluteFill} />
+    <FieldPhoto />
     {online && active && !reduced && state.motion && <FieldVideo />}
   </View>;
 }

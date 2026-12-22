@@ -32,11 +32,11 @@ const modules = {
   },
   './Typography':{Text:'text', TextInput:'input'}, './Icons':{Icon:'icon'},
   'expo-image':{Image:'image'}, 'react-native-safe-area-context':{SafeAreaView:'safe'},
-  '../assets/brand.png':'brand', '../assets/copy.json':mobile('./assets/copy.json'),
+  '../assets/field.webp':'field', '../assets/brand.png':'brand', '../assets/copy.json':mobile('./assets/copy.json'),
   './Display':{TabMotion:'motion',navigationSound(){},FieldHero:'hero'},
   './Home':{Home:'home'}, './Case':{IncidentList:'records'}, './Map':{MonitoringMap:'map'},
   './Conversations':{ConversationList:'inbox'}, './Bantay':{Bantay:'bantay',BantayButton:'launcher'},
-  './Workspace':{ProfileView:'profile',Inbox:'alerts'}, './device':{loadDrafts:async()=>[],lockWorkspace(){}},
+  './Workspace':{ProfileView:'profile',Inbox:'alerts'}, './device':{readSecret:async()=>null,loadDrafts:async()=>[],lockWorkspace(){}},
   './push':{pushEnabled:async()=>false,flushRevocation:async()=>{}}, './facebook':{pendingFacebook:async()=>false},
   './api':{api:async()=>({unread:1}),publicRequest:async()=>({facebook:false})},
 };
@@ -52,6 +52,7 @@ function screen(name, extra='') {
 }
 const {CopyLanguage,translate} = modules['./copy'] = screen('copy');
 const {ActionGrid} = modules['./ui'] = screen('ui');
+modules['./Display'].FieldPhoto = screen('Display').FieldPhoto;
 const {Workspace,Auth} = screen('App','\nexport { Workspace, Auth };');
 async function run() {
   let root;
@@ -103,6 +104,10 @@ async function run() {
         }
       }
       await render(h(Auth,{available:true,language:lang}),lang);
+      const photo = () => root.root.findByProps({source:'field'});
+      const background = photo();
+      assert.equal(background.props.pointerEvents,'none');
+      assert.equal(background.props.contentFit,'cover');
       const guestDock=root.root.findByType('launcher').parent;
       assert.equal(guestDock.props.style.justifyContent,'flex-end');
       assert.equal(guestDock.children.at(-1).type,'launcher');
@@ -110,8 +115,15 @@ async function run() {
       await key('keyboardDidShow');
       assert.deepEqual(root.root.findByType('safe').props.edges,['left','right','top']);
       assert.equal(root.root.findAllByType('launcher').length,0);
+      assert.equal(photo(),background);
       await key('keyboardDidHide');
       assert.equal(root.root.findByType('safe').props.edges,undefined);
+      await act(async()=>root.root.findByType('launcher').props.onPress());
+      assert.equal(photo(),background);
+      await act(async()=>root.root.findByType('bantay').props.onClose());
+      await render(h(Auth,{available:false,language:lang}),lang);
+      assert.equal(photo(),background);
+      assert.equal(root.root.findAllByType('hero').length,0);
       await render(h(ActionGrid,null,h('action',null,translate('Go to case actions',lang)),h('action',null,translate('Open visit',lang))),lang);
       for (const space of [257,320,620]) {
         const grid=root.root.findAllByType('view')[0];
@@ -123,6 +135,6 @@ async function run() {
   }
   await act(async()=>root.unmount());
   assert.equal(keyboard.size,0);
-  console.log('Passed 45 role, language and display combinations, sign-in, keyboard events and action grids.');
+  console.log('Passed 45 role, language and display combinations, persistent sign-in photo, keyboard events and action grids.');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

@@ -3,7 +3,7 @@ import { Text, bundledFonts } from './Typography';
 import { useFonts } from 'expo-font';
 import { BulletinBoard } from './Bulletins';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, BackHandler, Linking, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
@@ -29,7 +29,7 @@ import { Analytics } from './Analytics';
 import { ActionGrid, AuthField, Busy, Button, Card, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, errorText, pageWidth, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
-import { FieldHero, TabMotion, navigationSound } from './Display';
+import { FieldHero, FieldPhoto, TabMotion, navigationSound } from './Display';
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const onlineState = () => Network.getNetworkStateAsync().then(isOnline).catch(() => false);
 const profileKey = (id: string) => 'cropwatch.profile.' + vaultNamespace + '.' + id;
@@ -156,7 +156,8 @@ function Auth({ available, begin, message, language, changeLanguage }: {
     {assistant}
   </>;
   return <View style={{ flex: 1, backgroundColor: colors.sage }}>
-    <FieldHero online={available} />
+    {/* Keep the sign-in background independent of Android video surface recreation. */}
+    {Platform.OS === 'android' ? <FieldPhoto /> : <FieldHero online={available} />}
     <Page centered>
       <View style={{ padding: compact ? 8 : 12, gap: 6, alignItems: 'center', backgroundColor: 'rgba(255,254,250,0.94)',
         borderColor: colors.line, borderWidth: 1, borderRadius: 23 }}>
