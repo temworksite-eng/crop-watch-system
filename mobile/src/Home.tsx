@@ -11,7 +11,7 @@ import { ActionGrid, Badge, Button, Card, Message, Page, Skeleton, StatusPill, c
 
 
 type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
-type Destination = 'cases' | 'drafts' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'advisories';
+type Destination = 'explore' | 'how' | 'cases' | 'drafts' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'advisories';
 
 export function ReportRow({ item, open }: { item: Incident; open: (id: string) => void }) {
   const dateText = useDates();
@@ -31,9 +31,9 @@ export function ReportRow({ item, open }: { item: Incident; open: (id: string) =
   </Pressable>;
 }
 
-export function Home({ profile, online, drafts, start, openCase, go, refreshVersion, openPriority, priorities }: {
+export function Home({ profile, online, drafts, openCase, go, refreshVersion, openPriority, priorities }: {
   openPriority: OpenPriority; priorities?:PriorityView;
-  profile: Profile; online: boolean; drafts: Draft[]; start: () => void; openCase: (id: string) => void;
+  profile: Profile; online: boolean; drafts: Draft[]; openCase: (id: string) => void;
   go: (name: Destination) => void; refreshVersion: number;
 }) {
   const t = useCopy();
@@ -69,13 +69,14 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
       <FieldHero online={online} />
       <View style={{ marginTop: 'auto', padding: 10 }}>
         <View style={{ gap: 2, padding: 10, borderRadius: 12, backgroundColor: colors.glass }}>
-          <Text accessibilityRole="header" style={[s.heading, { fontSize: 28 }]}>{t('Welcome, {name}', { name: profile.full_name })}</Text>
-          <Text style={s.muted}>{t(roleName[profile.role])} · Caraga</Text>
+          <Text style={s.label}>{t(roleName[profile.role]+' workspace')}</Text>
+          <Text accessibilityRole="header" style={[s.heading, { fontSize: 25 }]}>{t(roleName[profile.role]+' dashboard')}</Text>
+          <Text style={s.muted}>{t(farmer ? 'Submit a report and follow up with your agriculture office.' :
+            technician ? 'Review assignments and record field findings.' : 'Monitor reports, assign cases and manage access.')}</Text>
         </View>
       </View>
     </View>
     <Card title={farmer ? 'My reports' : technician ? 'My assignments' : 'Case monitoring'}>
-      {farmer ? <Button icon="add" label="Report an incident" onPress={start} /> : <Button icon="reports" label="View case records" onPress={() => go('cases')} />}
       {online && result.loading && <Skeleton label="Loading case totals…" variant="tiles" />}
       {!online && <Message text="Reconnect to see current case totals." />}
       {overview && <View style={{flexDirection:inlineFigures?'column':'row',gap:6}}>
@@ -109,9 +110,12 @@ export function Home({ profile, online, drafts, start, openCase, go, refreshVers
         : <Text style={s.muted}>{t("No reports are available yet.")}</Text>}
       <Button label="View all" tone="quiet" onPress={() => go('cases')} />
     </Card>}
-    <Card title={farmer ? 'Knowledge Center' : 'Workspace tools'}>
+    <Card title="Workspace tools">
       <ActionGrid>
-      {farmer ? <Button icon="book" label="Browse crop resources" tone="secondary" onPress={() => go('resources')} /> :
+      <Button icon="book" label="Knowledge Center" tone="secondary" onPress={() => go('resources')} />
+      <Button icon="leaf" label="Explore" tone="secondary" onPress={() => go('explore')} />
+      <Button icon="check" label="How It Works" tone="quiet" onPress={() => go('how')} />
+      {!farmer &&
         <Button icon="bars" label="Report analytics" tone="secondary" onPress={() => go('analytics')} />}
       {profile.fieldlensAdvisories && <Button icon="book" label="Agricultural advisories" tone="secondary" onPress={()=>go('advisories')} />}
       {profile.role === 'administrator' && <Button icon="profile" label="Manage accounts" tone="secondary" onPress={() => go('accounts')} />}

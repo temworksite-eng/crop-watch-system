@@ -1,5 +1,6 @@
+import { itemActions } from './folders.js';
 import { mountAssignment } from './conversation-assignment.js';
-import { openBantay, showBantay } from './site.js';
+import { showBantay } from './site.js';
 import { mountDictation } from './dictation.js';
 import { newKey } from './ids.js';
 import { api, busy, escapeHtml, icon, loading, notice, retryView } from './ui.js';
@@ -128,7 +129,7 @@ function listItem(item, farmer, selected) {
   const stamp = new Date(item.updated_at);
   const sameDay = dayFormat.format(stamp) === dayFormat.format(new Date());
   const time = sameDay ? timeFormat.format(stamp) : stamp.toLocaleString('en-PH', { month:'short', day:'numeric', timeZone:'Asia/Manila' });
-  return `<li><a class="chat-row" href="${threadPath(item.id)}" ${selected===item.id || item.thread_ids?.includes(selected) ?'aria-current="page"':''}>
+  return `<li class="thread-row"><a class="chat-row" href="${threadPath(item.id)}" ${selected===item.id || item.thread_ids?.includes(selected) ?'aria-current="page"':''}>
     ${avatar(item,farmer)}
     <span class="chat-snippet" data-user-content>
       <strong>${escapeHtml(participant(item,farmer))}</strong>
@@ -136,7 +137,7 @@ function listItem(item, farmer, selected) {
     </span>
     <span class="chat-stamp"><time datetime="${escapeHtml(item.updated_at)}">${time}</time>
       ${count ? `<b aria-label="${count} unread">${count}</b>` : ''}
-    </span></a></li>`;
+    </span></a>${itemActions('conversation',item.id)}</li>`;
 }
 
 async function renderInbox(main, profile, params) {
@@ -158,10 +159,6 @@ async function renderInbox(main, profile, params) {
         <button data-filter="all" aria-pressed="true">All</button><button data-filter="unread" aria-pressed="false">Unread</button>
         <button data-filter="reports" aria-pressed="false">Reports</button>
       </div>
-      <a class="chat-row ask-assistant" href="/conversations?assistant=bantay" ${assistant ? 'aria-current="page"' : ''}>
-        <img src="/assets/bantay-head.webp" width="44" height="44" alt="">
-        <span class="chat-snippet"><strong>Bantay</strong><small>AI assistant · Private chat</small></span>${icon('arrow')}
-      </a>
       <div data-inbox>${loading('Opening inbox…','list')}</div>
     </aside>
     <div class="chat-stage"><div class="chat-empty">${icon('message')}<p>Select a conversation</p></div></div>
@@ -173,6 +170,14 @@ async function renderInbox(main, profile, params) {
   const filters = directory.querySelectorAll('[data-filter]');
   const filter = () => directory.querySelector('[aria-pressed=true]').dataset.filter;
   let refreshThread;
+  main.addEventListener('folderchange', ({ detail }) => {
+    if (detail.kind === 'conversation' && selected === detail.id) {
+      location.replace('/conversations');
+      return;
+    }
+    void refreshThread?.(detail);
+    void load(true);
+  });
   const open = async id => {
     try { refreshThread = await renderThread(stage,profile,id, () => load(true)); }
     catch (error) {
@@ -299,6 +304,7 @@ function threadMarkup(items, profile, endpoint) {
     const outgoing = message.outgoing ?? message.sender_id === profile.id;
     return `${divider}<li class="conversation-message ${outgoing ? 'conversation-message-own' : ''}">
       ${messageContent(message, endpoint)}
+      ${itemActions('message', message.id, message.conversation_id || endpoint.split('/').pop())}
       <time datetime="${escapeHtml(message.sent_at)}">${timeFormat.format(date)}</time>
     </li>`;
   }).join('');
@@ -330,7 +336,6 @@ async function renderThread(main, profile, id, updateInbox) {
       <a class="chat-tool chat-back" aria-label="Back to conversations" href="/conversations">${icon('arrow')}</a>
       ${avatar(conversation,farmer)}
       <div><h2 data-user-content>${escapeHtml(participant(conversation,farmer))}</h2><small>${roleSubtitle(conversation,farmer)}</small></div>
-      <button class="chat-tool" type="button" aria-label="Ask Bantay" data-bantay><img src="/assets/bantay-head.webp" alt="" width="32" height="32"></button>
     </div>
     <div class="chat-scroll">
       <button class="button quiet" data-older type="button" ${more ? '' : 'hidden'}>Load earlier messages</button>
@@ -341,7 +346,6 @@ async function renderThread(main, profile, id, updateInbox) {
     ${composer()}
   </div>`;
   const scroller = main.querySelector('.chat-scroll');
-  main.querySelector('[data-bantay]').onclick = openBantay;
   const list = main.querySelector('[data-messages]');
   // Images and dictation feedback can resize the thread after its initial scroll.
   let atEnd = true;
@@ -438,7 +442,7 @@ async function renderThread(main, profile, id, updateInbox) {
       const wasNearEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90;
       const previousHeight = scroller.scrollHeight;
       const fresh = data.messages.filter(message=>Number(message.ordinal)>newest);
-      const gap = accessChanged || (!older && data.more && fresh.length===data.messages.length);
+      const gap = accessChanged || (!older && (!data.more || fresh.length===data.messages.length));
       const byId = new Map((gap ? [] : loaded).map(message=>[message.ordinal,message]));
       for (const message of data.messages) byId.set(message.ordinal,message);
       const merged = Array.from(byId.values()).sort((a,b) =>
@@ -473,7 +477,14 @@ async function renderThread(main, profile, id, updateInbox) {
     await readMessages();
     void updateInbox();
   }, admin ? conversation.person : undefined);
-  return () => readMessages(false, true);
+  return detail => {
+    if (detail?.kind === 'message') {
+      loaded = loaded.filter(m => m.id !== detail.id || (m.conversation_id || id) !== detail.thread);
+      oldest = loaded[0];
+      list.innerHTML = draw(loaded);
+    }
+    return readMessages(false, true);
+  };
 }
 
 export async function renderConversations(main, profile) {

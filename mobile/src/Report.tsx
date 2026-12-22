@@ -44,8 +44,8 @@ function validateStep(fields: Fields, step: number) {
   }
 }
 
-export function DraftList({ drafts, online, refresh, create, open, syncedCount }: {
-  drafts: Draft[]; online: boolean; refresh: () => Promise<void>; create: () => void; open: (id: string) => void; syncedCount: number;
+export function DraftList({ folders, drafts, online, refresh, create, open, syncedCount }: {
+  folders:()=>void; drafts: Draft[]; online: boolean; refresh: () => Promise<void>; create: () => void; open: (id: string) => void; syncedCount: number;
 }) {
   const dateText = useDates();
   const t = useCopy();
@@ -54,6 +54,7 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount }
   return <Page>
     <Title title="Report an incident" subtitle="Describe a suspected crop problem for the Municipal Agriculture Office." />
     <Button label="Start a report" onPress={create} />
+    <Button label="Archive and trash" icon="archive" tone="quiet" onPress={folders} />
     <Card title="Drafts and uploads">
       <Text style={s.muted}>{t(online ? 'Open a saved draft below. Check your account for additional drafts.' : 'You can keep working on saved drafts while offline.')}</Text>
       <Button label={busy ? 'Checking synced drafts…' : 'Check synced drafts'} tone="secondary" disabled={!online || busy}
@@ -71,11 +72,11 @@ export function DraftList({ drafts, online, refresh, create, open, syncedCount }
   </Page>;
 }
 
-export function Report({ owner, study, coach, draft, online, progress, edit, close, sync, queue, discard, findServer, useServer, openCase }: {
+export function Report({ owner, study, coach, draft, online, progress, edit, close, sync, queue, moveDraft, findServer, useServer, openCase }: {
   owner: string; study?: boolean; coach?: 'all' | 'non-rice'; draft: Draft; online: boolean; progress?: string;
   edit: (changes: Partial<Pick<Draft, 'fields' | 'files'>>) => Promise<void>; close: () => void;
   sync: (draft: Draft) => Promise<void>; queue: (draft: Draft) => Promise<void>;
-  discard: (draft: Draft) => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
+  moveDraft: (draft: Draft, folder:'archive'|'trash') => Promise<void>; findServer: (draft: Draft) => Promise<ServerDraft | undefined>;
   useServer: (draft: Draft, server: ServerDraft) => Promise<void>; openCase: (id: string) => void;
 }) {
   const dateText = useDates();
@@ -246,9 +247,11 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
           await sync({ ...draft, fields: fieldsRef.current }); setMessage('Draft synced to your account.');
         }); }} />
       </>}
-      {draft.status !== 'submitting' && <Button label="Discard draft" tone="danger" disabled={busy || (draft.version > 0 && !online)}
-        onPress={() => Alert.alert(t('Discard draft?'), t('This removes the saved draft and its device attachments.'),
-          [{ text: t('Keep draft'), style: 'cancel' }, { text: t('Discard'), style: 'destructive', onPress: () => { void run(() => discard(draft)); } }])} />}
+      {draft.status !== 'submitting' && <View style={s.row}>
+        {(['archive','trash'] as const).map(folder=><Button key={folder} icon={folder} tone="quiet"
+          label={folder==='archive'?'Archive':'Move to trash'} disabled={busy}
+          onPress={()=>void run(()=>moveDraft({...draft,fields:blocked?draft.fields:fieldsRef.current},folder))} />)}
+      </View>}
     </>}
   </Page>;
 }

@@ -54,8 +54,54 @@ export async function reportVault(owner) {
     return { iv, bytes: await crypto.subtle.encrypt(envelope(owner, id, part, iv), key, bytes) };
   }
   const decrypt = (id, part, value) => crypto.subtle.decrypt(envelope(owner, id, part, value.iv), key, value.bytes);
+  // Keep each encrypted envelope bound to the original record. Move the
+  // encrypted bytes and all attachments together, without re-encoding files.
+  const shelf = scoped('draft-folder:');
+  const storedKey = (folder, record, id) => shelf + JSON.stringify([folder, record, id]);
+  async function relocate(source, target, expected) {
+    await new Promise((resolve,reject) => {
+      const transaction = db.transaction('records','readwrite');
+      const records = transaction.objectStore('records');
+      const current = records.get(source);
+      const existing = records.count(target);
+      existing.onsuccess = () => {
+        const iv = current.result?.payload.iv;
+        if (!iv || existing.result || String(iv)!==String(expected)) return transaction.abort();
+        records.put(current.result,target);
+        records.delete(source);
+      };
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(new Error('Save or archive the open draft before restoring another one.'));
+    });
+  }
   return {
     remove,
+    async park(record, id, folder) {
+      const original = await perform(db,'records','readonly',store=>store.get(scoped(record)));
+      if (!original) throw new Error('Save this draft first.');
+      const value = JSON.parse(new TextDecoder().decode(await decrypt(record,'',original.payload)));
+      if (value.id!==id || value.queued || value.receipt) throw new Error('Reopen the draft before moving it.');
+      await relocate(scoped(record),storedKey(folder,record,id),original.payload.iv);
+    },
+    async parked() {
+      const keys = await perform(db,'records','readonly',store=>store.getAllKeys(IDBKeyRange.bound(shelf,shelf+'\uffff')));
+      const entries = [];
+      for (const key of keys) {
+        const [folder,record,id] = JSON.parse(key.slice(shelf.length));
+        const stored = await perform(db,'records','readonly',store=>store.get(key));
+        if (!stored) continue;
+        const meta = JSON.parse(new TextDecoder().decode(await decrypt(record,'',stored.payload)));
+        if (Date.now()-meta.savedAt>14*day) {
+          await perform(db,'records','readwrite',store=>store.delete(key));
+          continue;
+        }
+        entries.push({folder,record,id,crop:meta.values.crop,version:meta.version,savedAt:meta.savedAt,
+          restore:()=>relocate(key,scoped(record),stored.payload.iv),
+          trash:()=>relocate(key,storedKey('trash',record,id),stored.payload.iv),
+          erase:()=>perform(db,'records','readwrite',store=>store.delete(key))});
+      }
+      return entries;
+    },
     async get(id) {
       const stored = await perform(db, 'records', 'readonly', store => store.get(scoped(id)));
       if (!stored) return null;

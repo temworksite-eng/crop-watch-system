@@ -29,7 +29,7 @@ const tech = roleRequired('technician');
 const mapReportFields = 'id,reference_number,crop,status,created_at,province_code,municipality_code,barangay_code,barangay_name,barangay:barangays(name)';
 
 function mapReportsQuery(req, filters) {
-  return filteredReports(req.db.from('incidents').select(mapReportFields, { count: 'exact' }), filters, req.actor.role);
+  return filteredReports(req.db.from('cw_my_reports').select(mapReportFields, { count: 'exact' }), filters, req.actor.role);
 }
 
 export function analyticsCsv(result) {

@@ -283,3 +283,38 @@ test('expired Android sessions preserve only the owner’s encrypted field draft
     assert.equal(await device.loadCache('tech', key, ttl), undefined);
   }
 });
+
+test('Android archive and trash keep offline photos and field notes owner-scoped through a restart', async t => {
+  const root=mkdtempSync(join(tmpdir(),'cropwatch-folders-'));
+  mkdirSync(join(root,'secure-store'));
+  let device=openDevice(root);
+  t.after(()=>{
+    device.close();
+    rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+  });
+  const owner=randomUUID(), tech=randomUUID(), id=randomUUID(), key='investigation:'+randomUUID();
+  const original=join(root,'original.jpg');
+  const bytes=Buffer.from('fictional-photo');
+  await writeFile(original,bytes);
+  const item=await device.holdFile(owner,{uri:original,name:'sample.jpg',type:'image/jpeg',size:bytes.length});
+  const draft={id,version:0,fields:{crop:'Maize'},files:[item],status:'saved',pending:true,savedAt:new Date().toISOString()};
+  const field={assignment:'review',notes:'QA field note',affected:'12',inspected:'98'};
+  for(const folder of ['archive','trash',undefined]) {
+    await device.storeDraft(owner,{...draft,folder});
+    await device.storeCache(tech,key,{...field,folder});
+    await device.clearSessionCache(tech,'expired');
+    device.close();
+    device=openDevice(root);
+    const [saved]=await device.loadDrafts(owner);
+    assert.equal(saved.folder,folder);
+    assert.equal(saved.status,'saved');
+    assert.equal(saved.files[0].id,item.id);
+    assert.equal(saved.files[0].error,undefined);
+    assert.equal((await device.loadDrafts(tech)).length,0);
+    assert.equal(await device.loadCache(owner,key,86400000),undefined);
+    const log=(await device.loadCache(tech,key,86400000)).data;
+    assert.equal(log.folder,folder);
+    assert.equal(log.notes,field.notes);
+    assert.equal(log.affected,'12');
+  }
+});

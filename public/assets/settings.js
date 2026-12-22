@@ -212,6 +212,7 @@ export function renderNotifications(main, advisories = false) {
   const scope = main.querySelector('#inbox-scope');
   const requestedScope = new URLSearchParams(location.search).get('scope');
   if ([...scope.options].some(option => option.value === requestedScope)) scope.value = requestedScope;
+  main.addEventListener('folderchange', () => void load());
   scope.addEventListener('change', () => { page = 1; load(); });
   let page = 1;
   async function load() {

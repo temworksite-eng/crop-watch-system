@@ -61,7 +61,8 @@ test('Express shell, protected URLs and origin checks', async (t) => {
   }
   const release = await (await fetch(base + '/version.json')).json();
   assert.deepEqual(release, { version: '2.1.82', androidBuild: 97 });
-  for (const page of ['/', '/sign-in']) {
+  assert.doesNotMatch(await (await fetch(base + '/')).text(), /Download Android APK|href="\/download\/android"/);
+  for (const page of ['/android', '/sign-in']) {
     const html = await (await fetch(base + page)).text();
     assert.match(html, /href="\/download\/android">\s*<span>Download Android APK<\/span>/);
     assert.ok(html.includes(`v${release.version} · Build ${release.androidBuild} ·`));

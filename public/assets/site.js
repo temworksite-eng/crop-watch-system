@@ -1,5 +1,6 @@
+import { itemActions } from './folders.js';
 import './display.js';
-import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths, mobileWorkLinks, primaryWorkLinks, workspaceLinks, workLinksMarkup } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths, workspaceLinks, workLinksMarkup } from './ui.js';
 import { getLanguage, initializeLanguage, saveLanguage } from './i18n.js';
 import { avatar } from './profiles.js';
 import { label } from './locale.js';
@@ -29,7 +30,7 @@ export function notificationItems(items, compact = false) {
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.title)}</strong><span ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.message)}</span>
       ${dateMarkup(item.created_at, true)}</a>
-      ${!compact ? `<button class="button quiet" ${item.read_at ? 'data-mark-unread' : 'data-mark-read'}="${escapeHtml(item.id)}" type="button">${item.read_at ? 'Mark unread' : 'Mark as read'}</button>` : ''}</li>`;
+      ${!compact ? `<button class="button quiet" ${item.read_at ? 'data-mark-unread' : 'data-mark-read'}="${escapeHtml(item.id)}" type="button">${item.read_at ? 'Mark unread' : 'Mark as read'}</button>${itemActions('notification', item.id)}` : ''}</li>`;
   }).join('') + '</ul>' : '<p class="muted notification-empty">You have no notifications yet.</p>';
 }
 
@@ -54,6 +55,7 @@ function explore(profile, title) {
     ['/coverage', 'pin', 'Caraga Agricultural Coverage', 'Browse supported provinces, cities, and municipalities.'],
     [staff ? rolePaths[profile.role] + '#reporting-insights' : '/coverage#insights', 'chart', 'Agricultural Insights',
       staff ? 'See activity and case status in your workspace.' : 'Read regional context and field guidance from agricultural agencies.'],
+    ['/android', 'phone', 'CropWatch for Android', 'Get the APK and learn how to install or update the app.'],
   ];
   return drop('explore', escapeHtml(title) + icon('chevron'),
     `<p class="explore-kicker">Explore CropWatch</p>` + features.map(([href, symbol, name, description]) => `
@@ -67,13 +69,13 @@ function headerMarkup(profile, pending, advisories) {
   const home = navLink('/', l('home'), 'glass-home');
   const learn = navLink('/knowledge', l('knowledge'));
   const nav = publicHeader
-    ? `<details class="public-nav-menu"><summary>${l('menu')} ${icon('chevron')}</summary><div class="public-nav-links">${home + navLink('/#how-it-works', l('how')) + learn + explore(profile, l('explore'))}${!profile ? navLink('/register', l('register'), 'mobile-register') : ''}</div></details>`
+    ? `<details class="public-nav-menu"><summary aria-label="${escapeHtml(l('menu'))}"><span>${l('menu')}</span> ${icon('chevron')}${icon('menu')}</summary><div class="public-nav-links">${home + navLink('/#how-it-works', l('how')) + learn + explore(profile, l('explore'))}</div></details>`
     : `${home}<span class="glass-wide">${profile ? navLink(rolePaths[profile.role], l('dashboard')) : ''}${learn}</span>`;
-  const profileNavigation = !profile ? '' : publicHeader ? `
-    <div class="profile-mobile-shortcuts">${workLinksMarkup(primaryWorkLinks(profile.role), path)}</div>` : (() => {
-    const primary = mobileWorkLinks(profile.role);
-    const secondary = workspaceLinks(profile.role, advisories).filter(([href]) => !primary.some(([url]) => url === href));
-    return `<nav class="profile-mobile-shortcuts" aria-label="Workspace navigation">${workLinksMarkup(secondary, path)}</nav>`;
+  const profileNavigation = !profile ? '' : (() => {
+    const links = workspaceLinks(profile.role, advisories).filter(([href]) =>
+      !['/', '/knowledge', '/notifications'].includes(href) && (!publicHeader || href !== '/support'));
+    return '<nav class="role-shortcuts" aria-label="Workspace navigation">' +
+      workLinksMarkup(links, path) + '</nav>';
   })();
   const account = profile ? `
     ${drop('notifications', icon('bell') + '<span class="visually-hidden">Notifications</span><span class="bell-count" hidden></span>',
@@ -83,9 +85,7 @@ function headerMarkup(profile, pending, advisories) {
       <span class="profile-button-name" data-user-content>${escapeHtml(profile.full_name)}</span><span class="visually-hidden">Account menu</span>${icon('chevron')}`,
       `<div class="drop-identity"><strong data-user-content>${escapeHtml(profile.full_name)}</strong><span>${escapeHtml(roleLabels[profile.role])}</span></div>
        ${profileNavigation}
-       <div class="profile-desktop-dashboard">${navLink(rolePaths[profile.role], l('dashboard'))}</div>
-       <div class="profile-account-links">${learn}${navLink('/profile', l('account'))}</div>
-       <button id="site-sign-out" type="button">${escapeHtml(l('signOut'))}</button>
+       <button id="site-sign-out" type="button">${icon('logout')}<span>${escapeHtml(l('signOut'))}</span></button>
        <p id="site-sign-out-message" class="notice" role="status" hidden></p>`, 'glass-profile')}`
     : pending ? '<span class="header-loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Checking session</span></span>'
       : navLink('/sign-in', l('signIn'), 'glass-sign-in') + navLink('/register', l('register'), 'button primary glass-register');
@@ -104,7 +104,7 @@ function renderFooter(profile) {
       <a class="button footer-outline" href="/knowledge">Explore resources</a></div></div>
     <div class="footer-directory"><div class="footer-brand">${brand()}<p>A reporting and monitoring workspace for suspected crop pest and disease incidents.</p></div>
       <div><h3>Platform</h3>${navLink('/', 'Home')}${navLink('/#how-it-works', 'How it works')}${navLink(profile ? '/profile' : '/sign-in', profile ? 'Profile' : 'Sign in')}
-        ${navLink('/download/android', 'Download Android APK')}</div>
+        ${navLink('/android', 'CropWatch for Android')}</div>
       <div><h3>Resources</h3>${navLink('/knowledge', 'Knowledge Center')}${navLink('/coverage', 'Caraga coverage')}${navLink('/#questions', 'Common questions')}</div>
       <div><h3>About</h3>${navLink('/privacy', 'Privacy Policy')}${navLink('/terms', 'Terms of Use')}
         <button type="button" class="footer-credits">Media and map credits</button></div>

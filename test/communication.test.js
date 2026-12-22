@@ -162,6 +162,40 @@ test('actual communication transactions preserve contacts, event recipients, ide
   const receipt=(await service(()=>submit(farmer,'a'.repeat(64),[upload.id]))).rows[0];assert.equal(receipt.id,report.id);assert.equal(receipt.replayed,true);
   await service(()=>assert.rejects(submit(farmer,'d'.repeat(64),[upload.id]),{code:'CW409'}));
   assert.equal((await db.query('select count(*)::int n from notifications')).rows[0].n,3);
+  await t.test('personal folders protect shared reports, receipt retries and alerts', async()=>{
+    const move=(who,kind,id,from,to)=>service(()=>db.query(
+      'select cw_personal_move($1,null,$2,$3,$3,$4,$5)',[who.id,kind,id,from,to]));
+    const folder=async (who,name)=>(await service(()=>db.query(
+      'select cw_personal_items($1,null,$2,0) items',[who.id,name]))).rows[0].items;
+    const visible=async who=>(await as(who,()=>db.query('select id from cw_my_reports'))).rows.length;
+    await as(farmer,()=>assert.rejects(db.query('select cw_personal_items($1,null,$2,0)',[admin.id,'trash']),{code:'42501'}));
+    await assert.rejects(move(other,'report',report.id,'active','trash'),{code:'P0002'});
+    await assert.rejects(move(farmer,'report',report.id,'active','removed'),{code:'22023'});
+    assert.equal(await visible(farmer),1);
+    await move(farmer,'report',report.id,'active','archive');
+    assert.equal((await folder(farmer,'archive'))[0].id,report.id);
+    assert.deepEqual(await folder(admin,'archive'),[]);
+    assert.equal(await visible(farmer),0);
+    assert.equal((await as(farmer,()=>db.query('select cw_dashboard_summary() summary'))).rows[0].summary.total,0);
+    assert.equal((await as(admin,()=>db.query('select cw_dashboard_summary() summary'))).rows[0].summary.total,1);
+    assert.equal(await visible(admin),1);
+    assert.equal((await service(()=>submit(farmer,'a'.repeat(64),[upload.id]))).rows[0].replayed,true);
+    await move(farmer,'report',report.id,'archive','active');
+    assert.equal(await visible(farmer),1);
+    const alerts=async()=>(await as(admin,()=>db.query('select id from cw_my_alerts'))).rows;
+    const notice=(await alerts())[0].id;
+    await assert.rejects(move(other,'notification',notice,'active','trash'),{code:'P0002'});
+    await move(admin,'notification',notice,'active','trash');
+    assert.equal((await alerts()).length,0);
+    await move(admin,'notification',notice,'trash','active');
+    assert.equal((await alerts())[0].id,notice);
+    await move(admin2,'report',report.id,'active','trash');
+    await move(admin2,'report',report.id,'trash','removed');
+    await assert.rejects(move(admin2,'report',report.id,'trash','active'),{code:'22023'});
+    assert.equal(await visible(admin2),0);
+    assert.equal(await visible(admin),1);
+    assert.deepEqual(await folder(admin2,'trash'),[]);
+  });
   await as(other,async()=>{
     assert.equal((await db.query('select * from case_attachments')).rows.length,0);
     assert.equal((await db.query("select * from storage.objects where bucket_id='cropwatch-case-media'")).rows.length,0);

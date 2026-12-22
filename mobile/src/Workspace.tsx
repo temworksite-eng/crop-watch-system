@@ -1,3 +1,4 @@
+import { ItemMenu } from './Folders';
 import { Text } from './Typography';
 import { DisplayOptions } from './Display';
 import { useDates, useCopy, CopyLanguage, isLanguage, languageOptions, type Language } from "./copy";
@@ -14,8 +15,8 @@ import { Icon } from './Icons';
 import type { Account, AuditEvent, DirectoryUser, Notice, Page as ResultPage, Profile, Role } from './contracts';
 import { ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, errorText, roleName, s, useResource } from './ui';
 
-export function ProfileView({ owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent, language, changeLanguage }: {
-  owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
+export function ProfileView({ confirmLogout, owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent, language, changeLanguage }: {
+  confirmLogout?:boolean; owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
   signOut: () => Promise<void>; refreshIdentity: () => Promise<void>;
   openContent: (name: 'resources' | 'privacy' | 'terms') => void;
   language: Language; changeLanguage: (language: Language) => Promise<void>;
@@ -33,7 +34,7 @@ export function ProfileView({ owner, online, foreground, pushOn, changePush, sig
     } catch (error) { setLanguageStatus({ text: errorText(error), error: true }); }
     finally { setLanguageBusy(false); }
   }
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(!!confirmLogout);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
   const result = useResource(signal => online ? api<Account>(owner, '/account', { signal }) : Promise.resolve(undefined), [owner, online]);
@@ -55,7 +56,6 @@ export function ProfileView({ owner, online, foreground, pushOn, changePush, sig
     <PasswordChange owner={owner} online={online} />
     <Card title="Resources and account">
       <ActionGrid>
-      <Button label="Knowledge Center" icon="book" tone="secondary" onPress={() => openContent('resources')} />
       <Button label="Privacy policy" icon="shield" tone="secondary" onPress={() => openContent('privacy')} />
       <Button label="Terms of use" icon="reports" tone="secondary" onPress={() => openContent('terms')} />
       <Button label="Sign out" icon="logout" tone="danger" onPress={() => { setSignOutError(''); setConfirmSignOut(true); }} />
@@ -343,9 +343,12 @@ export function Inbox({ owner, online, openCase, initialScope, openAdvisory }: {
         </View>
         {item.incident_id && <Icon name="next" size={17} />}
       </Pressable>
+      <View style={[s.row,{justifyContent:'flex-end'}]}>
+      {online && <ItemMenu kind="notification" owner={owner} id={item.id} changed={result.refresh} />}
       {item.read_at && <Button label="Mark unread" tone="quiet" onPress={async () => {
         try { await mark({ id: item.id, read: false }); result.refresh(); } catch (error) { setMessage(errorText(error)); }
       }} />}
+      </View>
     </View>)}
     {online && result.data?.items.length === 0 && <Message text="No updates match this view." />}
     <Pager current={page} pages={result.data?.pages || 1} change={setPage} />

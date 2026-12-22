@@ -413,5 +413,45 @@ export function mountBantay(profile, path, host) {
   if (host) {
     host.replaceChildren(root);
     void loadHistory();
-  } else document.body.append(root);
+  } else {
+    document.body.append(root);
+    keepDockClear(root,launcher);
+  }
+}
+
+// The dock lives outside the menu. Find the nearest clear space along the
+// right edge, including when a sticky toolbar, list action or pager moves.
+function keepDockClear(root,launcher) {
+  let scheduled=false;
+  function position() {
+    scheduled=false;
+    if (!root.isConnected || launcher.getAttribute('aria-expanded')!=='false') return;
+    const box=launcher.getBoundingClientRect();
+    if (!box.height) return;
+    const bottom=innerHeight-parseFloat(getComputedStyle(root).bottom);
+    const controls=[];
+    for (const element of document.querySelectorAll('a,button,input,select,textarea,summary,[role=button],[role=tab],.mobile-work-actions')) {
+      if (root.contains(element)) continue;
+      const rect=element.getBoundingClientRect();
+      if (rect.right>box.left-5 && rect.left<box.right && rect.top<bottom && rect.bottom>0
+          && rect.width && rect.height && getComputedStyle(element).visibility!=='hidden') controls.push(rect);
+    }
+    let edge=bottom;
+    for (const rect of controls.sort((a,b)=>b.bottom-a.bottom)) {
+      if (rect.bottom<=edge-box.height-5) break;
+      if (rect.top<edge+5) edge=rect.top-6;
+    }
+    launcher.style.translate='0 '+Math.round(edge>=box.height+76 ? edge-bottom : 0)+'px';
+  }
+  function schedule() {
+    if (!scheduled) { scheduled=true; requestAnimationFrame(position); }
+  }
+  schedule();
+  addEventListener('resize',schedule);
+  addEventListener('scroll',schedule,{capture:true,passive:true});
+  new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
+  new MutationObserver(()=>{
+    launcher.style.translate='';
+    schedule();
+  }).observe(launcher,{attributes:true,attributeFilter:['aria-expanded']});
 }

@@ -230,7 +230,7 @@
 .bantay-compose [data-draft] label:focus-within { outline:2px solid #194b36 }
 .bantay-chat-answer p { white-space:pre-wrap; line-height:1.5 }
 .bantay-message { overflow-wrap:anywhere }
-.chat-page .bantay-launcher { display:none }
+.chat-page:has(.chat-compose:focus-within) .bantay-launcher { visibility:hidden }
 .chat-page .bantay { --bantay-bottom: max(1rem,env(safe-area-inset-bottom,0px)) }
 
 @media (max-width:1000px) {
@@ -269,14 +269,19 @@
 .bantay-compose .voice-query { padding:0; min-width:44px; height:44px; display:grid; place-items:center; }
 .bantay-compose .voice-query svg { width:19px; height:19px; }
 
-/* The closed workspace launcher occupies the last 52px of the navigation bar. */
+/* Keep the collapsed assistant outside the tab row. */
+.bantay:has(.bantay-launcher[aria-expanded="false"]) {
+  inset-inline-end: 0;
+}
+.bantay .bantay-launcher[aria-expanded="false"] {
+  border-radius: 50% 0 0 50%;
+  padding-right: 7px;
+}
 @media (max-width: 1000px) {
-  .workspace:has(.mobile-work-actions) .bantay-launcher[aria-expanded="false"] {
-    position: fixed; width: 46px; height: 46px; padding: 3px;
-    right: max(7px, calc(50vw - 24rem + 7px));
-    bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) + 2px));
-    box-shadow: none;
+  .workspace:has(.mobile-work-actions) .bantay:has(.bantay-launcher[aria-expanded="false"]) {
+    --bantay-bottom: calc(5.6rem + env(safe-area-inset-bottom, 0px));
   }
+  .workspace .bantay-launcher[aria-expanded="false"] { width: 48px; height: 48px; padding: 4px; }
   .workspace .bantay-launcher[aria-expanded="false"] img { width: 36px; height: 36px; }
   :is(.workspace, .account-page):has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus)
     .bantay-launcher[aria-expanded="false"] { visibility: hidden; }

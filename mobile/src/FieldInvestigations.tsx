@@ -17,7 +17,7 @@ import { Text } from './Typography';
 import { Button, Busy, Card, Field, Message, Select, colors, s, useResource } from './ui';
 
 type FieldName=keyof typeof checkOptions;
-type Draft=Record<FieldName | 'day' | 'assignment' | 'notes' | 'inspected' | 'affected' | 'due',string>;
+type Draft=Record<FieldName | 'day' | 'assignment' | 'notes' | 'inspected' | 'affected' | 'due',string> & {folder?:'archive'|'trash'};
 type Item=Record<FieldName|'day'|'notes',string> & {
   inspected:number|null;affected:number|null;due:string|null;visit:boolean;current:boolean;
   finished:string|null;outcome:string|null;
@@ -113,9 +113,9 @@ function LogPanel({owner,id,data,match,visit,resetVisit,onRecorded,editing,edit,
   const active=editing?.owner===owner && editing.id===id ? editing.draft : undefined;
   const [log,setLog]=useState(initial);
   const [draft,setDraft]=useState<Draft>(()=>startCheck(initial,active || local));
-  const [expanded,expand]=useState(draft===active || draft===local);
+  const [expanded,expand]=useState(!draft.folder && (draft===active || draft===local));
   const [busy,setBusy]=useState(false);
-  const [message,tell]=useState(draft===local ? c.local : '');
+  const [message,tell]=useState(!draft.folder && draft===local ? c.local : '');
   const [outcomes,setOutcomes]=useState<Record<string,string>>({});
   const [task,setTask]=useState('');
   const [taskError,showError]=useState('');
@@ -133,13 +133,19 @@ function LogPanel({owner,id,data,match,visit,resetVisit,onRecorded,editing,edit,
   function reset(next:Log) {
     edit(null);setLog(next);setDraft(startCheck(next,null));expand(false);
   }
-  async function save(action:'draft'|'discard'|'submit') {
+  async function save(action:'draft'|'discard'|'submit'|'archive'|'trash'|'restore') {
     if (busy) return;
     setBusy(true);tell('');
     try {
       if (action==='draft') {
         await storeCache(owner,keyFor(id),draft);
         tell(c.local);
+      } else if (action==='archive' || action==='trash' || action==='restore') {
+        const next={...draft,folder:action==='restore'?undefined:action};
+        await storeCache(owner,keyFor(id),next);
+        setDraft(next);
+        expand(!next.folder);
+        edit(next.folder ? null : {owner,id,draft:next});
       } else if (action==='discard') {
         await clearCache(owner,keyFor(id));
         reset(log);
@@ -156,8 +162,9 @@ function LogPanel({owner,id,data,match,visit,resetVisit,onRecorded,editing,edit,
     } finally {setBusy(false);}
   }
   function confirm(action:'discard'|'submit') {
-    Alert.alert(t(c[action]),action==='submit' ? date(draft.day)+' · '+t(c.confirm) : t(f.discard),[
-      {text:t('Go back'),style:'cancel'},{text:t(c[action]),onPress:()=>void save(action)},
+    const title=t(action==='discard'?'Delete permanently':c.submit);
+    Alert.alert(title,action==='submit' ? date(draft.day)+' · '+t(c.confirm) : t(f.discard),[
+      {text:t('Go back'),style:'cancel'},{text:title,onPress:()=>void save(action)},
     ]);
   }
   async function finish(day:string) {
@@ -173,7 +180,15 @@ function LogPanel({owner,id,data,match,visit,resetVisit,onRecorded,editing,edit,
   return <Card title={c.title}>
     {appointment?.day && (appointment.state==='confirmed' || appointment.state==='completed') &&
       <Text style={s.label}>{t(visitStates[appointment.state])} · {date(appointment.day)}</Text>}
-    {days.length>0 && <Button label={c.submit} tone="secondary" selected={expanded} disabled={busy}
+    {days.length>0 && draft.folder && <>
+      <Text style={s.label}>{t('Draft on this device')} · {t(draft.folder==='archive'?'Archive':'Trash')}</Text>
+      <View style={s.row}>
+        <Button label="Restore" disabled={busy} onPress={()=>void save('restore')} />
+        {draft.folder==='archive' ? <Button label="Move to trash" icon="trash" disabled={busy} tone="quiet" onPress={()=>void save('trash')} /> :
+          <Button label="Delete permanently" tone="danger" disabled={busy} onPress={()=>confirm('discard')} />}
+      </View>
+    </>}
+    {days.length>0 && !draft.folder && <Button label={c.submit} tone="secondary" selected={expanded} disabled={busy}
       onPress={()=>{if (!expanded) change(draft);expand(!expanded);}} />}
     {days.length>0 && expanded && <>
       <Text style={s.muted}>{t(c.help)}</Text>
@@ -196,7 +211,8 @@ function LogPanel({owner,id,data,match,visit,resetVisit,onRecorded,editing,edit,
       <Text style={s.muted}>{t(f.timing)}</Text>
       <View style={s.row}>
         <Button label={c.draft} tone="secondary" disabled={busy} onPress={()=>save('draft')} />
-        <Button label={c.discard} tone="quiet" disabled={busy} onPress={()=>confirm('discard')} />
+        <Button label="Archive" icon="archive" tone="quiet" disabled={busy} onPress={()=>void save('archive')} />
+        <Button label="Move to trash" icon="trash" tone="quiet" disabled={busy} onPress={()=>void save('trash')} />
       </View>
       <Button label="Confirm" disabled={busy || !validCheck(draft,log)} onPress={()=>confirm('submit')} />
     </>}

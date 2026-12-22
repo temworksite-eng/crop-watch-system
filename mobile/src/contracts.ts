@@ -45,6 +45,7 @@ export type Receipt = { id: string; reference_number: string; created_at: string
 export type DraftStatus = 'saved' | 'waiting' | 'submitting' | 'submitted' | 'failed' | 'conflict';
 export type Draft = {
   id: string; version: number; fields: Fields; files: LocalFile[]; status: DraftStatus;
+  folder?: 'archive' | 'trash';
   pending: boolean; savedAt: string; attempted?: boolean; error?: string; receipt?: Receipt;
 };
 export type Snapshot = { fields: Fields; files: FileInfo[] };

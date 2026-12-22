@@ -1,3 +1,4 @@
+import { ItemMenu } from './Folders';
 import { recoveryCheck } from '../../public/assets/fieldlens-recovery.js';
 import { StudyCenter, StudyReview } from './FieldStudy';
 import { QuestionReview } from './QuestionReview';
@@ -68,7 +69,8 @@ function choices(data: Case, profile: Profile) {
   }
   return available;
 }
-export function IncidentList({ profile, online, open, work, initialStatus }: {
+export function IncidentList({ profile, online, open, start, work, initialStatus }: {
+  start:()=>void;
   profile: Profile; online: boolean; open: (id: string) => void; work?: 'unassigned' | 'unmatched'; initialStatus?: 'Submitted';
 }) {
   const dateText = useDates();
@@ -102,6 +104,7 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
   return <Page>
     <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
       subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+    {profile.role==='farmer' && <Button label="Report an incident" icon="add" onPress={start} />}
     {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
     {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
       : 'Connect to load reports. Saved drafts remain available on this device.'} />}
@@ -133,7 +136,10 @@ export function IncidentList({ profile, online, open, work, initialStatus }: {
     </>}
     {online && result.loading && <Skeleton label="Loading reports…" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
-    {online && result.data?.incidents.map(item => <ReportRow key={item.id} item={item} open={open} />)}
+    {online && result.data?.incidents.map(item => <View key={item.id} style={{flexDirection:'row',alignItems:'center'}}>
+      <View style={{flex:1}}><ReportRow item={item} open={open} /></View>
+      <ItemMenu kind="report" owner={profile.id} id={item.id} changed={result.refresh} />
+    </View>)}
     {online && result.data && !result.data.incidents.length && <Text style={s.muted}>{t("No reports match this view.")}</Text>}
     {online && result.data && <View style={s.row}>
       <Button label="Previous page" disabled={page <= 1} tone="quiet" onPress={() => setPage(page - 1)} />

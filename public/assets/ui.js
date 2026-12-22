@@ -17,6 +17,13 @@ export function statusBadge(status) {
 }
 
 const paths = {
+  menu: '<path d="M3 5h18M3 12h18M3 19h18" />',
+  phone: '<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/>',
+  logout: '<path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/>',
+  archive: '<path d="M3 4h18v4H3zM5 8v12h14V8m-10 5h6"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
+  restore: '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l3 2"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   microphone: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/>',
   home: '<path d="m3 11 9-8 9 8v9H6v-9m3 9v-6h6v6"/>',
   book: '<path d="M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3zm9 2v14"/>',
@@ -198,7 +205,7 @@ export function workspaceLinks(role, advisories) {
       ['/administrator/users', label('users'), 'user'], ['/administrator/audit', label('audit'), 'lock'],
     ] : []),
     ['/conversations', 'Conversations', 'message'], ['/notifications', label('notifications'), 'bell'],
-    ['/knowledge', label('knowledge'), 'book'], ['/support', 'Help and feedback', 'book'], ['/profile', label('account'), 'user'],
+    ['/folders', 'Archive and trash', 'archive'], ['/knowledge', label('knowledge'), 'book'], ['/support', 'Help and feedback', 'book'], ['/profile', label('account'), 'user'],
   ];
 }
 

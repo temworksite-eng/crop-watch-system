@@ -23,6 +23,7 @@ import { DraftList, Report } from './Report';
 import { Accounts, Audit, Inbox, ProfileView } from './Workspace';
 import { Icon } from './Icons';
 import { CopyLanguage, isLanguage, languageOptions, useCopy, type Language } from './copy';
+import { Folders } from './Folders';
 import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
@@ -50,10 +51,9 @@ function useConnection() {
 
 // The launcher takes a real layout slot, outside the scroll view and its touch targets.
 function BottomBar({ children, launcher }: { children?: ReactNode; launcher?: ReactNode }) {
-  return <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-end',
-    width: '96%', maxWidth: pageWidth, alignSelf: 'center', gap: 4, marginBottom: 4 }}>
-    {children}
-    {launcher}
+  return <View style={{ width: '96%', maxWidth: pageWidth, alignSelf:'center', gap:4, marginBottom:4 }}>
+    {launcher && <View style={{alignSelf:'flex-end', borderRadius:26, backgroundColor:colors.glass, borderTopRightRadius:6, borderBottomRightRadius:6}}>{launcher}</View>}
+    {!!children && <View style={{flexDirection:'row'}}>{children}</View>}
   </View>;
 }
 
@@ -219,7 +219,8 @@ function Auth({ available, begin, message, language, changeLanguage }: {
 }
 
 type Screen = { name:'home'; priorities?:import('./Priorities').PriorityView }
-  | { name: 'drafts' | 'profile' | 'accounts' | 'audit' | 'newConversation'
+  | { name:'profile'; confirmLogout?:boolean }
+  | { name: 'menu' | 'explore' | 'folders' | 'drafts' | 'accounts' | 'audit' | 'newConversation'
   | 'map' | 'privacy' | 'terms' | 'analytics' }
   | {name:'resources';guide?:string}
   | { name: 'cases'; work?: 'unassigned' | 'unmatched'; status?: 'Submitted' }
@@ -258,8 +259,8 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   const [bantayOpen, setBantayOpen] = useState(false);
   const compactBrand = width / fontScale < 390;
   const showTabs = screen.name !== 'conversation' && screen.name !== 'assistant';
-  const showLauncher = screen.name !== 'conversations' && screen.name !== 'assistant';
-  const tabSpace = (Math.min(width * .96, pageWidth) - 60) / fontScale;
+  const showLauncher = screen.name !== 'assistant';
+  const tabSpace = (Math.min(width * .96, pageWidth) - 8) / fontScale;
   const wrapTabs = tabSpace < 240;
   const inlineTabs = wrapTabs ? tabSpace >= 196 : height < 460 && tabSpace >= 440;
   const unreadInbox = useResource(() => online
@@ -313,6 +314,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     if (href === '/analytics') return show({name:'analytics'});
     if (href === '/administrator/users') return show({name:'accounts'});
     if (href === '/administrator/audit') return show({name:'audit'});
+    if (href === '/folders') return show({name:'folders'});
     if (href === '/profile') return show({name:'profile'});
     if (href === '/notifications') return show({name:'inbox'});
     if (href === '/conversations') return show({name:'conversations'});
@@ -365,7 +367,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
 
   useEffect(() => {
     if (!online || !foreground || draftsLoading || draftsError || syncing.current || profile.role !== 'farmer') return;
-    const next = drafts.find(item => item.status === 'waiting' && !discarding.current.has(item.id));
+    const next = drafts.find(item => !item.folder && item.status === 'waiting' && !discarding.current.has(item.id));
     if (!next) return;
     const controller = new AbortController();
     syncing.current = { id: next.id, controller };
@@ -445,7 +447,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     await writing.current;
     for (const item of result.drafts) {
       const own = getStored(item.submission_key);
-      if (draftBusy(item.submission_key)) continue;
+      if (own?.folder || draftBusy(item.submission_key)) continue;
       if (!own || (own.status === 'saved' && item.version > own.version && (!own.pending || sameDraftContents(own, item.snapshot)))
           || (own.status === 'conflict' && !own.receipt && item.version >= own.version && sameDraftContents(own, item.snapshot))) {
         await useRemote(own, item);
@@ -455,7 +457,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       }
     }
     const remoteKeys = new Set(result.drafts.map(item => item.submission_key));
-    for (const local of draftsRef.current.filter(item => item.version && item.status === 'saved' && !remoteKeys.has(item.id))) {
+    for (const local of draftsRef.current.filter(item => !item.folder && item.version && item.status === 'saved' && !remoteKeys.has(item.id))) {
       try {
         const response = await api<{ report: Draft['receipt'] }>(owner, '/submissions/' + local.id);
         if (!response.report) continue;
@@ -483,7 +485,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   }
   function editableDraft(id: string) {
     const draft = getStored(id);
-    if (!draft || !['saved', 'failed'].includes(draft.status) || discarding.current.has(id)) throw new Error('Open the current draft before editing.');
+    if (!draft || draft.folder || !['saved', 'failed'].includes(draft.status) || discarding.current.has(id)) throw new Error('Open the current draft before editing.');
     return draft;
   }
   function editDraft(id: string, changes: Partial<Pick<Draft, 'fields' | 'files'>>) {
@@ -511,7 +513,20 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     await persist(() => ({ ...editableDraft(draft.id), fields: draft.fields, status: 'waiting', error: undefined,
       savedAt: new Date().toISOString() }));
   }
+  async function moveDraft(draft: Draft, folder?: Draft['folder']) {
+    await persist(() => {
+      const stored=getStored(draft.id);
+      if (!stored || stored.folder!==draft.folder || draftBusy(draft.id) || stored.status==='submitting'
+          || stored.status==='submitted' || stored.version!==draft.version)
+        throw new Error('This draft has changed. Reopen it and try again.');
+      const edited = JSON.stringify(stored.fields)!==JSON.stringify(draft.fields);
+      return { ...stored, folder, fields:draft.fields, pending:stored.pending || edited,
+        status:stored.status==='waiting'?'saved':stored.status };
+    });
+    if (folder && screen.name==='draft') show({name:'drafts'});
+  }
   async function discardDraft(draft: Draft) {
+    if (draft.folder!=='trash' || getStored(draft.id)!==draft) throw new Error('This draft has changed. Reopen it and try again.');
     if (syncing.current?.id === draft.id || accountSync.current?.id === draft.id) throw new Error('Wait for the active upload before discarding this draft.');
     discarding.current.add(draft.id);
     try {
@@ -524,7 +539,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       }
       await eraseDraft(owner, draft);
       draftsRef.current = draftsRef.current.filter(item => item.id !== draft.id);
-      setDrafts(draftsRef.current); show(draftReturn.current);
+      setDrafts(draftsRef.current);
     } finally { discarding.current.delete(draft.id); }
   }
   async function logout() {
@@ -532,6 +547,9 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     accountSync.current?.controller.abort();
     await writing.current;
     await signOut();
+  }
+  function visitSite(path:string) {
+    void Linking.openURL(origin+path).catch(error=>setMessage(errorText(error)));
   }
   function createDraft() {
     startReport({}, { name:'drafts' });
@@ -553,6 +571,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     if (remote.report) { openCase(remote.report.id); return; }
     await writing.current;
     const own = getStored(key);
+    if (own?.folder) { show({name:'folders'}); return; }
     if (!own || (own.status === 'saved' && !own.pending && remote.version > own.version)) {
       await useRemote(own, { ...remote, updated_at: remote.updated_at || new Date().toISOString() }, true);
     } else if (own.status === 'saved' && own.pending && remote.version > own.version) {
@@ -579,8 +598,8 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
         style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: '800', color: colors.dark }}>
         {compactBrand ? 'CropWatch' : 'CropWatch Caraga'}
       </Text>
-      {([{name:'inbox',label:'Inbox',icon:'bell'}, {name:'profile',label:'Profile',icon:'profile'}] as const).map(item => {
-        const active = item.name === screen.name || (item.name === 'profile' && ['accounts','audit','privacy','terms'].includes(screen.name));
+      {([{name:'inbox',label:'Inbox',icon:'bell'}, {name:'menu',label:'Profile menu',icon:'profile'}] as const).map(item => {
+        const active = item.name === screen.name || (item.name === 'menu' && ['profile','folders','accounts','audit','privacy','terms'].includes(screen.name));
         const unread = item.name === 'inbox' ? unreadInbox.data?.unread : undefined;
         return <Pressable key={item.name} accessibilityRole="button" accessibilityState={{ selected: active }}
           accessibilityLabel={t(item.label) + (unread ? ', ' + t('{count} unread', { count: unread }) : '')}
@@ -602,11 +621,45 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       {!!notification && online && <Button label="Retry opening alert" tone="secondary" onPress={() => { setMessage(''); setRetryNotice(value => value + 1); }} />}
     </View>}
     <View style={{ flex: 1 }}>
-    {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts} start={createDraft}
+    {screen.name === 'menu' && <Page>
+      <Text style={s.heading}>{profile.full_name}</Text>
+      <Card>
+        <Button icon="home" label="Dashboard" onPress={()=>show({name:'home'})} />
+        {profile.role==='farmer' && <Button icon="add" label="Report an incident" tone="secondary" onPress={createDraft} />}
+        <Button icon="reports" label={profile.role==='farmer'?'My reports':profile.role==='technician'?'My assignments':'Case monitoring'} tone="secondary" onPress={()=>show({name:'cases'})} />
+        {profile.role==='farmer' && <Button icon="clock" label="Saved drafts" tone="secondary" onPress={()=>show({name:'drafts'})} />}
+        {profile.role!=='farmer' && <>
+          <Button icon="map" label="Agricultural Monitoring Map" tone="secondary" onPress={()=>show({name:'map'})} />
+          <Button icon="bars" label="Report analytics" tone="secondary" onPress={()=>show({name:'analytics'})} />
+        </>}
+        {profile.role==='administrator' && <>
+          <Button icon="profile" label="Manage accounts" tone="secondary" onPress={()=>show({name:'accounts'})} />
+          <Button icon="reports" label="Staff activity" tone="secondary" onPress={()=>show({name:'audit'})} />
+        </>}
+        {profile.fieldlensAdvisories && <Button icon="book" label="Agricultural advisories" tone="secondary" onPress={()=>show({name:'advisories'})} />}
+        <Button icon="chat" label="Messages" tone="secondary" onPress={()=>show({name:'conversations'})} />
+        <Button icon="archive" label="Archive and trash" tone="secondary" onPress={()=>show({name:'folders'})} />
+        <Button icon="profile" label="Profile" tone="quiet" onPress={()=>show({name:'profile'})} />
+        <Button icon="logout" label="Sign out" tone="quiet" onPress={()=>show({name:'profile',confirmLogout:true})} />
+      </Card>
+    </Page>}
+    {screen.name === 'explore' && <Page>
+      <Title title="Explore"/>
+      <Card>
+        <Button icon="map" label="Agricultural Monitoring Map" tone="secondary" onPress={()=>show({name:'map'})} />
+        <Button icon="leaf" label="Crop & Pest Directory" tone="secondary" onPress={()=>show({name:'resources'})} />
+        <Button icon="radio" label="Caraga Agricultural Coverage" tone="secondary" onPress={()=>visitSite('/coverage')} />
+        <Button icon="bars" label="Agricultural Insights" tone="secondary" onPress={()=>profile.role==='farmer'
+          ? visitSite('/coverage#insights') : show({name:'analytics'})} />
+        <Button icon="phone" label="CropWatch for Android" tone="secondary" onPress={()=>visitSite('/android')} />
+      </Card>
+    </Page>}
+    {screen.name === 'folders' && <Folders owner={owner} online={online} drafts={drafts} moveDraft={moveDraft} discard={discardDraft} />}
+    {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts.filter(d=>!d.folder)}
       priorities={screen.priorities} openPriority={(id,source,priorities)=>{
         caseReturn.current={name:'home',priorities};
         show({name:'case',id,source});
-      }} openCase={openCase} go={name => show({ name })} refreshVersion={accessVersion} />}
+      }} openCase={openCase} go={name => name==='how' ? visitSite('/#how-it-works') : show({ name })} refreshVersion={accessVersion} />}
     {screen.name === 'map' && <MonitoringMap profile={profile} online={online} openCase={openCase}
       refreshVersion={accessVersion} />}
     {screen.name === 'analytics' && profile.role !== 'farmer' && <Analytics openCase={openCase} owner={owner} online={online}
@@ -621,11 +674,10 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       <ContentPage profile={profile} online={online} key={screen.name==='resources'?screen.guide || 'resources':screen.name}
         initialGuide={screen.name==='resources'?screen.guide:undefined} type={screen.name} back={backScreen} />}
     {screen.name === 'cases' && <IncidentList key={accessVersion + ':' + (screen.work || screen.status || '')}
-      profile={profile} online={online} open={openCase} work={screen.work} initialStatus={screen.status} />}
+      profile={profile} online={online} open={openCase} start={createDraft} work={screen.work} initialStatus={screen.status} />}
     {screen.name === 'case' && <CaseView key={screen.id} source={screen.source} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion}
       openConversations={() => show({ name: 'conversations', incident: screen.id })} />}
     {screen.name === 'conversations' && <ConversationList key={screen.incident || 'all'} profile={profile} online={online} incident={screen.incident}
-      ask={() => show({name:'assistant', incident:screen.incident})}
       open={id => show({ name: 'conversation', id, incident: screen.incident })} start={() => show({ name: 'newConversation' })} />}
     {screen.name === 'newConversation' && profile.role === 'farmer' && <StartConversation profile={profile} online={online}
       open={id => show({ name: 'conversation', id })} />}
@@ -637,16 +689,16 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
           setDraftsLoading(true);
           try { const data = await loadDrafts(owner); draftsRef.current = data; setDrafts(data); setDraftsError(''); }
           catch (error) { setDraftsError(errorText(error)); } finally { setDraftsLoading(false); }
-        }} /></Page> : <DraftList drafts={drafts} online={online} refresh={refreshDrafts} create={createDraft} open={id => { draftReturn.current = { name: 'drafts' }; show({ name: 'draft', id }); }} syncedCount={syncedCount} />)}
+        }} /></Page> : <DraftList folders={()=>show({name:'folders'})} drafts={drafts.filter(d=>!d.folder)} online={online} refresh={refreshDrafts} create={createDraft} open={id => { draftReturn.current = { name: 'drafts' }; show({ name: 'draft', id }); }} syncedCount={syncedCount} />)}
     {screen.name === 'draft' && draft && <Report study={profile.fieldlensStudy} coach={profile.fieldlensCoach}
       key={draft.id} owner={owner} draft={draft} online={online} progress={progress}
-      edit={changes => editDraft(draft.id, changes)} close={() => show(draftReturn.current)} sync={syncDraft} queue={queueDraft} discard={discardDraft} openCase={openCase}
+      edit={changes => editDraft(draft.id, changes)} close={() => show(draftReturn.current)} sync={syncDraft} queue={queueDraft} moveDraft={moveDraft} openCase={openCase}
       findServer={async (item) => (await serverDrafts(owner)).drafts.find(record => record.submission_key === item.id)}
       useServer={(current, remote) => useRemote(current, remote, true)} />}
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + (screen.scope || '')} owner={owner} online={online} openCase={openCase} initialScope={screen.scope}
       openAdvisory={profile.fieldlensAdvisories ? id=>show({name:'advisories',id,fromInbox:true}) : undefined}
       />}
-    {screen.name === 'profile' && <ProfileView owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
+    {screen.name === 'profile' && <ProfileView confirmLogout={screen.confirmLogout} owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} language={profile.language || 'en'} changeLanguage={changeLanguage} changePush={async enabled => {
         if (enabled) {
           try { await enablePush(owner, true); }

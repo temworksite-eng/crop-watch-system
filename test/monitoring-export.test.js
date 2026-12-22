@@ -36,7 +36,7 @@ test('map downloads use the same filters and authorized scope as the map', async
         return { range: async (from, to) => ({ data: rows.slice(from, to + 1) }) };
       },
       from(table) {
-        assert.equal(table, 'incidents');
+        assert.equal(table, 'cw_my_reports');
         let rows = reports[role];
         const query = {
           select() { return query; },

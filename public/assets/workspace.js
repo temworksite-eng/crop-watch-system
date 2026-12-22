@@ -3,7 +3,9 @@ import { siteContext } from './site.js';
 import { label } from './locale.js';
 import { offlineOwner, recordOfflineOwner } from './report-vault.js';
 
+import { enableFolders, renderFolders } from './folders.js';
 const main = document.querySelector('#main');
+enableFolders(main);
 const path = location.pathname.replace(/\/$/, '');
 
 function navigation(profile, advisories) {
@@ -35,6 +37,7 @@ try {
     }
     else if (path.startsWith('/incidents/')) await (await import('./case.js')).renderCase(main, profile, path.split('/')[2]);
     else if (path === '/profile' || path.startsWith('/profiles/')) await (await import('./settings.js')).renderAccount(main, profile, path.startsWith('/profiles/') ? path.split('/')[2] : null, messengerEnabled);
+    else if (path === '/folders') renderFolders(main);
     else if (path === '/conversations') await (await import('./conversations.js')).renderConversations(main, profile);
     else if (path === '/support') (await import('./support.js')).renderSupport(main,profile);
     else if (path === '/notifications') (await import('./settings.js')).renderNotifications(main, context.fieldlensAdvisories);

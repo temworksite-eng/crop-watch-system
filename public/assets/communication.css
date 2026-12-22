@@ -169,7 +169,7 @@
 }
 .chat-page .premium-footer { display:none }
 .workspace.chat-page .work-main { padding:0; margin:0; max-width:none }
-.chat-page .bantay:not(:has(.bantay-panel:not([hidden]))) { visibility:hidden }
+
 .chat-space {
   --chat-green:#15543d; --chat-rule:#dfE7e1;
   display:grid; grid-template-columns:clamp(264px,22vw,322px) minmax(0,1fr);

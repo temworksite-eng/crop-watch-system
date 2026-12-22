@@ -2,6 +2,9 @@ import jiggicons from '../assets/jiggicons.json';
 import Svg, { Path, SvgXml } from 'react-native-svg';
 
 const paths = {
+  archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 5h4',
+  trash: 'M3 6h18m-15 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+  more: 'M5 12h.2m6.8 0h.2m6.8 0h.2',
   mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zm-4 5v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6',
   stop: 'M7 7h10v10H7z',
   mail: 'M3 5h18v14H3zm0 1 9 7 9-7',

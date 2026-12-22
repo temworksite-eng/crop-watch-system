@@ -128,6 +128,22 @@ test('signed Page messages, grouped admin history, realtime events and human rep
   for (const id of [a,b]) await db.query("select cw_conversation_message($1,$2,$3,$4,'message',$5,null)",[farmer,id,sharedMessageId,id===a?'Brown leaves':'Maize','case '+id]);
   await db.query("insert into cropwatch_private.messenger_contacts(page_id,psid,profile_id,last_message_at) values ('101','202',$1,now()),('101','303',$2,now())",[farmer,tech]);
   assert.equal((await api()).items.length,1);
+  await t.test('grouped inbox handles duplicate message IDs and keeps other accounts intact',async()=>{
+    const move=(actor,kind,item,thread,from,to)=>db.query(
+      "select cw_personal_move($1,'101',$2,$3,$4,$5,$6)",[actor,kind,item,thread,from,to]);
+    const messages=async who=>(await api('/'+a,undefined,who)).messages;
+    await move(admin,'message',sharedMessageId,a,'active','trash');
+    assert.deepEqual((await messages('administrator')).map(m=>m.conversation_id),[b]);
+    assert.equal((await messages('farmer')).length,2);
+    await move(admin,'message',sharedMessageId,a,'trash','active');
+    assert.equal((await messages('administrator')).length,2);
+    await move(admin,'conversation',a,a,'active','archive');
+    assert.equal((await api()).items.length,0);
+    const items=(await db.query("select cw_personal_items($1,'101','archive',0) items",[admin])).rows[0].items;
+    assert.equal(items.length,1);
+    await move(admin,'conversation',items[0].id,items[0].id,'archive','active');
+    assert.equal((await api()).items.length,1);
+  });
   const [emptyOffice] = (await api('',undefined,'technician')).items;
   assert.equal(emptyOffice.office,true);
   assert.deepEqual((await api('/'+emptyOffice.id,undefined,'technician')).messages,[]);

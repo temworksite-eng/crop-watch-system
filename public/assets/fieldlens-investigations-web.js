@@ -57,7 +57,8 @@ export function mountInvestigation(root,data,owner,onRecorded) {
   function draw(log,draft,message='',unsaved=false) {
     const days=checkDays(log);
     const current=startCheck(log,draft);
-    let opened=current===draft;
+    const folder=current===draft && current.folder;
+    let opened=current===draft && !folder;
     const select=(name,options)=>`<label class="field">${label(c[name])}
       <select name="${name}"><option value="">${label(c.choose)}</option>
         ${Object.entries(options).map(([value,text])=>option(value,tr(text),current[name])).join('')}
@@ -83,7 +84,10 @@ export function mountInvestigation(root,data,owner,onRecorded) {
     root.innerHTML=`<section class="panel padded lens-visit">
       ${title}
       <div data-appointment></div>
-      ${days.length?`<details class="lens-check" ${opened?'open':''}><summary>${label(c.submit)}</summary>
+      ${folder?`<p>${label('Draft on this device')} · ${label(folder==='trash'?'Trash':'Archive')}</p>
+        <div class="button-row">${button('restore','Restore')}
+          ${folder==='trash'?button('erase','Delete permanently','quiet'):button('trash','Move to trash','quiet')}</div>`
+        :days.length?`<details class="lens-check" ${opened?'open':''}><summary>${label(c.submit)}</summary>
         <p class="hint">${label(c.help)}</p>
         <div data-brief></div>
         <div data-field-area></div>
@@ -102,7 +106,7 @@ export function mountInvestigation(root,data,owner,onRecorded) {
           ${select('followup',checkOptions.followup)}
           <label class="field">${label(f.due)}<select name="due"></select></label>
           <p class="hint">${label(f.timing)}</p>
-          <div class="button-row">${button('draft',c.draft)}${button('discard',c.discard,'quiet')}</div>
+          <div class="button-row">${button('draft',c.draft)}${button('archive','Archive','quiet')}${button('discard','Move to trash','quiet')}</div>
           ${button('record',c.submit,'primary')}
         </div>
       </details>`:''}
@@ -122,6 +126,28 @@ export function mountInvestigation(root,data,owner,onRecorded) {
     const cache=entry=>reportVault(owner).then(db=>db.put(key,entry));
     const tasks=[...root.querySelectorAll('[data-task]')];
     let busy=false,dirty=unsaved;
+    if (folder) {
+      for (const action of ['restore','erase','trash']) {
+        const control=get(action);
+        if (!control) continue;
+        control.onclick=async()=>{
+          if (busy) return;
+          busy=true;controls();
+          try {
+            if (action==='erase') {
+              if (!await confirmAction(tr('Delete permanently'),tr(f.discard),tr('Delete permanently'))) return;
+              await (await reportVault(owner)).remove(key);
+              draw(log,null);
+            } else {
+              const next={...current,folder:action==='trash'?'trash':undefined};
+              await cache(next);
+              draw(log,next);
+            }
+          } catch {tell(c.failed,true);}
+          finally {busy=false;if(status.isConnected) controls();}
+        };
+      }
+    }
     function controls() {
       for(const el of [...inputs,...root.querySelectorAll('[data-check], [data-task] textarea')]) el.disabled=busy;
       if (editor) {
@@ -200,7 +226,7 @@ export function mountInvestigation(root,data,owner,onRecorded) {
           if (!await confirmAction(tr(f.finish),dateText(task.dataset.task)+' · '+tr(f.finishHelp),tr(f.finish))) return;
           const next=await api(path+'/outcome',{method:'PUT',body:{assignment:log.assignment,day:task.dataset.task,outcome:field.value.trim()}});
           appointment=undefined;
-          if (root.isConnected) draw(next,editor && (dirty || opened) ? value() : null,f.finished,dirty);
+          if (root.isConnected) draw(next,folder ? current : editor && (dirty || opened) ? value() : null,f.finished,dirty);
         } catch (problem) {error.textContent=tr(failure(problem));error.hidden=false;}
         finally {busy=false;if(status.isConnected) controls();}
       };
@@ -224,10 +250,10 @@ export function mountInvestigation(root,data,owner,onRecorded) {
         try {
           if (action==='draft') {
             await cache(entry);opened=true;dirty=false;tell(c.local);
-          } else if (action==='discard') {
-            if (!await confirmAction(tr(c.discard),tr(f.discard),tr(c.discard))) return;
-            await (await reportVault(owner)).remove(key);
-            draw(log,null);
+          } else if (action==='discard' || action==='archive') {
+            const parked={...entry,folder:action==='discard'?'trash':'archive'};
+            await cache(parked);
+            draw(log,parked);
           } else {
             if (!validCheck(entry,log) || !await confirmAction(tr(c.submit),dateText(entry.day)+' · '+tr(c.confirm),tr(c.submit))) return;
             const next=await api(path,{method:'POST',body:checkPayload(entry)});
@@ -241,7 +267,7 @@ export function mountInvestigation(root,data,owner,onRecorded) {
           } else tell(action==='record'?failure(error):c.failed,true);
         } finally {busy=false;if(status.isConnected) controls();}
       }
-      for (const name of ['draft','discard','record']) get(name).onclick=()=>act(name);
+      for (const name of ['draft','archive','discard','record']) get(name).onclick=()=>act(name);
     }
     controls();redrawBrief();
   }

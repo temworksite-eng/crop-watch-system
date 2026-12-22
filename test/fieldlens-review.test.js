@@ -51,7 +51,7 @@ test('web and Android share case reviews, staff access, safe failure and fixed a
   const profiles = [{id:tech,full_name:'Field tech'},{id:farmer,full_name:'Test farmer'},{id:admin,full_name:'Office'}];
   const db = {
     from(table) {
-      const rows = { incidents:[incident], fieldlens_reviews:saved ? [saved] : [], profiles, account_preferences:[{phone:'+639123456789'}],
+      const rows = { cw_my_reports:[incident], fieldlens_reviews:saved ? [saved] : [], profiles, account_preferences:[{phone:'+639123456789'}],
         incident_photos:[{id:photo}], case_actions:[action], case_attachments:[attachment] }[table] || [];
       const query = {select:()=>query,eq:()=>query,order:()=>query,in:()=>query,
         maybeSingle:()=>offline && table==='fieldlens_reviews' ? { error:{code:'503'} } : { data:rows[0] || null }, data:rows};

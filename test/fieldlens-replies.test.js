@@ -193,7 +193,7 @@ test('web and mobile serve the guide only for eligible rounds, preserving coach 
   const rows={incidents:[{...incident}],case_actions:[request],profiles:[farmer,tech,admin],assignment:{...assignment}};
   const db={
     from(table){
-      const q={data:rows[table]||[],select:()=>q,eq:()=>q,in:()=>q,order:()=>q,maybeSingle:()=>({data:q.data[0]||null})};
+      const q={data:rows[table==='cw_my_reports'?'incidents':table]||[],select:()=>q,eq:()=>q,in:()=>q,order:()=>q,maybeSingle:()=>({data:q.data[0]||null})};
       return q;
     },
     rpc(name){return {data:name==='cw_case_assignment'?[{...rows.assignment}]:[]};},

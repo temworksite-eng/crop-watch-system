@@ -1,3 +1,4 @@
+import { itemActions } from './folders.js';
 import { mountPriorities } from './fieldlens-priorities-web.js';
 import { mountStudyCenter } from './fieldlens-study-web.js';
 import { mountQuestionReview } from './fieldlens-question-web.js';
@@ -13,18 +14,18 @@ import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
 
 const roleView = {
   farmer: {
-    label: 'Farmer workspace', headline: 'Field dashboard', description: 'Report a suspected crop incident and follow the agriculture office’s response.',
-    action: ['/farmer/report', 'Report an incident'], list: 'Recently updated reports',
+    label: 'Farmer workspace', headline: 'Farmer dashboard', description: 'Report a suspected crop incident and follow the agriculture office’s response.',
+    list: 'Recently updated reports',
     totalLabel: 'Submitted reports', categories: ['awaiting', 'more_info', 'closed'],
   },
   technician: {
-    label: 'Municipal Agriculture Office', headline: 'Monitoring dashboard', description: 'Review your assigned cases, request details, and record investigation and verification outcomes.',
-    action: ['/technician/reports', 'Review reports'], list: 'Assigned report activity',
+    label: 'Technician workspace', headline: 'Technician dashboard', description: 'Review your assigned cases, request details, and record investigation and verification outcomes.',
+    list: 'Assigned report activity',
     totalLabel: 'Assigned reports', categories: ['queued', 'more_info', 'verified'],
   },
   administrator: {
-    label: 'Administration', headline: 'System overview', description: 'Manage account access and monitor case triage, assignments, and verification activity.',
-    action: ['/administrator/users', 'Manage users'], list: 'Incoming and recent reports',
+    label: 'Administrator workspace', headline: 'Administrator dashboard', description: 'Manage account access and monitor case triage, assignments, and verification activity.',
+    list: 'Incoming and recent reports',
     totalLabel: 'Submitted reports', categories: ['awaiting', 'more_info', 'verified'],
   },
 };
@@ -59,7 +60,7 @@ function chart(title, values, empty, monthly = false) {
     : `<p class="muted">${empty}</p>`}</article>`;
 }
 
-async function renderInsights(main, profile, view, loadAdminSummary = requestAdminSummary) {
+async function renderInsights(main, profile, view, loadAdminSummary = requestAdminSummary, refreshAlerts = false) {
   const metrics = main.querySelector('#metrics');
   const insight = main.querySelector('#reporting-insights');
   const farmer = profile.role === 'farmer';
@@ -79,7 +80,7 @@ async function renderInsights(main, profile, view, loadAdminSummary = requestAdm
         try { recent.innerHTML = notificationItems((await recentNotifications(refresh)).items, true); }
         catch (error) { retryView(recent, error, () => loadRecent(true)); }
       };
-      void loadRecent();
+      void loadRecent(refreshAlerts);
       return;
     }
 
@@ -136,7 +137,7 @@ function reportTable(rows, role) {
       <span class="case-place">${incident.verified_at ? 'Staff verification recorded' : 'Suspected incident'}</span></td>
       <td>${statusBadge(incident.status)}${guidance ? `<p class="case-status-meaning">${escapeHtml(guidance.title)}</p>` : ''}</td>
       <td><span class="mobile-cell-label">Submitted </span>${dateMarkup(incident.created_at)}<small class="case-place">Updated ${dateMarkup(incident.updated_at)}</small></td>
-      <td><a class="button ${reply ? 'primary' : 'outline'}" href="${href}" aria-label="${escapeHtml(nextAction(incident.status, role) + ' — ' + incident.reference_number)}">${escapeHtml(nextAction(incident.status, role))} ${icon('arrow')}</a></td></tr>`;
+      <td><a class="button ${reply ? 'primary' : 'outline'}" href="${href}" aria-label="${escapeHtml(nextAction(incident.status, role) + ' — ' + incident.reference_number)}">${escapeHtml(nextAction(incident.status, role))} ${icon('arrow')}</a>${itemActions('report',incident.id)}</td></tr>`;
     }).join('')}</tbody></table>`;
 }
 
@@ -179,8 +180,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
       ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
     : `<section class="dashboard-hero"><div class="dashboard-summary"><p class="eyebrow">${view.label}</p>
       <h1>${heading}</h1><p>${view.description}</p>
-      <div class="button-row"><a class="button light" href="${view.action[0]}">${view.action[1]} ${icon('arrow')}</a>
-        ${farmer ? '<a class="button outline" href="/farmer/reports">My Reports</a>' : ''}</div></div></section>
+      </div></section>
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     ${!reportsOnly?'<section id="priorities" class="panel daily" translate="no" hidden></section>':''}
@@ -239,6 +239,11 @@ export function renderOverview(main, profile, reportsOnly = false) {
     // The initial panels share a snapshot. Their retry handlers request fresh data.
     let initialAdminSummary;
     const loadInitialAdminSummary = () => initialAdminSummary ??= requestAdminSummary();
+    main.addEventListener('folderchange', () => {
+      initialAdminSummary=undefined;
+      void workAttention(main,profile.role,loadInitialAdminSummary);
+      void renderInsights(main,profile,view,loadInitialAdminSummary,true);
+    });
     workAttention(main, profile.role, loadInitialAdminSummary);
     renderInsights(main, profile, view, loadInitialAdminSummary).then(() => {
       if (location.hash === '#reporting-insights') main.querySelector('#reporting-insights').scrollIntoView();
@@ -299,6 +304,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
     history.replaceState(history.state, '', location.pathname + (params.size ? '?' + params : '') + location.hash);
   }
 
+  main.addEventListener('folderchange', () => void load());
   async function load() {
     const request = ++requestNumber;
     const query = new URLSearchParams(filters);

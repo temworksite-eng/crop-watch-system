@@ -17,6 +17,7 @@ import { accountRoutes } from './routes/accounts.js';
 import { incidentRoutes, readCase } from './routes/incidents.js';
 import { resumableMediaRoutes } from './routes/resumable-media.js';
 import { mediaRoutes } from './routes/media.js';
+import { personalRoutes } from './routes/personal.js';
 import { draftRoutes, mobileRoutes } from './routes/mobile.js';
 import { conversationRoutes, inboxEvents } from './routes/conversations.js';
 import { workspaceReturn } from './routes/workspace-return.js';
@@ -129,6 +130,7 @@ export function createApp(config = readConfig()) {
   }, express.json({ limit: '16kb' }));
   mobile.use(mobileRoutes(config, clients, requireSession));
   const sharedApi = [
+    personalRoutes(clients, requireSession, meta?.pageId),
     messengerAccountRoutes(config.messenger, clients?.service, requireSession, events.notify),
     draftRoutes(clients, requireSession), resumableMediaRoutes(clients, requireSession),
     profileRoutes(clients, requireSession), accountRoutes(config, clients, requireSession),
@@ -175,7 +177,7 @@ export function createApp(config = readConfig()) {
 
   for (const [route, name] of [
     ['/forgot-password', 'forgot-password.html'], ['/reset-password', 'reset-password.html'],
-    ['/knowledge', 'knowledge.html'], ['/coverage', 'coverage.html'], ['/privacy', 'privacy.html'], ['/terms', 'terms.html'],
+    ['/knowledge', 'knowledge.html'], ['/coverage', 'coverage.html'], ['/android', 'android.html'], ['/privacy', 'privacy.html'], ['/terms', 'terms.html'],
   ]) app.get(route, (req, res) => file(res, name));
   app.get('/knowledge/:slug', (req, res, next) => {
     if (!resources.some(({ slug }) => slug === req.params.slug)) return next();
@@ -213,7 +215,7 @@ export function createApp(config = readConfig()) {
     const { profileCard } = await import('./routes/profiles.js');
     await profileCard(req,req.params.id); file(res,'workspace.html');
   });
-  app.get(['/profile', '/notifications', '/support', '/conversations'], protectedPage, (req, res) => file(res, 'workspace.html'));
+  app.get(['/profile', '/notifications', '/support', '/conversations', '/folders'], protectedPage, (req, res) => file(res, 'workspace.html'));
   app.get('/notifications/open/:id', protectedPage, async (req, res) => {
     const target = await noticeTarget(req, config, req.params.id);
     res.redirect(303, target.incident_id ? '/incidents/' + encodeURIComponent(target.incident_id)

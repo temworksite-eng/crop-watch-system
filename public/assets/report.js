@@ -10,6 +10,7 @@ import { mediaPickerMarkup, mountMediaPicker, mediaProblem } from './media-picke
 import { resourceCrops } from './resource-catalog.js';
 import { newKey } from './ids.js';
 import { mountDictation } from './dictation.js';
+import { tr } from './i18n.js';
 import { reportVault } from './report-vault.js';
 
 const fields = {
@@ -98,6 +99,18 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   }
   if (requestedDraft && !draft) {
     try {
+      const parked = vault && (await vault.parked()).find(item=>item.record===record);
+      if (parked) {
+        main.innerHTML = `<section class="panel padded"><h1>${tr('Drafts on this device')}</h1>
+          <p>${tr(parked.folder==='archive'?'Archive':'Trash')} · <span data-user-content>${escapeHtml(parked.crop)}</span></p>
+          <button class="button primary" type="button">${tr('Restore')}</button>
+          <a class="button outline" href="/farmer/report">${tr('Report an incident')}</a><p role="alert"></p></section>`;
+        main.querySelector('button').onclick=async()=>{
+          try { await parked.restore(); await renderReport(main,profile,{offline}); }
+          catch(error) { main.querySelector('[role=alert]').textContent=error.message; }
+        };
+        return;
+      }
       const { draft: cloud } = await api('/api/drafts/' + encodeURIComponent(requestedDraft));
       draft = { id: cloud.submission_key, version: cloud.version, values: cloud.snapshot?.fields || {},
         receipt: cloud.report,
@@ -253,12 +266,14 @@ export async function renderReport(main, profile, { offline = false } = {}) {
           <button type="button" class="button outline" id="step-back" hidden>Back</button>
           <button type="submit" class="button primary" id="step-next">Continue</button>
           <button type="button" class="button quiet" id="save-draft">Save draft</button>
-          <button type="button" class="button quiet" id="discard-draft" hidden>Discard draft</button>
+          <button type="button" class="button quiet" id="archive-draft">${icon('archive')} Archive</button>
+          <button type="button" class="button quiet" id="discard-draft" hidden>${icon('trash')} Move to trash</button>
         </div>
       </form>
     </section><aside class="panel report-aside"><span class="panel-icon">${icon('reports')}</span><h2>Before you send</h2>
       <ul><li>Describe what changed and when you noticed it.</li>
       <li>Keep the reference number after submission.</li></ul>
+      <details data-draft-folders><summary>Drafts on this device</summary><div></div></details>
       <p><a class="text-link" href="/knowledge">Browse reporting and crop guides</a></p>
     </aside></div>`;
 
@@ -347,7 +362,55 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     discard.hidden = false;
     notice(feedback, saved ? 'Draft saved on this device.' : 'This browser could not save the draft on this device.', saved ? '' : 'error');
   });
-  discard.addEventListener('click', async () => {
+  const folders = main.querySelector('[data-draft-folders]');
+  folders.hidden = !vault;
+  const archive = form.querySelector('#archive-draft');
+  archive.hidden = !vault;
+  async function showFolders() {
+    const body = folders.querySelector('div');
+    try {
+      const items = await vault.parked();
+      body.innerHTML = '<p>Archived and trashed drafts stay on this device for 14 days.</p>';
+      if (!items.length) body.innerHTML += '<p>This folder is empty.</p>';
+      for (const item of items) {
+        const row = document.createElement('div');
+        const trash = item.folder==='trash';
+        row.innerHTML = `<p><strong data-user-content>${escapeHtml(item.crop || tr('Untitled incident'))}</strong>
+          · ${tr(trash?'Trash':'Archive')}</p><div class="button-row">
+          <button class="button outline" data-restore>${icon('restore')} Restore</button>
+          <button class="button quiet" data-remove>${icon('trash')} ${tr(trash?'Delete permanently':'Move to trash')}</button></div>`;
+        body.append(row);
+        row.onclick = async event => {
+          const button = event.target.closest('button');
+          if (!button) return;
+          button.disabled=true;
+          try {
+            if (button.hasAttribute('data-restore')) {
+              if ((!savedToDevice && (!discard.hidden || draft.media?.length)) || (savedToDevice && item.record===record))
+                throw new Error('Save or archive the open draft before restoring another one.');
+              await item.restore();
+              revokePreviews();
+              location.assign('/farmer/report'+(item.record==='report'?'':'?draft='+encodeURIComponent(item.id)));
+              return;
+            }
+            if (trash) {
+              if (!await confirmAction(tr('Delete permanently'),tr('Delete this draft, its attachments and any synced draft copy?'),tr('Delete permanently'))) return;
+              if (item.version) await api('/api/drafts/'+encodeURIComponent(item.id),{method:'PUT',body:{version:item.version,snapshot:null}});
+              await item.erase();
+            } else await item.trash();
+            await showFolders();
+          } catch (error) { notice(feedback,error.message,'error'); }
+          finally { button.disabled=false; }
+        };
+      }
+    } catch(error) { body.textContent=error.message; }
+  }
+  folders.addEventListener('toggle',()=>{ if (folders.open) void showFolders(); });
+  archive.addEventListener('click',()=>parkDraft('archive'));
+  discard.addEventListener('click',()=>parkDraft('trash'));
+  async function parkDraft(folder) {
+    if (submitting || draft.queued) { notice(feedback,'Stop the queued upload before moving this draft.','warning'); return; }
+    if (!vault) { notice(feedback,'Encrypted draft storage is unavailable in this browser.','error'); return; }
     if (draft.attempted) {
       try {
         await api('/api/submissions/' + encodeURIComponent(draft.id));
@@ -361,17 +424,23 @@ export async function renderReport(main, profile, { offline = false } = {}) {
         }
       }
     }
-    if (!await confirmAction('Discard this draft?', 'This clears the unsent text and selected attachments from the form.', 'Discard draft')) return;
-    clearLegacy();
+    const label = tr(folder==='archive'?'Archive':'Move to trash');
+    if (!await confirmAction(label,tr('Archived and trashed drafts stay on this device for 14 days.'),label)) return;
+    if (submitting || draft.queued) return;
+    form.inert=true;
     try {
-      if (draft.version) await api('/api/drafts/' + draft.id,{method:'PUT', body:{version:draft.version,snapshot:null}});
-      await saving;
-      await vault?.remove(record);
-    } catch (error) { notice(feedback,error.message,'error'); return; }
+      savedToDevice=true;
+      if (!await updateDraft()) throw new Error('This browser could not save the draft on this device.');
+      await vault.park(record,draft.id,folder);
+    } catch (error) { form.inert=false; notice(feedback,error.message,'error'); return; }
     revokePreviews();
-    if (requestedDraft) location.assign('/conversations');
-    else renderReport(main, profile);
-  });
+    if (requestedDraft) location.assign('/farmer/report');
+    else {
+      await renderReport(main,profile,{offline});
+      const saved = main.querySelector('[data-draft-folders]');
+      if (saved) saved.open=true;
+    }
+  }
 
   const fieldNames = [...Object.keys(fields), 'barangay_id', 'province_code', 'municipality_code', 'barangay_code', 'barangay_name', 'suspected_type', 'suspected_issue', 'symptoms', 'location_notes'];
   async function syncRevision() {

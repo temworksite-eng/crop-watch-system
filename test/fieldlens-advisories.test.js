@@ -45,7 +45,7 @@ test('both API prefixes gate requests, isolate staff briefs, preserve ordinary d
   const app=express(),calls=[];
   const db={
     from(table){
-      if(table==='notifications') {
+      if(table==='cw_my_alerts') {
         let filter=false;
         const query={select:()=>query,order:()=>query,range:()=>query,is:()=>query,eq:()=>query,
           or(value){ if(value.includes('mao_advisory')) filter=true; return query; },

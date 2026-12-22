@@ -1,3 +1,4 @@
+import { ItemMenu } from './Folders';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { AppState, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { fetch as streamFetch } from 'expo/fetch';
@@ -141,8 +142,8 @@ function Avatar({item,profile}: {item:Conversation;profile:Profile}) {
   </View>;
 }
 
-export function ConversationList({ profile, online, incident, open, start, ask }: ProfileProps & {
-  incident?: string; open: (id: string) => void; start: () => void; ask: () => void;
+export function ConversationList({ profile, online, incident, open, start }: ProfileProps & {
+  incident?: string; open: (id: string) => void; start: () => void;
 }) {
   const t = useCopy();
   const admin = profile.role === 'administrator';
@@ -174,17 +175,14 @@ export function ConversationList({ profile, online, incident, open, start, ask }
       {['All','Unread','Reports'].map(label => <Button key={label} label={label} selected={filter===label.toLowerCase()}
         onPress={() => { setPage(1); setFilter(label.toLowerCase()); }} tone={filter===label.toLowerCase()?'primary':'quiet'} />)}
     </View>
-    <Pressable accessibilityRole="button" onPress={ask} style={[s.card, { flexDirection:'row', alignItems:'center', minHeight:64 }]}>
-      <Image source={require('../assets/bantay-head.webp')} accessible={false} style={{width:44,height:44,borderRadius:22,backgroundColor:colors.forest}} />
-      <View style={{flex:1,gap:2}}><Text style={s.label}>Bantay</Text>
-        <Text style={s.muted}>{t('AI assistant · Private chat')}</Text></View>
-      <Icon name="next" size={18} />
-    </Pressable>
     {data.loading && !data.data && <Skeleton label="Loading conversations…" />}
     <Message text={data.error} error />
     {data.error && <Button label="Retry" tone="secondary" onPress={data.refresh} />}
     {data.data?.items.length === 0 && <Message text="There are no conversations here yet." />}
-    {data.data?.items.map(item => <ConversationRow key={item.id} profile={profile} item={item} open={open} />)}
+    {data.data?.items.map(item => <View key={item.id} style={{flexDirection:'row',alignItems:'center'}}>
+      <View style={{flex:1}}><ConversationRow profile={profile} item={item} open={open} /></View>
+      <ItemMenu kind="conversation" owner={profile.id} id={item.id} changed={data.refresh} />
+    </View>)}
     <ActionGrid>
       {page > 1 && <Button label="Previous" tone="secondary" onPress={() => setPage(page - 1)} disabled={data.loading} />}
       {data.data?.more && <Button label="Next" tone="secondary" onPress={() => setPage(page + 1)} disabled={data.loading} />}
@@ -337,7 +335,11 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         <View key={entry.ordinal} style={{gap:8}}>
           {(!index || dateText(entry.sent_at) !== dateText(messages[index-1].sent_at)) &&
             <Text style={[s.muted,{textAlign:'center'}]}>{dateText(entry.sent_at)}</Text>}
-          <ConversationMessage owner={profile.id} path={path} entry={entry} admin={admin} openTool={openTool} />
+          <ConversationMessage thread={entry.conversation_id || id} changed={()=>{
+            latest.current=undefined;
+            setHistory(undefined);
+            data.refresh();
+          }} owner={profile.id} path={path} entry={entry} admin={admin} openTool={openTool} />
         </View>)}
     </ScrollView>
     <Message text={feedback} error />
@@ -360,7 +362,8 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   </View>;
 }
 
-function ConversationMessage({ owner, path, entry, admin, openTool }: {
+function ConversationMessage({ owner, path, entry, admin, openTool, thread, changed }: {
+  thread:string; changed:()=>void;
   owner: string; path: string; entry: Entry; admin: boolean; openTool: (href:string) => void;
 }) {
   const dateText = useDates();
@@ -379,7 +382,10 @@ function ConversationMessage({ owner, path, entry, admin, openTool }: {
     {!!entry.assistant_path && <Pressable accessibilityRole="link" onPress={() => openTool(entry.assistant_path!)}>
       <Text style={{color,textDecorationLine:'underline',paddingVertical:6}}>{t('Open CropWatch')}</Text>
     </Pressable>}
-    <Text style={{color,fontSize:12,alignSelf:'flex-end'}}>{dateText(entry.sent_at, 'time')}</Text>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end'}}>
+      <Text style={{color,fontSize:12}}>{dateText(entry.sent_at, 'time')}</Text>
+      <ItemMenu owner={owner} id={entry.id} thread={thread} kind="message" color={color} changed={changed} />
+    </View>
   </View>;
 }
 
