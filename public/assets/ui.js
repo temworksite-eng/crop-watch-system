@@ -163,6 +163,27 @@ export function primaryWorkLinks(role) {
       role === 'administrator' ? ['/administrator/users', label('users'), 'user'] : ['/monitoring', label('map'), 'map']];
 }
 
+export function mobileWorkLinks(role) {
+  return [...primaryWorkLinks(role), ['/conversations', 'Messages', 'message'], ['/notifications', 'Alerts', 'bell']];
+}
+
+export function workspaceLinks(role, advisories) {
+  const dashboard = rolePaths[role];
+  const farmer = role === 'farmer';
+  return [
+    ['/', label('home'), 'home'], [dashboard, label('dashboard'), 'dashboard'],
+    ...(farmer ? [['/farmer/report', label('report'), 'plus']] : []),
+    [dashboard + '/reports', label(farmer ? 'reports' : 'review'), farmer ? 'reports' : 'queue'],
+    ...(!farmer ? [['/monitoring', label('map'), 'map'], ['/analytics', 'Report analytics', 'chart']] : []),
+    ...(advisories ? [['/advisories', 'Agricultural advisories', 'book']] : []),
+    ...(role === 'administrator' ? [
+      ['/administrator/users', label('users'), 'user'], ['/administrator/audit', label('audit'), 'lock'],
+    ] : []),
+    ['/conversations', 'Conversations', 'message'], ['/notifications', label('notifications'), 'bell'],
+    ['/knowledge', label('knowledge'), 'book'], ['/support', 'Help and feedback', 'book'], ['/profile', label('account'), 'user'],
+  ];
+}
+
 
 export function workLinksMarkup(links, active) {
   return links.map(([href,name,symbol])=>`<a href="${href}" ${active===href?'aria-current="page"':''}>${icon(symbol)}<span>${escapeHtml(name)}</span></a>`).join('');

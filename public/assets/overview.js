@@ -185,15 +185,11 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     ${!reportsOnly?'<section id="priorities" class="panel daily" translate="no" hidden></section>':''}
-    <div id="study-center" hidden></div>
-    ${farmer?'':'<details id="question-review" hidden></details>'}
-    <div id="framing-center" hidden></div>
-    <div id="recovery-queue" hidden></div>
-    <div id="visit-schedule" hidden></div>
-    ${farmer?'':'<div id="investigation-queue" hidden></div>'}
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
-        <p class="muted">Open an authorized case to see the timeline and available actions.</p></div></div>
+        <p class="muted">Open an authorized case to see the timeline and available actions.</p></div>
+        <a class="button outline report-tools-link" href="#report-tools-heading">Field tools</a>
+      </div>
       <div class="case-area-filter" id="case-area-filter" hidden><p><strong>Area filter:</strong> <span></span></p>
         <button class="button outline" type="button">Clear area filter</button></div>
       <nav class="queue-tabs" aria-label="Report queues" ${farmer ? 'hidden' : ''}>${queueChoices(profile.role).map(([value, label]) =>
@@ -218,7 +214,17 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <p id="queue-message" class="notice" role="status" hidden></p>
       <div id="case-list" aria-live="polite"></div>
       <div id="pager" class="pager" hidden></div>
-    </section>${!reportsOnly ? `<details class="dashboard-insights"><summary>${farmer ? 'Notifications and field guides' : 'Reporting insights'} ${icon('chevron')}</summary><div id="reporting-insights" class="overview-bento"></div></details>` : ''}`;
+    </section>
+    <section class="report-toolbox" aria-labelledby="report-tools-heading">
+      <h2 id="report-tools-heading">Field tools</h2>
+      <div id="visit-schedule" hidden></div>
+      ${farmer?'':'<div id="investigation-queue" hidden></div>'}
+      <div id="recovery-queue" hidden></div>
+      ${farmer?'':'<details id="question-review" hidden></details>'}
+      <div id="framing-center" hidden></div>
+      <div id="study-center" hidden></div>
+    </section>
+    ${!reportsOnly ? `<details class="dashboard-insights"><summary>${farmer ? 'Notifications and field guides' : 'Reporting insights'} ${icon('chevron')}</summary><div id="reporting-insights" class="overview-bento"></div></details>` : ''}`;
 
   if (!reportsOnly) {
     const guide = document.createElement('section');

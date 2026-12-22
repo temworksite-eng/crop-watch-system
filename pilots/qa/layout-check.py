@@ -10,6 +10,7 @@ def handle(route):
  path=urlsplit(route.request.url).path
  if route.request.resource_type=='document' and path=='/profile':return route.fulfill(response=route.fetch(url=host+'/cropwatch-offline-report'))
  if path=='/api/account':return route.fulfill(json={'profile':actor,'email':person['email'],'created_at':base['STAMP'],'providers':['email'],'preferences':{'phone':person['phone'],'case_updates':True,'language':'en'},'facebookLinking':False})
+ if path=='/api/context':return route.fulfill(json={'profile':actor,'language':'en','contactRequired':False,'fieldlensAdvisories':True})
  if path.startswith('/api/profiles/'):return route.fulfill(json={'person':person})
  if path=='/api/web-push/settings':return route.fulfill(json={'available':False})
  return base['handle'](route,actor)
@@ -19,7 +20,7 @@ with subprocess.Popen(['node','src/server.js'],cwd=root,env={**os.environ,'PORT'
    try: urlopen(host+'/healthz',timeout=1);break
    except OSError:time.sleep(.1)
   with sync_playwright() as pw:
-   browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+   browser=pw.chromium.launch(executable_path=os.getenv('CROPWATCH_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
    context=browser.new_context(reduced_motion='reduce');context.route('**/*',handle);p=context.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
    for width,height in [(320,568),(360,780),(375,812),(390,844),(414,896),(430,932),(640,360),(844,390),
       (768,1024),(1024,768),(1280,800),(1366,768),(1440,900),(1920,1080),(3440,1440)]:
@@ -45,6 +46,22 @@ with subprocess.Popen(['node','src/server.js'],cwd=root,env={**os.environ,'PORT'
       p.locator('[data-browser-alerts] h2').wait_for();assert p.evaluate("""()=>{const a=document.querySelector('.profile-about').getBoundingClientRect(),b=document.querySelector('[data-browser-alerts]').getBoundingClientRect();return b.top>=a.bottom;}""")
       p.locator('.glass-bell summary').click();panel=p.locator('.glass-bell .glass-drop-panel');panel.wait_for();rect=panel.bounding_box();assert rect['x']>=0 and rect['x']+rect['width']<=width+1,(width,rect)
       p.locator('.glass-bell summary').click()
+      assert p.locator('.workspace-menu').count()==0
+      assert p.locator('.side-inner').is_visible()==(width>1000)
+      assert p.locator('.mobile-work-actions').is_visible()==(width<=1000)
+      if width<=1000:
+       start=p.locator('#main').bounding_box()['y']
+       assert start-p.locator('.glass-header').bounding_box()['height']<32,(width,'space above workspace')
+       trigger=p.locator('.glass-profile summary');trigger.click()
+       shortcuts=p.locator('.glass-profile nav.profile-mobile-shortcuts');shortcuts.wait_for()
+       for href in ('/analytics','/monitoring','/advisories','/administrator/audit','/support','/profile'):
+        assert shortcuts.locator(f'a[href="{href}"]').is_visible(),(width,href)
+       assert shortcuts.locator('a[href="/administrator/users"]').count()==0
+       assert shortcuts.locator('a[href="/profile"]').get_attribute('aria-current')=='page'
+       menu=p.locator('.glass-profile .glass-drop-panel');rect=menu.bounding_box()
+       assert rect['x']>=0 and rect['x']+rect['width']<=width+1 and rect['y']+rect['height']<=height+1,(width,height,rect)
+       p.keyboard.press('Escape')
+       assert not menu.is_visible() and trigger.evaluate('(el)=>el===document.activeElement')
      if width in [390,1366]:p.screenshot(path=str(out/(str(width)+path.replace('/','_')+'.png')),full_page=path!='/')
     print('viewport',width,height,'passed',flush=True)
    assert not errors,errors

@@ -1,5 +1,5 @@
 import './display.js';
-import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths, primaryWorkLinks, workLinksMarkup } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths, mobileWorkLinks, primaryWorkLinks, workspaceLinks, workLinksMarkup } from './ui.js';
 import { getLanguage, initializeLanguage, saveLanguage } from './i18n.js';
 import { avatar } from './profiles.js';
 import { label } from './locale.js';
@@ -62,13 +62,19 @@ function explore(profile, title) {
     'glass-explore');
 }
 
-function headerMarkup(profile, pending) {
+function headerMarkup(profile, pending, advisories) {
   const l = (key) => label(key, 'en');
   const home = navLink('/', l('home'), 'glass-home');
   const learn = navLink('/knowledge', l('knowledge'));
   const nav = publicHeader
     ? `<details class="public-nav-menu"><summary>${l('menu')} ${icon('chevron')}</summary><div class="public-nav-links">${home + navLink('/#how-it-works', l('how')) + learn + explore(profile, l('explore'))}${!profile ? navLink('/register', l('register'), 'mobile-register') : ''}</div></details>`
     : `${home}<span class="glass-wide">${profile ? navLink(rolePaths[profile.role], l('dashboard')) : ''}${learn}</span>`;
+  const profileNavigation = !profile ? '' : publicHeader ? `
+    <div class="profile-mobile-shortcuts">${workLinksMarkup(primaryWorkLinks(profile.role), path)}</div>` : (() => {
+    const primary = mobileWorkLinks(profile.role);
+    const secondary = workspaceLinks(profile.role, advisories).filter(([href]) => !primary.some(([url]) => url === href));
+    return `<nav class="profile-mobile-shortcuts" aria-label="Workspace navigation">${workLinksMarkup(secondary, path)}</nav>`;
+  })();
   const account = profile ? `
     ${drop('notifications', icon('bell') + '<span class="visually-hidden">Notifications</span><span class="bell-count" hidden></span>',
       '<h2>Notifications</h2><div id="header-notifications">' + loading('Loading notifications…') + '</div>' + navLink('/notifications', 'View all notifications'),
@@ -76,8 +82,9 @@ function headerMarkup(profile, pending) {
     ${drop('profile', `${avatar(profile)}
       <span class="profile-button-name" data-user-content>${escapeHtml(profile.full_name)}</span><span class="visually-hidden">Account menu</span>${icon('chevron')}`,
       `<div class="drop-identity"><strong data-user-content>${escapeHtml(profile.full_name)}</strong><span>${escapeHtml(roleLabels[profile.role])}</span></div>
-       <div class="profile-mobile-shortcuts">${workLinksMarkup(primaryWorkLinks(profile.role), path)}</div>
-       <div class="profile-desktop-dashboard">${navLink(rolePaths[profile.role], l('dashboard'))}</div>${learn}${navLink('/profile', l('account'))}
+       ${profileNavigation}
+       <div class="profile-desktop-dashboard">${navLink(rolePaths[profile.role], l('dashboard'))}</div>
+       <div class="profile-account-links">${learn}${navLink('/profile', l('account'))}</div>
        <button id="site-sign-out" type="button">${escapeHtml(l('signOut'))}</button>
        <p id="site-sign-out-message" class="notice" role="status" hidden></p>`, 'glass-profile')}`
     : pending ? '<span class="header-loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Checking session</span></span>'
@@ -249,11 +256,11 @@ export function showBantay(profile, host) {
 }
 
 // Session lookup may finish while someone is choosing a language.
-function finishHeader(profile) {
+function finishHeader(profile, advisories) {
   const open = header.querySelector('.glass-language[open]');
   const focused = open?.contains(document.activeElement);
   const choice = focused && document.activeElement.matches('[data-interface-language]');
-  header.innerHTML = headerMarkup(profile);
+  header.innerHTML = headerMarkup(profile, false, advisories);
   bindDropdowns();
   if (open) {
     const menu = header.querySelector('.glass-language');
@@ -267,7 +274,7 @@ siteContext.then(context => {
   headerProfile = profile ?? null;
   if (!languageBeforeSession) initializeLanguage(context);
   if (header) {
-    finishHeader(profile);
+    finishHeader(profile, context.fieldlensAdvisories);
     bindAccount();
     if (languageBeforeSession && profile) void updateHeaderLanguage(languageBeforeSession);
   }

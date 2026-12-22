@@ -82,8 +82,6 @@
   .workspace .glass-header .glass-nav { display: none; }
   .workspace .glass-header .brand-mark { flex: 1 1 8rem; min-width: 0; }
   .workspace .glass-header .glass-account { margin-left: auto; }
-  .mobile-work-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem),1fr)); }
-  .mobile-work-actions a { overflow-wrap: normal; }
   .dashboard-hero > div { min-width: 0; max-width: 100%; }
   .dashboard-hero .eyebrow { flex-wrap: wrap; }
   .dashboard-hero .eyebrow > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -268,13 +266,11 @@
   .workspace.chat-page:has(.mobile-work-actions) { padding-bottom:calc(74px + env(safe-area-inset-bottom,0px)) }
   .workspace.chat-page .work-layout {
     width:calc(100% - 22px); margin-top:calc(var(--header-height,62px) + 22px);
-    display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr);
+    display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); align-items:stretch;
     height:calc(100dvh - var(--header-height,62px) - 96px - env(safe-area-inset-bottom,0px));
     min-height:450px;
     gap:8px;
   }
-  .workspace.chat-page .side-inner { margin:0; padding:0 12px }
-  .workspace.chat-page .work-layout:has(.workspace-menu[open]) { height:auto; grid-template-rows:auto 450px }
   .chat-page .work-main { min-height:0 }
   .chat-space { height:100% }
 }

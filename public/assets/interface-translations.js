@@ -1,5 +1,6 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Field tools", "Mga tool sa bukid", "Mga gamit sa uma"],
   ["Recovery summary", "Buod ng pagbangon", "Katingbanan sa pagbangon"],
   ["Farmer updates", "Mga balita mula sa magsasaka", "Mga balita gikan sa mag-uuma"],
   ["Latest five updates", "Limang pinakahuling balita", "Lima ka pinakabag-ong balita"],

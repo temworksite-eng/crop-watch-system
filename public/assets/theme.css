@@ -181,7 +181,6 @@ html[data-motion="on"] :is(button,a):active .jiggicon { animation: cropwatch-pre
   border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow);
 }
 .workspace .side-inner > .eyebrow { margin-block: .35rem .65rem; }
-.workspace-menu summary { display: none; }
 .work-main { padding: .22rem 0 3.2rem; }
 .dashboard-hero {
   display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 1rem;
@@ -256,10 +255,6 @@ html[data-motion="on"] :is(button,a):active .jiggicon { animation: cropwatch-pre
   .glass-header .brand-mark img { width: 29px; height: 29px; }
   .glass-sign-in, .glass-nav a, .glass-drop summary { padding-inline: .48rem; font-size: .79rem; }
   .workspace .work-layout { display: block; margin-top: 85px; }
-  .workspace .side-inner { position: relative; top: 0; padding: .12rem .75rem; margin-bottom: 1rem; }
-  .side-inner > .eyebrow { display: none; }
-  .workspace-menu summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 750; font-size: .88rem; }
-  .workspace-menu nav { padding-bottom: .65rem; }
   .footer-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .footer-brand { grid-column: 1 / -1; }
   .advanced-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

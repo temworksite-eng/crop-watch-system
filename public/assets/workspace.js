@@ -1,4 +1,4 @@
-import { escapeHtml, icon, roleLabels, rolePaths, primaryWorkLinks, workLinksMarkup } from './ui.js';
+import { escapeHtml, icon, roleLabels, rolePaths, mobileWorkLinks, workspaceLinks, workLinksMarkup } from './ui.js';
 import { siteContext } from './site.js';
 import { label } from './locale.js';
 import { offlineOwner, recordOfflineOwner } from './report-vault.js';
@@ -6,42 +6,19 @@ import { offlineOwner, recordOfflineOwner } from './report-vault.js';
 const main = document.querySelector('#main');
 const path = location.pathname.replace(/\/$/, '');
 
-function navigation(profile, language, advisories) {
-  const l = (key) => label(key, 'en');
-  const links = [
-    ['/', l('home'), 'home'], [rolePaths[profile.role], l('dashboard'), 'dashboard'],
-    ...(profile.role === 'farmer' ? [
-      ['/farmer/report', l('report'), 'plus'], ['/farmer/reports', l('reports'), 'reports'],
-    ] : [
-      [rolePaths[profile.role] + '/reports', l('review'), 'queue'], ['/monitoring', l('map'), 'map'],
-    ]),
-    ...(profile.role !== 'farmer' ? [['/analytics', 'Report analytics', 'dashboard']] : []),
-    ...(advisories ? [['/advisories', 'Agricultural advisories', 'book']] : []),
-    ...(profile.role === 'administrator' ? [
-      ['/administrator/users', l('users'), 'user'], ['/administrator/audit', l('audit'), 'lock'],
-    ] : []),
-    ['/conversations', 'Conversations', 'message'], ['/notifications', l('notifications'), 'bell'], ['/knowledge', l('knowledge'), 'book'], ['/support','Help and feedback','book'], ['/profile', l('account'), 'user'],
-  ];
-  const primary = primaryWorkLinks(profile.role);
-  primary.push(['/conversations', 'Messages', 'message'], ['/notifications', 'Alerts', 'bell']);
-  const reportsPath = profile.role === 'farmer' ? '/farmer/reports' : rolePaths[profile.role] + '/reports';
+function navigation(profile, advisories) {
+  const reportsPath = rolePaths[profile.role] + '/reports';
   const active = path.startsWith('/incidents/') ? reportsPath : path;
   const sidebar = document.querySelector('#work-sidebar');
   sidebar.innerHTML = `<div class="side-inner"><p class="eyebrow">${escapeHtml(roleLabels[profile.role])}</p>
-    <nav class="mobile-work-actions" aria-label="${escapeHtml(l('primaryNavigation'))}">${workLinksMarkup(primary, active)}</nav>
-    <details class="workspace-menu"><summary>${escapeHtml(l('moreOptions'))} ${icon('chevron')}</summary>
-    <nav aria-label="Workspace navigation">${links.map(([href, name, symbol]) => `<a class="side-link ${primary.some(([url]) => url === href) ? 'primary-work-link' : ''}" href="${href}" ${active === href ? 'aria-current="page"' : ''}>
-      <span class="nav-icon">${icon(symbol)}</span> ${escapeHtml(name)}</a>`).join('')}</nav></details></div>`;
-  const menu = sidebar.querySelector('.workspace-menu');
-  const wide = matchMedia('(min-width: 1001px)');
-  const sync = () => { menu.open = wide.matches; };
-  sync();
-  wide.addEventListener('change', sync);
+    <nav aria-label="Workspace navigation">${workspaceLinks(profile.role, advisories).map(([href, name, symbol]) => `<a class="side-link" href="${href}" ${active === href ? 'aria-current="page"' : ''}>
+      <span class="nav-icon">${icon(symbol)}</span> ${escapeHtml(name)}</a>`).join('')}</nav></div>
+    <nav class="mobile-work-actions" aria-label="${escapeHtml(label('primaryNavigation'))}">${workLinksMarkup(mobileWorkLinks(profile.role), active)}</nav>`;
 }
 
 try {
   const context = await siteContext;
-  const { profile, language, contactRequired } = context;
+  const { profile, contactRequired } = context;
   const messengerEnabled = context.messengerEnabled ?? context.messengerDemo;
   recordOfflineOwner(profile);
   if (!profile) {
@@ -49,7 +26,7 @@ try {
   } else {
     if (contactRequired && path !== '/profile' && !path.startsWith('/profiles/')) { location.replace('/profile?required=phone'); }
     else {
-    navigation(profile, language, context.fieldlensAdvisories);
+    navigation(profile, context.fieldlensAdvisories);
     if (path === '/farmer/report') {
       if (isSecureContext && 'serviceWorker' in navigator) {
         void navigator.serviceWorker.register('/cropwatch-worker.js', { scope:'/' }).catch(() => undefined);

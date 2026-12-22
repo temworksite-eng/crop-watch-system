@@ -114,7 +114,7 @@ export async function renderCase(main, profile, id) {
         ${incident.status === 'Needs More Information' ? `<blockquote class="long-text" data-user-content>${escapeHtml(question?.remarks || 'Read the latest request in the timeline below.')}</blockquote><a class="button primary" href="#case-actions">Reply to MAO ${icon('arrow')}</a>` : ''}
       </section>` : ''}
       ${nextSteps?'<section class="panel farmer-next" translate="no" aria-live="polite" hidden></section>':''}
-      <div class="detail-layout">
+      <div class="detail-layout case-layout">
         <div class="detail-stack">
           <section class="panel padded" id="case-report" tabindex="-1">
             <h2>Report details</h2>
@@ -133,11 +133,24 @@ export async function renderCase(main, profile, id) {
             <section id="farmer-replies" class="farmer-replies"><h3>Farmer replies</h3>
               ${replies.length ? replies.map(reply => `<article class="farmer-reply"><p><strong data-user-content>${escapeHtml(reply.actor_name || 'Reporting farmer')}</strong> · ${dateMarkup(reply.created_at, true)}</p><p class="long-text" data-user-content>${escapeHtml(reply.text)}</p>${mediaCards(reply.id ? eventMedia(reply.id) : [], base)}</article>`).join('') : '<p class="muted">No additional reply has been sent.</p>'}</section>
           </section>
+        </div>
+        <div class="detail-stack">
+          <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
+          ${actions(data, profile, assessments.length > 0)}
+          ${assignment ? assignmentCard(assignment, people) : ''}
+        </div>
+        <div class="case-fieldwork">
+          ${data.fieldlens?.visits ? '<div id="case-visit" tabindex="-1"></div>' : ''}
+          ${!farmer && data.fieldlens?.investigations ? '<div id="case-investigation"></div>' : ''}
+          ${data.fieldlens?.recovery ? '<div id="case-recovery" tabindex="-1"></div>' : ''}
           ${farmer && data.fieldlens?.comparison ? '<div id="case-comparison-permission"></div>' : ''}
           ${!farmer && data.fieldlens?.enabled ? '<div id="case-fieldlens"></div>' : ''}
           ${data.fieldlens?.matchStudy && (farmer || profile.role==='technician') ? '<details data-match-study></details>' : ''}
           ${data.fieldlens?.framing ? '<div id="case-framing"></div>' : ''}
+          ${data.fieldlens?.study ? '<div id="case-study"></div>' : ''}
           <div id="case-field-tools"></div>
+        </div>
+        <div class="detail-stack case-assessments">
           ${farmer ? '' : `<section class="panel padded">
             <div class="heading-with-icon"><span class="panel-icon">${icon('lock')}</span><div><h2>Internal assessments</h2><p class="hint">Visible to authorized staff on this case.</p></div></div>
             ${assessments.length ? assessments.map((finding) => findingCard('Technician assessment', finding.assessment, finding.created_at, finding.recommendations) + mediaCards(eventMedia(finding.case_action_id), base)).join('')
@@ -145,14 +158,7 @@ export async function renderCase(main, profile, id) {
             ${notes.some(note => !note.case_action_id) ? '<h3>Review notes</h3>' + notes.filter(note => !note.case_action_id).map((note) => findingCard('Review note · ' + (note.author_name || 'Authorized staff'), note.message, note.created_at)).join('') : ''}
           </section>`}
         </div>
-        <div class="detail-stack">
-          ${assignment ? assignmentCard(assignment, people) : ''}
-          ${!farmer && data.fieldlens?.investigations ? '<div id="case-investigation"></div>' : ''}
-          ${data.fieldlens?.study ? '<div id="case-study"></div>' : ''}
-          ${data.fieldlens?.recovery ? '<div id="case-recovery" tabindex="-1"></div>' : ''}
-          ${data.fieldlens?.visits ? '<div id="case-visit" tabindex="-1"></div>' : ''}
-          <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
-          ${actions(data, profile, assessments.length > 0)}
+        <div class="detail-stack case-history">
           <section class="panel padded"><h2>Case timeline</h2>
             ${timeline.length ? `<ol class="timeline">${timeline.map(entry => timelineItem(entry, mediaCards(entry.attachments || (entry.to_status === 'Submitted' ? reportMedia : []), base))).join('')}</ol>` : '<p class="muted">No activity to display.</p>'}
           </section>
