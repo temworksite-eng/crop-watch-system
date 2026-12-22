@@ -13,6 +13,8 @@ test('Android interface strings and bundled guidance have Filipino and Cebuano t
   const content = JSON.parse(await read('assets/content.json'));
   const guide = JSON.parse(await read('assets/workspace-guide.json'));
   const copy = [
+    'CropWatch update available', 'Later', 'Version {version} (Build {build}) is ready. Download the APK from CropWatch now?',
+    'Could not open the download. Visit the CropWatch website to get the update.',
     'Language on this device', 'Interface language', 'Language saved.', 'No drafts saved on this device.',
     'Report crop concerns and follow updates from your agriculture office.', 'Search conversations',
     'Conversation details', 'Accepted by Meta', 'Ask Bantay…', 'Submit the reviewed report?',

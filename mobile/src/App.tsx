@@ -11,7 +11,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { startFacebook, finishFacebook, pendingFacebook, cancelFacebook } from './facebook';
 import { api, ApiError, authClient, clearAuthSession, deviceIdentityKey, origin, publicRequest, vaultNamespace } from './api';
-import { clearCache, clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
+import { useAndroidUpdate } from './androidUpdate';
+import { clearSessionCache, clearUploadScratch, dropSecret, eraseDraft, eraseFile, loadDrafts, lockWorkspace, readSecret, storeDraft, writeSecret } from './device';
 import { disablePush, enablePush, flushRevocation, pushEnabled, pushProjectId } from './push';
 import { fromServer, isOnline, newDraft, sameDraftContents, serverDrafts, syncAccountDraft, synchronizeReport } from './sync';
 import type { Draft, NoticeTarget, Profile, ServerDraft } from './contracts';
@@ -709,11 +710,11 @@ function Root() {
   const liveOwner = useRef(owner);
   liveOwner.current = owner;
 
-  const clearIdentity = useCallback((id: string) => writeIdentity(async () => {
+  const clearIdentity = useCallback((id: string, reason: 'expired' | 'forbidden' | 'sign-out') => writeIdentity(async () => {
     await dropSecret(deviceIdentityKey);
     await dropSecret(profileKey(id));
     await clearAuthSession();
-    await clearCache(id).catch(() => undefined);
+    await clearSessionCache(id, reason).catch(() => undefined);
     lockWorkspace(id);
   }), [writeIdentity]);
 
@@ -743,7 +744,7 @@ function Root() {
         signedOut.current = true; setEndingSession(true);
         setAuthorized(false); setProfile(undefined); setSession(null); setLocalOwner(undefined);
         await disablePush(owner, true, true).catch(() => undefined);
-        await clearIdentity(owner).catch(() => undefined);
+        await clearIdentity(owner, error.status === 401 ? 'expired' : 'forbidden').catch(() => undefined);
         setError('Your session ended. Sign in again or contact your Administrator if the account was suspended.');
         setEndingSession(false);
       } else setError(errorText(error));
@@ -830,7 +831,7 @@ function Root() {
       await disablePush(owner, true, true).catch(() => undefined);
       if (connected) void flushRevocation().catch(() => undefined);
       if (connected) await Promise.race([client.auth.signOut({ scope: 'local' }).catch(() => undefined), new Promise(resolve => setTimeout(resolve, 5000))]);
-      await clearIdentity(owner);
+      await clearIdentity(owner, 'sign-out');
     } catch (error) { setError(errorText(error)); } finally { setEndingSession(false); }
   }
 
@@ -848,6 +849,7 @@ function Root() {
   }
 
   const language = profile?.id === owner && isLanguage(profile?.language) ? profile.language : deviceLanguage;
+  useAndroidUpdate(ready && connected && !endingSession, language);
   const wrap = (content: ReactNode) => <CopyLanguage.Provider value={language}>{content}</CopyLanguage.Provider>;
   if (endingSession) return wrap(<Page><Busy label="Securing this device…" /></Page>);
   if (!ready) return wrap(<Page>{startupError ? <>

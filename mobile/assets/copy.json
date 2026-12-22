@@ -8063,5 +8063,9 @@
     "Naitala ang aktibidad ng kawani",
     "Natala ang kalihokan sa kawani"
   ],
-  ["Write a message…", "Sumulat ng mensahe…", "Pagsulat og mensahe…"]
+  ["Write a message…", "Sumulat ng mensahe…", "Pagsulat og mensahe…"],
+  ["CropWatch update available", "May bagong bersyon ng CropWatch", "Adunay bag-ong bersyon sa CropWatch"],
+  ["Version {version} (Build {build}) is ready. Download the APK from CropWatch now?", "Handa na ang bersyon {version} (Build {build}). I-download na ang APK mula sa CropWatch?", "Andam na ang bersyon {version} (Build {build}). I-download na ang APK gikan sa CropWatch?"],
+  ["Later", "Mamaya", "Unya"],
+  ["Could not open the download. Visit the CropWatch website to get the update.", "Hindi mabuksan ang download. Pumunta sa website ng CropWatch para sa update.", "Dili maablihan ang download. Adto sa website sa CropWatch para sa update."]
 ]

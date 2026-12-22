@@ -215,6 +215,15 @@ export async function loadCache<T>(owner: string, key: string, ttl: number) {
   return age >= 0 && age <= ttl ? record : undefined;
 }
 
+// A field draft is encrypted with its owner's key. Keep existing drafts across
+// reauthentication only. FieldLens checks the live assignment and eligible day
+// before restoring one. Explicit sign-out and denied access still clear everything.
+export async function clearSessionCache(owner: string, reason: 'expired' | 'forbidden' | 'sign-out') {
+  if (reason !== 'expired') return clearCache(owner);
+  const db = await database();
+  await db.runAsync("delete from encrypted_cache where owner=? and key not glob 'investigation:*'", [owner]);
+}
+
 export async function clearCache(owner: string, key?: string) {
   const db = await database();
   if (key) await db.runAsync('delete from encrypted_cache where owner=? and key=?',[owner,key]);

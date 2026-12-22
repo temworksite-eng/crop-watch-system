@@ -39,7 +39,7 @@ function openDevice(root, upload) {
   const secretFile = name => join(root, 'secure-store', name);
   return {
     close: () => db.close(),
-    ...vm.runInNewContext(deviceCode + '\n({ authStorage, holdFile, storeDraft, loadDrafts, withPlainFile, withCameraPhoto, eraseFile, recoverAttachment })', {
+    ...vm.runInNewContext(deviceCode + '\n({ storeCache, loadCache, clearSessionCache, authStorage, holdFile, storeDraft, loadDrafts, withPlainFile, withCameraPhoto, eraseFile, recoverAttachment })', {
       TextEncoder, TextDecoder, URL, randomUUID, File, Directory,
       Paths: { document: join(root, 'documents'), cache: join(root, 'cache'), availableDiskSpace: 10 ** 8 },
       Constants: { expoConfig: { extra: { apiOrigin: 'https://cropwatch.example' } } },
@@ -253,4 +253,33 @@ test('same-phone account sync recovers an older metadata-only draft, keeps the p
   assert.equal(reportCount,1);
   assert.equal(uploadCount,1);
   assert.equal((await device.loadDrafts(owner))[0].receipt.reference_number,'CW-SYNC');
+});
+
+test('expired Android sessions preserve only the owner’s encrypted field drafts until reauthentication', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'cropwatch-fields-'));
+  mkdirSync(join(root, 'secure-store'));
+  let device = openDevice(root);
+  t.after(() => {
+    device.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const key = 'investigation:' + randomUUID();
+  const draft = { assignment: 'original', notes: 'QA rust', affected: '17', inspected: '95' };
+  const ttl = 14 * 86400000;
+  await device.storeCache('tech', key, draft);
+  await device.storeCache('tech', 'farmer-reports', ['private']);
+  await device.storeCache('other', 'farmer-reports', ['other']);
+  await device.clearSessionCache('tech', 'expired');
+  device.close();
+  device = openDevice(root);
+  assert.equal(await device.loadCache('other', key, ttl), undefined);
+  assert.equal(await device.loadCache('tech', 'farmer-reports', ttl), undefined);
+  assert.equal((await device.loadCache('other', 'farmer-reports', ttl)).data[0], 'other');
+  assert.deepEqual({ ...(await device.loadCache('tech', key, ttl)).data }, draft);
+  assert.equal(await device.loadCache('tech', key, -1), undefined);
+  for (const reason of ['forbidden', 'sign-out']) {
+    await device.storeCache('tech', key, draft);
+    await device.clearSessionCache('tech', reason);
+    assert.equal(await device.loadCache('tech', key, ttl), undefined);
+  }
 });
