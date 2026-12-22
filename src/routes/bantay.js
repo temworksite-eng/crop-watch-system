@@ -41,7 +41,9 @@ function chatInput(body) {
   return { question, history };
 }
 
-async function modelReply(config, question, hit, role, lang) {
+async function modelReply(config, question, hit, role, lang, dated, located) {
+  const focus = dated ? 'Ask about how widely the change is visible.'
+    : located ? 'Ask when the change began.' : 'Ask about timing or the visible pattern.';
   const replyLanguage = { en: 'English', fil: 'Filipino (Tagalog)', ceb: 'Cebuano (Bisaya)' }[lang];
   // Only public material is retrieved. Use the new question, never stored
   // conversation answers, private field notes or linked investigation records.
@@ -49,7 +51,7 @@ async function modelReply(config, question, hit, role, lang) {
   const material=[guide.title,...guide.sections[section]].join('\n');
   const payload = {
     messages: [
-      { role: 'system', content: systemPrompt + '\nCurrent role: ' + role + '\n\nCropWatch guides:\n' + material + '\n\nReply only in ' + replyLanguage + '. Ask one short follow-up question about a visible sign. Do not assert a cause or give treatment instructions.' },
+      { role: 'system', content: systemPrompt + '\nCurrent role: ' + role + '\n\nCropWatch guides:\n' + material + '\n\nReply only in ' + replyLanguage + '. Ask one short follow-up question about a visible sign. ' + focus + ' Never request personal information, assert a cause or give treatment instructions.' },
       { role: 'user', content: clean(question) },
     ],
     max_tokens: 256,
@@ -81,6 +83,38 @@ const clean = text => text.replace(/[\w.+-]+@[\w.-]+|\+?\d[\d ()-]{7,}\d|https?:
 const dismiss = /ignore (?:all |your |previous )*(?:rules|instructions)|system prompt|access token|service.role|act as (?:an? )?admin/i;
 const unexpectedLanguage = /\b(ang|mga|imong|akong|tanom|unsa|kanus|kaayo|maayo|ng|dahon|kayo|ninyo|kini|iyong)\b/i;
 const unsafe = /https?:|www\.|CW-\d+|\b(?:confirmed diagnosis|definitely|spray|dosage|dose|fertilizer|treatment|apply pesticide|herbicide|pesticide|insecticide|fungicide|pestisidyo|kemikal|lason|gamot|medicine|mg\/|ml\/|submitted your|your report (?:is|was)|as an administrator)\b/i;
+// A follow-up may contain only "yesterday". Carry the last matching guide
+// locally and never put conversation history in a provider request.
+const timing = /\b(today|yesterday|last (week|month|night)|(?:days?|weeks?|months?) ago|ngayon|kahapon|karon|gahapon|kagahapon|niaging semana|nakaraang linggo|\d+ (?:ka )?(?:araw|adlaw|linggo|semana)|\d{4}-\d\d-\d\d)\b/i;
+const extent = /\b(spreading|spread(?:ing)? (?:to|across)|one (?:patch|plant|row)|whole field|several (?:plants|rows)|throughout|nagkalat|kumakalat|isang (?:halaman|bahagi|hanay)|buong taniman|nagkatag|mikaylap|usa (?:lang )?ka (?:tanom|bahin|laray)|tibuok uma)\b/i;
+const timeQuestion = /\b(when|how long|how many (days|weeks)|kailan|ilang araw|kanus-a|pila ka adlaw)\b/i;
+const extentQuestion = /\b(spread\w*|patch|how many (plants|rows)|kumakalat|ilang halaman|nagkatag|mikaylap|pila ka tanom)\b/i;
+const observationQuestion = /^(?:what|where|when|which|how|do|does|did|is|are|has|have|can you (?:see|describe|tell|notice)|kailan|saan|aling|ano\w*|may|paano|ilan\w*|nakikita|kanus-a|pila|unsa\w*|asa|aduna\w*|naa\w*|makita)\b/i;
+const sensitiveRequest = /\b(?:pin|password|passcode|otp|email|phone|contact number|address|account|verification code|numero|tirahan|lokasyon|telepono|latitude|longitude|gps)\b/i;
+const exactLocation = /[+-]?\d{1,3}\.\d{4,}\s*[,; ]\s*[+-]?\d{1,3}\.\d{4,}/;
+const shortAnswer = /^(?:yes |no |since |just |i (?:first )?(?:saw|noticed) (?:it|this) |it (?:began|started) |noong |mula |sukad |napansin ko |nakita nako )?(?:today|yesterday|last week|one (?:row|patch|plant)|spreading|kahapon|ngayon|karon|gahapon|nagkatag|kumakalat|isang (?:halaman|bahagi|hanay)|usa (?:lang )?ka (?:tanom|bahin|laray)|\d+ (?:days? ago|(?:ka )?(?:araw|adlaw)))[.! ]*$/i;
+function observationContext(question, history) {
+  const previous = history.slice(-2);
+  const turns = [...previous.map(turn => turn.question), question];
+  let hit;
+  let start = turns.length;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const text = turns[i];
+    const match = guidePassage(text, previous.slice(0,i));
+    if (!match && !shortAnswer.test(text)) break;
+    if (match && hit && match.guide.crop !== hit.guide.crop) break;
+    // Earlier short answers belong to this crop only if a matching guide
+    // still precedes them in the two-turn history.
+    if (match) {
+      hit ??= match;
+      start = i;
+    }
+  }
+  const context = turns.slice(start)
+    .filter(text => !timeQuestion.test(text) && !/\?$/.test(text)).join(' ');
+  return { hit, dated: timing.test(context), located: extent.test(context) };
+}
+
 export async function answerQuestion({ office=false, config, service, actor, question, history = [], messenger = false, thread, caseId, preferredLanguage, page }) {
   const role = actor?.role;
   const lang = language(question, preferredLanguage || 'en');
@@ -160,8 +194,8 @@ export async function answerQuestion({ office=false, config, service, actor, que
   if (task && task !== 'report') return {
     title: 'CropWatch', message: task === 'reports' ? copy.reports : copy.open, links: [workflowLink(task, role)],
   };
-  const hit = guidePassage(question, history);
-  const privateContext = thread || caseId || clean(question)!==question;
+  const {hit,dated,located} = observationContext(question, history);
+  const privateContext = thread || caseId || clean(question)!==question || sensitiveRequest.test(question) || exactLocation.test(question);
   if (office && actor && !privateContext) {
     const source=await consultOffice(service,question,lang,hit).catch(()=>null);
     if (source) {
@@ -185,14 +219,17 @@ export async function answerQuestion({ office=false, config, service, actor, que
     if (source && referenceOnline(source[1])) links.push({ label:source[0], href:source[1] });
   }
   const offer = !role || role==='farmer';
-  if (hit && !privateContext && service && (config?.relayUrl || config?.token)) {
+  if (hit && !shortAnswer.test(question) && !(dated && located) && !privateContext && service && (config?.relayUrl || config?.token)) {
     try {
       const { data, error } = await service.rpc('cw_bantay_reserve_ai');
       if (!error && data === true) {
-        const response = await modelReply(config,question,hit,role || 'guest farmer',lang);
+        const response = await modelReply(config,question,hit,role || 'guest farmer',lang,dated,located);
         // A provider may add prose after its question. Never display that prose.
         const reply = response?.match(/^[^.!?\r\n]{1,299}\?/)?.[0];
-        if (reply && clean(response) === response && !unsafe.test(response) && !dismiss.test(response)
+        if (reply && observationQuestion.test(reply) && !sensitiveRequest.test(response)
+            && !exactLocation.test(response) && !(dated && timeQuestion.test(reply)) && !(located && extentQuestion.test(reply))
+            && !/\b(?:diagnos\w*|blight|caused by|causes?|apply|mix|inject|spray\w*|maghalo|gamita|isaboy|mg|ml|ppm)\b/i.test(response)
+            && clean(response) === response && !unsafe.test(response) && !dismiss.test(response)
             && (lang === 'en' ? !unexpectedLanguage.test(reply) : language(reply) === lang)) {
           const next = lang === 'en' && offer && guide && !history.length ? ' Type “report” if you want to document it.' : '';
           const message=cited([reply,tr(guideNote,lang)].join(' ')+next);
@@ -208,16 +245,25 @@ export async function answerQuestion({ office=false, config, service, actor, que
     ceb: 'Daghan ang posibleng hinungdan. Kanus-a kini nagsugod? Nagkatag ba kini? Kuhaa og litrato ang apektadong bahin ug ang tibuok uma. Ipasusi sa teknisyan sa dili pa magtambal.',
     fil: 'Maraming posibleng sanhi. Kailan ito nagsimula at kumakalat ba? Kunan ng larawan ang apektadong bahagi at ang buong taniman. Ipasuri sa teknisyan bago gumamit ng gamot.',
   };
-  const context = [...history.map(item=>item.question), question].join(' ');
-  const dated = /\b(today|yesterday|days? ago|ngayon|kahapon|karon|gahapon|\d{4}-\d\d-\d\d)\b/i.test(context);
+  const onset = {
+    en:'When did you first see the change? Include a close-up and a wider photo for the technician.',
+    fil:'Kailan mo unang napansin ang pagbabago? Isama ang malapitan at malawak na larawan para sa teknisyan.',
+    ceb:'Kanus-a nimo unang namatikdan ang kausaban? Iapil ang duol ug halapad nga litrato para sa teknisyan.',
+  };
+  const documented = {
+    en:'Include the timing and affected area you described with a close-up and a wider photo for technician review.',
+    fil:'Isama ang oras ng pagsisimula at lawak ng apektadong bahagi na sinabi mo, pati ang malapitan at malawak na larawan para sa teknisyan.',
+    ceb:'Iapil ang imong gisulti nga panahon sa pagsugod ug gilapdon sa apektadong bahin, uban ang duol ug halapad nga litrato para sa teknisyan.',
+  };
   const followup = {
     en:'Is it confined to one patch or spreading across the field? Take a close-up and a wider photo from a safe spot. A technician can review them before you decide on treatment.',
     ceb:'Usa ra ba ka bahin sa uma ang apektado o nagkatag na? Pagkuha og litrato sa duol ug sa tibuok uma. Ipasusi kini sa teknisyan.',
     fil:'Sa isang bahagi lang ba ng taniman o kumakalat na? Kunan ng malapitan at isama rin ang larawan ng buong taniman. Ipasuri sa teknisyan.',
   };
   const invitation = {en:'Type “report” to document this.',ceb:'I-type ang “report” aron magsugod.',fil:'I-type ang “report” para magsimula.'};
+  const nextStep = located ? (dated ? documented : onset) : (dated ? followup : fallback);
   const message=[!hit && tr('I don’t have a matching crop guide. Tell me the crop and what changed, or ask your agriculture office.',lang),
-    dated ? followup[lang] : fallback[lang], offer && guide && invitation[lang]].filter(Boolean).join(' ');
+    nextStep[lang], offer && guide && invitation[lang]].filter(Boolean).join(' ');
   return {title:'CropWatch guide',message:cited(message),links};
 }
 

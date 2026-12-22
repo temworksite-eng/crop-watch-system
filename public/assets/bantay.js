@@ -1,3 +1,4 @@
+import { guideAnswerParts } from './guide-search.js';
 import { mountDictation } from './dictation.js';
 import { farmerGuidance, nextAction } from './report-guidance.js';
 import { api, confirmAction, dateMarkup, escapeHtml, icon } from './ui.js';
@@ -96,7 +97,11 @@ const guides = {
 };
 
 function answerMarkup({ title, message, question, links = [] }) {
-  return `${title ? `<strong>${escapeHtml(title)}</strong>` : ''}${message ? `<p>${escapeHtml(message)}</p>` : ''}
+  const guide = guideAnswerParts(title, message);
+  const body = guide ? `<p>${escapeHtml(guide.next)}</p>
+    <aside class="bantay-passage"><strong>${escapeHtml(guide.heading)}</strong><p>${escapeHtml(guide.passage)}</p></aside>`
+    : message ? `<p>${escapeHtml(message)}</p>` : '';
+  return `${title ? `<strong>${escapeHtml(title)}</strong>` : ''}${body}
     ${question ? `<blockquote data-user-content>${escapeHtml(question)}</blockquote>` : ''}
     ${links.length ? `<ul class="bantay-links">${links.map(link => `<li><a href="${escapeHtml(link.href)}"${link.href.startsWith('https://') ? ' target="_blank" rel="noopener noreferrer"' : ''}>
       <span><strong ${link.literal ? 'data-user-content' : ''}>${escapeHtml(link.label)}</strong>

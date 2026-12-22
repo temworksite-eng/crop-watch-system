@@ -4,14 +4,14 @@ const genericCopy = new Set([
   'Buksan ang inbox para makita ang bagong abiso.',
   'Ablihi ang inbox aron makita ang bag-ong pahibalo.',
 ]);
-const reportCache = 'cropwatch-report-fieldlens-v12';
+const reportCache = 'cropwatch-report-fieldlens-v13';
 const workShell = '/cropwatch-offline-report';
 const safeAssets = new Set([
   '/assets/fieldlens-study.js', '/assets/fieldlens-study-web.js',
   '/assets/fieldlens-coach.js', '/assets/fieldlens-coach-web.js',
   '/assets/fieldlens-context.js', '/assets/fieldlens-environment.js', '/assets/fieldlens-followups.js',
   '/assets/fieldlens-marker.svg', '/assets/vendor/fieldlens-aruco.js',
-  '/assets/fieldlens.js', '/assets/fieldlens-report.js', '/assets/fieldlens-ar.js',
+  '/assets/fieldlens.js', '/assets/fieldlens-photo.js', '/assets/fieldlens-report.js', '/assets/fieldlens-ar.js',
   '/assets/styles.css?v=2', '/assets/theme.css', '/assets/usability.css', '/assets/communication.css',
   '/assets/refinement.css', '/assets/field-tools.css', '/assets/bantay.css', '/assets/bantay-head.webp', '/assets/styles.css', '/assets/brand.svg', '/assets/geography/caraga.json',
   ...['workspace','ui','jiggicons','display','i18n','translations','interface-translations','site','profiles','locale','report','location-data','location-picker',

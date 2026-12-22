@@ -27,7 +27,10 @@ window.takeFrame = async function() {
   window.fakeCamera = canvas.captureStream(12);
   const interval = setInterval(() => {
     if (!canvas.isConnected && !stream.active) clearInterval(interval);
-    else pen.drawImage(tag,60,120,150,150);
+    else if (window.dimCamera) {
+      pen.fillStyle = '#101010';
+      pen.fillRect(0,0,640,420);
+    } else pen.drawImage(tag,60,120,150,150);
   }, 85);
   const stream = window.fakeCamera;
   return stream;
@@ -194,13 +197,24 @@ def camera_document(browser, mode='standard'):
     p.add_init_script(CAMERA)
     p.route('https://fieldlens.invalid/', lambda r: r.fulfill(content_type='text/html',body=html))
     p.goto('https://fieldlens.invalid/')
-    p.wait_for_function("events.includes('%s')" % ready,timeout=10000)
+    wait_for_state(p, "() => events.includes('%s')" % ready)
+    if mode != 'plain':
+        assert p.evaluate("events.indexOf('steady') >= 0 && events.indexOf('steady') < events.indexOf('aligned')")
     if mode == 'plain':
         assert p.evaluate("!events.includes('searching') && !events.includes('aligned')")
     p.evaluate("window.freezePhoto()")
     assert p.evaluate("events.at(-1)") == 'review'
+    if mode == 'standard':
+        # Simulate a dark frame, then confirm a retake clears the warning.
+        p.evaluate("window.retakePhoto()")
+        wait_for_state(p, "() => events.at(-1)==='aligned'")
+        p.evaluate("window.dimCamera = true")
+        wait_for_state(p, "() => events.at(-1)==='searching'")
+        p.evaluate("window.freezePhoto()")
+        assert p.evaluate("events.at(-1)") == 'dark'
+        p.evaluate("window.dimCamera = false")
     p.evaluate("window.retakePhoto()")
-    p.wait_for_function("events.at(-1)==='%s'" % ready,timeout=6000)
+    wait_for_state(p, "() => events.at(-1)==='%s'" % ready)
     p.evaluate("window.freezePhoto();window.keepPhoto()")
     assert p.evaluate("events.at(-1).startsWith('data:image/jpeg;base64,/9j/') && !fakeCamera.active")
     assert not errors, errors

@@ -63,7 +63,12 @@ export function mountCamera(button, add, fallback, framing = null) {
       clearGuide();
       if ((framing ? !framing.guided : !guide.open) || viewport.hidden || closed) return;
       const current = revision;
-      const messages = { aligned: 'Marker aligned.', searching: 'Fit one marker and the grid in view.',
+      const messages = { multiple: 'Keep only one marker 23 in view.',
+        cropped: 'Step back until the entire marker and grid fit.',
+        small: 'Move closer to marker 23.',
+        tilted: 'Face the camera squarely toward the marker.',
+        steady: 'Hold still to align the grid.',
+        aligned: 'Marker aligned.', searching: 'Fit one marker and the grid in view.',
         unavailable: 'Guide unavailable. You can still take a photo.' };
       function describe(state) {
         const text = tr(messages[state]);

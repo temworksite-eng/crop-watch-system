@@ -54,6 +54,22 @@ export function loading(text = 'Loading…', variant = 'detail') {
     <div class="loading-preview-grid" aria-hidden="true">${'<div class="loading-skeleton"><span></span><span></span><span></span></div>'.repeat(count)}</div></div>`;
 }
 
+// On refresh, keep the actual row heights, including wrapped translations.
+export function loadingRows(node, message) {
+  if (node.querySelector('.rows-pending')) return;
+  if (!node.querySelector('tbody tr')) {
+    node.innerHTML = loading(message, 'list');
+    return;
+  }
+  const pending = document.createElement('div');
+  pending.className = 'rows-pending';
+  pending.inert = true;
+  pending.setAttribute('aria-hidden', 'true');
+  pending.append(...node.childNodes);
+  node.innerHTML = '<span class="visually-hidden" role="status">' + escapeHtml(message) + '</span>';
+  node.append(pending);
+}
+
 export function retryView(node, error, retry, label = 'Retry') {
   node.innerHTML = `<div class="load-failure"><p class="notice error" role="status">${escapeHtml(error.message)}</p>
     <button class="button outline" type="button">${escapeHtml(label)}</button></div>`;

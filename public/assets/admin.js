@@ -1,4 +1,4 @@
-import { api, busy, dateMarkup, escapeHtml, loading, notice, roleLabels, pageControls, workHeading } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, loading, loadingRows, notice, roleLabels, pageControls, workHeading } from './ui.js';
 
 const roleChoices = [['farmer', 'Farmer'], ['technician', 'Agricultural technician'], ['administrator', 'Administrator']];
 const options = (entries) => entries.map(([id, name]) => '<option value="' + id + '">' + name + '</option>').join('');
@@ -57,17 +57,17 @@ export function renderUsers(main) {
     const request = ++version;
     const params = new URLSearchParams(new FormData(filters));
     params.set('page', page);
-    data.innerHTML = loading('Loading accounts…');
+    loadingRows(data, 'Loading accounts…');
     try {
       const result = await api('/api/admin/users?' + params);
       if (request !== version) return;
       if (page > result.pages) { page = 1; return load(); }
       rows = result.items;
-      data.innerHTML = (rows.length ? `<div class="table-wrap"><table class="workspace-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th>
+      data.innerHTML = (rows.length ? `<div class="table-wrap" role="region" aria-label="Manage Users" tabindex="0"><table class="workspace-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th>
         <th scope="col">Access</th><th scope="col">Joined</th><th scope="col">Actions</th></tr></thead><tbody>
         ${rows.map((user) => `<tr><td><strong data-user-content>${escapeHtml(user.full_name)}</strong></td><td data-label="Role">${escapeHtml(roleLabels[user.role])}</td>
         <td data-label="Access">${user.active ? 'Active' : 'Inactive'}</td><td data-label="Joined">${dateMarkup(user.created_at)}</td>
-        <td data-label="Actions">${`<button class="button outline" type="button" data-user="${escapeHtml(user.id)}" aria-label="Manage ${escapeHtml(user.full_name)}">Manage</button>`}</td></tr>`).join('')}
+        <td data-label="Actions"><button class="button outline" type="button" data-user="${escapeHtml(user.id)}" aria-label="Manage ${escapeHtml(user.full_name)}">Manage</button></td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">No accounts match these filters.</p>')
         + pageControls(result.page, result.pages, result.total);
     } catch (error) {
@@ -139,10 +139,10 @@ export function renderAdminSettings(main) {
     '<div class="list-heading"><h2>Earlier area settings</h2><button class="button primary" type="button" id="new-area">Add legacy area</button></div>');
   let areas = [];
   async function load() {
-    data.innerHTML = loading('Loading reporting areas…');
+    loadingRows(data, 'Loading reporting areas…');
     try {
       ({ areas } = await api('/api/report-areas'));
-      data.innerHTML = areas.length ? `<div class="table-wrap"><table class="workspace-table"><thead><tr><th scope="col">Barangay</th>
+      data.innerHTML = areas.length ? `<div class="table-wrap" role="region" aria-label="Reporting Areas" tabindex="0"><table class="workspace-table"><thead><tr><th scope="col">Barangay</th>
         <th scope="col">Reporting</th><th scope="col">Saved center</th><th scope="col">Actions</th></tr></thead><tbody>
         ${areas.map((area) => `<tr><td>${escapeHtml(area.name)}</td><td data-label="Reporting">${area.active ? 'Open' : 'Inactive'}</td>
         <td data-label="Saved center">${area.latitude == null ? 'Not set' : escapeHtml(area.latitude + ', ' + area.longitude)}</td>

@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { resources } from '../public/assets/resource-catalog.js';
 import { plans, comparisonHelp, noComparisons, planHelp } from '../public/assets/fieldlens-plans.js';
 import { guideSlug, suggestQuestion, withAnswer, photoHint } from '../public/assets/fieldlens.js';
-import { guideLines } from '../public/assets/fieldlens-ar.js';
+import { guideLines, markerFrame } from '../public/assets/fieldlens-ar.js';
 import { AR } from '../public/assets/vendor/fieldlens-aruco.js';
 import { tr } from '../public/assets/i18n.js';
 
@@ -68,7 +68,7 @@ test('the downloadable marker really tracks and the overlay drops unknown, dupli
 test('both camera implementations ship the same offline detector and marker', async () => {
   execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build-fieldlens-camera.js', import.meta.url)), '--check']);
   const worker = await readFile(new URL('../public/cropwatch-worker.js', import.meta.url),'utf8');
-  for (const file of ['fieldlens-marker.svg','fieldlens.js','fieldlens-ar.js','fieldlens-report.js','fieldlens-context.js','fieldlens-environment.js','vendor/fieldlens-aruco.js']) {
+  for (const file of ['fieldlens-marker.svg','fieldlens.js','fieldlens-ar.js','fieldlens-photo.js','fieldlens-report.js','fieldlens-context.js','fieldlens-environment.js','vendor/fieldlens-aruco.js']) {
     assert.ok(worker.includes("'/assets/"+file+"'"),file);
   }
 });
@@ -78,7 +78,9 @@ test('FieldLens labels are localized consistently on web and Android', async () 
   for (const label of ['FieldLens · Area conditions', 'Refresh conditions','Check PAGASA','Experimental NDVI outlook',
     'PAGASA farm forecast','Satellite greenness','NDVI change','Mean absolute error','FieldLens · Monthly comparisons','Review rise','Below doubling threshold','FieldLens · Field guide',
     'Office follow-up','Request field work','Save follow-up','References',comparisonHelp,noComparisons,planHelp,
-    ...Object.values(plans).flatMap(plan=>[plan.label,plan.hint]),'FieldLens · AR framing','FieldLens · Optional question','Add to observation','Little detail visible. Check focus or move closer.','Marker aligned.']) {
+    ...Object.values(plans).flatMap(plan=>[plan.label,plan.hint]),'FieldLens · AR framing','FieldLens · Optional question','Add to observation','Little detail visible. Check focus or move closer.','Marker aligned.',
+    'Keep only one marker 23 in view.', 'Step back until the entire marker and grid fit.', 'Move closer to marker 23.',
+    'Face the camera squarely toward the marker.', 'Hold still to align the grid.']) {
     const entry=entries.find(([key])=>key===label);
     for (const [index,lang] of ['en','fil','ceb'].entries()) assert.equal(tr(label,lang),entry[index]);
   }
@@ -103,4 +105,16 @@ test('FieldLens guides match the offline Knowledge Center across languages and g
     assert.deepEqual(twin.sources,row.sources);
     for (const [,url] of row.sources) assert.match(url,/^(https:\/\/|\/#reporting-guide$)/);
   }
+});
+
+test('AR distinguishes correctable framing problems without drawing an invalid guide', () => {
+  const tag = (x,y,w,h) => ({ id:23, corners:[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}] });
+  const centered=tag(60,110,90,90);
+  const inspect=(...tags)=>markerFrame(tags,640,420);
+  assert.equal(inspect(centered).state,'aligned');
+  for (const [state,tags] of [
+    ['searching',[]],['multiple',[centered,centered]],['small',[tag(60,110,22,22)]],
+    ['cropped',[tag(550,110,80,80)]],['tilted',[tag(60,110,92,42)]],
+    ['tilted',[tag(60,110,0,90)]],['cropped',[tag(NaN,110,80,80)]],
+  ]) assert.deepEqual(inspect(...tags),{state});
 });

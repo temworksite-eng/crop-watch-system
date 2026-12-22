@@ -1,10 +1,11 @@
+import { inspectPhoto } from './fieldlens-photo.js';
 import { studyPrompt } from './fieldlens-study.js';
 import { mountDraftStudy } from './fieldlens-study-web.js';
 import { referenceOnline } from './guide-search.js';
 import { getLanguage, tr } from './i18n.js';
 import { resources } from './resource-catalog.js';
 import { escapeHtml as safe } from './ui.js';
-import { guideSlug, reportedAnswer, suggestQuestion, withAnswer, photoEdge, photoHint } from './fieldlens.js';
+import { guideSlug, reportedAnswer, suggestQuestion, withAnswer } from './fieldlens.js';
 
 // All text and links are from the bundled catalog. Keep reports and drafts on the page.
 export function fieldGuide(slug) {
@@ -80,18 +81,6 @@ export function mountFieldLens(form,studyKey=null) {
 }
 
 export function checkPhoto(image,raw=false) {
-  try {
-    const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
-    const ratio = Math.min(1, photoEdge / Math.max(width, height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(width * ratio));
-    canvas.height = Math.max(1, Math.round(height * ratio));
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const message = photoHint(ctx.getImageData(0, 0, canvas.width, canvas.height));
-    return raw ? message : message && tr(message);
-  } catch {
-    // Unsupported or unreadable previews never prevent a normal upload.
-    return '';
-  }
+  const message = inspectPhoto(image);
+  return raw ? message : message && tr(message);
 }

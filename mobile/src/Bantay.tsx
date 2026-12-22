@@ -1,5 +1,6 @@
+import { guideAnswerParts } from '../../public/assets/guide-search.js';
 import { VoiceQuery } from './VoiceNote';
-import { type ComponentRef, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, type ComponentRef, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { api, origin } from './api';
@@ -99,6 +100,16 @@ export function BantayButton({ open, onPress }: { open: boolean; onPress: () => 
       </Pressable>
     </View>
   );
+}
+
+function GuideMessage({ parts }: { parts: NonNullable<ReturnType<typeof guideAnswerParts>> }) {
+  return <>
+    <Text selectable style={s.text}>{parts.next}</Text>
+    <View style={styles.passage}>
+      <Text style={s.label}>{parts.heading}</Text>
+      <Text selectable style={s.text}>{parts.passage}</Text>
+    </View>
+  </>;
 }
 
 export function Bantay(props: Props & { open: boolean; onClose: () => void }) {
@@ -248,6 +259,10 @@ export function Bantay(props: Props & { open: boolean; onClose: () => void }) {
   }
   const guide = props.role ? guides[props.role] : undefined;
 
+  // Anchor a new cited reply at its question. Scrolling to the last link hides
+  // the next step on small screens, especially as the keyboard closes.
+  const lastReply = turns.at(-1)?.reply;
+  const showGuide = !busy && !error && lastReply && guideAnswerParts(lastReply.title, lastReply.message);
   const content = <>
           <View style={[styles.header, compact && { paddingVertical: 3 }, inline && {backgroundColor:colors.white,borderBottomWidth:1,borderColor:colors.line}]}>
             <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
@@ -276,20 +291,26 @@ export function Bantay(props: Props & { open: boolean; onClose: () => void }) {
               <Button label="Retry" tone="quiet" disabled={busy || checking} onPress={() => setReload(n => n+1)} /></View>}
           </View>}
           <ScrollView ref={log} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" onContentSizeChange={() => {
-            if (!attach) log.current?.scrollToEnd({animated:!reduced});
+            if (!attach && !showGuide) log.current?.scrollToEnd({animated:!reduced});
           }} bounces={false} style={props.role ? styles.log : null} contentContainerStyle={styles.content}>
             {props.role && <Text style={[s.muted,{textAlign:'center',fontSize:12}]}>{t('Saving covers new messages. Drafts, case details and shared conversations are excluded.')}</Text>}
             <View style={styles.answer}><Text style={s.text}>{t(guide?.welcome || 'Sign in or create a CropWatch account to use Bantay.')}</Text></View>
             {props.role ? <>
-              {turns.map(({question,reply}, i) => <View key={i} style={{gap: 8}}>
-                <View style={styles.selection}><Text style={{ color: colors.white, fontWeight: '700' }}>{question}</Text></View>
-                <View accessibilityLiveRegion="polite" style={[styles.answer,{maxWidth:'94%'}]}>
-                  <Text style={s.label}>{reply.title?.startsWith('Recent conversation · ') ? t('Recent conversation · {subject}', { subject:reply.title.slice('Recent conversation · '.length) }) : t(reply.title || 'Bantay')}</Text>
-                  <Text selectable style={s.text}>{reply.draft?.ready && i===turns.length-1 && draft
-                    ? reply.message.replace(/\n\d+ attachment\(s\)\./,'\n'+t('{count} attachments', { count:media.length })) : t(reply.message)}</Text>
-                  {reply.links.map(link => <Button key={link.href} label={link.label} tone="secondary" onPress={() => follow(link.href)} />)}
-                </View>
-              </View>)}
+              {turns.map(({question,reply}, i) => {
+                const passage = guideAnswerParts(reply.title, reply.message);
+                return <Fragment key={i}>
+                  <View style={styles.selection}><Text style={{ color: colors.white, fontWeight: '700' }}>{question}</Text></View>
+                  <View accessibilityLiveRegion="polite" style={[styles.answer,{maxWidth:'94%'}]}
+                    onLayout={showGuide && reply === lastReply ? e => {
+                      log.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 6), animated: !reduced });
+                    } : undefined}>
+                    <Text style={s.label}>{reply.title?.startsWith('Recent conversation · ') ? t('Recent conversation · {subject}', { subject:reply.title.slice('Recent conversation · '.length) }) : t(reply.title || 'Bantay')}</Text>
+                    {passage ? <GuideMessage parts={passage} /> : <Text selectable style={s.text}>{reply.draft?.ready && i===turns.length-1 && draft
+                      ? reply.message.replace(/\n\d+ attachment\(s\)\./,'\n'+t('{count} attachments', { count:media.length })) : t(reply.message)}</Text>}
+                    {reply.links.map(link => <Button key={link.href} label={link.label} tone="secondary" onPress={() => follow(link.href)} />)}
+                  </View>
+                </Fragment>;
+              })}
               {draft && attach && <Files owner={props.owner} files={media} disabled={busy} onBusyChange={setPicking}
                 change={async items => { files.current=items; setMedia(items); }} />}
               {busy && <Text accessibilityLiveRegion="polite" style={s.muted}>{t("Working…")}</Text>}
@@ -360,6 +381,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3, paddingVertical: 5, borderWidth: 1, borderColor: colors.line, borderRadius: 10 },
   quickActive: { backgroundColor: colors.sage },
   quickLabel: { color: colors.forest, textAlign: 'center', fontSize: 12, fontWeight: '700' },
+  passage: { padding: 10, gap: 4, borderLeftWidth: 3, borderColor: colors.forest, backgroundColor: colors.white, borderRadius: 9 },
   answer: { alignSelf: 'flex-start', backgroundColor: colors.sage, borderRadius: 13, padding: 11, gap: 7 },
   selection: { alignSelf: 'flex-end', backgroundColor: colors.pine, borderRadius: 13, padding: 9 },
 });

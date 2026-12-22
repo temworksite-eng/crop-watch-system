@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { guideAnswerParts } from '../public/assets/guide-search.js';
 import { answerQuestion } from '../src/routes/bantay.js';
 import { advanceDraft, checkDraft, observationFrom, startDraft } from '../src/assistant/report.js';
 import { caseFilter, humanRequest } from '../src/assistant/knowledge.js';
@@ -96,4 +97,63 @@ test('the model receives the requested language and wrong-language output uses l
   assert.match(filipino.message, /Kailan ito nagsimula/);
   assert.match(calls[0], /Reply only in Cebuano/);
   assert.match(calls[1], /Reply only in Filipino/);
+});
+
+test('Bantay uses short replies about onset and spread only for the same crop', async () => {
+  const question = 'My rice leaves have yellow spots';
+  const history = [{question,answer:'When?'}];
+  for (const [reply,expected] of [['I noticed it yesterday.',/one patch or spreading/],['Kahapon',/kumakalat/],
+    ['Gahapon',/nagkatag/],['One patch',/When did you/]]) {
+    const result = await answerQuestion({question:reply,history});
+    assert.match(result.links[1].href,/rice-leaf/);
+    assert.match(result.message,expected);
+  }
+  const both = await answerQuestion({question:'One row',history:[...history,{question:'Yesterday',answer:'Where?'}]});
+  assert.match(both.message,/timing and affected area/);
+  assert.doesNotMatch(both.message,/When did|one patch or spreading/);
+  const changed = await answerQuestion({question:'My corn leaves have holes',history:[{question:question+' yesterday in one patch'}]});
+  assert.match(changed.links[1].href,/corn/);
+  assert.match(changed.message,/When did/);
+  // The client retains just two previous turns. Both can be answers to a
+  // different crop, with the original mention now outside that window.
+  const unanchored = await answerQuestion({question:'Corn leaves have holes',
+    history:[{question:'I noticed it yesterday'},{question:'One row'}]});
+  assert.match(unanchored.links[1].href,/corn/);
+  assert.match(unanchored.message,/When did/);
+  assert.doesNotMatch(unanchored.message,/timing and affected area/);
+});
+
+test('Bantay keeps coordinates local and rejects personal, repetitive and diagnostic suggestions', async t => {
+  const question = 'The edges of my rice leaves are turning brown yesterday.';
+  let calls=0, response;
+  const service={rpc:async()=>{calls++;return {data:true};}};
+  const config={token:'fixture',account:'a'.repeat(32)};
+  t.mock.method(globalThis,'fetch',async (_url,{body})=>{
+    assert.match(JSON.parse(body).messages[0].content,/widely/);
+    return Response.json({result:{response}});
+  });
+  for(const suffix of [' 8.95555, 125.52341',' GPS',' in one patch']) {
+    await answerQuestion({question:question+suffix,service,config});
+  }
+  assert.equal(calls,0);
+  for (response of ['When did it start?', 'What is your address?', 'Are you sure it is blight?', 'Can you see it? Send your PIN.']) {
+    const result=await answerQuestion({question,service,config});
+    assert.equal(result.title,'CropWatch guide');
+    assert.match(result.message,/one patch or spreading/);
+  }
+  response='Are nearby rows affected?';
+  assert.equal((await answerQuestion({question,service,config})).title,'AI guidance');
+  assert.equal(calls,5);
+});
+
+test('guide answers show the next step separately and keep free text intact', async () => {
+  for (const preferredLanguage of ['en', 'fil', 'ceb']) {
+    const {title, message} = await answerQuestion({question:'Rice leaves with yellow spots', preferredLanguage});
+    const parts = guideAnswerParts(title, message);
+    assert.ok(parts?.heading && parts.passage && parts.next);
+    assert.equal([parts.heading, parts.passage, '', parts.next].join('\n'), message);
+    assert.deepEqual(guideAnswerParts('AI guidance', message), parts);
+    assert.equal(guideAnswerParts('Recent conversation', message), null);
+    assert.equal(guideAnswerParts(title, 'Office bulletin\n\nNext step'), null);
+  }
 });

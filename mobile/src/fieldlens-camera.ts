@@ -31,7 +31,9 @@ export const cameraDocument = {
       if (closed) return;
       if (framingMode === 'plain') { send('ready'); return; }
       send('searching');
-      stopTracking = trackMarker(video, overlay, send);
+      try {
+        stopTracking = trackMarker(video, overlay, send);
+      } catch { send('unavailable'); }
     }
     async function start() {
       try {
@@ -49,11 +51,14 @@ export const cameraDocument = {
       reviewing = true;
       if (stopTracking) stopTracking();
       video.pause();
-      send('review');
+      const hint = framingMode === 'standard' && inspectPhoto(video);
+      const key = Object.keys(photoTips).find(k => photoTips[k] === hint);
+      send(key && key !== 'focus' ? key : 'review');
     };
     window.retakePhoto = () => {
       if (closed || !reviewing) return;
       reviewing = false;
+      send('opening');
       video.play().then(startGuide).catch(failed);
     };
     window.keepPhoto = () => {

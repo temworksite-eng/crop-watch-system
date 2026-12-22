@@ -6,7 +6,7 @@ import { mountRecoveryQueue } from './fieldlens-recovery-web.js';
 import { mountGuide } from './support.js';
 import { mountInvestigationQueue } from './fieldlens-investigations-web.js';
 import { mountVisitSchedule } from './fieldlens-visits-web.js';
-import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, retryView, rolePaths, statuses, statusBadge, pagerMarkup } from './ui.js';
+import { api, busy, dateMarkup, escapeHtml, icon, loading, loadingRows, notice, retryView, rolePaths, statuses, statusBadge, pagerMarkup } from './ui.js';
 import { notificationItems, recentNotifications } from './site.js';
 import { loadCaraga, locationGroups } from './location-data.js';
 import { farmerGuidance, nextAction, queueChoices } from './report-guidance.js';
@@ -303,8 +303,8 @@ export function renderOverview(main, profile, reportsOnly = false) {
     const request = ++requestNumber;
     const query = new URLSearchParams(filters);
     query.set('page', page);
-    list.innerHTML = loading('Loading reports…', 'list');
-    pager.hidden = true;
+    loadingRows(list, 'Loading reports…');
+    pager.inert = true;
     notice(feedback);
     try {
       const result = await api('/api/incidents?' + query);
@@ -346,20 +346,25 @@ export function renderOverview(main, profile, reportsOnly = false) {
       }
       if (!result.incidents.length && page > 1) { page = 1; updateUrl(); return load(); }
       if (!result.incidents.length) {
+        pager.hidden = true;
         list.innerHTML = `<div class="empty-state"><span class="panel-icon">${icon('reports')}</span>
           <h3>${filters.size ? 'No matching reports' : 'No reports to show'}</h3>
           <p>${filters.size ? 'Try changing the filters.' : 'Reports you have access to will appear here.'}</p>
           ${farmer && !filters.size ? '<a class="button outline" href="/farmer/report">Start a report</a>' : ''}</div>`;
         return;
       }
-      list.innerHTML = reportTable(result.incidents, profile.role);
+      list.innerHTML = '<div class="table-wrap" role="region" aria-label="Reports" tabindex="0">' +
+        reportTable(result.incidents, profile.role) + '</div>';
       pager.hidden = result.pages <= 1;
       pager.innerHTML = pagerMarkup(result.page, result.pages, result.total, 'reports', page);
     } catch (error) {
       if (request !== requestNumber) return;
       notice(feedback, error.message, 'error');
       list.innerHTML = '<button class="button outline" type="button">Retry reports</button>';
+      pager.hidden = true;
       list.querySelector('button').addEventListener('click', load);
+    } finally {
+      if (request === requestNumber) pager.inert = false;
     }
   }
 

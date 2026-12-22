@@ -47,6 +47,9 @@ def mock_requests(route, actor, requests, messenger=MESSENGER):
         data = route.request.post_data_json
         requests.append((url.path, data))
         message = 'How long have the rice leaves looked brown? <img src=x>'
+        if data.get('history'):
+            message = ('From the field guide \u00b7 Rice leaves\nCheck the edges of several leaves.\n\n'
+                       'Is the change in one patch or spreading?')
         return route.fulfill(json={'title': 'CropWatch guide', 'message': message,
             'links': [{'href': '/knowledge/rice-leaf-symptoms', 'label': 'Document rice leaf symptoms'}]})
     if url.path in ENDPOINTS:
@@ -166,7 +169,15 @@ def check_role(browser, role):
         chat.fill('I noticed it yesterday.')
         panel.get_by_role('button', name='Send', exact=True).click()
         expect(panel.locator('.bantay-chat-answer')).to_have_count(2)
-        expect(panel.locator('.bantay-chat-answer').last).to_contain_text('How long')
+        answer = panel.locator('.bantay-chat-answer').last
+        question_line = answer.locator(':scope > p')
+        expect(question_line).to_have_text('Is the change in one patch or spreading?')
+        expect(question_line).to_be_in_viewport()
+        passage = answer.locator('.bantay-passage')
+        expect(passage).to_contain_text('Check the edges of several leaves.')
+        assert question_line.bounding_box()['y'] < passage.bounding_box()['y']
+        if folder := os.environ.get('CW_BANTAY_SCREENSHOTS'):
+            page.screenshot(path=Path(folder) / 'bantay-guide.png', animations='disabled')
         typed = [data for path, data in requests if path == '/api/bantay/chat']
         assert typed[0]['question'] == question and typed[0]['history'] == []
         assert typed[0]['saveRevision'] is None

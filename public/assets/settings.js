@@ -96,6 +96,10 @@ export async function renderAccount(main, viewer, target = null, messengerEnable
         <div class="field"><label for="new-password">New password</label><input id="new-password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="72"></div>
         <button class="button primary" type="submit">Change password</button></form>` : ''}
       <p><a class="text-link" href="/forgot-password">Request an email reset link</a></p>
+      <div class="button-row">
+        <a class="button quiet" href="/privacy">Privacy Policy</a>
+        <a class="button quiet" href="/terms">Terms of Use</a>
+      </div>
     </section><section class="panel padded" data-browser-alerts></section></div>`;
   const grid = main.querySelector('.settings-grid');
   const left = document.createElement('div'), right = document.createElement('div');

@@ -56,7 +56,7 @@ function useFraming<T extends Entry | Center>(owner:string,path:string) {
 }
 
 function Photo({photo,label,large=false}:{photo:string;label:string;large?:boolean}){
-  return <View style={large?{width:'100%',gap:5}:{flex:1,gap:5}}>
+  return <View style={large?{width:'100%',gap:5}:{flex:1,minWidth:0,gap:5}}>
     <Text style={s.label}>{label}</Text>
     <Image accessibilityLabel={label} source={{uri:photoUrl(photo)}} cachePolicy="none" contentFit="contain"
       style={{width:'100%',aspectRatio:1,borderRadius:10,backgroundColor:colors.dark}}/>
@@ -129,7 +129,9 @@ function Review({data,c,busy,request}:Actions){
     {['a','b'].map((key,index)=>{
       const label=c.pair+' '+key.toUpperCase();
       return <View key={key} style={{gap:7}}>
-        <View style={{flexDirection:large?'column':'row',gap:8}}>
+        {/* Recreate only the photo layout when switching modes. Android can
+            retain the previous full width and push the second photo off-screen. */}
+        <View key={large?'stacked':'paired'} style={{flexDirection:large?'column':'row',gap:8}}>
           <Photo photo={images[0]} label={c.reference} large={large}/>
           <Photo photo={images[index+1]} label={label} large={large}/>
         </View>

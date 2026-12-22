@@ -5,8 +5,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 const read = async path => (await readFile(new URL('../public/assets/' + path, import.meta.url), 'utf8'))
   .replaceAll('\r\n', '\n').trim();
 const detector = await read('vendor/fieldlens-aruco.js');
+const photo = await read('fieldlens-photo.js');
 const guide = await read('fieldlens-ar.js');
-const script = (detector + '\n' + guide).replace(/^import .*;$/gm, '').replace(/^export /gm, '');
+const script = (detector + '\n' + photo + '\n' + guide).replace(/^import .*;$/gm, '').replace(/^export /gm, '');
 const content = JSON.stringify({ marker: await read('fieldlens-marker.svg'), script }) + '\n';
 const destination = new URL('../mobile/assets/fieldlens-camera.json', import.meta.url);
 if (process.argv.includes('--check')) {

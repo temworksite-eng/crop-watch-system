@@ -2,10 +2,28 @@ import { AR, CV } from './vendor/fieldlens-aruco.js';
 
 // Marker coordinates in units of the black square. No distance or severity estimates.
 export function guideLines(markers, width, height) {
+  return markerFrame(markers, width, height).lines ?? null;
+}
+
+export function markerFrame(markers, width, height) {
   const tags = markers.filter(tag => tag.id === 23);
-  if (tags.length !== 1) return null;
+  if (!tags.length) return { state: 'searching' };
+  if (tags.length > 1) return { state: 'multiple' };
   const { corners } = tags[0];
-  if (Math.hypot(corners[0].x - corners[1].x, corners[0].y - corners[1].y) < 36) return null;
+  if (corners?.length !== 4 || !corners.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)
+      && p.x >= 0 && p.y >= 0 && p.x < width && p.y < height)) return { state: 'cropped' };
+  const edges = corners.map((p, i) => {
+    const q = corners[(i + 1) % 4];
+    return { x: q.x - p.x, y: q.y - p.y };
+  });
+  // Reject collapsed or folded quadrilaterals before projecting beyond the marker.
+  if (edges.some(({x,y}, i) => {
+    const next = edges[(i + 1) % 4];
+    return x * next.y - y * next.x <= 0;
+  })) return { state: 'tilted' };
+  const lengths = edges.map(({x,y}) => Math.hypot(x,y));
+  if (Math.min(...lengths) < Math.max(...lengths) * 0.55) return { state: 'tilted' };
+  if (Math.min(...lengths) < 36) return { state: 'small' };
   const a = CV.square2quad(corners);
   function project(x, y) {
     const z = a[6] * x + a[7] * y + 1;
@@ -14,9 +32,10 @@ export function guideLines(markers, width, height) {
   }
   const point = (x, y) => project(1.37 + x * 2.54, -0.29 + y * 1.58);
   const box = [point(0, 0), point(1, 0), point(1, 1), point(0, 1)];
-  if (!box.every(([x, y]) => x >= 0 && y >= 0 && x < width && y < height)) return null;
+  if (box.flat().some(n => !Number.isFinite(n))) return { state: 'tilted' };
+  if (!box.every(([x, y]) => x >= 0 && y >= 0 && x < width && y < height)) return { state: 'cropped' };
   const grid = [1/3, 2/3].flatMap(n => [[point(n, 0), point(n, 1)], [point(0, n), point(1, n)]]);
-  return { box, grid };
+  return { state: 'aligned', lines: { box, grid } };
 }
 
 // Sample a small frame at most 6 times per second. The separate overlay never
@@ -26,7 +45,11 @@ export function trackMarker(video, overlay, status) {
   const sample = document.createElement('canvas');
   const pixels = sample.getContext('2d', { willReadFrequently: true });
   const pen = overlay.getContext('2d');
-  let timer;
+  let timer, prior, lastState;
+  function announce(state) {
+    if (state !== lastState) status(state);
+    lastState = state;
+  }
   function stop() {
     clearTimeout(timer);
     pen.clearRect(0, 0, overlay.width, overlay.height);
@@ -43,7 +66,11 @@ export function trackMarker(video, overlay, status) {
         }
         pixels.drawImage(video, 0, 0, w, h);
         const markers = detector.detect(pixels.getImageData(0, 0, w, h));
-        const lines = guideLines(markers, w, h);
+        const { lines, state } = markerFrame(markers, w, h);
+        // Show the actual geometry immediately. Only confirm after two steady frames.
+        const steady = lines && prior && lines.box.every(([x,y], i) =>
+          Math.hypot(x - prior[i][0], y - prior[i][1]) <= 0.015 * Math.max(w, h));
+        prior = lines?.box;
         if (lines) {
           pen.beginPath();
           for (const [x, y] of lines.box) pen.lineTo(x, y);
@@ -51,7 +78,7 @@ export function trackMarker(video, overlay, status) {
           pen.strokeStyle = '#193629';
           pen.lineWidth = 5;
           pen.stroke();
-          pen.strokeStyle = '#e1ffa5';
+          pen.strokeStyle = steady ? '#e1ffa5' : '#ffd67c';
           pen.lineWidth = 3;
           pen.stroke();
           pen.beginPath();
@@ -62,7 +89,10 @@ export function trackMarker(video, overlay, status) {
           pen.lineWidth = 1.5;
           pen.stroke();
         }
-        status(lines ? 'aligned' : 'searching');
+        announce(lines && !steady ? 'steady' : state);
+      } else {
+        prior = undefined;
+        announce('searching');
       }
       timer = setTimeout(tick, 170);
     } catch {

@@ -281,3 +281,10 @@
   :is(.workspace, .account-page):has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus)
     .bantay-launcher[aria-expanded="false"] { visibility: hidden; }
 }
+
+.bantay-passage {
+  margin-top: .65rem; padding: .65rem .75rem; border-radius: 10px;
+  border-inline-start: 3px solid #588062; background: #fbfdf8; color: #274632;
+  font-size: .91rem; line-height: 1.5;
+}
+.bantay-passage strong { display: block; margin-bottom: .25rem; }

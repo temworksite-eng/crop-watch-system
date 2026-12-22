@@ -39,6 +39,15 @@ const topicHints = {
 const unsupported = new Set('cassava gabi taro balanghoy kamotengkahoy mango mangga durian papaya abaca rubber coffee kape pineapple pinya sugarcane'.split(' '));
 
 export const fromGuide = 'From the field guide';
+// Existing saved answers are plain text. Separate the cited passage only for
+// the structured guide format, leaving office and conversation text untouched.
+export function guideAnswerParts(title, message) {
+  if (!['AI guidance','CropWatch guide'].includes(title) || typeof message !== 'string') return null;
+  const match = /^(?:From the field guide|Mula sa gabay sa bukid|Gikan sa giya sa uma) · [^\n]+\n([^\n]+)\n\n([\s\S]+)$/.exec(message);
+  if (!match) return null;
+  return { heading: message.split('\n',1)[0], passage: match[1], next: match[2] };
+}
+
 export const guideNote = 'Use these observations to ask a technician for an assessment.';
 
 export function createGuideIndex(resources, translate) {

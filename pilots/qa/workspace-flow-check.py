@@ -27,6 +27,56 @@ def capture(page, name):
         page.screenshot(path=out / (name + ".png"), animations="disabled")
 
 
+def check_scrolling_list(page):
+    # Hold one refresh open, so we can measure the pending state without a timing race.
+    page.set_viewport_size(dict(width=620, height=840))
+    page.locator(".case-link").first.wait_for()
+    page.evaluate("document.fonts.ready")
+    table = page.locator("#case-list .table-wrap")
+    entries = [dict(qa["case_record"]("administrator")["incident"], reference_number=f"CW-QA-{i:04}")
+               for i in range(15)]
+    result = dict(incidents=entries, total=len(entries), page=1, pages=1)
+    pattern = "**/api/incidents?*"
+    held = []
+    page.route(pattern, lambda route: held.append(route))
+    for i in range(2):
+        page.locator("#search").press("Enter")
+        pending = page.locator("#case-list .rows-pending")
+        expect(pending).to_have_count(1)
+        if i:
+            assert abs(table.bounding_box()["height"] - height) < 1
+            expect(pending.locator("tbody tr")).to_have_count(15)
+        with page.expect_response(lambda res: urlsplit(res.url).path == "/api/incidents"):
+            assert held
+            held.pop().fulfill(json=result)
+        expect(pending).to_have_count(0)
+        expect(table.locator("tbody tr")).to_have_count(15)
+        height = table.bounding_box()["height"]
+    page.unroute(pattern)
+    # At large text sizes a confined table may scroll in both directions.
+    page.evaluate("document.documentElement.style.fontSize = '22px'")
+    table.evaluate("el => el.scrollIntoView({block:'center'})")
+    table.evaluate("el => el.scrollTo(90, 235)")
+    assert table.evaluate("""el => {
+        const {top,left}=el.getBoundingClientRect();
+        const head=el.querySelector("thead th:nth-child(2)").getBoundingClientRect();
+        const first=el.querySelector("tbody td").getBoundingClientRect();
+        return el.scrollLeft > 0 && el.scrollTop > 0 &&
+          Math.abs(head.top-top)<2 && Math.abs(first.left-left)<2;
+    }""")
+    page.evaluate("document.documentElement.style.removeProperty('font-size')")
+    page.set_viewport_size(dict(width=768, height=840))
+    table.focus()
+    table.evaluate("""el => {
+        const search = document.querySelector('#search');
+        window.scrollBy(0, search.getBoundingClientRect().top - 106);
+        el.scrollTo(0, el.querySelector('tbody tr').offsetHeight * 2);
+    }""")
+    assert table.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    capture(page, "reports-pinned")
+    page.set_viewport_size(dict(width=360, height=780))
+
+
 def exercise(browser, role):
     profile = qa["ACTORS"][role]
     signed_in = False
@@ -203,6 +253,8 @@ def exercise(browser, role):
         assert len(writes) == 1
         capture(page, "receipt-360")
     primary.locator(f'a[href="/{role}/reports"]').click()
+    if role == "administrator":
+        check_scrolling_list(page)
     page.locator("#search").fill(qa["REFERENCE"])
     page.locator("#search").press("Enter")
     page.locator(".filter-disclosure summary").click()
@@ -275,6 +327,8 @@ def exercise(browser, role):
     page.locator("#case-report").wait_for()
     trigger.click()
     shortcuts.locator('a[href="/profile"]').click()
+    for path in ('/privacy', '/terms'):
+        expect(page.locator(f'.settings-grid a[href="{path}"]')).to_be_visible()
     page.locator('#profile-form [name="case_updates"]').uncheck()
     page.locator('#profile-form [type="submit"]').click()
     expect(page.locator("#settings-message")).to_contain_text("Your profile was saved")
