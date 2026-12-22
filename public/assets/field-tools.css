@@ -591,3 +591,21 @@
 .trend-value small { color:#445948; min-width:5rem; text-align:right; }
 .trend-value + .trend-value { border-top:1px solid #dce7dd; padding-top:.6rem; }
 @media(max-width:800px) { .trend-grid, .trend-ranges { grid-template-columns:minmax(0,1fr); } }
+
+.work-main:has(#case-visit[hidden]) .visit-link { display: none; }
+.case-fieldwork #case-visit:has(.date-request) { grid-column: 1 / -1; }
+#case-visit .date-request { gap: .65rem; }
+#case-visit .date-decisions, #case-visit .visit-comparison {
+  display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr));
+}
+#case-visit .visit-comparison > :not(.visit-option) { grid-column: 1 / -1; }
+#case-visit :is(.date-request,.preferred-dates,.visit-free-dates,.shortlist-priority,.date-offer) > * { min-width: 0; }
+#case-visit :is(.shortlist-priority,.date-request,.visit-day) .button { min-height: 44px; }
+#case-visit .backup-dates { border-top: 0; padding: .55rem; background: #fff9e9; border-radius: .65rem; }
+#case-visit .backup-dates [role=status] { background: transparent; padding: .2rem; }
+@media (max-width: 600px) {
+  #case-visit :is(.visit-time,.visit-day,.date-request,.preferred-dates,.shortlist-priority,.backup-dates) {
+    padding: .55rem .4rem; min-width: 0; overflow-wrap: anywhere;
+  }
+  #case-visit .button { padding-inline: .55rem; }
+}

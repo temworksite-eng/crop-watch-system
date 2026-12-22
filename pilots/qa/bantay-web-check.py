@@ -266,7 +266,7 @@ if __name__ == '__main__':
                 except OSError:
                     sleep(.1)
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+                browser = playwright.chromium.launch(executable_path=os.getenv('CROPWATCH_CHROMIUM', '/usr/bin/chromium'), args=['--no-sandbox'])
                 for role in LABELS:
                     check_role(browser, role)
                 check_messenger_consent(browser)

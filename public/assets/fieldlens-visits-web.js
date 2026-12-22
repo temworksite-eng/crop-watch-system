@@ -135,19 +135,19 @@ export function mountVisit(root, id, role, onVisit, onBriefVisit, guide=false, t
         <span>${label(visitStates[state])}</span>
         ${can.overdue?`<b>${label('Past due')}</b>`:''}
         ${preferred?`<span>${label('Farmer’s preferred date')} · ${dateMarkup(preferred)}</span>`:''}</div>` : ''}
+      ${can.confirm?button('confirm','primary'):''}
+      ${can.complete?`<p class="hint">${label(completionHelp)}</p>${button('complete','primary')}`:''}
       ${!visit.active || state==='completed' ? '' : `<p class="hint">${label(visitHelp)}</p>`}
       ${feedback && canGiveFeedback(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-feedback></fieldset>':''}
       ${checkin && canCheckin(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-checkin></fieldset>':''}
       ${time && canTime(visit)?'<fieldset class="visit-time" tabindex="-1" data-visit-time></fieldset>':''}
       ${guide && canCompareDates(visit,role)?'<div class="visit-pick" data-visit-guide></div>':''}
-      ${can.confirm?button('confirm','primary'):''}
-      ${can.complete?`<p class="hint">${label(completionHelp)}</p>${button('complete','primary')}`:''}
       ${can.propose?`<div class="visit-pick">${picker(true)}${button('propose',can.complete?'outline':'primary')}</div>`:''}
       ${can.reschedule?`<div class="visit-pick">${picker(false)}${button('reschedule')}</div>`:''}
       <p class="notice" role="status" ${saved?'':'hidden'}>${saved?label('Visit updated.'):''}</p>
       <div class="button-row">${can.cancel?button('cancel'):''}${refresh}</div>
     </section>`;
-    const select=root.querySelector('select');
+    const select=root.querySelector('[name="visit-day"]');
     const status=root.querySelector('[role=status]');
     const reload=root.querySelector('[data-refresh-visit]');
     reload.onclick=load;

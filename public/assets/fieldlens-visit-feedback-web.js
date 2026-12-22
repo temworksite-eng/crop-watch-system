@@ -247,7 +247,7 @@ function preferredMarkup(state,lang,draft) {
   </div>`;
 }
 
-function dateRequestMarkup(state,lang) {
+function dateRequestMarkup(state,lang,comparisonGuide) {
   const {followup:m,preferred,picked,step,due,guide,comparison}=state;
   const c=dateRequestCopy(lang),item=m.dateRequest;
   if (!item) return m.dateRequestUnavailable?'<small role="status">'+safe(c.error)+'</small>':'';
@@ -302,7 +302,6 @@ function dateRequestMarkup(state,lang) {
       ${button('decline',c.decline,!!preferred)}
       ${item.decline && preferred?'<small>'+safe(c.clearOffer)+'</small>':''}
     </div>`:''}
-    ${preferredMarkup(state,lang,draft)}
     ${item.request?`<label class="field">${safe(c.date+(comparison?' ('+deadlineCopy(lang).tasks+')':''))}
       <select data-preferred ${draft?'disabled':''}><option value="">${safe(resolutionCopy(lang).date)}</option>
       ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(preferredOption(comparison,day,dateText))}</option>`).join('')}
@@ -310,11 +309,23 @@ function dateRequestMarkup(state,lang) {
     ${!item.suggest || !preferred?impact:''}
     ${button('request',item.withdraw?c.replace:c.request,!preferred)}
     ${button('withdraw',c.withdraw,!!preferred)}
-    ${button('accept',c.accept,!!preferred)}${button('keep',c.keep,!!preferred)}
+    ${item.accept || item.keep ? `<div class="date-decisions">
+      ${button('accept',c.accept,!!preferred)}${button('keep',c.keep,!!preferred)}
+    </div>` : ''}
+    ${comparisonGuide}
+    ${preferredMarkup(state,lang,draft)}
     ${item.suggest?`<div class="date-offer" role="group" aria-label="${safe(c.alternative)}">
       <small>${safe(preferred?c.clearOffer:c.offerHelp)}</small>
       ${item.elapsed && !guide && !state.guideNotice?
         '<button type="button" class="button outline" data-compare>'+safe(c.recover)+'</button>':''}
+      <label class="field">${safe(c.alternative+(guide?' ('+g.tasks+')':''))}
+        <select data-alternative ${draft?'disabled':''}><option value="">${safe(resolutionCopy(lang).date)}</option>
+          ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(preferredOption(guide,day,dateText))}</option>`).join('')}
+        </select></label>
+      ${chosen?'<small role="status">'+safe(deadlineSummary(g,chosen))+'</small>':''}
+      ${item.previous && preferred===item.previous.date?'<strong role="alert">'+safe(c.repeatWarning)+'</strong>':''}
+      ${preferred?impact:''}
+      ${button('suggest',c.suggest,!preferred)}
       ${finderMarkup(state,lang,draft)}
       ${!state.finder?.active && recovery.length?`<strong>${safe(c.recover)}</strong><small>${safe(c.ranked)}</small>
         <div class="preferred-options">${recovery.map(row=>
@@ -326,14 +337,6 @@ function dateRequestMarkup(state,lang) {
       ${!state.finder?.active && option && preferred!==option.date?`<small>${safe(c.lightest)}</small>
         <button type="button" data-use-alternative class="button outline" ${draft?'disabled':''}>
           ${safe(g.use+' '+dateText(option.date)+' · '+g.tasks+' · '+option.count)}</button>`:''}
-      <label class="field">${safe(c.alternative+(guide?' ('+g.tasks+')':''))}
-        <select data-alternative ${draft?'disabled':''}><option value="">${safe(resolutionCopy(lang).date)}</option>
-          ${item.choices.map(day=>`<option value="${day}" ${preferred===day?'selected':''}>${safe(preferredOption(guide,day,dateText))}</option>`).join('')}
-        </select></label>
-      ${chosen?'<small role="status">'+safe(deadlineSummary(g,chosen))+'</small>':''}
-      ${item.previous && preferred===item.previous.date?'<strong role="alert">'+safe(c.repeatWarning)+'</strong>':''}
-      ${preferred?impact:''}
-      ${button('suggest',c.suggest,!preferred)}
     </div>`:''}
   </div>`;
 }
@@ -349,9 +352,9 @@ function followupMarkup(state,role) {
     ${m.step?'<span>'+safe((m.stage==='reopened'?c.previous+' · ':'')+c[m.step])+'</span>':''}
     <small>${safe(dateText(m.updated,'time'))}</small>
     <small>${safe(m.resolve?c.reply:c.help)}</small>
-    ${dateRequestMarkup(state,lang)}
+    ${dateRequestMarkup(state,lang,m.dateRequest?.keep ? guideMarkup(state,g,role) : '')}
     ${m.report?button('report',!step && !due,true):''}
-    ${!m.plan || m.dateRequest?.keep?guideMarkup(state,g,role):''}
+    ${!m.plan && !m.dateRequest?.keep?guideMarkup(state,g,role):''}
     ${m.plan?`<b>${safe(c.choose)}</b>
       <div class="visit-hours">${resolutionSteps.map(key=>
         `<button class="button ${step===key?'primary':'outline'}" type="button" data-step="${key}" ${state.preferred?'disabled':''} aria-pressed="${step===key}">${safe(c[key])}</button>`).join('')}</div>

@@ -164,7 +164,9 @@ export function primaryWorkLinks(role) {
 }
 
 export function mobileWorkLinks(role) {
-  return [...primaryWorkLinks(role), ['/conversations', 'Messages', 'message'], ['/notifications', 'Alerts', 'bell']];
+  const compact = { dashboard: 'Start', plus: 'Report', reports: 'Cases', queue: 'Cases', map: 'Map', user: 'Users' };
+  return [...primaryWorkLinks(role).map(([href, name, symbol]) => [href, compact[symbol] || name, symbol]),
+    ['/conversations', 'Chat', 'message'], ['/notifications', 'Alerts', 'bell']];
 }
 
 export function workspaceLinks(role, advisories) {
@@ -202,6 +204,7 @@ export function pagerMarkup(page, pages, total, noun = 'records', current = page
 }
 
 export function pageControls(page, pages, total) {
+  if (pages <= 1) return '';
   return '<div class="pager">' + pagerMarkup(page, pages, total) + '</div>';
 }
 

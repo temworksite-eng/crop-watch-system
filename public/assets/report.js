@@ -207,7 +207,8 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       ${returnLink}
       <p class="eyebrow">Farmer reporting</p><h1>Report a suspected incident</h1><p>Tell the agriculture office what you observed.</p></div></div>
     <div class="form-layout"><section class="panel form-panel">
-      <ol class="report-steps" aria-label="Form progress"><li>1 · Crop &amp; area</li><li>2 · Observations</li><li>3 · Review</li></ol>
+      <ol class="report-steps" aria-label="Form progress"><li><span>1 · Crop &amp; area</span></li>
+        <li><span>2 · Observations</span></li><li><span>3 · Review</span></li></ol>
       <div id="report-message" class="notice" role="status" hidden></div>
       <button class="button quiet" id="unqueue-report" type="button" hidden>Cancel queued report</button>
       <form id="report-form" enctype="multipart/form-data" novalidate>

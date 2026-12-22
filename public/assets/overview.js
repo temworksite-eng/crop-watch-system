@@ -175,8 +175,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
   const heading = categoryHeading(initial.get('category'));
   document.title = heading + ' | CropWatch';
   main.innerHTML = `
-    ${reportsOnly ? `<div class="work-heading"><div><p class="eyebrow">${view.label}</p><h1 id="reports-heading">${heading}</h1>
-      <p>Search by crop, reference number, status, or reporting area.</p></div>
+    ${reportsOnly ? `<div class="work-heading"><div><p class="eyebrow">${view.label}</p><h1 id="reports-heading">${heading}</h1></div>
       ${farmer ? '<a class="button primary" href="/farmer/report">Report an incident</a>' : ''}</div>`
     : `<section class="dashboard-hero"><div class="dashboard-summary"><p class="eyebrow">${view.label}</p>
       <h1>${heading}</h1><p>${view.description}</p>
@@ -186,31 +185,36 @@ export function renderOverview(main, profile, reportsOnly = false) {
       <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
     ${!reportsOnly?'<section id="priorities" class="panel daily" translate="no" hidden></section>':''}
     <section class="panel list-panel" aria-labelledby="list-title">
-      <div class="list-heading"><div><p class="eyebrow">Case records</p><h2 id="list-title">${reportsOnly ? 'Report list' : view.list}</h2>
-        <p class="muted">Open an authorized case to see the timeline and available actions.</p></div>
+      <div class="list-heading"><h2 id="list-title" ${reportsOnly ? 'class="visually-hidden"' : ''}>${reportsOnly ? 'Report list' : view.list}</h2>
         <a class="button outline report-tools-link" href="#report-tools-heading">Field tools</a>
       </div>
       <div class="case-area-filter" id="case-area-filter" hidden><p><strong>Area filter:</strong> <span></span></p>
         <button class="button outline" type="button">Clear area filter</button></div>
       <nav class="queue-tabs" aria-label="Report queues" ${farmer ? 'hidden' : ''}>${queueChoices(profile.role).map(([value, label]) =>
         `<button class="button outline" type="button" data-work="${value}">${label}</button>`).join('')}</nav>
-      <details class="filter-disclosure"><summary>Search and filter reports <span id="filter-count"></span>${icon('chevron')}</summary>
-      <form id="case-filters" class="filters advanced-filters">
-        <div class="field"><label for="search">Search reports</label><input id="search" name="q" type="search" maxlength="60" placeholder="e.g. CW-1001"></div>
-        <div class="field"><label for="crop-filter">Crop</label><input id="crop-filter" name="crop" maxlength="60" placeholder="e.g. rice"></div>
-        <div class="field"><label for="status">Case status</label><select id="status" name="status"><option value="">All statuses</option>
-          ${statuses.map((status) => '<option>' + status + '</option>').join('')}</select></div>
-        <div class="field"><label for="report-category">Category</label><select id="report-category" name="category"><option value="">All categories</option>
-          ${Object.entries(categoryLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></div>
-        <div class="field"><label for="barangay-filter">Barangay</label><select id="barangay-filter" name="barangay"><option value="">All areas</option></select></div>
-        <div class="field"><label for="sort-filter">Sort by</label><select id="sort-filter" name="sort"><option value="updated">Recently updated</option>
-          <option value="newest">Newest submitted</option><option value="oldest">Oldest submitted</option><option value="crop">Crop name</option></select></div>
-        <div class="field"><label for="date-from">Submitted from</label><input id="date-from" name="from" type="date"></div>
-        <div class="field"><label for="date-to">Submitted to</label><input id="date-to" name="to" type="date"></div>
-        <div class="filter-buttons"><button class="button primary" type="submit">Apply filters</button>
-          <button class="button quiet" id="clear-filters" type="button">Clear</button>
-          ${farmer ? '' : '<button class="button outline" id="export-reports" type="button">Export CSV</button>'}</div>
-      </form></details>
+      <form id="case-filters" role="search">
+        <div class="report-search">
+          <div class="field"><label for="search">Search reports</label>
+            <input id="search" name="q" type="search" maxlength="60" placeholder="Rice, CW-1001" enterkeyhint="search"></div>
+          <button class="button primary" type="submit">Search</button>
+        </div>
+        <details class="filter-disclosure"><summary>Filters <span id="filter-count"></span>${icon('chevron')}</summary>
+        <div class="filters advanced-filters">
+          <div class="field"><label for="crop-filter">Crop</label><input id="crop-filter" name="crop" maxlength="60" placeholder="e.g. rice"></div>
+          <div class="field"><label for="status">Case status</label><select id="status" name="status"><option value="">All statuses</option>
+            ${statuses.map((status) => '<option>' + status + '</option>').join('')}</select></div>
+          <div class="field"><label for="report-category">Category</label><select id="report-category" name="category"><option value="">All categories</option>
+            ${Object.entries(categoryLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></div>
+          <div class="field"><label for="barangay-filter">Barangay</label><select id="barangay-filter" name="barangay"><option value="">All areas</option></select></div>
+          <div class="field"><label for="sort-filter">Sort by</label><select id="sort-filter" name="sort"><option value="updated">Recently updated</option>
+            <option value="newest">Newest submitted</option><option value="oldest">Oldest submitted</option><option value="crop">Crop name</option></select></div>
+          <div class="field"><label for="date-from">Submitted from</label><input id="date-from" name="from" type="date"></div>
+          <div class="field"><label for="date-to">Submitted to</label><input id="date-to" name="to" type="date"></div>
+          <div class="filter-buttons"><button class="button primary" type="submit">Apply filters</button>
+            <button class="button quiet" id="clear-filters" type="button">Clear</button>
+            ${farmer ? '' : '<button class="button outline" id="export-reports" type="button">Export CSV</button>'}</div>
+        </div></details>
+      </form>
       <p id="queue-message" class="notice" role="status" hidden></p>
       <div id="case-list" aria-live="polite"></div>
       <div id="pager" class="pager" hidden></div>
@@ -288,7 +292,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
       reportHeading.textContent = title;
       document.title = title + ' | CropWatch';
     }
-    const applied = [...filters].filter(([key]) => !['work', 'sort'].includes(key)).length;
+    const applied = [...filters].filter(([key]) => !['work', 'sort', 'q'].includes(key)).length;
     main.querySelector('#filter-count').textContent = applied ? '(' + applied + ' applied)' : '';
     const params = new URLSearchParams(filters);
     if (page > 1) params.set('page', page);
@@ -349,7 +353,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
         return;
       }
       list.innerHTML = reportTable(result.incidents, profile.role);
-      pager.hidden = false;
+      pager.hidden = result.pages <= 1;
       pager.innerHTML = pagerMarkup(result.page, result.pages, result.total, 'reports', page);
     } catch (error) {
       if (request !== requestNumber) return;
@@ -373,9 +377,16 @@ export function renderOverview(main, profile, reportsOnly = false) {
     updateUrl();
     showAreaFilter();
     load();
+    const advanced = form.querySelector('details');
+    if (advanced.contains(event.submitter)) {
+      advanced.open = false;
+      advanced.querySelector('summary').focus();
+    }
   });
   form.querySelector('#clear-filters').addEventListener('click', () => {
     form.reset(); filters = new URLSearchParams(); page = 1; updateUrl(); showAreaFilter(); load();
+    form.querySelector('details').open = false;
+    form.elements.q.focus();
   });
   areaFilter.querySelector('button').addEventListener('click', () => {
     for (const key of [...areaFields, 'barangay']) filters.delete(key);
@@ -408,8 +419,7 @@ export function renderOverview(main, profile, reportsOnly = false) {
     } catch (error) { notice(feedback, error.message, 'error'); }
     finally { busy(exportButton, false); }
   });
-  main.querySelector('.filter-disclosure').open = matchMedia('(min-width: 1000px)').matches
-    || [...filters].some(([key]) => !['work', 'sort'].includes(key));
+  main.querySelector('.filter-disclosure').open = [...filters].some(([key]) => !['work', 'sort', 'q'].includes(key));
   main.querySelector('.queue-tabs')?.addEventListener('click', (event) => {
     const button = event.target.closest('[data-work]');
     if (!button) return;

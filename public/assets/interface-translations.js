@@ -1,5 +1,13 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Start", "Simula", "Sugdi"],
+  ["Map", "Mapa", "Mapa"],
+  ["Users", "Mga user", "Mga user"],
+  ["Chat", "Chat", "Chat"],
+  ["Map filters", "Mga salaan sa mapa", "Mga salaan sa mapa"],
+  ["Filters", "Mga salaan", "Mga salaan"],
+  ["Rice, CW-1001", "Palay, CW-1001", "Humay, CW-1001"],
+  ["Open visit", "Buksan ang pagbisita", "Ablihi ang pagbisita"],
   ["Field tools", "Mga tool sa bukid", "Mga gamit sa uma"],
   ["Recovery summary", "Buod ng pagbangon", "Katingbanan sa pagbangon"],
   ["Farmer updates", "Mga balita mula sa magsasaka", "Mga balita gikan sa mag-uuma"],

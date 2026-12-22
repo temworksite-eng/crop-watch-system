@@ -96,6 +96,7 @@ export async function renderCase(main, profile, id) {
     const replies = [...events.filter(event => event.action_type === 'clarify').map(event => ({ ...event, text: event.message })),
       ...history.filter(entry => !entry.case_action_id && entry.from_status === 'Needs More Information' && entry.actor_role === 'farmer').map(entry => ({ ...entry, text: entry.remarks, actor_name: reporter || 'Reporting farmer' }))];
     const legacy = history.flatMap((entry,index)=>entry.case_action_id?[]:[{...entry,source:'history-'+index}]);
+    const caseActions = actions(data, profile, assessments.length > 0);
     const timeline = [...legacy, ...events.map(event => ({ ...event, to_status: actionTitles[event.action_type] || event.status_after, remarks: event.message, action_id: event.id, attachments: eventMedia(event.id) })), ...updates.filter(finding => !finding.case_action_id).map((finding) => ({
       to_status: outcomeLabels[finding.kind], created_at: finding.created_at, remarks: finding.farmer_message,
       actor_role: 'technician',
@@ -107,7 +108,8 @@ export async function renderCase(main, profile, id) {
         <h1 data-user-content>${escapeHtml(incident.crop)}</h1><p><span data-user-content>${escapeHtml(incident.location.label)}</span></p>
         ${incident.location.match === 'pending' ? '<p class="case-location-note">Location needs verification</p>' : ''}
       </div><div class="case-heading-status">${statusBadge(incident.status)}
-        ${farmer ? '' : '<a class="text-link case-actions-link" href="#case-actions">Go to case actions</a>'}
+        ${!farmer && caseActions ? '<a class="button primary" href="#case-actions">Go to case actions</a>' : ''}
+        ${data.fieldlens?.visits ? '<a class="button outline visit-link" href="#case-visit">Open visit</a>' : ''}
         <a class="text-link case-actions-link" href="/conversations?case=${encodeURIComponent(id)}">Report conversations</a></div></div>
       ${farmer && !(nextSteps && incident.status==='Needs More Information') ? `<section class="status-guidance ${incident.status === 'Needs More Information' ? 'attention-urgent' : ''}" aria-label="What happens next">
         <h2>${escapeHtml(guidance.title)}</h2><p>${escapeHtml(guidance.message)}</p>
@@ -136,7 +138,7 @@ export async function renderCase(main, profile, id) {
         </div>
         <div class="detail-stack">
           <div id="case-feedback" class="notice" role="status" tabindex="-1" hidden></div>
-          ${actions(data, profile, assessments.length > 0)}
+          ${caseActions}
           ${assignment ? assignmentCard(assignment, people) : ''}
         </div>
         <div class="case-fieldwork">

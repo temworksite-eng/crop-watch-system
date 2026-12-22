@@ -35,7 +35,7 @@ def case_record(role):
             "crop": CROP, "location": {"label": "Ampayon"}, "suspected_type": "Not sure",
             "description": "Green leaves <tag> & markings", "observed_on": "2026-11-14", "created_at": STAMP, "updated_at": STAMP,
         },
-        "reporter": ACTORS["farmer"], "assignment": None,
+        "reporter": ACTORS["farmer"]["full_name"], "assignment": None,
         "photos": [{"id": PHOTO}], "attachments": [],
         "history": history,
         "findings": [{"kind": "assessment", "assessment": INTERNAL, "created_at": STAMP}]

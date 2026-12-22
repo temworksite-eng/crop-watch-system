@@ -25,6 +25,8 @@ test('each navigation surface can mark its own current page without mutating the
 });
 
 test('pagination retains labels, page bounds, and separate current/requested pages', () => {
+  assert.equal(pageControls(1, 1, 0), '');
+  assert.equal(pageControls(1, 1, 1), '');
   assert.match(pageControls(1, 3, 25), /^<div class="pager"><p>25 records · Page 1 of 3<\/p>/);
   assert.match(pageControls(1, 3, 25), /data-page="0" disabled>Previous/);
   assert.match(pageControls(3, 3, 25), /data-page="4" disabled>Next/);

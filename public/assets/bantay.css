@@ -268,3 +268,23 @@
 .bantay-compose [data-speech] { grid-column:1/-1; }
 .bantay-compose .voice-query { padding:0; min-width:44px; height:44px; display:grid; place-items:center; }
 .bantay-compose .voice-query svg { width:19px; height:19px; }
+
+/* The closed workspace launcher occupies the last 52px of the navigation bar. */
+@media (max-width: 1000px) {
+  .workspace:has(.mobile-work-actions) .bantay-launcher[aria-expanded="false"] {
+    position: fixed; width: 46px; height: 46px; padding: 3px;
+    right: max(7px, calc(50vw - 24rem + 7px));
+    bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) + 2px));
+    box-shadow: none;
+  }
+  .workspace .bantay-launcher[aria-expanded="false"] img { width: 36px; height: 36px; }
+  .workspace:has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus)
+    .bantay-launcher[aria-expanded="false"] { visibility: hidden; }
+}
+
+:is(.side-inner, .account-card) > .bantay-launcher {
+  float: right; width: 46px; height: 46px; padding: 3px; margin: 0 0 .45rem .4rem; box-shadow: none;
+}
+:is(.side-inner, .account-card) > .bantay-launcher img { width: 36px; height: 36px; }
+.side-inner > .bantay-launcher + .eyebrow { display: flex; min-height: 44px; align-items: center; }
+.side-inner nav { clear: both; }

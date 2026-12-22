@@ -22,6 +22,8 @@ export async function renderMonitoring(main, profile) {
   main.innerHTML = `<div class="work-heading"><div><p class="eyebrow">Caraga · Staff monitoring</p><h1>Agricultural Monitoring Map</h1>
     <p>See the barangay locations of the reports you can access. Each marker represents a barangay area.</p></div></div>
     <section class="panel padded regional-monitoring">
+      <details class="filter-disclosure" ${matchMedia('(min-width: 1001px)').matches ? 'open' : ''}>
+      <summary>Map filters <span id="map-filter-count"></span>${icon('chevron')}</summary>
       <form class="filters monitoring-filters">
         <div class="field"><label for="map-province">Province or independent city</label><select id="map-province" name="province"><option value="">All areas</option></select></div>
         <div class="field"><label for="map-city">City or municipality</label><select id="map-city" name="municipality"><option value="">All cities and towns</option></select></div>
@@ -34,6 +36,7 @@ export async function renderMonitoring(main, profile) {
           <button class="button outline" id="map-export" type="button" aria-describedby="map-export-hint">Download CSV</button></div>
       </form>
       <p id="map-export-hint" class="hint">The CSV includes one row per matching report. Select only Crop to download just the Crop column.</p>
+      </details>
       <p id="map-export-feedback" class="notice" role="status" hidden></p>
       <p id="map-feedback" class="notice" role="status" hidden></p>
       <div class="map-layout">
@@ -207,12 +210,19 @@ export async function renderMonitoring(main, profile) {
     const next = selectedFilters();
     if (next.toString() === filters.toString()) return;
     filters = next;
+    main.querySelector('#map-filter-count').textContent = filters.size ? '(' + filters.size + ')' : '';
+    if (matchMedia('(max-width: 1000px)').matches) {
+      const disclosure = form.closest('details');
+      disclosure.open = false;
+      disclosure.querySelector('summary').focus();
+    }
     busy(submit, true, 'Loading…');
     mapView?.focus(filters.get('municipality') || filters.get('province') || '');
     load();
   });
   form.querySelector('#map-clear').addEventListener('click', () => {
     form.reset();
+    main.querySelector('#map-filter-count').textContent = '';
     if (regions) changeCities();
     filters = new URLSearchParams();
     mapView?.focus();

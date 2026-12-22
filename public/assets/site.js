@@ -153,6 +153,9 @@ function bindDropdowns() {
     menu.querySelector('summary').addEventListener('click', () => {
       if (!menu.open) for (const other of menus) if (other !== menu) other.open = false;
     });
+    menu.addEventListener('focusout', (event) => {
+      if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+    });
     menu.addEventListener('click', (event) => { if (event.target.closest('a')) menu.open = false; });
   }
   document.addEventListener('pointerdown', (event) => {
