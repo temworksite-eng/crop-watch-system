@@ -11,24 +11,24 @@ const interval = 15 * 60_000;
 
 type Release = { version: string; androidBuild: number };
 
-function shouldOffer(release: Release, installed: number, reminder: string | null, now: number) {
+function offerAt(release: Release, installed: number, reminder: string | null, now: number): number | null {
   if (!Number.isSafeInteger(installed) || installed < 1 || !Number.isSafeInteger(release?.androidBuild)
       || release.androidBuild <= installed || typeof release.version !== 'string'
-      || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release.version)) return false;
+      || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release.version)) return null;
   const [build, at] = (reminder || '').split('/').map(Number);
-  return build !== release.androidBuild || !Number.isFinite(at) || now < at || now - at >= day;
+  return build === release.androidBuild && Number.isFinite(at) && at <= now ? at + day : now;
 }
 
 // Use the public website for release metadata only. Never follow a download URL
 // supplied in a response or send a user's session to the version endpoint.
 export function useAndroidUpdate(online: boolean, language: Language) {
-  const lastCheck = useRef(0);
+  const nextCheck = useRef(0);
   useEffect(() => {
     const installed = Constants.expoConfig?.android?.versionCode;
     if (!online || Platform.OS !== 'android' || !installed) return;
     let pending: AbortController | undefined;
     const check = async () => {
-      if (pending || AppState.currentState !== 'active' || Date.now() - lastCheck.current < interval) return;
+      if (pending || AppState.currentState !== 'active' || Date.now() < nextCheck.current) return;
       const controller = new AbortController();
       pending = controller;
       const timer = setTimeout(() => controller.abort(), 6000);
@@ -40,8 +40,15 @@ export function useAndroidUpdate(online: boolean, language: Language) {
         const release: Release = await response.json();
         const reminder = await readSecret(reminderKey).catch(() => null);
         if (controller.signal.aborted || AppState.currentState !== 'active') return;
-        lastCheck.current = Date.now();
-        if (!shouldOffer(release, installed, reminder, lastCheck.current)) return;
+        const now = Date.now();
+        const due = offerAt(release, installed, reminder, now);
+        nextCheck.current = now + interval;
+        if (due === null) return;
+        if (due > now) {
+          // The normal check interval must never extend the user's 24-hour reminder.
+          nextCheck.current = Math.min(nextCheck.current, due);
+          return;
+        }
         const t = (label: string) => translate(label, language, { version: release.version, build: release.androidBuild });
         const later = () => {
           void writeSecret(reminderKey, release.androidBuild + '/' + Date.now()).catch(() => undefined);
@@ -58,13 +65,16 @@ export function useAndroidUpdate(online: boolean, language: Language) {
         // Unavailable or invalid metadata must never block sign-in or offline work.
       } finally {
         clearTimeout(timer);
-        pending = undefined;
+        if (pending === controller) pending = undefined;
       }
     };
     void check();
     const listener = AppState.addEventListener('change', state => {
       if (state === 'active') void check();
-      else pending?.abort();
+      else {
+        pending?.abort();
+        pending = undefined;
+      }
     });
     return () => { listener.remove(); pending?.abort(); };
   }, [online, language]);

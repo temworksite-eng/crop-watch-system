@@ -9,8 +9,60 @@ const code = stripTypeScriptTypes(source.replace(/^import .*;\r?\n/gm, '').repla
 const release = { version: '2.1.82', androidBuild: 97 };
 const day = 86_400_000;
 
+test('a foreground check just before the deadline cannot delay the first eligible reopen', async () => {
+  let now = day, stored = null, change, cleanup, requests = 0;
+  const prompts = [];
+  const app = {
+    currentState: 'active',
+    addEventListener: (_, listener) => { change = listener; return { remove() {} }; },
+  };
+  const run = vm.runInNewContext(code + '\nuseAndroidUpdate', {
+    origin: 'https://cropwatch.example', vaultNamespace: 'qa', Date: { now: () => now },
+    AppState: app, setTimeout, clearTimeout, AbortController,
+    useRef: current => ({ current }), useEffect: fn => { cleanup = fn(); },
+    Platform: { OS: 'android' }, Constants: { expoConfig: { android: { versionCode: 99 } } },
+    fetch: async () => {
+      requests++;
+      return { ok: true, json: async () => ({ version: '2.1.85', androidBuild: 100 }) };
+    },
+    readSecret: async () => stored, writeSecret: async (_, value) => { stored = value; },
+    translate: text => text, Alert: { alert: (_, message, actions) => prompts.push(actions) },
+  });
+  const resume = async at => {
+    app.currentState = 'background';
+    change('background');
+    now = at;
+    app.currentState = 'active';
+    change('active');
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  run(true, 'en');
+  await new Promise(resolve => setImmediate(resolve));
+  for (const offset of [0, 6_000]) {
+    const start = now;
+    const count = prompts.length;
+    const checks = requests;
+    prompts.at(-1)[0].onPress();
+    await resume(start + 1_000);
+    assert.equal(requests, checks);
+    await resume(start + day - 45_000);
+    assert.equal(requests, checks + 1);
+    await resume(start + day - 1);
+    assert.equal(requests, checks + 1);
+    assert.equal(prompts.length, count);
+    await resume(start + day + offset);
+    assert.equal(prompts.length, count + 1);
+    assert.equal(requests, checks + 2);
+  }
+  cleanup();
+});
+
 test('the Android reminder only offers newer builds and postpones just that release for a day', () => {
-  const offer = vm.runInNewContext(code + '\nshouldOffer', { vaultNamespace: 'qa' });
+  const offerAt = vm.runInNewContext(code + '\nofferAt', { vaultNamespace: 'qa' });
+  const offer = (release, installed, reminder, now) => {
+    const due = offerAt(release, installed, reminder, now);
+    return due !== null && due <= now;
+  };
   for (const bad of [null, {}, { ...release, androidBuild: '97' }, { ...release, androidBuild: 97.5 },
     { ...release, version: 'visit an external site' }]) assert.equal(offer(bad, 96, null, day), false);
   for (const installed of [97, 98, 0, undefined]) assert.equal(offer(release, installed, null, day), false);

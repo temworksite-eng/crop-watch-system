@@ -60,7 +60,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     assert.equal((await fetch(base + name)).status, 404, name);
   }
   const release = await (await fetch(base + '/version.json')).json();
-  assert.deepEqual(release, { version: '2.1.83', androidBuild: 98 });
+  assert.deepEqual(release, { version: '2.1.84', androidBuild: 99 });
   assert.doesNotMatch(await (await fetch(base + '/')).text(), /Download Android APK|href="\/download\/android"/);
   for (const page of ['/android', '/sign-in']) {
     const html = await (await fetch(base + page)).text();
@@ -72,7 +72,7 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     assert.equal(download.status, 302);
     assert.equal(download.headers.get('cache-control'), 'no-store');
     assert.equal(download.headers.get('location'),
-      'https://github.com/temworksite-eng/crop-watch-system/releases/download/android-v2.1.83-build-98/CropWatch-Caraga-2.1.83-Build-98.apk');
+      'https://github.com/temworksite-eng/crop-watch-system/releases/download/android-v2.1.84-build-99/CropWatch-Caraga-2.1.84-Build-99.apk');
   }
   assert.match(await (await fetch(base + '/open?task=report')).text(), /Create an account/);
   const coverage = await fetch(base + '/coverage');
