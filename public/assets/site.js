@@ -103,7 +103,8 @@ function renderFooter(profile) {
       <div class="button-row"><a class="button light" href="${profile ? rolePaths[profile.role] : '/register'}">${profile ? 'Open dashboard' : 'Get started'} ${icon('arrow')}</a>
       <a class="button footer-outline" href="/knowledge">Explore resources</a></div></div>
     <div class="footer-directory"><div class="footer-brand">${brand()}<p>A reporting and monitoring workspace for suspected crop pest and disease incidents.</p></div>
-      <div><h3>Platform</h3>${navLink('/', 'Home')}${navLink('/#how-it-works', 'How it works')}${navLink(profile ? '/profile' : '/sign-in', profile ? 'Profile' : 'Sign in')}</div>
+      <div><h3>Platform</h3>${navLink('/', 'Home')}${navLink('/#how-it-works', 'How it works')}${navLink(profile ? '/profile' : '/sign-in', profile ? 'Profile' : 'Sign in')}
+        ${navLink('/download/android', 'Download Android APK')}</div>
       <div><h3>Resources</h3>${navLink('/knowledge', 'Knowledge Center')}${navLink('/coverage', 'Caraga coverage')}${navLink('/#questions', 'Common questions')}</div>
       <div><h3>About</h3>${navLink('/privacy', 'Privacy Policy')}${navLink('/terms', 'Terms of Use')}
         <button type="button" class="footer-credits">Media and map credits</button></div>

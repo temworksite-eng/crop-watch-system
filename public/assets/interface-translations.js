@@ -1,5 +1,6 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Download Android APK", "I-download ang Android APK", "I-download ang Android APK"],
   ["Start", "Simula", "Sugdi"],
   ["Map", "Mapa", "Mapa"],
   ["Users", "Mga user", "Mga user"],

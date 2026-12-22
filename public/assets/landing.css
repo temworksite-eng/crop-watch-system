@@ -102,7 +102,8 @@
   font-weight: 500;
   text-wrap: pretty;
 }
-.landing-hero-actions { justify-content: center; }
+.landing-hero-actions { max-width: 100%; text-align: center; }
+.landing-hero-actions .button-row { justify-content: center; }
 .landing-hero-actions .button.quiet { background: #faf9f1dc; border-color: #a2ad97; color: var(--ink); }
 .landing-hero-actions .button.quiet:hover { background: #e4ebdc; }
 
@@ -363,7 +364,8 @@
   .landing-hero { margin-top: 6px; padding-top: 120px; }
   .landing-hero h1 { font-size: clamp(4.15rem, 14.3vw, 5.8rem); }
   .landing-hero-intro { max-width: 36ch; }
-  .landing-hero-actions { gap: .5rem; }
+  .landing-hero-actions .button-row { gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .landing-hero-actions .hero-loading { grid-column: 1 / -1; }
   .landing-hero-actions .button { padding-inline: .64rem; font-size: .79rem; }
   .landing-field { inset-block-start: 33%; }
   .landing-preview { display: block; border-radius: 15px; margin-bottom: 15px; }
@@ -466,9 +468,18 @@
   .landing-hero-copy h1 { grid-row: 1; text-align: center; font-size: clamp(2rem, min(12vw, 9svh), 4rem); }
   .landing-hero-intro { grid-row: 2; text-align: center; }
   .landing-hero .landing-field-bar { grid-row: 5; }
-  .landing-hero-actions { grid-row: 3; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .landing-hero-actions > :first-child { grid-column: 1 / -1; }
+  .landing-hero-actions { grid-row: 3; }
   .landing-preview { grid-row: 4; }
+}
+
+/* Keep the download above the floating assistant on short phones. */
+@media (max-width: 390px) and (max-height: 640px) {
+  .landing main .landing-hero { padding-top: calc(var(--header-height, 62px) + 20px); padding-inline: 10px; row-gap: 6px; }
+  .landing .landing-hero .landing-hero-copy h1 { font-size: 2.5rem; margin-bottom: .25rem; }
+  .landing .landing-hero .landing-hero-intro { font-size: .9rem; line-height: 1.4; }
+  .landing-hero-actions { margin-top: .25rem; }
+  .landing-hero-actions .button { padding: .35rem .3rem; }
+  .landing-hero-actions .button svg { display: none; }
 }
 
 @media (min-width: 721px) and (min-height: 551px) {

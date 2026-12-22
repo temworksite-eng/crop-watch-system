@@ -29,6 +29,10 @@ import { trackResponseTraffic } from './response-traffic.js';
 import { allowedPushPreviews } from './push-preview.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
+const release = { version: '2.1.78', androidBuild: 93 };
+const androidApk = `CropWatch-Caraga-${release.version}-Build-${release.androidBuild}.apk`;
+const androidTag = `android-v${release.version}-build-${release.androidBuild}`;
+const androidDownload = `https://github.com/temworksite-eng/crop-watch-system/releases/download/${androidTag}/${androidApk}`;
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
 const file = (res, name) => res.sendFile(name, { root: publicRoot });
 // Keep the existing classic worker registration and use the same preview list as the senders.
@@ -107,7 +111,8 @@ export function createApp(config = readConfig()) {
     next();
   });
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
-  app.get('/version.json', (req, res) => res.set('Cache-Control','no-store').json({ version: '2.1.77', androidBuild: 92 }));
+  app.get('/version.json', (req, res) => res.set('Cache-Control', 'no-store').json(release));
+  app.get('/download/android', (req, res) => res.set('Cache-Control', 'no-store').redirect(302, androidDownload));
   app.get('/cropwatch-worker.js', (req,res) => {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(workerScript);
   });

@@ -59,7 +59,20 @@ test('Express shell, protected URLs and origin checks', async (t) => {
     '/mobile/google-services.json', '/CropWatch-update.patch', '/docs/SETUP_REVIEW.md']) {
     assert.equal((await fetch(base + name)).status, 404, name);
   }
-  assert.deepEqual(await (await fetch(base + '/version.json')).json(), { version: '2.1.77', androidBuild: 92 });
+  const release = await (await fetch(base + '/version.json')).json();
+  assert.deepEqual(release, { version: '2.1.78', androidBuild: 93 });
+  for (const page of ['/', '/sign-in']) {
+    const html = await (await fetch(base + page)).text();
+    assert.match(html, /href="\/download\/android">\s*<span>Download Android APK<\/span>/);
+    assert.ok(html.includes(`v${release.version} · Build ${release.androidBuild} ·`));
+  }
+  for (const method of ['GET', 'HEAD']) {
+    const download = await fetch(base + '/download/android?url=https://example.org/', { method, redirect: 'manual' });
+    assert.equal(download.status, 302);
+    assert.equal(download.headers.get('cache-control'), 'no-store');
+    assert.equal(download.headers.get('location'),
+      'https://github.com/temworksite-eng/crop-watch-system/releases/download/android-v2.1.78-build-93/CropWatch-Caraga-2.1.78-Build-93.apk');
+  }
   assert.match(await (await fetch(base + '/open?task=report')).text(), /Create an account/);
   const coverage = await fetch(base + '/coverage');
   assert.equal(coverage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
