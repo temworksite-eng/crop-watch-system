@@ -278,13 +278,6 @@
     box-shadow: none;
   }
   .workspace .bantay-launcher[aria-expanded="false"] img { width: 36px; height: 36px; }
-  .workspace:has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus)
+  :is(.workspace, .account-page):has(:is(input:not([type=checkbox],[type=radio]), textarea, [contenteditable=true]):focus)
     .bantay-launcher[aria-expanded="false"] { visibility: hidden; }
 }
-
-:is(.side-inner, .account-card) > .bantay-launcher {
-  float: right; width: 46px; height: 46px; padding: 3px; margin: 0 0 .45rem .4rem; box-shadow: none;
-}
-:is(.side-inner, .account-card) > .bantay-launcher img { width: 36px; height: 36px; }
-.side-inner > .bantay-launcher + .eyebrow { display: flex; min-height: 44px; align-items: center; }
-.side-inner nav { clear: both; }

@@ -131,8 +131,22 @@ def exercise(browser, role):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         if width > 1000:
             assert side.locator('a[aria-current=page]').get_attribute("href") == "/" + role
+            launcher = page.locator("body > .bantay > .bantay-launcher")
+            expect(launcher).to_be_visible()
+            assert not side.locator(".bantay-launcher").count()
+            assert launcher.evaluate("""el => {
+                const b = el.getBoundingClientRect();
+                return b.right <= innerWidth && b.bottom <= innerHeight &&
+                    innerWidth - b.right < 32 && innerHeight - b.bottom < 32 &&
+                    el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+            }"""), (role, width)
             if width == 1440:
                 capture(page, role + "-desktop")
+                launcher.click()
+                expect(page.locator("#bantay-panel")).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(page.locator("#bantay-panel")).to_be_hidden()
+                expect(launcher).to_be_focused()
             continue
         links = primary.locator("a")
         assert links.count() == 5

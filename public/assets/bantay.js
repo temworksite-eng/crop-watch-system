@@ -408,17 +408,5 @@ export function mountBantay(profile, path, host) {
   if (host) {
     host.replaceChildren(root);
     void loadHistory();
-  } else {
-    document.body.append(root);
-    // Keep the same trigger and focus target when resizing the workspace.
-    const sidebar = document.querySelector('.workspace .side-inner');
-    const account = document.querySelector('.account-page .account-card');
-    if (account) account.prepend(launcher);
-    if (sidebar) {
-      const wide = matchMedia('(min-width: 1001px)');
-      const dock = () => (wide.matches ? sidebar : root).prepend(launcher);
-      dock();
-      wide.addEventListener('change', dock);
-    }
-  }
+  } else document.body.append(root);
 }

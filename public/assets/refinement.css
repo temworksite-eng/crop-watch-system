@@ -249,7 +249,6 @@ input[type=password]::-ms-reveal, input[type=password]::-ms-clear { display: non
 }
 
 .account-page .glass-sign-in[aria-current=page] { display: none; }
-.account-card > .bantay-launcher ~ form { clear: both; }
 .attention-grid { display: flex; flex-wrap: wrap; }
 .attention-grid > * { flex: 1 1 13rem; }
 .attention-grid .attention-card { padding: .75rem; gap: .6rem; min-height: 68px; }
