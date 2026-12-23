@@ -92,10 +92,10 @@ export function BantayButton({ open, onPress }: { open: boolean; onPress: () => 
     <View pointerEvents="box-none" style={styles.slot}>
       {!open && !reduced && foreground && <Animated.View importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.ring, {
         opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [.8, 0] }),
-        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.16] }) }],
+        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.34] }) }],
       }]} />}
       <Pressable accessibilityRole="button" accessibilityLabel={t('Open Bantay')} accessibilityState={{ expanded: open }}
-        onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.launcher, { opacity: pressed ? .78 : 1 }]}>
+        onPress={onPress} style={({ pressed }) => [styles.launcher, { opacity: pressed ? .78 : 1 }]}>
         <Image source={mascot} accessible={false} contentFit="contain" style={styles.avatar} />
       </Pressable>
     </View>
@@ -360,11 +360,11 @@ export function Bantay(props: Props & { open: boolean; onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  slot: { width: 56, height: 56, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  launcher: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24,
-    backgroundColor: colors.forest, borderColor: '#48765c', borderWidth: 1 },
-  ring: { position: 'absolute', width: 48, height: 48, borderColor: colors.leaf, borderWidth: 2, borderRadius: 24 },
-  avatar: { width: 38, height: 38 },
+  slot: { width: 58, height: 58, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  launcher: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 29,
+    backgroundColor: colors.forest, borderColor: '#48765c', borderWidth: 1, elevation: 4 },
+  ring: { ...StyleSheet.absoluteFill, borderColor: colors.leaf, borderWidth: 2, borderRadius: 29 },
+  avatar: { width: 44, height: 44 },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', padding: 14, backgroundColor: 'rgba(15,34,23,0.35)' },
   panel: { width: '100%', maxWidth: 500, maxHeight: '92%', borderRadius: 22, overflow: 'hidden', borderColor: colors.line,
     borderWidth: 1, backgroundColor: colors.white },

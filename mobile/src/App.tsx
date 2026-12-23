@@ -28,7 +28,7 @@ import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { ActionGrid, AuthField, Busy, Button, Card, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, errorText, pageWidth, s, useResource } from './ui';
+import { ActionGrid, AuthField, Busy, Button, Card, FloatingControlSpace, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, errorText, pageWidth, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 import { FieldHero, FieldPhoto, TabMotion, navigationSound } from './Display';
@@ -49,11 +49,14 @@ function useConnection() {
   return online;
 }
 
-// The launcher takes a real layout slot, outside the scroll view and its touch targets.
-function BottomBar({ children, launcher }: { children?: ReactNode; launcher?: ReactNode }) {
-  return <View style={{ width: '96%', maxWidth: pageWidth, alignSelf:'center', gap:4, marginBottom:4 }}>
-    {launcher && <View style={{alignSelf:'flex-end', borderRadius:26, backgroundColor:colors.glass, borderTopRightRadius:6, borderBottomRightRadius:6}}>{launcher}</View>}
-    {!!children && <View style={{flexDirection:'row'}}>{children}</View>}
+// Keep the classic floating position on the welcome screens. Forms, case
+// menus and the chat composer need a separate slot for their touch targets.
+function BantayDock({ open, onPress, floating = false }: {
+  open: boolean; onPress: () => void; floating?: boolean;
+}) {
+  return <View style={floating ? { position: 'absolute', right: 16, bottom: 12, zIndex: 8 }
+    : { alignSelf: 'flex-end', marginRight: 16, marginVertical: 4 }}>
+    <BantayButton open={open} onPress={onPress} />
   </View>;
 }
 
@@ -128,48 +131,37 @@ function Auth({ available, begin, message, language, changeLanguage }: {
   const [bantayOpen, setBantayOpen] = useState(false);
   const assistant = <Bantay open={bantayOpen} onClose={() => setBantayOpen(false)}
     signIn={() => showAccountForm(false)} register={() => showAccountForm(true)} />;
-  const launcher = <BantayButton open={bantayOpen} onPress={() => setBantayOpen(true)} />;
-  const { width, height, fontScale } = useWindowDimensions();
-  const compact = height / fontScale < 760;
-  const scrollLegal = width / fontScale < 310 || height < 460;
-  const privacy = <Button label="Privacy policy" tone="quiet" onPress={() => setLegal('privacy')} />;
-  const terms = <Button label="Terms of use" tone="quiet" onPress={() => setLegal('terms')} />;
-  const guestBar = !keyboard && <BottomBar launcher={launcher} />;
-  if (legal) return <>
-    <ContentPage type={legal} back={() => setLegal(undefined)} />
-    {guestBar}
-    {assistant}
-  </>;
-  if (recovery) return <>
-    <Page>
-      <Title title="Forgot password?" />
-      <Text style={s.muted}>{t("Request a secure password reset link for your existing CropWatch account.")}</Text>
-      <Card title="Recover your account">
-        <Text style={s.text}>{t("Open the recovery form in your browser. Request the link and open it in the same browser. Then return here and sign in with your new password.")}</Text>
-        <Message text={feedback} error />
-        <Button label="Open secure recovery" disabled={!available} onPress={() => {
-          void Linking.openURL(origin + '/forgot-password').catch(() => setFeedback('CropWatch could not open the recovery page.'));
-        }} />
-        <Button label="Back to sign in" tone="quiet" onPress={() => { setFeedback(''); setRecovery(false); }} />
-      </Card>
-    </Page>
-    {guestBar}
-    {assistant}
-  </>;
-  return <View style={{ flex: 1, backgroundColor: colors.sage }}>
-    {/* Keep the sign-in background independent of Android video surface recreation. */}
+  const floating = !register && !legal && !recovery;
+  const withBantay = (content: ReactNode) => <FloatingControlSpace.Provider value={floating && !keyboard}>
+    <View style={{ flex: 1 }}>
+      {content}
+      {!keyboard && <BantayDock floating={floating} open={bantayOpen} onPress={() => setBantayOpen(true)} />}
+      {assistant}
+    </View>
+  </FloatingControlSpace.Provider>;
+  if (legal) return withBantay(<ContentPage type={legal} back={() => setLegal(undefined)} />);
+  if (recovery) return withBantay(<Page>
+    <Title title="Forgot password?" subtitle="Request a secure password reset link for your existing CropWatch account." />
+    <Card title="Recover your account">
+      <Text style={s.text}>{t("Open the recovery form in your browser. Request the link and open it in the same browser. Then return here and sign in with your new password.")}</Text>
+      <Message text={feedback} error />
+      <Button label="Open secure recovery" disabled={!available} onPress={() => {
+        void Linking.openURL(origin + '/forgot-password').catch(() => setFeedback('CropWatch could not open the recovery page.'));
+      }} />
+      <Button label="Back to sign in" tone="quiet" onPress={() => { setFeedback(''); setRecovery(false); }} />
+    </Card>
+  </Page>);
+  return withBantay(<View style={{ flex: 1, backgroundColor: colors.sage }}>
+    {/* Keep the field photo stable when Android recreates video surfaces. */}
     {Platform.OS === 'android' ? <FieldPhoto /> : <FieldHero online={available} />}
     <Page centered>
-      <View style={{ padding: compact ? 8 : 12, gap: 6, alignItems: 'center', backgroundColor: 'rgba(255,254,250,0.94)',
+      <View style={{ padding: 17, gap: 7, alignItems: 'center', backgroundColor: 'rgba(255,254,250,0.94)',
         borderColor: colors.line, borderWidth: 1, borderRadius: 23 }}>
-        <View style={[s.row, { justifyContent: 'center' }]}>
-          <Image source={brand} accessible={false} style={{ width: 36, height: 36, borderRadius: 10 }} contentFit="contain" />
-          <Text accessibilityRole="header" style={[s.heading, { textAlign: 'center', flexShrink: 1 }]}>CropWatch Caraga</Text>
-        </View>
-        {!compact && <Text style={[s.muted, { color: colors.muted, textAlign:'center' }]}>{t("Report crop concerns and follow updates from your agriculture office.")}</Text>}
+        <Image source={brand} accessible={false} style={{ width: 45, height: 45, borderRadius: 13 }} contentFit="contain" />
+        <Text accessibilityRole="header" style={[s.heading, { color: colors.ink, textAlign: 'center' }]}>CropWatch Caraga</Text>
+        <Text style={[s.muted, { color: colors.muted, textAlign:'center' }]}>{t("Report crop concerns and follow updates from your agriculture office.")}</Text>
       </View>
-    <Card>
-      <Text accessibilityRole="header" style={s.subhead}>{t(register ? 'Create a Farmer account' : 'Sign in')}</Text>
+    <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
       <Select label="Language on this device" value={language} options={languageOptions}
         translateOptions={false} onChange={value => { if (isLanguage(value)) changeLanguage(value); }} />
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
@@ -203,19 +195,12 @@ function Auth({ available, begin, message, language, changeLanguage }: {
         }} />}
       </>}
     </Card>
-    {scrollLegal && <View style={{ backgroundColor: colors.glass, borderRadius: 16 }}>
-      <ActionGrid>{privacy}{terms}</ActionGrid>
-    </View>}
+    <ActionGrid>
+      <Button label="Privacy policy" tone="quiet" onPress={() => setLegal('privacy')} />
+      <Button label="Terms of use" tone="quiet" onPress={() => setLegal('terms')} />
+    </ActionGrid>
     </Page>
-    {!keyboard && <BottomBar launcher={launcher}>
-      {!scrollLegal && <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 56,
-        borderRadius: 16, backgroundColor: colors.glass }}>
-        <View style={{ flex: 1 }}>{privacy}</View>
-        <View style={{ flex: 1 }}>{terms}</View>
-      </View>}
-    </BottomBar>}
-    {assistant}
-  </View>;
+  </View>);
 }
 
 type Screen = { name:'home'; priorities?:import('./Priorities').PriorityView }
@@ -257,17 +242,17 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   const keyboard = useKeyboardVisible();
   const { width, height, fontScale } = useWindowDimensions();
   const [bantayOpen, setBantayOpen] = useState(false);
-  const compactBrand = width / fontScale < 390;
-  const showTabs = screen.name !== 'conversation' && screen.name !== 'assistant';
-  const showLauncher = screen.name !== 'assistant';
-  const tabSpace = (Math.min(width * .96, pageWidth) - 8) / fontScale;
-  const wrapTabs = tabSpace < 240;
-  const inlineTabs = wrapTabs ? tabSpace >= 196 : height < 460 && tabSpace >= 440;
+  const showTabs = !keyboard && screen.name !== 'conversation' && screen.name !== 'assistant';
+  const showLauncher = !keyboard && screen.name !== 'assistant' && (screen.name !== 'conversations' || !online);
+  const wrapTabs = Math.min(width, pageWidth) / fontScale < 360;
+  const floating = screen.name === 'home' && !wrapTabs && height / fontScale >= 700;
   const unreadInbox = useResource(() => online
     ? api<{unread:number}>(owner,'/notifications?compact=1').catch(() => undefined) : Promise.resolve(undefined),[owner,online,accessVersion,screen.name]);
   const navItems = [
     { name: 'home', label: 'Home', icon: 'home' }, { name: 'cases', label: 'Reports', icon: 'reports' },
     { name: 'map', label: 'Map', icon: 'map' }, { name: 'conversations', label: 'Messages', icon: 'chat' },
+    { name: 'inbox', label: 'Inbox', icon: 'inbox' },
+    { name: 'profile', label: 'Profile', icon: 'profile' },
   ] as const;
   const caseReturn = useRef<Screen>({ name: 'cases' });
   const draftReturn = useRef<Screen>({ name: 'drafts' });
@@ -279,6 +264,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   function backScreen() {
     if (screen.name === 'draft') show(draftReturn.current);
     else if (screen.name === 'case') show(caseReturn.current);
+    else if (screen.name === 'menu') show({ name: 'profile' });
     else if (screen.name === 'advisories' && screen.fromInbox) show({name:'inbox'});
     else if (screen.name === 'advisories' && screen.id) show({name:'advisories'});
     else if (screen.name === 'conversation' || screen.name === 'assistant') show({ name: 'conversations', incident: screen.incident });
@@ -585,32 +571,15 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   }
 
   const draft = screen.name === 'draft' ? getStored(screen.id) : undefined;
-  const secondary = (screen.name !== 'profile' && screen.name !== 'inbox' && !navItems.some(item => item.name === screen.name))
-    || (screen.name === 'conversations' && !!screen.incident);
-  return <>
-    <View style={{ display: keyboard && height < 460 ? 'none' : 'flex', backgroundColor: colors.glass, borderBottomWidth: 1, borderColor: colors.line }}>
-    <View style={{ minHeight: 52, width: '100%', maxWidth: pageWidth, alignSelf: 'center',
-      paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+  const secondary = !navItems.some(item => item.name === screen.name) || (screen.name === 'conversations' && !!screen.incident);
+  return <FloatingControlSpace.Provider value={floating && showLauncher}>
+    <View style={{ display: keyboard && height < 460 ? 'none' : 'flex',
+      backgroundColor: colors.glass, borderBottomWidth: 1, borderColor: colors.line, minHeight: 54,
+      paddingHorizontal: 14, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       {secondary ? <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={backScreen}
         style={{ width: 48, height: 48, justifyContent: 'center', alignItems: 'center' }}><Icon name="back" /></Pressable>
-        : <Image source={brand} style={{ width: 32, height: 32, borderRadius: 9, marginLeft: 4 }} />}
-      <Text accessibilityLabel="CropWatch Caraga" numberOfLines={1} adjustsFontSizeToFit
-        style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: '800', color: colors.dark }}>
-        {compactBrand ? 'CropWatch' : 'CropWatch Caraga'}
-      </Text>
-      {([{name:'inbox',label:'Inbox',icon:'bell'}, {name:'menu',label:'Profile menu',icon:'profile'}] as const).map(item => {
-        const active = item.name === screen.name || (item.name === 'menu' && ['profile','folders','accounts','audit','privacy','terms'].includes(screen.name));
-        const unread = item.name === 'inbox' ? unreadInbox.data?.unread : undefined;
-        return <Pressable key={item.name} accessibilityRole="button" accessibilityState={{ selected: active }}
-          accessibilityLabel={t(item.label) + (unread ? ', ' + t('{count} unread', { count: unread }) : '')}
-          onPress={() => show({ name: item.name })} style={{ width: 48, height: 48, borderRadius: 12,
-            alignItems: 'center', justifyContent: 'center', backgroundColor: active ? colors.sage : 'transparent' }}>
-          <Icon name={item.icon} size={22} />
-          {!!unread && <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
-            style={{ position: 'absolute', right: 10, top: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.leaf }} />}
-        </Pressable>;
-      })}
-    </View>
+        : <Image source={brand} style={{ width: 34, height: 34, borderRadius: 10 }} />}
+      <Text accessibilityRole="header" style={{ flex: 1, fontSize: 16, fontWeight: '800', color: colors.dark }}>CropWatch Caraga</Text>
     </View>
     {!online && <View style={{ backgroundColor: colors.gold, paddingHorizontal: 18, paddingVertical: 6 }}>
       <Text style={s.label}>{t(profile.role === 'farmer'
@@ -655,7 +624,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       </Card>
     </Page>}
     {screen.name === 'folders' && <Folders owner={owner} online={online} drafts={drafts} moveDraft={moveDraft} discard={discardDraft} />}
-    {screen.name === 'home' && <Home profile={profile} online={online} drafts={drafts.filter(d=>!d.folder)}
+    {screen.name === 'home' && <Home profile={profile} online={online} start={createDraft} unread={unreadInbox.data?.unread} drafts={drafts.filter(d=>!d.folder)}
       priorities={screen.priorities} openPriority={(id,source,priorities)=>{
         caseReturn.current={name:'home',priorities};
         show({name:'case',id,source});
@@ -678,6 +647,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     {screen.name === 'case' && <CaseView key={screen.id} source={screen.source} profile={profile} id={screen.id} online={online} refreshVersion={accessVersion}
       openConversations={() => show({ name: 'conversations', incident: screen.id })} />}
     {screen.name === 'conversations' && <ConversationList key={screen.incident || 'all'} profile={profile} online={online} incident={screen.incident}
+      ask={() => show({name:'assistant', incident:screen.incident})}
       open={id => show({ name: 'conversation', id, incident: screen.incident })} start={() => show({ name: 'newConversation' })} />}
     {screen.name === 'newConversation' && profile.role === 'farmer' && <StartConversation profile={profile} online={online}
       open={id => show({ name: 'conversation', id })} />}
@@ -698,7 +668,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + (screen.scope || '')} owner={owner} online={online} openCase={openCase} initialScope={screen.scope}
       openAdvisory={profile.fieldlensAdvisories ? id=>show({name:'advisories',id,fromInbox:true}) : undefined}
       />}
-    {screen.name === 'profile' && <ProfileView confirmLogout={screen.confirmLogout} owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
+    {screen.name === 'profile' && <ProfileView menu={() => show({ name: 'menu' })} confirmLogout={screen.confirmLogout} owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} language={profile.language || 'en'} changeLanguage={changeLanguage} changePush={async enabled => {
         if (enabled) {
           try { await enablePush(owner, true); }
@@ -711,30 +681,33 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     <Bantay inline={screen.name === 'assistant'} open={bantayOpen} onClose={() => setBantayOpen(false)} key={owner + ':' + profile.role} role={profile.role} owner={owner} navigate={goFromBantay}
       caseId={screen.name === 'case' ? screen.id : undefined} thread={screen.name === 'conversation' ? screen.id : undefined}
       inConversation={['conversations','conversation','newConversation','assistant'].includes(screen.name)} openCase={openCase} />
+      {showLauncher && <BantayDock floating={floating} open={bantayOpen} onPress={() => setBantayOpen(true)} />}
     </View>
-    {!keyboard && (showTabs || showLauncher) && <BottomBar launcher={showLauncher &&
-      <BantayButton open={bantayOpen} onPress={() => setBantayOpen(true)} />}>
-      {showTabs && <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: 'row', flexWrap: wrapTabs ? 'wrap' : 'nowrap',
-        borderWidth: 1, borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 3, gap: 3, borderRadius: 16 }}>
-        {navItems.map((item,index) => {
-          const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
-            || (item.name === 'conversations' && screen.name === 'newConversation');
-          return <Pressable key={item.name} accessibilityRole="tab" accessibilityLabel={t(item.label)} accessibilityState={{ selected }}
-            onPress={() => { navigationSound(index / Math.max(navItems.length-1,1)*2-1); show({ name: item.name }); }}
-            style={{ flexGrow: 1, flexShrink: 1, flexBasis: wrapTabs ? '48%' : 'auto', minWidth: 48, minHeight: 48,
-              flexDirection: inlineTabs ? 'row' : 'column', gap: inlineTabs ? 6 : 2, paddingVertical: 4,
-              paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 12,
-              backgroundColor: selected ? '#d3e9ae' : 'transparent' }}>
-            <TabMotion selected={selected}>
-              <Icon name={item.icon} size={20} color={selected ? '#173c2a' : '#e5f0e7'} />
-            </TabMotion>
-            <Text style={{ color: selected ? '#173c2a' : '#e5f0e7', fontSize: 12, flexShrink: 1, minWidth: 0,
-              fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
-          </Pressable>;
-        })}
-      </View>}
-    </BottomBar>}
-  </>;
+    {showTabs && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
+      borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
+      marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: pageWidth,
+      borderRadius: 23, justifyContent: 'center' }}>
+      {navItems.map((item,index) => {
+        const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
+          || (item.name === 'conversations' && screen.name === 'newConversation')
+          || (item.name === 'profile' && ['menu','folders','accounts','audit','privacy','terms'].includes(screen.name));
+        const unread = item.name === 'inbox' ? unreadInbox.data?.unread : undefined;
+        return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
+          accessibilityLabel={t(item.label) + (unread ? ', ' + t('{count} unread', { count: unread }) : '')}
+          onPress={() => { navigationSound(index / Math.max(navItems.length-1,1)*2-1); show({ name: item.name }); }} style={{ flexBasis: wrapTabs ? '33%' : 0,
+            flexGrow: !wrapTabs && item.name === 'conversations' ? 1.28 : 1, minWidth: 0, minHeight: 52,
+            gap: 4, paddingVertical: 5, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 17,
+            backgroundColor: selected ? '#d3e9ae' : 'transparent' }}>
+          <TabMotion selected={selected}>
+            <Icon name={item.icon} size={20} color={selected ? '#173c2a' : '#e5f0e7'} />
+            {!!unread && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+              style={{position:'absolute',right:-5,top:-2,width:9,height:9,borderRadius:5,backgroundColor:selected ? colors.gold : colors.leaf}} />}
+          </TabMotion>
+          <Text numberOfLines={wrapTabs ? undefined : 1} adjustsFontSizeToFit style={{ color: selected ? '#173c2a' : '#e5f0e7', fontSize: 12, fontWeight: selected ? '800' : '600', textAlign: 'center' }}>{t(item.label)}</Text>
+        </Pressable>;
+      })}
+    </View>}
+  </FloatingControlSpace.Provider>;
 }
 
 const interfaceLanguageKey = 'cropwatch.interface-language.' + vaultNamespace;

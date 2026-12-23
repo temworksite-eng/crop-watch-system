@@ -30,7 +30,7 @@ import { trackResponseTraffic } from './response-traffic.js';
 import { allowedPushPreviews } from './push-preview.js';
 import { resources } from '../public/assets/resource-catalog.js';
 
-const release = { version: '2.1.84', androidBuild: 99 };
+const release = { version: '2.1.85', androidBuild: 100 };
 const androidApk = `CropWatch-Caraga-${release.version}-Build-${release.androidBuild}.apk`;
 const androidTag = `android-v${release.version}-build-${release.androidBuild}`;
 const androidDownload = `https://github.com/temworksite-eng/crop-watch-system/releases/download/${androidTag}/${androidApk}`;

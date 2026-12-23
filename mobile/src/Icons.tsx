@@ -2,6 +2,10 @@ import jiggicons from '../assets/jiggicons.json';
 import Svg, { Path, SvgXml } from 'react-native-svg';
 
 const paths = {
+  pushpin: 'M8 3h8l-1 6 4 4v2H5v-2l4-4-1-6ZM12 15v6',
+  reactFace: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8.5 9h.1m6.8 0h.1M8 14q4 5 8 0',
+  replyArrow: 'M10 5 3 12l7 7v-4c5 0 8 1 11 5-1-7-4-10-11-11Z',
+  verticalMenu: 'M12 5v.5M12 12v.5M12 19v.5',
   archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 5h4',
   trash: 'M3 6h18m-15 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
   more: 'M5 12h.2m6.8 0h.2m6.8 0h.2',

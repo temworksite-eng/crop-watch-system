@@ -181,12 +181,15 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
         </View>}
       </Card> : <>
         <Card title={steps[step]}>
-          <Text style={s.label}>{t('Step {step} of {total}', { step: step + 1, total: steps.length })}</Text>
-          <View style={{ flexDirection: 'row', gap: 6 }} accessibilityRole="progressbar"
-            accessibilityValue={{ min: 1, now: step + 1, max: steps.length }} accessibilityLabel={t(steps[step])}>
-            {steps.map((title, index) => <View key={title} style={{ flex: 1, height: 5, borderRadius: 3,
-              backgroundColor: index <= step ? colors.pine : colors.sage }} />)}
-          </View>
+          <View accessible accessibilityRole="progressbar" accessibilityLabel={t(steps[step])}
+            accessibilityValue={{ min: 1, now: step + 1, max: steps.length,
+              text: t('Step {step} of {total}', { step: step + 1, total: steps.length }) }}
+            style={{ flexDirection: 'row', gap: 7, alignItems: 'flex-start' }}>{steps.map((title, index) =>
+            <View key={title} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 31, height: 31, borderRadius: 16, backgroundColor: index === step ? colors.pine : colors.sage,
+                alignItems: 'center', justifyContent: 'center' }}><Text style={[s.label, index === step && { color: colors.white }]}>{index + 1}</Text></View>
+              <Text style={[s.muted, { textAlign: 'center' }]}>{t(title)}</Text>
+            </View>)}</View>
           {step === 0 && <>
             <Select label="Crop" value={otherCrop ? 'other' : fields.crop}
               options={[...crops.map(value => ({ value, label: value })), { value: 'other', label: 'Other crop' }]}

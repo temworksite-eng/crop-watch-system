@@ -11,7 +11,7 @@ import { ActionGrid, Badge, Button, Card, Message, Page, Skeleton, StatusPill, c
 
 
 type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
-type Destination = 'explore' | 'how' | 'cases' | 'drafts' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'advisories';
+type Destination = 'explore' | 'how' | 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'advisories';
 
 export function ReportRow({ item, open }: { item: Incident; open: (id: string) => void }) {
   const dateText = useDates();
@@ -31,15 +31,14 @@ export function ReportRow({ item, open }: { item: Incident; open: (id: string) =
   </Pressable>;
 }
 
-export function Home({ profile, online, drafts, openCase, go, refreshVersion, openPriority, priorities }: {
+export function Home({ profile, online, drafts, unread, start, openCase, go, refreshVersion, openPriority, priorities }: {
   openPriority: OpenPriority; priorities?:PriorityView;
-  profile: Profile; online: boolean; drafts: Draft[]; openCase: (id: string) => void;
+  profile: Profile; online: boolean; drafts: Draft[]; unread?: number; start: () => void; openCase: (id: string) => void;
   go: (name: Destination) => void; refreshVersion: number;
 }) {
   const t = useCopy();
   const { width, fontScale } = useWindowDimensions();
-  // Leave room for long translated words inside each of the three totals.
-  const inlineFigures = width / fontScale < 480;
+  const columns = width / fontScale < 320 ? 1 : width / fontScale < 540 ? 2 : 3;
   const result = useResource(async signal => {
     if (!online) return;
     const [overview, work, reports] = await Promise.all([
@@ -65,34 +64,41 @@ export function Home({ profile, online, drafts, openCase, go, refreshVersion, op
   const queued = drafts.filter(draft => ['waiting','submitting','failed','conflict'].includes(draft.status)).length;
   const saved = drafts.filter(draft => draft.status === 'saved').length;
   return <Page>
-    <View style={{ borderRadius: 17, minHeight: width < 600 ? 130 : 166, overflow: 'hidden', backgroundColor: colors.forest }}>
+    <View style={{ borderRadius: 24, minHeight: 212, overflow: 'hidden', backgroundColor: colors.forest }}>
       <FieldHero online={online} />
-      <View style={{ marginTop: 'auto', padding: 10 }}>
-        <View style={{ gap: 2, padding: 10, borderRadius: 12, backgroundColor: colors.glass }}>
-          <Text style={s.label}>{t(roleName[profile.role]+' workspace')}</Text>
-          <Text accessibilityRole="header" style={[s.heading, { fontSize: 25 }]}>{t(roleName[profile.role]+' dashboard')}</Text>
-          <Text style={s.muted}>{t(farmer ? 'Submit a report and follow up with your agriculture office.' :
-            technician ? 'Review assignments and record field findings.' : 'Monitor reports, assign cases and manage access.')}</Text>
+      <View style={{ marginTop: 'auto', padding: 12 }}>
+        <View style={{ flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:14,backgroundColor:'rgba(255,254,250,0.94)',borderWidth:1,borderColor:colors.white }}>
+          <View style={{flex:1,minWidth:0,gap:4}}><Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:30 }]}>{t('Welcome, {name}', { name: profile.full_name })}</Text>
+          <Text style={[s.muted, { color: colors.muted }]}>{t(roleName[profile.role])} · Caraga</Text></View>
+        <Pressable onPress={() => go('inbox')} accessibilityRole="button"
+          accessibilityLabel={t('Activity inbox') + (unread ? ', ' + t('{count} unread', { count: unread }) : '')}
+          style={{ flexShrink:0,width: 48, height: 48, borderRadius: 24, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="bell" />
+          {!!unread && <View style={{ position: 'absolute', top: 7, right: 8, backgroundColor: colors.leaf, minWidth:18,minHeight:18,paddingHorizontal:3,borderRadius:9,alignItems:'center',justifyContent:'center' }}><Text style={{color:colors.white,fontWeight:'800',fontSize:10}}>{unread>99?'99+':unread}</Text></View>}
+        </Pressable>
         </View>
       </View>
     </View>
     <Card title={farmer ? 'My reports' : technician ? 'My assignments' : 'Case monitoring'}>
       {online && result.loading && <Skeleton label="Loading case totals…" variant="tiles" />}
       {!online && <Message text="Reconnect to see current case totals." />}
-      {overview && <View style={{flexDirection:inlineFigures?'column':'row',gap:6}}>
+      {overview && <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
         {figures.map(([label,value,warm],index)=><View key={label} style={{
-          flex: inlineFigures ? undefined : 1, minWidth:0, flexDirection:inlineFigures?'row':'column',
-          alignItems:inlineFigures?'center':'stretch', borderRadius:12, padding:8, gap:6,
-          backgroundColor:warm?'#fcf4df':colors.white, borderWidth:1,borderColor:warm?'#e4d3a0':colors.line,
+          flexBasis:columns===1?'100%':columns===2?'46%':'30%',flexGrow:1,minWidth:0,
+          borderRadius:18,borderCurve:'continuous',padding:16,gap:12,backgroundColor:colors.white,
+          borderWidth:1,borderColor:warm?'#e4d3a0':colors.line,boxShadow:colors.cardShadow,
         }}>
-          <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:5}}>
-            <Icon name={index===2?'resolved':index===1?'clock':'trend'} size={17} color={warm?'#85601b':colors.pine}/>
-            <Text selectable style={{fontSize:24,fontWeight:'800',fontVariant:['tabular-nums'],color:colors.ink,flexShrink:1}}>{value??'—'}</Text>
+          <View style={{flexDirection:'row',alignItems:'center',justifyContent:columns===2 && index===2?'flex-start':'space-between',gap:10}}>
+            <View style={{width:44,height:44,borderRadius:14,backgroundColor:warm?colors.gold:colors.sage,justifyContent:'center',alignItems:'center'}}>
+              <Icon name={index===2?'resolved':index===1?'clock':'trend'} size={24} color={warm?'#85601b':colors.pine}/>
+            </View>
+            <Text selectable style={{fontSize:32,fontWeight:'800',fontVariant:['tabular-nums'],color:colors.ink,flexShrink:1}}>{value??'—'}</Text>
           </View>
-          <Text style={[s.label, inlineFigures && { flex: 1 }]}>{t(label)}</Text>
+          <Text style={[s.label,{lineHeight:20}]}>{t(label)}</Text>
         </View>)}
       </View>}
       {result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
+      {farmer ? <Button icon="add" label="Report an incident" onPress={start} /> : <Button icon="reports" label="View case records" onPress={() => go('cases')} />}
       {technician && overview && <Badge warm={overview.more_info > 0}>{overview.more_info} {t("awaiting Farmer information")}</Badge>}
       {farmer && overview && overview.more_info > 0 && <Message text={t('{count} reports are waiting for your reply.', { count: overview.more_info })} />}
     </Card>
@@ -100,6 +106,7 @@ export function Home({ profile, online, drafts, openCase, go, refreshVersion, op
       (profile.role==='administrator' && data?.adminDesk)) &&
       <Priorities key={profile.role+profile.id+!!data.week+!!data.visitTasks+!!data.deadlines+!!data.dateInbox+!!data.dateSuggestions+!!data.declinedDates+!!data.replacementRequests+!!data.dateReview} dateReview={data.dateReview} replacementRequests={data.replacementRequests} declinedDates={data.declinedDates} dateSuggestions={data.dateSuggestions} dateInbox={data.dateInbox} deadlines={data.deadlines} week={data.week} visitTasks={data.visitTasks} owner={profile.id} role={profile.role}
       initial={priorities} open={openPriority} refreshVersion={refreshVersion}/>}
+    <WorkspaceGuide profile={profile} />
     {farmer && <Card title="Drafts and uploads">
       <View style={s.row}><Badge>{saved} {t('Saved drafts')}</Badge><Badge warm={queued > 0}>{queued} {t('Waiting to upload')}</Badge></View>
       <Button label="Open saved drafts" tone="secondary" onPress={() => go('drafts')} />
@@ -110,9 +117,9 @@ export function Home({ profile, online, drafts, openCase, go, refreshVersion, op
         : <Text style={s.muted}>{t("No reports are available yet.")}</Text>}
       <Button label="View all" tone="quiet" onPress={() => go('cases')} />
     </Card>}
-    <Card title="Workspace tools">
+    <Card title={farmer ? 'Knowledge Center' : 'Workspace tools'}>
       <ActionGrid>
-      <Button icon="book" label="Knowledge Center" tone="secondary" onPress={() => go('resources')} />
+      <Button icon="book" label={farmer ? 'Browse crop resources' : 'Knowledge Center'} tone="secondary" onPress={() => go('resources')} />
       <Button icon="leaf" label="Explore" tone="secondary" onPress={() => go('explore')} />
       <Button icon="check" label="How It Works" tone="quiet" onPress={() => go('how')} />
       {!farmer &&
@@ -122,6 +129,5 @@ export function Home({ profile, online, drafts, openCase, go, refreshVersion, op
       {profile.role === 'administrator' && <Button icon="reports" label="Staff activity" tone="secondary" onPress={() => go('audit')} />}
       </ActionGrid>
     </Card>
-    <WorkspaceGuide profile={profile} />
   </Page>;
 }

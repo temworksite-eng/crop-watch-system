@@ -175,7 +175,7 @@ function DateComparison({owner,role,path,visit,busy,picked,pick,unavailable}:Gui
     {selected && <Text style={s.label} accessibilityLiveRegion="polite">{c.chosen} · {label(selected)}</Text>}
     {!all && model.preferred && <><Text style={s.label}>{c.preferred}</Text>{option(model.preferred)}</>}
     <Text style={s.label}>{all?c.all:c.ideas}</Text>
-    <ActionGrid>{(all?model.alternatives:model.suggestions).map(option)}</ActionGrid>
+    {(all?model.alternatives:model.suggestions).map(option)}
     <Button label={all?c.less:c.more} tone="secondary" onPress={()=>expand(!all)} disabled={busy}/>
     {refresh}
     <Text style={s.muted}>{date(model.asOf,'time')}</Text>
@@ -184,10 +184,10 @@ function DateComparison({owner,role,path,visit,busy,picked,pick,unavailable}:Gui
 
 export function VisitSchedule(props:ScheduleProps) {
   const [expanded,toggle]=useState(false);
-  return <View style={{ gap: 7 }}>
+  return <Card>
     <Button label={scheduleTitle} tone="secondary" expanded={expanded} onPress={()=>toggle(!expanded)} />
     {expanded && <VisitList {...props} />}
-  </View>;
+  </Card>;
 }
 
 function VisitList({owner,open}:ScheduleProps) {

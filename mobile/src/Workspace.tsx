@@ -15,8 +15,8 @@ import { Icon } from './Icons';
 import type { Account, AuditEvent, DirectoryUser, Notice, Page as ResultPage, Profile, Role } from './contracts';
 import { ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, errorText, roleName, s, useResource } from './ui';
 
-export function ProfileView({ confirmLogout, owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent, language, changeLanguage }: {
-  confirmLogout?:boolean; owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
+export function ProfileView({ menu, confirmLogout, owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent, language, changeLanguage }: {
+  menu: () => void; confirmLogout?:boolean; owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
   signOut: () => Promise<void>; refreshIdentity: () => Promise<void>;
   openContent: (name: 'resources' | 'privacy' | 'terms') => void;
   language: Language; changeLanguage: (language: Language) => Promise<void>;
@@ -39,7 +39,11 @@ export function ProfileView({ confirmLogout, owner, online, foreground, pushOn, 
   const [signOutError, setSignOutError] = useState('');
   const result = useResource(signal => online ? api<Account>(owner, '/account', { signal }) : Promise.resolve(undefined), [owner, online]);
   const dismissSignOut = () => { if (!signingOut) setConfirmSignOut(false); };
-  return <><Page><Title title="Profile" />
+  return <><Page>
+    <View style={[s.row, { justifyContent: 'space-between' }]}>
+      <Title title="Profile" />
+      <Button icon="profile" label="Profile menu" tone="secondary" onPress={menu} />
+    </View>
     {online && result.loading && <Skeleton label="Loading profile…" variant="detail" />}
     {!online && <Message text="Connect to view or edit your current profile." />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
@@ -251,7 +255,7 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
         </View>}
       <View style={{ flex: 1, minWidth: 140, gap: 4 }}><Text style={s.subhead}>{profile.full_name}</Text><Badge>{t(roleName[profile.role])}</Badge></View>
     </View>
-    <ActionGrid><Button label="Change picture" tone="secondary" disabled={busy} onPress={() => { void changePicture(); }} />
+    <View style={s.row}><Button label="Change picture" tone="secondary" disabled={busy} onPress={() => { void changePicture(); }} />
       {!!picture.data && <Button label="Remove picture" tone="quiet" disabled={busy} onPress={() => Alert.alert(
         t('Remove profile picture?'), t('CropWatch will display your initials.'), [
           { text: t('Cancel'), style: 'cancel' },
@@ -262,7 +266,7 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
           } },
         ],
       )} />}
-    </ActionGrid>
+    </View>
   </Card>
   <Card title="About">
     <Text style={s.label}>{t("Email")}</Text><Text style={s.text}>{account.email || t('Email unavailable')}</Text>
@@ -317,10 +321,10 @@ export function Inbox({ owner, online, openCase, initialScope, openAdvisory }: {
       }} />
       <Button label="Refresh" tone="quiet" disabled={!online || result.loading} onPress={result.refresh} />
     </View>
-    <ActionGrid>{[['','All'],['reports','My reports'],['updates','Updates'],
+    <View style={s.row}>{[['','All'],['reports','My reports'],['updates','Updates'],
       ...(openAdvisory ? [['announcements','Agricultural advisories']] : [])].map(([key,label]) =>
       <Button key={key} tone={scope===key?'primary':'secondary'} selected={scope===key} label={label} onPress={() => { setScope(key);setPage(1); }} />)}
-    </ActionGrid>
+    </View>
     <Select label="Notification filter" value={filter} options={[{ label: 'All updates', value: '' },
       { label: 'Unread', value: 'unread' }, { label: 'Read', value: 'read' }]} onChange={value => { setPage(1); setFilter(value); }} />
     {result.loading && online && <Skeleton label="Loading notifications…" />}
@@ -344,7 +348,7 @@ export function Inbox({ owner, online, openCase, initialScope, openAdvisory }: {
         {item.incident_id && <Icon name="next" size={17} />}
       </Pressable>
       <View style={[s.row,{justifyContent:'flex-end'}]}>
-      {online && <ItemMenu kind="notification" owner={owner} id={item.id} changed={result.refresh} />}
+      {online && <ItemMenu pinned={!!item.pinned_at} kind="notification" owner={owner} id={item.id} changed={result.refresh} />}
       {item.read_at && <Button label="Mark unread" tone="quiet" onPress={async () => {
         try { await mark({ id: item.id, read: false }); result.refresh(); } catch (error) { setMessage(errorText(error)); }
       }} />}

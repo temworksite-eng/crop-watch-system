@@ -18,7 +18,10 @@ import { Text, TextInput } from './Typography';
 import { ActionGrid, Button, Card, Field, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, roleName, errorText, s, useResource } from './ui';
 
 type Kind = 'message' | 'question' | 'update';
+type Pin = {thread:string; id:string; title:string};
+type Reaction = {emoji:string; count:number; mine:boolean};
 type Conversation = {
+  pinned_at?:string | null;
   preview: string; unread: number; avatar_updated_at?: string; farmer_id: string | null;
   access_version?: string; office?: boolean; person?: string; thread_ids?: string[]; participant_role?: Profile['role'] | 'messenger' | 'office'; page_picture?: boolean;
   id: string; subject: string; farmer_name: string; updated_at: string;
@@ -27,10 +30,12 @@ type Conversation = {
   status: string | null; draft_key: string | null;
 };
 type Entry = {
+  reactions?:Reaction[]; quote?:string|null; pinned_at?:string|null;
   id: string; sender_id: string | null; sender_name: string | null; body: string; kind: Kind;
   sender_role: Profile['role'] | 'messenger' | 'bantay'; assistant_path?: string; ordinal: number; outgoing?: boolean; conversation_id?: string; messenger_state?: string; sent_at: string; photo_name: string | null;
 };
 type Thread = {
+  pins?:Pin[];
   conversation: Conversation; messages: Entry[]; more: boolean;
   tools?: { actions: { label: string; href?: string; action?: 'assign' }[]; reference?: string; canAssign: boolean; assigned: boolean };
 };
@@ -142,8 +147,8 @@ function Avatar({item,profile}: {item:Conversation;profile:Profile}) {
   </View>;
 }
 
-export function ConversationList({ profile, online, incident, open, start }: ProfileProps & {
-  incident?: string; open: (id: string) => void; start: () => void;
+export function ConversationList({ profile, online, incident, open, start, ask }: ProfileProps & {
+  incident?: string; open: (id: string) => void; start: () => void; ask: () => void;
 }) {
   const t = useCopy();
   const admin = profile.role === 'administrator';
@@ -175,13 +180,19 @@ export function ConversationList({ profile, online, incident, open, start }: Pro
       {['All','Unread','Reports'].map(label => <Button key={label} label={label} selected={filter===label.toLowerCase()}
         onPress={() => { setPage(1); setFilter(label.toLowerCase()); }} tone={filter===label.toLowerCase()?'primary':'quiet'} />)}
     </View>
+    <Pressable accessibilityRole="button" onPress={ask} style={[s.card, { flexDirection:'row', alignItems:'center', minHeight:64 }]}>
+      <Image source={require('../assets/bantay-head.webp')} accessible={false} style={{width:44,height:44,borderRadius:22,backgroundColor:colors.forest}} />
+      <View style={{flex:1,gap:2}}><Text style={s.label}>Bantay</Text>
+        <Text style={s.muted}>{t('AI assistant · Private chat')}</Text></View>
+      <Icon name="next" size={18} />
+    </Pressable>
     {data.loading && !data.data && <Skeleton label="Loading conversations…" />}
     <Message text={data.error} error />
     {data.error && <Button label="Retry" tone="secondary" onPress={data.refresh} />}
     {data.data?.items.length === 0 && <Message text="There are no conversations here yet." />}
     {data.data?.items.map(item => <View key={item.id} style={{flexDirection:'row',alignItems:'center'}}>
       <View style={{flex:1}}><ConversationRow profile={profile} item={item} open={open} /></View>
-      <ItemMenu kind="conversation" owner={profile.id} id={item.id} changed={data.refresh} />
+      <ItemMenu pinned={!!item.pinned_at} kind="conversation" owner={profile.id} id={item.id} changed={data.refresh} />
     </View>)}
     <ActionGrid>
       {page > 1 && <Button label="Previous" tone="secondary" onPress={() => setPage(page - 1)} disabled={data.loading} />}
@@ -224,6 +235,9 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const dateText = useDates();
   const admin = profile.role === 'administrator';
   const path = pathFor(id);
+  const [reply,setReply]=useState<Pin>();
+  const [active,setActive]=useState<number>();
+  const [pinsOpen,setPinsOpen]=useState(false);
   const [assignment, setAssignment] = useState<{reference: string}>();
   const [receipt, setReceipt] = useState('');
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -233,7 +247,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const data = useResource(async signal => {
     if (!online) { latest.current=undefined; setHistory(undefined); return; }
     try {
-      const result = await api<Thread>(profile.id, inboxPath(path, admin, new URLSearchParams({tools:'1'})), {signal});
+      const result = await api<Thread>(profile.id, inboxPath(path, admin, new URLSearchParams({tools:'1',chat:'1'})), {signal});
       if (signal.aborted) return;
       const old = latest.current;
       const audienceChanged = old && (result.conversation.person !== old.conversation.person
@@ -241,7 +255,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         || result.conversation.technician_id !== old.conversation.technician_id
         || result.conversation.access_version !== old.conversation.access_version
         || old.conversation.thread_ids?.some(thread => !result.conversation.thread_ids?.includes(thread)));
-      if (audienceChanged) setHistory(undefined);
+      if (audienceChanged) { setHistory(undefined); setReply(undefined); setPinsOpen(false); }
       else if (old && result.more) {
         const known = new Set(old.messages.map(entry => entry.ordinal));
         if (result.messages.some(entry => known.has(entry.ordinal))) {
@@ -288,7 +302,7 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     setLoadingEarlier(true);
     setFeedback('');
     try {
-      const params = new URLSearchParams({ before: first.id });
+      const params = new URLSearchParams({ chat:'1',before: first.id });
       params.set('ordinal', String(first.ordinal));
       const result = await api<Thread>(profile.id, inboxPath(path, admin, params));
       if (current !== latest.current || result.conversation.person !== current.conversation.person
@@ -307,6 +321,14 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
   const item = current.conversation;
   const byOrdinal = new Map([...(history?.messages || []), ...current.messages].map(entry => [entry.ordinal, entry]));
   const messages = [...byOrdinal.values()].sort(orderMessages);
+  const pins=current.pins || [];
+  const selected=messages.some(m=>m.ordinal===active) ? active : messages[messages.length-1]?.ordinal;
+  function afterMove() {
+    latest.current=undefined;
+    setHistory(undefined);
+    setPinsOpen(false);
+    data.refresh();
+  }
   const contactRole = !item.participant_role
     ? (profile.role === 'farmer' ? (item.technician_name ? 'Technician' : 'CropWatch') : 'Farmer')
     : item.participant_role === 'office' ? 'CropWatch'
@@ -322,6 +344,29 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         {!keyboard && height >= 420 && <Text style={s.muted}>{t(contactRole)}</Text>}
       </View>
     </View>
+    {pins.length>0 && !keyboard && <Pressable accessibilityRole="button" accessibilityLabel={t('Pinned messages')}
+      onPress={()=>setPinsOpen(true)} style={[s.row,{minHeight:46,backgroundColor:colors.sage,paddingHorizontal:14}]}>
+      <Icon name="pushpin" size={18} /><Text style={[s.label,{flex:1}]} numberOfLines={1}>{pins[0].title}</Text>
+      <Text style={s.muted}>{pins.length}</Text>
+    </Pressable>}
+    {pinsOpen && pins.length>0 && <Modal transparent animationType="fade" onRequestClose={()=>setPinsOpen(false)}>
+      <View style={{flex:1,backgroundColor:'#071b1366',justifyContent:'center',padding:16}}>
+        <ScrollView style={{flexGrow:0,maxHeight:'90%',backgroundColor:colors.white,borderRadius:20}} contentContainerStyle={{padding:16,gap:10}}>
+          <Text style={s.subhead}>{t('Pinned messages')}</Text>
+          {pins.map(pin=><View key={pin.thread+pin.id} style={{borderBottomWidth:1,borderColor:colors.line,paddingVertical:6}}>
+            <Text style={s.text}>{pin.title}</Text>
+            <View style={s.row}>
+              <Button icon="replyArrow" tone="quiet" label="Reply to message" onPress={()=>{setPinsOpen(false);setReply(pin);}}/>
+              <Button icon="pushpin" tone="quiet" label="Unpin" onPress={async()=>{
+                try { await api(profile.id,'/pins',{method:'POST',body:{kind:'message',id:pin.id,thread:pin.thread,pinned:false}}); afterMove(); }
+                catch(e){setPinsOpen(false);setFeedback(errorText(e));}
+              }}/>
+            </View>
+          </View>)}
+          <Button label="Close" tone="secondary" onPress={()=>setPinsOpen(false)}/>
+        </ScrollView>
+      </View>
+    </Modal>}
     <ScrollView ref={list} style={{flex:1}} contentContainerStyle={{padding:12,gap:8}} keyboardShouldPersistTaps="handled"
       onLayout={() => { if (nearEnd.current) list.current?.scrollToEnd({animated:false}); }}
       maintainVisibleContentPosition={{minIndexForVisible:0}} automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
@@ -335,11 +380,10 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
         <View key={entry.ordinal} style={{gap:8}}>
           {(!index || dateText(entry.sent_at) !== dateText(messages[index-1].sent_at)) &&
             <Text style={[s.muted,{textAlign:'center'}]}>{dateText(entry.sent_at)}</Text>}
-          <ConversationMessage thread={entry.conversation_id || id} changed={()=>{
-            latest.current=undefined;
-            setHistory(undefined);
-            data.refresh();
-          }} owner={profile.id} path={path} entry={entry} admin={admin} openTool={openTool} />
+          <ConversationMessage thread={entry.conversation_id || id}
+            active={selected===entry.ordinal} select={()=>setActive(entry.ordinal)} reply={setReply}
+            changed={()=>{ if (reply?.id===entry.id && reply.thread===(entry.conversation_id||id)) setReply(undefined); afterMove(); }}
+            owner={profile.id} path={path} entry={entry} admin={admin} openTool={openTool} />
         </View>)}
     </ScrollView>
     <Message text={feedback} error />
@@ -358,11 +402,12 @@ export function ConversationView({ profile, online, id, accessVersion, openCase,
     </ScrollView>}
     {assignment && <AssignTechnician owner={profile.id} path={path} initialReference={assignment.reference}
       close={() => setAssignment(undefined)} saved={message => { setAssignment(undefined); setReceipt(message); refresh(); }} />}
-    <Composer office={item.office} key={[item.person || id,item.farmer_id,item.technician_id].join(':')} profile={profile} online={online} id={id} person={item.person} onSent={() => { nearEnd.current=true; refresh(); }} />
+    <Composer reply={reply} cancelReply={()=>setReply(undefined)} office={item.office} key={[item.person || id,item.farmer_id,item.technician_id].join(':')} profile={profile} online={online} id={id} person={item.person} onSent={() => { nearEnd.current=true; refresh(); }} />
   </View>;
 }
 
-function ConversationMessage({ owner, path, entry, admin, openTool, thread, changed }: {
+function ConversationMessage({ owner, path, entry, admin, openTool, thread, changed, active, select, reply }: {
+  active:boolean; select:()=>void; reply:(pin:Pin)=>void;
   thread:string; changed:()=>void;
   owner: string; path: string; entry: Entry; admin: boolean; openTool: (href:string) => void;
 }) {
@@ -370,9 +415,45 @@ function ConversationMessage({ owner, path, entry, admin, openTool, thread, chan
   const t = useCopy();
   const mine = entry.outgoing ?? entry.sender_id === owner;
   const color = mine ? colors.white : colors.ink;
-  return <View style={{ alignSelf:mine ? 'flex-end' : 'flex-start', maxWidth:'84%', minWidth:'35%', padding:11,
+  const [picker,setPicker]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [reactions,setReactions]=useState(entry.reactions || []);
+  const {width,fontScale}=useWindowDimensions();
+  const below=width/fontScale<330 || !!entry.photo_name || (entry.body?.length||0)>65;
+  useEffect(()=>{setReactions(entry.reactions || []);},[entry.reactions]);
+  async function react(emoji:string) {
+    if(busy) return;
+    setBusy(true);setError('');
+    try {
+      const remove=reactions.some(r=>r.mine && r.emoji===emoji);
+      const result=await api<{reactions:Reaction[]}>(owner,pathFor(thread)+'/reactions',
+        {method:'POST',body:{id:entry.id,emoji:remove?null:emoji}});
+      setReactions(result.reactions);
+      setPicker(false);
+    } catch(e){setError(errorText(e));}
+    finally{setBusy(false);}
+  }
+  const tools=<View style={{flexDirection:'row',alignItems:'center'}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('React to message')} onPress={()=>setPicker(!picker)} style={{padding:5}}>
+      <View style={{padding:7,borderRadius:18,backgroundColor:colors.sage}}><Icon name="reactFace" size={20}/></View>
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Reply to message')} onPress={()=>{
+      setPicker(false);reply({thread,id:entry.id,title:entry.body?.slice(0,96)||entry.photo_name||t('Photo')});
+    }} style={{padding:5}}>
+      <View style={{padding:7,borderRadius:18,backgroundColor:colors.sage}}><Icon name="replyArrow" size={20}/></View>
+    </Pressable>
+    <ItemMenu owner={owner} id={entry.id} thread={thread} kind="message" pinned={!!entry.pinned_at} changed={changed}/>
+  </View>;
+  return <View style={{alignItems:mine?'flex-end':'flex-start'}}>
+    <View style={{flexDirection:mine?'row-reverse':'row',alignItems:'center',maxWidth:'100%'}}>
+    <Pressable onPress={select} onLongPress={select} accessibilityRole="button" accessibilityHint={t('Manage item')}
+      style={{flexShrink:1,maxWidth:'86%',paddingVertical:8,paddingHorizontal:12,
     gap:3, borderRadius:18, borderBottomLeftRadius:mine?18:4, borderBottomRightRadius:mine?4:18,
     backgroundColor: mine ? colors.forest : colors.canvas }}>
+    {!!entry.quote && <View style={{borderLeftWidth:3,borderColor:mine?colors.gold:colors.pine,paddingLeft:8,marginBottom:4}}>
+      <Text style={{color,fontSize:13,opacity:0.9}} numberOfLines={2}>{entry.quote}</Text>
+    </View>}
     {entry.sender_role === 'bantay' && <Text style={{color,fontSize:12,fontWeight:'700'}}>Bantay</Text>}
     {entry.kind !== 'message' && <Text style={[s.label,{color}]}>{t(kindLabels[entry.kind])}</Text>}
     {!!entry.body && <Text selectable style={[s.text,{color}]}>{entry.body}</Text>}
@@ -382,10 +463,27 @@ function ConversationMessage({ owner, path, entry, admin, openTool, thread, chan
     {!!entry.assistant_path && <Pressable accessibilityRole="link" onPress={() => openTool(entry.assistant_path!)}>
       <Text style={{color,textDecorationLine:'underline',paddingVertical:6}}>{t('Open CropWatch')}</Text>
     </Pressable>}
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end'}}>
-      <Text style={{color,fontSize:12}}>{dateText(entry.sent_at, 'time')}</Text>
-      <ItemMenu owner={owner} id={entry.id} thread={thread} kind="message" color={color} changed={changed} />
+    <View style={{flexDirection:'row',gap:6,alignItems:'center',justifyContent:'flex-end'}}>
+      {!!entry.pinned_at && <Icon name="pushpin" color={color} size={14}/>}
+      <Text style={{color,fontSize:11,opacity:0.86}}>{dateText(entry.sent_at,'time')}</Text>
     </View>
+    </Pressable>
+    {active && !below && tools}
+    </View>
+    {active && below && tools}
+    {!!reactions.length && <View style={[s.row,{gap:4}]}>
+      {reactions.map(r=><Pressable key={r.emoji} onPress={()=>{select();setPicker(true);}} accessibilityRole="button"
+        style={{backgroundColor:r.mine?colors.sage:colors.canvas,paddingHorizontal:9,paddingVertical:5,borderRadius:14}}>
+        <Text style={s.label}>{r.emoji} {r.count}</Text></Pressable>)}
+    </View>}
+    {active && picker && <View style={[s.row,{gap:0,backgroundColor:colors.canvas,borderRadius:24}]}>
+      {['👍','❤️','😂','😮','😢','🙏'].map(emoji=><Pressable key={emoji} accessibilityRole="button" accessibilityLabel={emoji}
+        disabled={busy} accessibilityState={{selected:reactions.some(r=>r.mine&&r.emoji===emoji)}}
+        style={{minWidth:44,minHeight:46,alignItems:'center',justifyContent:'center',borderRadius:23,
+          backgroundColor:reactions.some(r=>r.mine&&r.emoji===emoji)?colors.gold:'transparent'}}
+        onPress={()=>void react(emoji)}><Text style={{fontSize:21}}>{emoji}</Text></Pressable>)}
+    </View>}
+    <Message text={error} error/>
   </View>;
 }
 
@@ -399,11 +497,14 @@ function ConversationPhoto({ owner, path, name }: { owner: string; path: string;
       : <Text style={s.muted}>{name}</Text>;
 }
 
-function Composer({ profile, online, id, person, office, starting = false, onSent }: ProfileProps & {
+function Composer({ profile, online, id, person, office, starting = false, onSent, reply, cancelReply }: ProfileProps & {
+  reply?:Pin; cancelReply?:()=>void;
   id: string; person?: string; office?: boolean; starting?: boolean; onSent: () => void;
 }) {
   const t = useCopy();
   const { width, height, fontScale } = useWindowDimensions();
+  const inputRef=useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(()=>{if(reply) inputRef.current?.focus();},[reply]);
   const stackSend = width / fontScale < 300;
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
@@ -416,7 +517,7 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
   const [sent, setSent] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
   const storedPhoto = useRef<LocalFile | undefined>(undefined);
-  const retry = useRef<{ id: string; photoId?: string }>({ id: randomUUID() });
+  const retry = useRef<{ id: string; photoId?: string; reply?:Pin }>({ id: randomUUID() });
   const mounted = useRef(true);
   const owner = profile.id;
   useEffect(() => {
@@ -472,12 +573,14 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
         const conversation = profile.role === 'farmer' ? undefined : id;
         request.photoId = await uploadFile(owner, request.id, photo, undefined, undefined, controller.signal, conversation);
       }
+      if(!retrying) request.reply=reply;
       attempted = true;
       await api(owner, pathFor(id) + '/messages', { method: 'POST', signal: controller.signal, body: {
+        reply:request.reply ? {thread:request.reply.thread,id:request.reply.id} : undefined,
         id: request.id, person, subject: starting ? subject.trim() : undefined, text: text.trim(), photo: request.photoId,
       } });
       if (!mounted.current) return;
-      setAttachment(); setSubject(''); setText(''); dictation.clear(); setRetrying(false); setSent(true); onSent();
+      cancelReply?.(); setAttachment(); setSubject(''); setText(''); dictation.clear(); setRetrying(false); setSent(true); onSent();
     } catch (error) {
       if (!controller.signal.aborted) {
         const uncertain = attempted && (!(error instanceof ApiError) || !error.status || error.status >= 500);
@@ -488,13 +591,19 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
   }
   const editing = !working && !retrying;
   const micDisabled = !editing || dictation.requesting;
-  const input = <TextInput accessibilityLabel={t('Message')} placeholder={t('Write a message…')} editable={editing} value={text} multiline
+  const input = <TextInput ref={inputRef} accessibilityLabel={t('Message')} placeholder={t('Write a message…')} editable={editing} value={text} multiline
         maxLength={2000} onChangeText={setText} style={[s.text,{flex:stackSend ? undefined : 1,minWidth:0,minHeight:48,maxHeight:height < 420 ? 68 : 120,backgroundColor:colors.canvas,
           borderRadius:22,paddingHorizontal:14,paddingVertical:9}]} />;
   const controls = <>
     <Message text={message} error />
     <Message text={dictation.message} />
-    {office && height >= 420 && !text && !photo && !dictating && <View style={[s.row,{gap:4}]}>
+    {reply && <View style={[s.row,{backgroundColor:colors.sage,borderRadius:12,paddingLeft:12}]}>
+      <View style={{flex:1}}><Text style={s.label}>{t('Replying to')}</Text><Text numberOfLines={1} style={s.muted}>{reply.title}</Text></View>
+      <Pressable accessibilityRole="button" disabled={!editing} accessibilityLabel={t('Cancel reply')} onPress={cancelReply} style={{padding:12}}>
+        <Text style={{fontSize:22,color:colors.forest}}>×</Text>
+      </Pressable>
+    </View>}
+    {office && !reply && height >= 420 && !text && !photo && !dictating && <View style={[s.row,{gap:4}]}>
       <Button label="Ask Bantay" tone="quiet" disabled={!editing} onPress={() => setText('Bantay, ')} />
       <Button label="Talk to staff" tone="quiet" disabled={!editing} onPress={() => setText('office')} />
     </View>}

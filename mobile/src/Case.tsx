@@ -7,8 +7,9 @@ import { RecoveryPlan, RecoveryQueue, type PlanSnapshot } from './field-recovery
 import { FarmerSteps } from './FarmerSteps';
 import { showNextSteps } from '../../public/assets/fieldlens-next.js';
 import { Text } from './Typography';
+import { Icon } from './Icons';
 import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Linking, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
+import { Linking, Pressable, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { randomUUID } from 'expo-crypto';
@@ -98,35 +99,24 @@ export function IncidentList({ profile, online, open, start, work, initialStatus
   }, [profile.id, page, query, status, online, work]);
   const tools = result.data;
   const staff = profile.role !== 'farmer';
-  const hasTools = tools && (tools.fieldlensStudy || tools.fieldlensFraming || tools.fieldlensRecovery || tools.fieldlensVisits ||
+  const hasTools = tools && (tools.fieldlensStudy || tools.fieldlensFraming || tools.fieldlensRecovery ||
     (staff && (tools.fieldlensQuestionReview || tools.fieldlensInvestigations)));
   const searchReports = () => { setPage(1); setQuery(search.trim()); result.refresh(); };
   return <Page>
-    <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
-      subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
-    {profile.role==='farmer' && <Button label="Report an incident" icon="add" onPress={start} />}
-    {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
-    {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
-      : 'Connect to load reports. Saved drafts remain available on this device.'} />}
-    {!online && cache.data?.data.map(item => <Card key={item.id} title={item.reference_number}>
-      <Text style={s.text}>{t(item.crop)} · {item.location.label}</Text><StatusPill status={item.status} />
-      <Text style={s.muted}>{t('Last synchronized')} · {dateText(new Date(cache.data!.at).toISOString())}</Text>
-    </Card>)}
-    <Card>
-      <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
-        onSubmitEditing={searchReports} />
-      <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
-        value={status} onChange={value => { setPage(1); setStatus(value); }} />
-      <ActionGrid>
-        <Button label="Search reports" icon="reports" onPress={searchReports} />
-        {!!(search || status || query) && <Button label="Clear" tone="secondary"
-          onPress={() => { setSearch(''); setQuery(''); setStatus(''); setPage(1); }} />}
-      </ActionGrid>
-    </Card>
+    <View style={s.row}>
+      <View style={{ flex: 1 }}>
+        <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
+          subtitle={profile.role === 'technician' ? 'Reports currently assigned to you.' : undefined} />
+      </View>
+      {profile.role === 'farmer' && <Pressable onPress={start} accessibilityRole="button" accessibilityLabel={t('Report an incident')}
+        style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: colors.white }}>
+        <Icon name="add" />
+      </Pressable>}
+    </View>
+    {online && tools?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
     {online && hasTools && <>
       <Button label="Field tools" icon="leaf" tone="secondary" expanded={showTools} onPress={() => setShowTools(visible => !visible)} />
       {showTools && <Card>
-        {tools.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
         {staff && tools.fieldlensInvestigations && <InvestigationQueue owner={profile.id} open={open} />}
         {tools.fieldlensRecovery && <RecoveryQueue owner={profile.id} open={open} />}
         {staff && tools.fieldlensQuestionReview && <QuestionReview owner={profile.id} admin={profile.role==='administrator'} />}
@@ -134,11 +124,27 @@ export function IncidentList({ profile, online, open, start, work, initialStatus
         {tools.fieldlensStudy && <StudyCenter owner={profile.id} farmer={!staff} />}
       </Card>}
     </>}
+    {work && <Message text={work === 'unassigned' ? 'Unassigned cases' : 'Reports needing location verification'} />}
+    {!online && <Message text={cache.data ? 'Saved report summaries may be stale. Reconnect to open a case.'
+      : 'Connect to load reports. Saved drafts remain available on this device.'} />}
+    {!online && cache.data?.data.map(item => <Card key={item.id} title={item.reference_number}>
+      <Text style={s.text}>{t(item.crop)} · {item.location.label}</Text><StatusPill status={item.status} />
+      <Text style={s.muted}>{t('Last synchronized')} · {dateText(new Date(cache.data!.at).toISOString())}</Text>
+    </Card>)}
+    <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
+      value={status} onChange={value => { setPage(1); setStatus(value); }} />
+    <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
+      onSubmitEditing={searchReports} />
+    <ActionGrid>
+      <Button label="Search reports" tone="secondary" onPress={searchReports} />
+      {!!(search || status || query) && <Button label="Clear" tone="quiet"
+        onPress={() => { setSearch(''); setQuery(''); setStatus(''); setPage(1); }} />}
+    </ActionGrid>
     {online && result.loading && <Skeleton label="Loading reports…" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data?.incidents.map(item => <View key={item.id} style={{flexDirection:'row',alignItems:'center'}}>
       <View style={{flex:1}}><ReportRow item={item} open={open} /></View>
-      <ItemMenu kind="report" owner={profile.id} id={item.id} changed={result.refresh} />
+      <ItemMenu pinned={!!item.pinned_at} kind="report" owner={profile.id} id={item.id} changed={result.refresh} />
     </View>)}
     {online && result.data && !result.data.incidents.length && <Text style={s.muted}>{t("No reports match this view.")}</Text>}
     {online && result.data && <View style={s.row}>

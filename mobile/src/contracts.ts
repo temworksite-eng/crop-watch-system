@@ -8,7 +8,7 @@ export type Account = {
 };
 export type Person = Profile & { phone?: string | null };
 export type Page<T> = { items: T[]; pages: number; page: number; unread?: number };
-export type Incident = {
+export type Incident = { pinned_at?: string | null;
   id: string; reference_number: string; crop: string; status: string; observed_on: string; created_at: string;
   suspected_type: string; suspected_issue?: string; verified_at?: string; location: { label: string; municipalityCode?: string | null; match?: string; latitude?: number | null; longitude?: number | null };
   farmer_id?: string; barangay_code?:string|null; description?: string; symptoms?: string; location_notes?: string;
@@ -33,7 +33,7 @@ export type Case = {
   history: { to_status: string; rejection_reason?: string; remarks?: string; created_at: string; case_action_id?: string }[];
   assignment?: { technician_id: string; assigned_by: string; technician_name: string; administrator_name: string };
 };
-export type Notice = { advisory_id?: string; id: string; incident_id: string | null; reference_number?: string; event_type?: string; title: string; message: string; created_at: string; read_at: string | null };
+export type Notice = { pinned_at?: string | null; advisory_id?: string; id: string; incident_id: string | null; reference_number?: string; event_type?: string; title: string; message: string; created_at: string; read_at: string | null };
 export type DirectoryUser = Profile & { active: boolean; created_at: string };
 export type AuditEvent = { id: string; action: string; created_at: string; actor?: { full_name: string }; subject?: { full_name: string }; details?: Record<string, string | number | boolean> };
 export type FieldKey = 'province_code' | 'municipality_code' | 'barangay_code' | 'barangay_name' | 'barangay_id'

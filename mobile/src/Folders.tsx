@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Modal, ScrollView, Pressable, Text, View } from 'react-native';
 import type { Draft } from './contracts';
 import { api } from './api';
 import { useCopy, useDates } from './copy';
@@ -14,16 +14,19 @@ type Entry = { id:string; thread:string; kind:Kind; title:string; changed_at:str
 type FolderPage = { items:Entry[]; more:boolean };
 const scope = 'Changes affect your account only.';
 
-export function ItemMenu({ owner, id, kind, thread=id, from='active', changed, color=colors.forest }: {
-  owner:string; id:string; kind:Kind; thread?:string; from?:Folder|'active'; changed:()=>void; color?:string;
+export function ItemMenu({ owner, id, kind, thread=id, pinned=false, from='active', changed, color=colors.forest }: {
+  owner:string; id:string; kind:Kind; pinned?:boolean; thread?:string; from?:Folder|'active'; changed:()=>void; color?:string;
 }) {
   const t = useCopy();
   const [busy,setBusy] = useState(false);
-  async function move(to:Folder|'active'|'removed') {
+  const [open,setOpen] = useState(false);
+  async function move(to:Folder|'active'|'removed'|'pin') {
+    setOpen(false);
     setBusy(true);
     try {
       if (kind === 'report') await clearCache(owner,'farmer-reports');
-      await api(owner, '/folders', {method:'POST',body:{kind,id,thread,from,to,confirmed:to==='removed'}});
+      if (to==='pin') await api(owner,'/pins',{method:'POST',body:{kind,id,thread,pinned:!pinned}});
+      else await api(owner, '/folders', {method:'POST',body:{kind,id,thread,from,to,confirmed:to==='removed'}});
       changed();
     } catch (error) {
       Alert.alert(t('Manage item'),errorText(error));
@@ -35,16 +38,37 @@ export function ItemMenu({ owner, id, kind, thread=id, from='active', changed, c
     ]);
   }
   function manage() {
+    if (from==='active') { setOpen(true); return; }
     Alert.alert(t(labels[kind]),t(scope),[
       {text:t('Cancel'),style:'cancel'},
-      from==='active' ? {text:t('Archive'),onPress:()=>void move('archive')} : {text:t('Restore'),onPress:()=>void move('active')},
+      {text:t('Restore'),onPress:()=>void move('active')},
       from==='trash' ? {text:t('Delete permanently'),onPress:confirmRemoval} : {text:t('Move to trash'),onPress:()=>void move('trash')},
     ],{cancelable:true});
   }
-  return <Pressable accessibilityRole="button" accessibilityLabel={t('Manage item')+' · '+t(labels[kind])}
+  const chat=kind==='message' && from==='active';
+  return <>
+  <Pressable accessibilityRole="button" accessibilityLabel={(pinned?t('Pinned')+' · ':'')+t('Manage item')+' · '+t(labels[kind])}
     disabled={busy} onPress={manage} style={{width:48,height:48,alignItems:'center',justifyContent:'center',opacity:busy ? 0.45 : 1}}>
-    <Icon name="more" color={color} size={32}/>
-  </Pressable>;
+    {chat ? <View style={{backgroundColor:colors.sage,borderRadius:18,padding:7}}>
+      <Icon name="verticalMenu" size={20} color={color} />
+    </View> : <Icon name="more" color={color} size={32}/>}
+    {pinned && <View style={{position:'absolute',top:0,right:1,backgroundColor:colors.gold,borderRadius:10,padding:2}}><Icon name="pushpin" size={14}/></View>}
+  </Pressable>
+  {open && <Modal transparent visible onRequestClose={()=>setOpen(false)} animationType="fade">
+    <View style={{flex:1,justifyContent:'center',alignItems:'center',padding:16,backgroundColor:'#071b1370'}}>
+      <Pressable style={{position:'absolute',inset:0}} accessible={false} onPress={()=>setOpen(false)} />
+      <ScrollView style={{maxHeight:'90%',flexGrow:0,width:'100%',maxWidth:370,backgroundColor:colors.white,borderRadius:22}}
+        contentContainerStyle={{padding:18,gap:8}}>
+        <Text style={s.subhead}>{t(labels[kind])}</Text>
+        <Text style={s.muted}>{t(scope)}</Text>
+        <Button icon="pushpin" label={pinned?'Unpin':'Pin'} onPress={()=>void move('pin')} />
+        <Button icon="archive" tone="secondary" label="Archive" onPress={()=>void move('archive')} />
+        <Button icon="trash" tone="danger" label="Delete" onPress={()=>void move('trash')} />
+        <Button tone="quiet" label="Cancel" onPress={()=>setOpen(false)} />
+      </ScrollView>
+    </View>
+  </Modal>}
+  </>;
 }
 
 export function Folders({ owner, online, drafts, moveDraft, discard }:{
