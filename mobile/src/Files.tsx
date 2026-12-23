@@ -179,11 +179,13 @@ export function Files({ owner, files, change, disabled, progress, onBusyChange, 
         disabled={busy} onPress={() => setOptimize(!optimize)} />
       {optimize && <Text style={s.muted}>{t("The gallery file stays as it is. Preview the upload copy to check that symptoms are visible.")}</Text>}
       <Button label={busy && !preview ? 'Preparing attachments…' : 'Add photos or videos'} icon="photo" tone="secondary"
-        onPress={() => { void pick(); }} disabled={busy || (!replacement && files.length >= 6)} />
-      <Button label="Take a photo" tone="secondary" onPress={() => { void camera(); }} disabled={busy || (!replacement && files.length >= 6)} />
+        onPress={() => Alert.alert(t('Add photos or videos'), undefined, [
+          {text:t('Choose from gallery'),onPress:()=>void pick()},
+          {text:t('Take a photo'),onPress:()=>void camera()},
+          {text:t('Record a video'),onPress:()=>void camera(true)},
+        ], {cancelable:true})} disabled={busy || (!replacement && files.length >= 6)} />
       {fieldLens && <Button label="FieldLens · AR framing" tone="secondary" onPress={() => { void guide(); }}
         disabled={busy || (!replacement && files.length >= 6)} />}
-      <Button label="Record a video" tone="secondary" onPress={() => { void camera(true); }} disabled={busy || (!replacement && files.length >= 6)} />
     </>}
     {guided && !disabled && <GuidedCamera close={() => setGuided(false)} save={saveGuidedPhoto}
       fail={() => { setGuided(false); setMessage('Guided camera unavailable. Use Take a photo or choose a file.'); }} />}

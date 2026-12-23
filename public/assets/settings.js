@@ -1,6 +1,6 @@
 import { api, busy, confirmAction, dateMarkup, escapeHtml, loading, notice, fieldErrors, roleLabels, workHeading, pageControls } from './ui.js';
 import { avatar, profileHeader, phoneLinks } from './profiles.js';
-import { applyLanguageLocally, getLanguage } from './i18n.js';
+import { languageRadios, applyLanguageLocally, getLanguage } from './i18n.js';
 import { notificationItems } from './site.js';
 import { mountWebPush } from './web-push.js';
 
@@ -13,16 +13,15 @@ function mountMessenger(panel) {
     <div class="button-row">
       <a class="button primary" target="_blank" rel="noopener noreferrer" hidden></a>
       <button type="button" class="button outline" data-unlink hidden>Disconnect Messenger</button>
-      <button type="button" class="button quiet" data-refresh>Refresh connection</button>
     </div>`;
   const link = panel.querySelector('a');
   const hint = panel.querySelector('.hint');
   const status = panel.querySelector('[role=status]');
   const unlink = panel.querySelector('[data-unlink]');
-  const refresh = panel.querySelector('[data-refresh]');
+  let pending = false;
   async function sync(disconnect = false) {
-    if (refresh.disabled) return;
-    unlink.disabled = refresh.disabled = true;
+    if (pending) return;
+    unlink.disabled = pending = true;
     try {
       if (disconnect) await api('/api/messenger/link',{method:'DELETE'});
       const {linked,pageUrl} = await api('/api/messenger/link');
@@ -37,14 +36,13 @@ function mountMessenger(panel) {
     } catch (error) {
       link.hidden = hint.hidden = unlink.hidden = true;
       notice(status,error.message,'error');
-    } finally { unlink.disabled = refresh.disabled = false; }
+    } finally { unlink.disabled = pending = false; }
   }
   unlink.onclick = async () => {
     if (await confirmAction('Disconnect Messenger?', 'Message sync will stop. Your sign-in methods will stay the same.', 'Disconnect')) {
       await sync(true);
     }
   };
-  refresh.onclick = () => sync();
   window.addEventListener('focus', () => { if (panel.isConnected) void sync(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && panel.isConnected) void sync(); });
   void sync();
@@ -73,8 +71,7 @@ export async function renderAccount(main, viewer, target = null, messengerEnable
       <form id="profile-form">
         <div class="field"><label for="profile-name">Display name</label><input id="profile-name" name="full_name" value="${escapeHtml(profile.full_name)}" autocomplete="name" minlength="2" maxlength="80" required></div>
         <div class="field"><label for="profile-phone">Contact phone number</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(preferences.phone)}" autocomplete="tel" maxlength="40" required placeholder="Enter phone number"><p class="field-error" data-error="phone" id="profile-phone-error" hidden></p></div>
-        <div class="field"><label for="profile-language">Interface language</label><select id="profile-language" name="language" data-interface-language>
-          <option value="en" translate="no">English</option><option value="fil" translate="no">Filipino</option><option value="ceb" translate="no">Cebuano / Bisaya</option></select>
+        <div class="field">${languageRadios(true)}
           <p class="hint">Choose the language used across the website. Report descriptions and user-written messages stay in their original language.</p></div>
         <label><input type="checkbox" name="case_updates" ${preferences.case_updates ? 'checked' : ''}> Case update alerts</label>
         <div class="button-row"><button type="submit" class="button primary">Save profile</button></div>

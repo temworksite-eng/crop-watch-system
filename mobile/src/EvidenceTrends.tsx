@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useMemo, useReducer } from 'react';
 import { View } from 'react-native';
 import { trendsCopy, trendsSession, trendsView } from '../../public/assets/fieldlens-trends.js';
@@ -45,7 +46,8 @@ export function EvidenceTrends({owner,days}:{owner:string;days:number}){
         {busy?c.loading:c.failure}
       </Text>}
       <Text style={s.muted}>{c.privacy}</Text>
-      {!busy && <Button label={example?c.back:c.refresh} tone="secondary" onPress={()=>session.run('refresh')}/>}
+      {!busy && (example ? <Button label={c.back} tone="secondary" onPress={()=>session.run('refresh')}/>
+        : <RefreshSource reload={()=>session.run('refresh')} />)}
       {!example && <Button label={c.example} tone="quiet" onPress={()=>session.run('example')}/>}
       <Button label={c.close} tone="quiet" onPress={()=>session.run('close')}/>
     </>}

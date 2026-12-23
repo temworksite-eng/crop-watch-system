@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { canCompareDates, compareVisitDates, visitGuideCopy, visitLoadLabel } from '../../public/assets/fieldlens-visits.js';
@@ -45,7 +46,7 @@ export function FieldVisit({profile,id,onVisit,onBriefVisit,guide,time,checkin,f
   },[resource.loading,resource.data,onBriefVisit]);
   if (resource.loading) return <Busy label="Loading visit…" />;
   if (!resource.data) return <Card title={visitTitle}>
-    <Message error text={visitError} /><Button label="Refresh visit" tone="quiet" onPress={resource.refresh} />
+    <Message error text={visitError} /><RefreshSource reload={resource.pull} />
   </Card>;
   if (!resource.data.visit) return null;
   return <VisitForm feedback={feedback} checkin={checkin} time={time} guide={guide} onVisit={onVisit} onBriefVisit={onBriefVisit} initial={resource.data.visit} path={path} profile={profile} refresh={resource.refresh} />;
@@ -114,7 +115,7 @@ function VisitForm({initial,path,profile,refresh,onVisit,onBriefVisit,guide,time
     {control('propose',!can.complete)}
     {control('reschedule')}
     {control('cancel')}
-    <Button label="Refresh visit" tone="quiet" disabled={busy} onPress={refresh} />
+    <RefreshSource reload={refresh} disabled={busy} />
   </Card>;
 }
 
@@ -226,6 +227,6 @@ function VisitList({owner,open}:ScheduleProps) {
     </>}
     {page>1 && <Button label="Previous" disabled={loading} tone="quiet" onPress={()=>setPage(page-1)} />}
     {data && page*15<data.total && <Button label="Next" tone="quiet" onPress={()=>setPage(page+1)} />}
-    <Button label="Refresh visits" disabled={loading} tone="quiet" onPress={()=>error && (filter==='feedback' || filter==='resolution')?choose('all'):refresh()} />
+    <RefreshSource reload={()=>error && (filter==='feedback' || filter==='resolution')?choose('all'):refresh()} disabled={loading} />
   </>;
 }

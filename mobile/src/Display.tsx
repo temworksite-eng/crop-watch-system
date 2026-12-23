@@ -6,6 +6,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { origin } from './api';
 import { readSecret, writeSecret } from './device';
 import { fieldDevice } from './FieldDevice';
+import { Motion } from './Interactions';
 import { s } from './ui';
 import { useCopy } from './copy';
 
@@ -29,6 +30,18 @@ function change(option: keyof typeof prefs, enabled: boolean) {
   subscribers.forEach(fn => fn());
 }
 export function navigationSound(pan:number) { if (prefs.sound) fieldDevice?.tapSound(pan); }
+export function InterfaceMotion({ children }: { children: React.ReactNode }) {
+  const { motion } = useSyncExternalStore(subscribe, () => prefs);
+  const [reduced,setReduced] = useState(true);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setReduced(value); });
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => { active = false; sub.remove(); };
+  }, []);
+  return <Motion.Provider value={motion && !reduced}>{children}</Motion.Provider>;
+}
+
 export function TabMotion({selected,children}:{selected:boolean;children:React.ReactNode}) {
   const state=useSyncExternalStore(subscribe,()=>prefs);
   const scale=useRef(new Animated.Value(1)).current;
@@ -47,9 +60,9 @@ export function DisplayOptions() {
   const state = useSyncExternalStore(subscribe, () => prefs);
   const t = useCopy();
   return <>{([['motion','Field animation'],['sound','Navigation sounds']] as const).map(([name,label]) =>
-    <View key={name} style={[s.row,{justifyContent:'space-between'}]}>
-      <Text style={[s.text,{flex:1}]}>{t(label)}</Text>
+    <View key={name} style={s.row}>
       <Switch accessibilityLabel={t(label)} value={state[name]} onValueChange={enabled => change(name, enabled)} />
+      <Text style={[s.text,{flex:1}]}>{t(label)}</Text>
     </View>)}</>;
 }
 export function FieldPhoto() {

@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
@@ -178,7 +179,7 @@ export function FramingCase({owner,id,memory}:{owner:string;id:string;memory:Fra
       }}/>
     </>:<Button label={c.withdraw} disabled={busy} tone="quiet" onPress={()=>setConfirm(true)}/>)}
     {(!!error || state==='waiting' || state==='review') &&
-      <Button label={c.refresh} disabled={busy} tone="quiet" onPress={()=>request()}/>}
+      <RefreshSource reload={()=>request()} disabled={busy} />}
   </Card>;
 }
 
@@ -204,6 +205,6 @@ function Details({owner,open}:CenterProps){
       <Text style={s.label}>{card.title}</Text>
       {card.lines.map((line:string,j:number)=><Text key={j} style={s.text}>{line}</Text>)}
     </View>))}
-    <Button label={c.refresh} disabled={busy} tone="quiet" onPress={()=>request()}/>
+    <RefreshSource reload={()=>request()} disabled={busy} />
   </>;
 }

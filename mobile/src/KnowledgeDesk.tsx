@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
@@ -94,7 +95,8 @@ function StaffDesk({profile,open,reload}:{profile:Profile;open:Open;reload:()=>v
   };
   const set=(key:keyof Fields)=>(value:string)=>setProposal(old=>({...old || empty,[key]:value}));
   return <Card title="Knowledge source review">
-    <Button label={desk?'Refresh':'Knowledge source review'} tone="secondary" disabled={busy} onPress={refresh} />
+    {desk ? <RefreshSource reload={refresh} disabled={busy || !!proposal} />
+      : <Button label="Knowledge source review" tone="secondary" disabled={busy} onPress={refresh} />}
     {!!desk && <>
       <Button label={proposal?'Cancel':'Propose a source'} tone="secondary" onPress={()=>setProposal(proposal?undefined:empty)} disabled={busy} />
       {proposal && <>

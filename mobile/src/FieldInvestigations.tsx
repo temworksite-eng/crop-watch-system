@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { InvestigationSource } from './KnowledgeDesk';
 import content from '../assets/content.json';
 import { useContext, useEffect, useState } from 'react';
@@ -43,7 +44,7 @@ export function FieldInvestigations(props:OnlineProps) {
   },[owner,id]);
   if (result.loading) return <Busy label={c.title} />;
   if (!result.data) return <Card title={c.title}><Message text={c.unavailable} error />
-    <Button label={c.reload} tone="quiet" onPress={result.refresh} /></Card>;
+    <RefreshSource reload={result.pull} /></Card>;
   return <LogPanel {...props} initial={result.data.log} local={result.data.draft} path={path} refresh={result.refresh} />;
 }
 
@@ -243,7 +244,7 @@ function LogPanel({owner,id,data,match,visit,resetVisit,onRecorded,editing,edit,
         </>}
       </View>;
     })}
-    <Button label={c.reload} disabled={busy} tone="quiet" onPress={()=>{resetVisit();refresh();}} />
+    <RefreshSource reload={refresh} disabled={busy || !!active} />
   </Card>;
 }
 
@@ -284,6 +285,6 @@ function Tasks({owner,open}:QueueProps) {
       {page>1 && <Button label="Previous page" tone="secondary" onPress={()=>setPage(page-1)} />}
       {page*15<data.total && <Button label="Next page" tone="secondary" onPress={()=>setPage(page+1)} />}
     </>}
-    <Button label={f.refresh} tone="quiet" onPress={refresh} />
+    <RefreshSource reload={refresh} />
   </>;
 }

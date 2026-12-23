@@ -1,7 +1,7 @@
+import { Pressable } from './Interactions';
 import { Priorities, type OpenPriority, type PriorityView } from './Priorities';
 import { Text } from './Typography';
-import { Pressable, View, useWindowDimensions } from 'react-native';
-import { WorkspaceGuide } from './Help';
+import { View, useWindowDimensions } from 'react-native';
 import { FieldHero } from './Display';
 import { api } from './api';
 import { useDates, useCopy } from './copy';
@@ -13,11 +13,11 @@ import { ActionGrid, Badge, Button, Card, Message, Page, Skeleton, StatusPill, c
 type Summary = { total: number; active: number; awaiting: number; more_info: number; queued: number; verified: number; closed: number; ongoing?:number; under_review?:number; resolved?:number };
 type Destination = 'explore' | 'how' | 'cases' | 'drafts' | 'inbox' | 'resources' | 'accounts' | 'audit' | 'analytics' | 'advisories';
 
-export function ReportRow({ item, open }: { item: Incident; open: (id: string) => void }) {
+export function ReportRow({ item, open, embedded }: { embedded?: boolean; item: Incident; open: (id: string) => void }) {
   const dateText = useDates();
   const t = useCopy();
   return <Pressable accessibilityRole="button" onPress={() => open(item.id)} style={({ pressed }) => [{
-    backgroundColor: pressed ? colors.sage : colors.white, borderColor: colors.line, borderWidth: 1,
+    backgroundColor: pressed ? colors.sage : colors.white, borderColor: colors.line, borderWidth: embedded ? 0 : 1,
     borderRadius: 14, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 64,
   }]}>
     <View style={{ backgroundColor: colors.sage, borderRadius: 12, width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}><Icon name="leaf" size={20} /></View>
@@ -63,7 +63,7 @@ export function Home({ profile, online, drafts, unread, start, openCase, go, ref
   ];
   const queued = drafts.filter(draft => ['waiting','submitting','failed','conflict'].includes(draft.status)).length;
   const saved = drafts.filter(draft => draft.status === 'saved').length;
-  return <Page>
+  return <Page onRefresh={online ? result.pull : undefined}>
     <View style={{ borderRadius: 24, minHeight: 212, overflow: 'hidden', backgroundColor: colors.forest }}>
       <FieldHero online={online} />
       <View style={{ marginTop: 'auto', padding: 12 }}>
@@ -106,7 +106,6 @@ export function Home({ profile, online, drafts, unread, start, openCase, go, ref
       (profile.role==='administrator' && data?.adminDesk)) &&
       <Priorities key={profile.role+profile.id+!!data.week+!!data.visitTasks+!!data.deadlines+!!data.dateInbox+!!data.dateSuggestions+!!data.declinedDates+!!data.replacementRequests+!!data.dateReview} dateReview={data.dateReview} replacementRequests={data.replacementRequests} declinedDates={data.declinedDates} dateSuggestions={data.dateSuggestions} dateInbox={data.dateInbox} deadlines={data.deadlines} week={data.week} visitTasks={data.visitTasks} owner={profile.id} role={profile.role}
       initial={priorities} open={openPriority} refreshVersion={refreshVersion}/>}
-    <WorkspaceGuide profile={profile} />
     {farmer && <Card title="Drafts and uploads">
       <View style={s.row}><Badge>{saved} {t('Saved drafts')}</Badge><Badge warm={queued > 0}>{queued} {t('Waiting to upload')}</Badge></View>
       <Button label="Open saved drafts" tone="secondary" onPress={() => go('drafts')} />

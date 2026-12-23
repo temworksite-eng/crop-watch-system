@@ -1,7 +1,8 @@
 import { FieldContext } from './FieldContext';
 import { Text } from './Typography';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, View, type ScrollView } from 'react-native';
+import { Alert, Keyboard, View, ScrollView } from 'react-native';
+import { Pressable } from './Interactions';
 import geography from '../assets/caraga.json';
 import { barangayNameRequired, barangayVerificationNote, inspectBarangay } from '../../public/assets/location-data.js';
 import type { Draft, Fields, LocalFile, ServerDraft } from './contracts';
@@ -108,7 +109,20 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
   const blocked = ['waiting', 'submitting', 'conflict', 'submitted'].includes(draft.status)
     || (draft.status === 'failed' && !editingFailed);
   const municipalities = geography.municipalities.filter(item => (item.provinceCode ?? item.code) === fields.province_code);
+  const [choosingArea,setChoosingArea] = useState(false);
+  const region = useRef({ card: 0, field: 0 });
+  useEffect(() => {
+    if (!choosingArea) return;
+    const reveal = () => scroll.current?.scrollTo({
+      y: Math.max(0, region.current.card + region.current.field - 14), animated: false,
+    });
+    const listener = Keyboard.addListener('keyboardDidShow', reveal);
+    const frame = requestAnimationFrame(reveal);
+    return () => { listener.remove(); cancelAnimationFrame(frame); };
+  }, [choosingArea]);
   const local = geography.barangays.filter(item => item.municipalityCode === fields.municipality_code);
+  const areaQuery = (fields.barangay_name || '').trim().toLocaleLowerCase();
+  const suggestions = local.filter(area => area.name.toLocaleLowerCase().includes(areaQuery));
   const address = inspectBarangay(local, fields.barangay_name, fields.barangay_code);
   const verificationNote = local.length && !address.error && !address.incomplete && !address.match
     ? barangayVerificationNote(geography.barangays, fields.municipality_code || '', address.name) : '';
@@ -180,7 +194,7 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
           }} />
         </View>}
       </Card> : <>
-        <Card title={steps[step]}>
+        <Card title={steps[step]} onLayout={e => { region.current.card = e.nativeEvent.layout.y; }}>
           <View accessible accessibilityRole="progressbar" accessibilityLabel={t(steps[step])}
             accessibilityValue={{ min: 1, now: step + 1, max: steps.length,
               text: t('Step {step} of {total}', { step: step + 1, total: steps.length }) }}
@@ -203,12 +217,26 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
               }} />
             <Select label="City or municipality" value={fields.municipality_code} search options={municipalities.map(item => ({ value: item.code, label: item.name }))}
               disabled={!fields.province_code} onChange={value => { void update({ municipality_code: value, barangay_code: '', barangay_name: '' }); }} />
-            <Select label="Barangay suggestions" search options={local.map(item => ({ value: item.code, label: item.name }))}
-              value={address.match?.code} disabled={!local.length} onChange={value => {
-                const item = local.find(area => area.code === value);
-                if (item) void update({ barangay_code: item.code, barangay_name: item.name });
-              }} />
-            <Field label="Barangay name" value={fields.barangay_name || ''} maxLength={120} onChangeText={value => { void update({ barangay_code: '', barangay_name: value }); }} />
+            <View style={s.field} onLayout={e => { region.current.field = e.nativeEvent.layout.y; }}>
+              <Field label="Barangay" value={fields.barangay_name || ''} maxLength={120} editable={!!fields.municipality_code}
+                onFocus={() => setChoosingArea(true)} onBlur={() => setChoosingArea(false)}
+                onChangeText={value => {
+                  setChoosingArea(true);
+                  void update({ barangay_code: '', barangay_name: value });
+                }} />
+              {(!address.match || choosingArea) && !!suggestions.length &&
+                <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{maxHeight:154}}
+                  contentContainerStyle={{gap:4}}>
+                  {suggestions.map(area => <Pressable key={area.code} accessibilityRole="button"
+                    onPress={() => {
+                      setChoosingArea(false);
+                      Keyboard.dismiss();
+                      void update({barangay_code:area.code,barangay_name:area.name});
+                    }} style={{backgroundColor:colors.sage,borderRadius:11,padding:12,minHeight:48}}>
+                    <Text style={s.text}>{area.name}</Text>
+                  </Pressable>)}
+                </ScrollView>}
+            </View>
             <Message text={verificationNote} />
             {guidedEdit && coaching && <ObservationGuide text={fields.description||''}/>}
             <VoiceNote description={fields.description || ''} change={set('description')} />
@@ -243,18 +271,20 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
               }} />}
           </ActionGrid>
         </Card>
-        <Button label="Save and close" tone="secondary" disabled={busy} onPress={() => { void run(async () => {
-          await edit({ fields: fieldsRef.current }); close();
-        }); }} />
-        <Button label="Sync draft to my account" tone="quiet" disabled={busy || !online} onPress={() => { void run(async () => {
-          await sync({ ...draft, fields: fieldsRef.current }); setMessage('Draft synced to your account.');
-        }); }} />
+        <ActionGrid>
+          <Button label="Save and close" tone="secondary" disabled={busy} onPress={() => { void run(async () => {
+            await edit({ fields: fieldsRef.current }); close();
+          }); }} />
+          <Button label="Sync draft to my account" tone="quiet" disabled={busy || !online} onPress={() => { void run(async () => {
+            await sync({ ...draft, fields: fieldsRef.current }); setMessage('Draft synced to your account.');
+          }); }} />
+        </ActionGrid>
       </>}
-      {draft.status !== 'submitting' && <View style={s.row}>
+      {draft.status !== 'submitting' && <ActionGrid>
         {(['archive','trash'] as const).map(folder=><Button key={folder} icon={folder} tone="quiet"
           label={folder==='archive'?'Archive':'Move to trash'} disabled={busy}
           onPress={()=>void run(()=>moveDraft({...draft,fields:blocked?draft.fields:fieldsRef.current},folder))} />)}
-      </View>}
+      </ActionGrid>}
     </>}
   </Page>;
 }

@@ -63,11 +63,10 @@ export function MonitoringMap({profile,online,openCase,refreshVersion}:{profile:
     }
   }
 
-  return <Page scrollEnabled={!touching}>
+  return <Page onRefresh={online ? result.pull : undefined} scrollEnabled={!touching}>
     <Title title="Monitoring map" subtitle="Pins mark approximate barangay locations for reports you can access."/>
     <ActionGrid>
       <Button label={listOnly?'Show map':'List view'} tone="secondary" icon={listOnly?'map':'reports'} onPress={()=>{setListOnly(!listOnly);setTouching(false);}}/>
-      <Button label="Refresh" tone="secondary" icon="map" disabled={!online} onPress={result.refresh}/>
     </ActionGrid>
     <Select label="Case status" options={[{value:'',label:'All reports'},...caseStatuses.map(value=>({value,label:value}))]} value={status} onChange={value=>{setStatus(value);setPage(1);setSelected('');}}/>
     <Button label={exporting ? 'Exporting…' : 'Export CSV'} tone="secondary" icon="reports" disabled={!online || exporting} onPress={() => void exportCsv()}/>

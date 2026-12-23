@@ -420,10 +420,10 @@ html[data-motion="on"] :is(button,a):active .jiggicon { animation: cropwatch-pre
 .map-stage .leaflet-popup-close-button { font-size: 20px; color: var(--ink); }
 .map-stage.leaflet-container { background: #e4edf0; }
 .map-stage .report-pin, .map-stage .report-cluster {
-  display: grid; place-items: center; color: #fff; font: 800 .84rem/1 var(--body);
-  border: 2px solid #fafdf2; border-radius: 50%; background: #24543b; box-shadow: 0 3px 11px #13362560;
+  color: #235937;
+  filter: drop-shadow(0 2px 3px #123d3855);
 }
-.map-stage .report-cluster { background: #79501f; border: 3px solid #f7dfb5; }
+.map-stage .report-cluster { color: #79501f; }
 .map-stage .leaflet-marker-icon:focus-visible { outline: 3px solid #9b5e20; outline-offset: 2px; }
 .map-controls { align-items: center; justify-content: space-between; }
 .map-legend { display: inline-flex; align-items: center; gap: .45rem; font-size: .77rem; font-weight: 700; }

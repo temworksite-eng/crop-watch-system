@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { dateInboxCopy, dateInboxModel, dateInboxPath, inboxFilters, reviewPath, reviewFilters, replacementPath, replacementFilters, suggestionPath, suggestionFilters, declinedFilters, declinedPath, declinedModel, declinedCopy } from '../../public/assets/fieldlens-priorities.js';
@@ -155,6 +156,6 @@ export function Priorities({owner,initial,open,refreshVersion,role,week=false,vi
       </View>}
     </>}
     {only!==null && visitTasks && !tasksUnavailable && <Button label={t.title} tone="secondary" onPress={()=>switchTask('all')}/>}
-    {!result.loading && <Button label={c.refresh} tone="quiet" onPress={result.refresh}/>}
+    {!result.loading && <RefreshSource reload={result.pull} />}
   </Card>;
 }

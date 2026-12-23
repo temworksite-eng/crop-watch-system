@@ -20,10 +20,10 @@ test('a foreground check just before the deadline cannot delay the first eligibl
     origin: 'https://cropwatch.example', vaultNamespace: 'qa', Date: { now: () => now },
     AppState: app, setTimeout, clearTimeout, AbortController,
     useRef: current => ({ current }), useEffect: fn => { cleanup = fn(); },
-    Platform: { OS: 'android' }, Constants: { expoConfig: { android: { versionCode: 99 } } },
+    Platform: { OS: 'android' }, Constants: { expoConfig: { android: { versionCode: 100 } } },
     fetch: async () => {
       requests++;
-      return { ok: true, json: async () => ({ version: '2.1.85', androidBuild: 100 }) };
+      return { ok: true, json: async () => ({ version: '2.1.86', androidBuild: 101 }) };
     },
     readSecret: async () => stored, writeSecret: async (_, value) => { stored = value; },
     translate: text => text, Alert: { alert: (_, message, actions) => prompts.push(actions) },

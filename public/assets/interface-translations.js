@@ -1,5 +1,12 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Record a video", "Mag-record ng video", "Pagrekord og video"],
+  ["Start recording", "Simulan ang pag-record", "Sugdi ang pagrekord"],
+  ["Stop recording", "Itigil ang pag-record", "Hunonga ang pagrekord"],
+  ["Keep video", "Gamitin ang video", "Gamita ang video"],
+  ["Allow camera access or choose a video from your device.", "Payagan ang camera o pumili ng video sa device.", "Tugoti ang kamera o pagpili og video sa device."],
+  ["Review your video before attaching it.", "Suriin ang video bago ilakip.", "Susiha ang video sa dili pa ilakip."],
+  ["Video only. Up to 3 minutes and 20 MB.", "Video lang. Hanggang 3 minuto at 20 MB.", "Video lang. Hangtod sa 3 minutos ug 20 MB."],
   ["Pin", "I-pin", "I-pin"],
   ["Unpin", "Alisin ang pin", "Kuhaa ang pin"],
   ["Pinned", "Naka-pin", "Gipin"],

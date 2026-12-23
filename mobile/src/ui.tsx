@@ -1,8 +1,11 @@
+import { useDockControl } from './Dock';
+import { Chevron, Pressable } from './Interactions';
 import { Text, TextInput } from './Typography';
-import { Children, createContext, useContext, useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, type StyleProp, type ViewStyle, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextInputProps, useWindowDimensions } from 'react-native';
+import { RefreshScroll } from './Refresh';
+import { Children, useRef, createContext, useContext, useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, type StyleProp, type ViewStyle, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextInputProps, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCopy } from './copy';
+import { languageOptions, type Language, useCopy } from './copy';
 import { Icon, type IconName } from './Icons';
 
 export const colors = {
@@ -63,13 +66,13 @@ export function KeyboardSafeArea({ children, style = s.safe }: { children: React
 // Keep the last action scrollable above the floating Bantay button.
 export const FloatingControlSpace = createContext(false);
 
-export function Page({ children, scrollEnabled=true, centered=false, scrollRef }: { children: ReactNode; scrollEnabled?:boolean; centered?:boolean; scrollRef?:Ref<ComponentRef<typeof ScrollView>> }) {
+export function Page({ onRefresh, children, scrollEnabled=true, centered=false, scrollRef }: { onRefresh?:()=>unknown; children: ReactNode; scrollEnabled?:boolean; centered?:boolean; scrollRef?:Ref<ComponentRef<typeof ScrollView>> }) {
   const { width, height } = useWindowDimensions();
   const floating = useContext(FloatingControlSpace);
-  return <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll,
+  return <RefreshScroll reload={onRefresh} ref={scrollRef} scrollEnabled={scrollEnabled} style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll,
     { paddingHorizontal: width < 360 ? 10 : 14 },
     floating && { paddingBottom: 82 },
-    centered && {flexGrow:1,justifyContent:height < 600 ? 'flex-start' : 'center',maxWidth:480}]}>{children}</ScrollView>;
+    centered && {flexGrow:1,justifyContent:height < 600 ? 'flex-start' : 'center',maxWidth:480}]}>{children}</RefreshScroll>;
 }
 export function Title({ title, subtitle, literal = false }: { title: string; subtitle?: string; literal?: boolean }) {
   const t = useCopy();
@@ -80,16 +83,18 @@ export function Card({ title, children, literal = false, onLayout }: { title?: s
   const t = useCopy();
   return <View style={s.card} onLayout={onLayout}>{title ? <Text accessibilityRole="header" style={s.subhead}>{literal ? title : t(title)}</Text> : null}{children}</View>;
 }
-export function Button({ label, onPress, disabled, icon, selected, expanded, tone = 'primary' }: {
-  label: string; onPress: () => void; disabled?: boolean; selected?: boolean; expanded?: boolean; tone?: Tone; icon?: IconName;
+const InGrid = createContext(false);
+export function Button({ label, onPress, disabled, icon, selected, expanded, pill, tone = 'primary' }: {
+  label: string; onPress: () => void; disabled?: boolean; selected?: boolean; expanded?: boolean; pill?: boolean; tone?: Tone; icon?: IconName;
 }) {
   const t = useCopy();
+  const inGrid = useContext(InGrid);
   const filled = ['primary', 'danger'].includes(tone);
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled, selected, expanded }} disabled={disabled}
-    onPress={onPress} style={({ pressed }) => [s.button, {
+    onPress={onPress} style={({ pressed }) => [s.button, inGrid && {flexGrow:1,minHeight:58,paddingHorizontal:9}, pill && {borderRadius:28}, {
       flexDirection: 'row', gap: 9, flexShrink: 1, minWidth: 0, borderCurve: 'continuous', opacity: disabled ? 0.52 : pressed ? 0.76 : 1,
       backgroundColor: tone === 'danger' ? colors.danger : tone === 'primary' ? colors.pine
-        : tone === 'secondary' ? colors.sage : 'transparent',
+        : tone === 'secondary' ? colors.sage : '#eef3e9',
     }]}>
     {icon && <Icon name={icon} size={19} color={filled ? colors.white : colors.pine} />}
     <Text style={{ color: filled ? colors.white : colors.ink, fontWeight: '800', fontSize: 14, textAlign: 'center', flexShrink: 1 }}>{t(label)}</Text>
@@ -128,7 +133,8 @@ export function Skeleton({ label = 'Loading…', variant = 'list' }: {
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const t = useCopy();
-  return <View style={s.field}><Text style={s.label}>{t(label)}</Text>
+  const dockRef = useDockControl();
+  return <View ref={dockRef} style={s.field}><Text style={s.label}>{t(label)}</Text>
     <TextInput {...props} accessibilityLabel={props.accessibilityLabel ? t(props.accessibilityLabel) : t(label)}
       placeholder={props.placeholder && t(props.placeholder)} placeholderTextColor={colors.muted}
       style={[s.input, props.multiline && { minHeight: 104, textAlignVertical: 'top' }]} />
@@ -144,8 +150,10 @@ export function ActionGrid({ children }: { children: ReactNode }) {
   if (!items.length) return null;
   return <View onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={{flexDirection:'row',flexWrap:'wrap',gap,alignItems:'stretch'}}>
+    <InGrid.Provider value>
     {items.map((child,index)=><View key={index}
       style={{flexBasis:stack?'100%':'46%',flexGrow:1,minWidth:0}}>{child}</View>)}
+    </InGrid.Provider>
   </View>;
 }
 
@@ -153,7 +161,8 @@ export function AuthField({ label, icon, reveal, onReveal, ...props }: TextInput
   label:string; icon:IconName; reveal?:boolean; onReveal?:()=>void;
 }) {
   const t=useCopy();
-  return <View style={s.field}>
+  const dockRef = useDockControl();
+  return <View ref={dockRef} style={s.field}>
     <Text style={s.label}>{t(label)}</Text>
     <View style={[s.input,{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:0}]}>
       <Icon name={icon} size={19} color={colors.muted}/>
@@ -163,6 +172,44 @@ export function AuthField({ label, icon, reveal, onReveal, ...props }: TextInput
         style={{minHeight:46,minWidth:48,justifyContent:'center',alignItems:'center'}}><Text style={s.label}>{t(reveal?'Hide':'Show')}</Text></Pressable>}
     </View>
   </View>;
+}
+
+export function LanguageRadios({label,value,disabled,onChange}: {
+  label: string; value: Language; disabled?: boolean; onChange: (value: Language) => void;
+}) {
+  const t = useCopy();
+  const {fontScale, width} = useWindowDimensions();
+  const dockRef = useDockControl();
+  return <View ref={dockRef} style={s.field}>
+    <Text style={s.label}>{t(label)}</Text>
+    <View accessibilityRole="radiogroup" accessibilityLabel={t(label)}
+      style={{gap:5,flexDirection:width / fontScale < 340 ? 'column' : 'row'}}>
+      {languageOptions.map(option => {
+        const checked = value === option.value;
+        return <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label}
+          accessibilityState={{checked,disabled:!!disabled}} disabled={disabled}
+          onPress={() => { if (!checked) onChange(option.value as Language); }}
+          style={{flexGrow:1,minHeight:46,flexDirection:'row',gap:5,paddingHorizontal:4,alignItems:'center',justifyContent:'center',
+            borderRadius:12,backgroundColor:checked ? colors.sage : colors.white,
+            borderWidth:1,borderColor:checked ? colors.pine : colors.line,opacity:disabled ? 0.75 : 1}}>
+          <View style={{width:16,height:16,borderRadius:8,borderWidth:1.5,borderColor:colors.pine,
+            justifyContent:'center',alignItems:'center'}}>
+            {checked && <View style={{width:8,height:8,borderRadius:4,backgroundColor:colors.pine}} />}
+          </View>
+          <Text style={[s.label,{fontSize:13,flexShrink:1}]}>{option.label}</Text>
+        </Pressable>;
+      })}
+    </View>
+  </View>;
+}
+
+export function SendButton({label='Send', disabled, onPress}: {label?:string; disabled:boolean; onPress:()=>void}) {
+  const t=useCopy();
+  return <Pressable accessibilityRole="button" accessibilityLabel={t(label)} disabled={disabled}
+    accessibilityState={{disabled}} onPress={onPress} style={{width:48,height:48,borderRadius:24,
+      alignItems:'center',justifyContent:'center',backgroundColor:disabled ? '#698573' : colors.pine}}>
+    <Icon name="send" size={23} color={colors.white}/>
+  </Pressable>;
 }
 
 export type Option = { value: string; label: string };
@@ -175,12 +222,13 @@ export function Select({ label, value, options, onChange, search = false, disabl
   const labelFor = translateOptions ? t : (label: string) => label;
   const current = options.find(item => item.value === value);
   const shown = options.filter(item => labelFor(item.label).toLowerCase().includes(query.toLowerCase()));
-  return <View style={s.field}>
+  const dockRef = useDockControl();
+  return <View ref={dockRef} style={s.field}>
     <Text style={s.label}>{t(label)}</Text>
     <Pressable accessibilityRole="button" accessibilityLabel={t(label) + ', ' + (current ? labelFor(current.label) : t('Choose an option'))}
       accessibilityState={{ expanded: visible, disabled }} disabled={disabled}
       onPress={() => { setQuery(''); setVisible(true); }} style={[s.input, { flexDirection: 'row', alignItems: 'center', gap: 8, opacity: disabled ? 0.55 : 1 }]}>
-      <Text style={[s.text, { flex: 1 }]}>{(current ? labelFor(current.label) : t('Choose an option'))}</Text><Text style={s.label}>⌄</Text>
+      <Text style={[s.text, { flex: 1 }]}>{(current ? labelFor(current.label) : t('Choose an option'))}</Text><Chevron expanded={visible} />
     </Pressable>
     <Modal visible={visible} onRequestClose={() => setVisible(false)} animationType="slide" presentationStyle="pageSheet">
       <KeyboardSafeArea>
@@ -194,7 +242,7 @@ export function Select({ label, value, options, onChange, search = false, disabl
           {shown.map(item => <Pressable key={item.value} accessibilityRole="button"
             accessibilityState={{ selected: value === item.value }} onPress={() => { onChange(item.value); setVisible(false); }}
             style={{ paddingVertical: 13, paddingHorizontal: 12, marginVertical: 2, minHeight: 48,
-              borderRadius: 10, backgroundColor: value === item.value ? colors.sage : 'transparent',
+              borderRadius: 10, backgroundColor: value === item.value ? colors.sage : colors.white,
               borderColor: value === item.value ? '#90aa8a' : colors.line, borderWidth: 1 }}>
             <Text style={s.text}>{labelFor(item.label)}</Text>
           </Pressable>)}
@@ -213,22 +261,33 @@ export function errorText(error: unknown) {
 export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[], keepWhileLoading = false) {
   const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true });
   const [sequence, setSequence] = useState(0);
+  const pulls = useRef<Array<()=>void>>([]);
+  useEffect(() => () => { pulls.current.splice(0).forEach(resolve => resolve()); }, []);
   useEffect(() => {
+    const waiting = pulls.current.splice(0);
+    const finish = () => waiting.splice(0).forEach(resolve => resolve());
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort();
+      finish();
       setState({ error: 'Loading took too long. Check your connection and try again.', loading: false });
     }, 18_000);
-    setState(previous => ({ loading: true, data: keepWhileLoading ? previous.data : undefined }));
+    setState(previous => ({ loading: true, data: keepWhileLoading || waiting.length ? previous.data : undefined }));
     Promise.resolve().then(() => load(controller.signal))
       .then(data => { if (!controller.signal.aborted) setState({ data, loading: false }); })
       .catch(error => {
         if (!controller.signal.aborted) setState({ error: errorText(error), loading: false });
-      }).finally(() => clearTimeout(timer));
-    return () => { clearTimeout(timer); controller.abort(); };
+      }).finally(() => { clearTimeout(timer); finish(); });
+    return () => { clearTimeout(timer); controller.abort(); finish(); };
   // The caller supplies the request's identity and filter dependencies.
   }, [...deps, sequence]);
-  return { ...state, refresh: () => setSequence(value => value + 1) };
+  function pull() {
+    return new Promise<void>(resolve => {
+      pulls.current.push(resolve);
+      setSequence(value => value + 1);
+    });
+  }
+  return { ...state, pull, refresh: () => setSequence(value => value + 1) };
 }
 
 export function StatusPill({ status }: { status: string }) {

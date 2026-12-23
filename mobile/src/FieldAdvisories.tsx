@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useState } from 'react';
 import { View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
@@ -70,6 +71,6 @@ export function FieldAdvisories({owner,author,entries,categories,names,detail,op
         <Button label="Save local draft" onPress={save} disabled={busy || !selected} />
       </>}
     </>}
-    {!detail && <Button label="Refresh requests" tone="quiet" disabled={busy} onPress={refresh} />}
+    {!detail && <RefreshSource reload={refresh} disabled={busy} />}
   </Card>;
 }

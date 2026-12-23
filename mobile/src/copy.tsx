@@ -5,8 +5,8 @@ export type Language = 'en' | 'fil' | 'ceb';
 export const CopyLanguage = createContext<Language>('en');
 export const languageOptions = [
   { value: 'en', label: 'English' },
-  { value: 'fil', label: 'Filipino' },
-  { value: 'ceb', label: 'Cebuano' },
+  { value: 'fil', label: 'Tagalog' },
+  { value: 'ceb', label: 'Bisaya' },
 ];
 export const isLanguage = (value: unknown): value is Language => languageOptions.some(option => option.value === value);
 const copy = new Map(entries.map(([en, fil, ceb]) => [en, { en, fil, ceb }]));

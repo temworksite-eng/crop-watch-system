@@ -1,3 +1,4 @@
+import { reportPin } from './report-pin.js';
 import { api, busy, escapeHtml, icon, loading, notice, statusBadge, statuses } from './ui.js';
 import { loadCaraga, locationGroups, municipalityOptions } from './location-data.js';
 import { createCaragaMap } from './caraga-map.js';
@@ -141,7 +142,7 @@ export async function renderMonitoring(main, profile) {
       const label = area.label + ', ' + countLabel(area.report_count, 'report') + '. Approximate barangay location.';
       const marker = L.marker([area.latitude, area.longitude], {
         title: label, alt: label, reportCount: Number(area.report_count),
-        icon: L.divIcon({ className: 'report-pin', html: number.format(area.report_count), iconSize: [42, 42] }),
+        icon: L.divIcon({ className: 'report-pin', ...reportPin(area.report_count) }),
       });
       marker.bindPopup('Loading area reports…', { maxWidth: 280 });
       marker.on('popupopen', (event) => selectArea(index, event.popup));
@@ -266,7 +267,7 @@ export async function renderMonitoring(main, profile) {
       maxClusterRadius: 48, showCoverageOnHover: false, animate: false,
       iconCreateFunction(group) {
         const total = group.getAllChildMarkers().reduce((sum, pin) => sum + pin.options.reportCount, 0);
-        return view.L.divIcon({ className: 'report-cluster', html: number.format(total), iconSize: [46, 46] });
+        return view.L.divIcon({ className: 'report-cluster', ...reportPin(total) });
       },
     }).addTo(view.map);
     reset.disabled = false;

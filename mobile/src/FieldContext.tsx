@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useEffect, useState } from 'react';
 import { Image, Linking, View } from 'react-native';
 import { accuracyHelp, areaChoices, boundaryCredit, changeInMean, contextMissing, contextTitle, greenHelp,
@@ -114,6 +115,6 @@ function Panel({ owner, code }: { owner: string; code: string }) {
       </> : <Message text="Satellite data unavailable." />}
       {failed && <Message text="Could not open this reference." error />}
     </>}
-    <Button label="Refresh conditions" tone="quiet" onPress={() => setRevision(current => current + 1)} />
+    <RefreshSource reload={() => setRevision(current => current + 1)} />
   </View>;
 }

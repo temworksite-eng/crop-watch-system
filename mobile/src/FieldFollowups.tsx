@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { checkTitle, closedHelp, matchHelp, noReport, observations, outcomesTitle, progress, responseHelp,
@@ -75,7 +76,7 @@ function CheckForm({owner,id,initial,refresh,openCase,start}:CheckProps & {initi
       </>}
       {!!feedback && <Message text={feedback} error={failed} />}
       <Button label="Save field check" onPress={save} disabled={!changed || disabled} />
-      <Button label="Refresh field check" tone="quiet" onPress={refresh} disabled={busy} />
+      <RefreshSource reload={refresh} disabled={busy} />
     </>}
   </Card>;
 }
@@ -111,7 +112,7 @@ export function FieldOutcomes({owner,rows,names,admin,refresh,openCase}:{
         {item.cases.map(c=><Button key={c.id} tone="secondary" label={[c.reference,t(c.status),
           t(c.reviewed?'Photo reviewed':'No photo review yet')].join(' · ')} onPress={()=>openCase(c.id)} />)}
       </>}
-      <Button label="Refresh outcomes" tone="quiet" onPress={refresh} />
+      <RefreshSource reload={refresh} />
     </>}
   </Card>;
 }

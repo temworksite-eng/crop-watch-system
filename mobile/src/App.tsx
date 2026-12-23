@@ -1,9 +1,11 @@
+import { DockArea } from './Dock';
+import { Pressable } from './Interactions';
 import { workspaceTools } from '../../public/assets/cropwatch-tools.js';
 import { Text, bundledFonts } from './Typography';
 import { useFonts } from 'expo-font';
 import { BulletinBoard } from './Bulletins';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, BackHandler, Linking, Platform, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, StatusBar, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Network from 'expo-network';
 import * as Notifications from 'expo-notifications';
@@ -22,16 +24,16 @@ import { ConversationList, ConversationView, StartConversation } from './Convers
 import { DraftList, Report } from './Report';
 import { Accounts, Audit, Inbox, ProfileView } from './Workspace';
 import { Icon } from './Icons';
-import { CopyLanguage, isLanguage, languageOptions, useCopy, type Language } from './copy';
+import { CopyLanguage, isLanguage, useCopy, type Language } from './copy';
 import { Folders } from './Folders';
 import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { ActionGrid, AuthField, Busy, Button, Card, FloatingControlSpace, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, errorText, pageWidth, s, useResource } from './ui';
+import { ActionGrid, AuthField, Busy, Button, Card, FloatingControlSpace, KeyboardSafeArea, useKeyboardVisible, Message, Page, LanguageRadios, Skeleton, Title, colors, errorText, pageWidth, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
-import { FieldHero, FieldPhoto, TabMotion, navigationSound } from './Display';
+import { InterfaceMotion, FieldHero, FieldPhoto, TabMotion, navigationSound } from './Display';
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const onlineState = () => Network.getNetworkStateAsync().then(isOnline).catch(() => false);
 const profileKey = (id: string) => 'cropwatch.profile.' + vaultNamespace + '.' + id;
@@ -47,17 +49,6 @@ function useConnection() {
     return () => { present = false; net.remove(); app.remove(); };
   }, []);
   return online;
-}
-
-// Keep the classic floating position on the welcome screens. Forms, case
-// menus and the chat composer need a separate slot for their touch targets.
-function BantayDock({ open, onPress, floating = false }: {
-  open: boolean; onPress: () => void; floating?: boolean;
-}) {
-  return <View style={floating ? { position: 'absolute', right: 16, bottom: 12, zIndex: 8 }
-    : { alignSelf: 'flex-end', marginRight: 16, marginVertical: 4 }}>
-    <BantayButton open={open} onPress={onPress} />
-  </View>;
 }
 
 function Auth({ available, begin, message, language, changeLanguage }: {
@@ -131,13 +122,11 @@ function Auth({ available, begin, message, language, changeLanguage }: {
   const [bantayOpen, setBantayOpen] = useState(false);
   const assistant = <Bantay open={bantayOpen} onClose={() => setBantayOpen(false)}
     signIn={() => showAccountForm(false)} register={() => showAccountForm(true)} />;
-  const floating = !register && !legal && !recovery;
-  const withBantay = (content: ReactNode) => <FloatingControlSpace.Provider value={floating && !keyboard}>
-    <View style={{ flex: 1 }}>
+  const withBantay = (content: ReactNode) => <FloatingControlSpace.Provider value={!keyboard}>
+    <DockArea launcher={!keyboard && !bantayOpen && <BantayButton open={false} onPress={() => setBantayOpen(true)} />}>
       {content}
-      {!keyboard && <BantayDock floating={floating} open={bantayOpen} onPress={() => setBantayOpen(true)} />}
       {assistant}
-    </View>
+    </DockArea>
   </FloatingControlSpace.Provider>;
   if (legal) return withBantay(<ContentPage type={legal} back={() => setLegal(undefined)} />);
   if (recovery) return withBantay(<Page>
@@ -162,8 +151,7 @@ function Auth({ available, begin, message, language, changeLanguage }: {
         <Text style={[s.muted, { color: colors.muted, textAlign:'center' }]}>{t("Report crop concerns and follow updates from your agriculture office.")}</Text>
       </View>
     <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
-      <Select label="Language on this device" value={language} options={languageOptions}
-        translateOptions={false} onChange={value => { if (isLanguage(value)) changeLanguage(value); }} />
+      <LanguageRadios label="Language on this device" value={language} onChange={changeLanguage} />
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
       <Message text={info} />
       {register && <>
@@ -177,9 +165,11 @@ function Auth({ available, begin, message, language, changeLanguage }: {
       {register && <AuthField icon="lock" label="Confirm password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />}
       <Button label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
         onPress={() => { void authenticate(); }} />
-      <Button label={register ? 'Back to sign in' : 'Create a Farmer account'} tone="secondary" disabled={busy} onPress={() => {
-        setRegister(!register); setFeedback(''); setInfo('');
-      }} />
+      <View style={{marginRight: 56}}>
+        <Button label={register ? 'Back to sign in' : 'Create a Farmer account'} tone="secondary" disabled={busy} onPress={() => {
+          setRegister(!register); setFeedback(''); setInfo('');
+        }} />
+      </View>
       {browserPending ? <Button label="Cancel browser sign-in" tone="quiet" disabled={busy} onPress={async () => {
         try {await cancelFacebook();setBrowserPending(false);} catch(error){setFeedback(errorText(error));}
       }} /> : providers.data?.facebook && <Button icon="facebook" label="Continue with Facebook" tone="secondary" disabled={!available || busy}
@@ -194,18 +184,18 @@ function Auth({ available, begin, message, language, changeLanguage }: {
           catch (error) { setFeedback(errorText(error)); } finally { setBusy(false); }
         }} />}
       </>}
+      <ActionGrid>
+        <Button label="Privacy policy" icon="shield" tone="secondary" onPress={() => setLegal('privacy')} />
+        <Button label="Terms of use" icon="reports" tone="secondary" onPress={() => setLegal('terms')} />
+      </ActionGrid>
     </Card>
-    <ActionGrid>
-      <Button label="Privacy policy" tone="quiet" onPress={() => setLegal('privacy')} />
-      <Button label="Terms of use" tone="quiet" onPress={() => setLegal('terms')} />
-    </ActionGrid>
     </Page>
   </View>);
 }
 
 type Screen = { name:'home'; priorities?:import('./Priorities').PriorityView }
   | { name:'profile'; confirmLogout?:boolean }
-  | { name: 'menu' | 'explore' | 'folders' | 'drafts' | 'accounts' | 'audit' | 'newConversation'
+  | { name: 'explore' | 'folders' | 'drafts' | 'accounts' | 'audit' | 'newConversation'
   | 'map' | 'privacy' | 'terms' | 'analytics' }
   | {name:'resources';guide?:string}
   | { name: 'cases'; work?: 'unassigned' | 'unmatched'; status?: 'Submitted' }
@@ -243,9 +233,8 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   const { width, height, fontScale } = useWindowDimensions();
   const [bantayOpen, setBantayOpen] = useState(false);
   const showTabs = !keyboard && screen.name !== 'conversation' && screen.name !== 'assistant';
-  const showLauncher = !keyboard && screen.name !== 'assistant' && (screen.name !== 'conversations' || !online);
+  const showLauncher = !keyboard && !['conversations','conversation','newConversation','assistant'].includes(screen.name);
   const wrapTabs = Math.min(width, pageWidth) / fontScale < 360;
-  const floating = screen.name === 'home' && !wrapTabs && height / fontScale >= 700;
   const unreadInbox = useResource(() => online
     ? api<{unread:number}>(owner,'/notifications?compact=1').catch(() => undefined) : Promise.resolve(undefined),[owner,online,accessVersion,screen.name]);
   const navItems = [
@@ -264,7 +253,6 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   function backScreen() {
     if (screen.name === 'draft') show(draftReturn.current);
     else if (screen.name === 'case') show(caseReturn.current);
-    else if (screen.name === 'menu') show({ name: 'profile' });
     else if (screen.name === 'advisories' && screen.fromInbox) show({name:'inbox'});
     else if (screen.name === 'advisories' && screen.id) show({name:'advisories'});
     else if (screen.name === 'conversation' || screen.name === 'assistant') show({ name: 'conversations', incident: screen.incident });
@@ -572,7 +560,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
 
   const draft = screen.name === 'draft' ? getStored(screen.id) : undefined;
   const secondary = !navItems.some(item => item.name === screen.name) || (screen.name === 'conversations' && !!screen.incident);
-  return <FloatingControlSpace.Provider value={floating && showLauncher}>
+  return <FloatingControlSpace.Provider value={showLauncher}>
     <View style={{ display: keyboard && height < 460 ? 'none' : 'flex',
       backgroundColor: colors.glass, borderBottomWidth: 1, borderColor: colors.line, minHeight: 54,
       paddingHorizontal: 14, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -589,29 +577,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       <Message text={message || 'Reconnect to open the case from this alert.'} error={!!message} />
       {!!notification && online && <Button label="Retry opening alert" tone="secondary" onPress={() => { setMessage(''); setRetryNotice(value => value + 1); }} />}
     </View>}
-    <View style={{ flex: 1 }}>
-    {screen.name === 'menu' && <Page>
-      <Text style={s.heading}>{profile.full_name}</Text>
-      <Card>
-        <Button icon="home" label="Dashboard" onPress={()=>show({name:'home'})} />
-        {profile.role==='farmer' && <Button icon="add" label="Report an incident" tone="secondary" onPress={createDraft} />}
-        <Button icon="reports" label={profile.role==='farmer'?'My reports':profile.role==='technician'?'My assignments':'Case monitoring'} tone="secondary" onPress={()=>show({name:'cases'})} />
-        {profile.role==='farmer' && <Button icon="clock" label="Saved drafts" tone="secondary" onPress={()=>show({name:'drafts'})} />}
-        {profile.role!=='farmer' && <>
-          <Button icon="map" label="Agricultural Monitoring Map" tone="secondary" onPress={()=>show({name:'map'})} />
-          <Button icon="bars" label="Report analytics" tone="secondary" onPress={()=>show({name:'analytics'})} />
-        </>}
-        {profile.role==='administrator' && <>
-          <Button icon="profile" label="Manage accounts" tone="secondary" onPress={()=>show({name:'accounts'})} />
-          <Button icon="reports" label="Staff activity" tone="secondary" onPress={()=>show({name:'audit'})} />
-        </>}
-        {profile.fieldlensAdvisories && <Button icon="book" label="Agricultural advisories" tone="secondary" onPress={()=>show({name:'advisories'})} />}
-        <Button icon="chat" label="Messages" tone="secondary" onPress={()=>show({name:'conversations'})} />
-        <Button icon="archive" label="Archive and trash" tone="secondary" onPress={()=>show({name:'folders'})} />
-        <Button icon="profile" label="Profile" tone="quiet" onPress={()=>show({name:'profile'})} />
-        <Button icon="logout" label="Sign out" tone="quiet" onPress={()=>show({name:'profile',confirmLogout:true})} />
-      </Card>
-    </Page>}
+    <DockArea launcher={showLauncher && !bantayOpen && <BantayButton open={false} onPress={() => setBantayOpen(true)} />}>
     {screen.name === 'explore' && <Page>
       <Title title="Explore"/>
       <Card>
@@ -668,7 +634,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     {screen.name === 'inbox' && <Inbox key={accessVersion + ':' + (screen.scope || '')} owner={owner} online={online} openCase={openCase} initialScope={screen.scope}
       openAdvisory={profile.fieldlensAdvisories ? id=>show({name:'advisories',id,fromInbox:true}) : undefined}
       />}
-    {screen.name === 'profile' && <ProfileView menu={() => show({ name: 'menu' })} confirmLogout={screen.confirmLogout} owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
+    {screen.name === 'profile' && <ProfileView confirmLogout={screen.confirmLogout} owner={owner} online={online} foreground={foreground} pushOn={pushOn} signOut={logout} refreshIdentity={refreshIdentity}
       openContent={name => show({ name })} language={profile.language || 'en'} changeLanguage={changeLanguage} changePush={async enabled => {
         if (enabled) {
           try { await enablePush(owner, true); }
@@ -681,8 +647,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
     <Bantay inline={screen.name === 'assistant'} open={bantayOpen} onClose={() => setBantayOpen(false)} key={owner + ':' + profile.role} role={profile.role} owner={owner} navigate={goFromBantay}
       caseId={screen.name === 'case' ? screen.id : undefined} thread={screen.name === 'conversation' ? screen.id : undefined}
       inConversation={['conversations','conversation','newConversation','assistant'].includes(screen.name)} openCase={openCase} />
-      {showLauncher && <BantayDock floating={floating} open={bantayOpen} onPress={() => setBantayOpen(true)} />}
-    </View>
+    </DockArea>
     {showTabs && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
       borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
       marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: pageWidth,
@@ -690,7 +655,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       {navItems.map((item,index) => {
         const selected = screen.name === item.name || (item.name === 'cases' && ['case','drafts','draft'].includes(screen.name))
           || (item.name === 'conversations' && screen.name === 'newConversation')
-          || (item.name === 'profile' && ['menu','folders','accounts','audit','privacy','terms'].includes(screen.name));
+          || (item.name === 'profile' && ['folders','accounts','audit','privacy','terms'].includes(screen.name));
         const unread = item.name === 'inbox' ? unreadInbox.data?.unread : undefined;
         return <Pressable key={item.name} accessibilityRole="tab" accessibilityState={{ selected }}
           accessibilityLabel={t(item.label) + (unread ? ', ' + t('{count} unread', { count: unread }) : '')}
@@ -875,7 +840,7 @@ function Root() {
 
   const language = profile?.id === owner && isLanguage(profile?.language) ? profile.language : deviceLanguage;
   useAndroidUpdate(ready && connected && !endingSession, language);
-  const wrap = (content: ReactNode) => <CopyLanguage.Provider value={language}>{content}</CopyLanguage.Provider>;
+  const wrap = (content: ReactNode) => <CopyLanguage.Provider value={language}><InterfaceMotion>{content}</InterfaceMotion></CopyLanguage.Provider>;
   if (endingSession) return wrap(<Page><Busy label="Securing this device…" /></Page>);
   if (!ready) return wrap(<Page>{startupError ? <>
     <Message text={startupError} error />

@@ -1,3 +1,4 @@
+import { Pressable } from './Interactions';
 import { ItemMenu } from './Folders';
 import { recoveryCheck } from '../../public/assets/fieldlens-recovery.js';
 import { StudyCenter, StudyReview } from './FieldStudy';
@@ -9,7 +10,7 @@ import { showNextSteps } from '../../public/assets/fieldlens-next.js';
 import { Text } from './Typography';
 import { Icon } from './Icons';
 import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Linking, Pressable, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
+import { Linking, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { randomUUID } from 'expo-crypto';
@@ -99,10 +100,10 @@ export function IncidentList({ profile, online, open, start, work, initialStatus
   }, [profile.id, page, query, status, online, work]);
   const tools = result.data;
   const staff = profile.role !== 'farmer';
-  const hasTools = tools && (tools.fieldlensStudy || tools.fieldlensFraming || tools.fieldlensRecovery ||
+  const hasTools = tools && (tools.fieldlensVisits || tools.fieldlensStudy || tools.fieldlensFraming || tools.fieldlensRecovery ||
     (staff && (tools.fieldlensQuestionReview || tools.fieldlensInvestigations)));
   const searchReports = () => { setPage(1); setQuery(search.trim()); result.refresh(); };
-  return <Page>
+  return <Page onRefresh={online ? result.pull : undefined}>
     <View style={s.row}>
       <View style={{ flex: 1 }}>
         <Title title={profile.role === 'farmer' ? 'My reports' : profile.role === 'technician' ? 'Assignments' : 'Case records'}
@@ -113,10 +114,10 @@ export function IncidentList({ profile, online, open, start, work, initialStatus
         <Icon name="add" />
       </Pressable>}
     </View>
-    {online && tools?.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
     {online && hasTools && <>
       <Button label="Field tools" icon="leaf" tone="secondary" expanded={showTools} onPress={() => setShowTools(visible => !visible)} />
       {showTools && <Card>
+        {tools.fieldlensVisits && <VisitSchedule owner={profile.id} open={open} />}
         {staff && tools.fieldlensInvestigations && <InvestigationQueue owner={profile.id} open={open} />}
         {tools.fieldlensRecovery && <RecoveryQueue owner={profile.id} open={open} />}
         {staff && tools.fieldlensQuestionReview && <QuestionReview owner={profile.id} admin={profile.role==='administrator'} />}
@@ -142,9 +143,9 @@ export function IncidentList({ profile, online, open, start, work, initialStatus
     </ActionGrid>
     {online && result.loading && <Skeleton label="Loading reports…" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
-    {online && result.data?.incidents.map(item => <View key={item.id} style={{flexDirection:'row',alignItems:'center'}}>
-      <View style={{flex:1}}><ReportRow item={item} open={open} /></View>
-      <ItemMenu pinned={!!item.pinned_at} kind="report" owner={profile.id} id={item.id} changed={result.refresh} />
+    {online && result.data?.incidents.map(item => <View key={item.id} style={[s.card, { padding: 4, gap: 0 }]}>
+      <ReportRow item={item} open={open} embedded />
+      <View style={{alignSelf:'flex-end'}}><ItemMenu pinned={!!item.pinned_at} kind="report" owner={profile.id} id={item.id} changed={result.refresh} /></View>
     </View>)}
     {online && result.data && !result.data.incidents.length && <Text style={s.muted}>{t("No reports match this view.")}</Text>}
     {online && result.data && <View style={s.row}>
@@ -309,7 +310,7 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
     profile={profile} data={data} online={online && !detail.loading} onSuccess={() => {
       setSuccess('Case update recorded.'); detail.refresh();
     }} />;
-  return <Page scrollRef={scroll}>
+  return <Page scrollRef={scroll} onRefresh={detail.pull}>
     <Card>
       <View style={{ flexDirection:'row',alignItems:'flex-start',gap:11 }}>
       {!!thumbnail && <CaseThumbnail owner={profile.id} uri={thumbnail} />}
@@ -379,7 +380,6 @@ export function CaseView({ profile, id, online, refreshVersion, openConversation
         {(item.farmer_message || item.assessment) && <Text style={s.text}>{item.farmer_message || item.assessment}</Text>}
       </View>)}
     </Card>
-    <Button label="Refresh case" tone="quiet" onPress={detail.refresh} />
   </Page>;
 }
 

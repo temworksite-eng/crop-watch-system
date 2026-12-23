@@ -163,6 +163,10 @@ async function renderInbox(main, profile, params) {
         <button data-filter="all" aria-pressed="true">All</button><button data-filter="unread" aria-pressed="false">Unread</button>
         <button data-filter="reports" aria-pressed="false">Reports</button>
       </div>
+      <a class="chat-row ask-assistant" href="/conversations?assistant=bantay" ${assistant ? 'aria-current="page"' : ''}>
+        <img alt="" src="/assets/bantay-head.webp" width="36" height="36">
+        <span><strong translate="no">Bantay</strong><small>AI assistant · Private chat</small></span>
+      </a>
       <div data-inbox>${loading('Opening inbox…','list')}</div>
     </aside>
     <div class="chat-stage"><div class="chat-empty">${icon('message')}<p>Select a conversation</p></div></div>

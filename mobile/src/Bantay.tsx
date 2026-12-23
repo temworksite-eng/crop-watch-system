@@ -1,7 +1,8 @@
+import { Pressable } from './Interactions';
 import { guideAnswerParts } from '../../public/assets/guide-search.js';
 import { VoiceQuery } from './VoiceNote';
 import { Fragment, type ComponentRef, useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Animated, AppState, LayoutAnimation, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, AppState, LayoutAnimation, Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { api, origin } from './api';
 import { Files } from './Files';
@@ -10,7 +11,7 @@ import { uploadFile } from './sync';
 import type { LocalFile, Role } from './contracts';
 import { CopyLanguage, useCopy } from './copy';
 import { Text, TextInput } from './Typography';
-import { ActionGrid, Button, KeyboardSafeArea, useKeyboardVisible, Message, colors, errorText, s } from './ui';
+import { SendButton, ActionGrid, Button, KeyboardSafeArea, useKeyboardVisible, Message, colors, errorText, s } from './ui';
 
 export type BantayDestination = 'profile' | 'newReport' | 'reports' | 'resources' | 'conversations' | 'replies' | 'newReports' | 'unassigned' | 'locations';
 type Guide = { welcome: string; replies: { label: string; text: string; links: { label: string; target: BantayDestination }[] }[] };
@@ -341,10 +342,10 @@ export function Bantay(props: Props & { open: boolean; onClose: () => void }) {
               <VoiceQuery value={question} change={setQuestion} limit={500} />
             </View>}
             <View style={[s.row,{paddingVertical:5}]}>
-              <TextInput accessibilityLabel={t("Ask Bantay")} placeholder={t("Ask Bantay…")} style={[s.text,{flex:1,backgroundColor:colors.canvas,
+              <TextInput accessibilityLabel={t("Ask Bantay")} placeholderTextColor={colors.muted} placeholder={t("Ask Bantay…")} style={[s.text,{flex:1,backgroundColor:colors.canvas,
                 borderRadius:19, minHeight:46,maxHeight:90,padding:10}]} multiline maxLength={500} editable={!busy}
                 value={question} onChangeText={setQuestion} />
-              <Button label="Send" disabled={checking || busy || picking || !question.trim()} onPress={() => void send(question)} />
+              <SendButton label="Send" disabled={checking || busy || picking || !question.trim()} onPress={() => void send(question)} />
             </View>
           </View>}
   </>;
@@ -378,7 +379,7 @@ const styles = StyleSheet.create({
   controls: { paddingHorizontal: 9, paddingTop: 6, borderTopWidth: 1, borderColor: colors.line },
   quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   quickReply: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 3, paddingVertical: 5, borderWidth: 1, borderColor: colors.line, borderRadius: 10 },
+    paddingHorizontal: 8, paddingVertical: 5, borderWidth: 1, backgroundColor:colors.sage, borderColor: colors.line, borderRadius: 24 },
   quickActive: { backgroundColor: colors.sage },
   quickLabel: { color: colors.forest, textAlign: 'center', fontSize: 12, fontWeight: '700' },
   passage: { padding: 10, gap: 4, borderLeftWidth: 3, borderColor: colors.forest, backgroundColor: colors.white, borderRadius: 9 },

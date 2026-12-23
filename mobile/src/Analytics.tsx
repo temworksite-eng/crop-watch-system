@@ -138,7 +138,6 @@ function Comparisons({ owner, openCase, groups, refresh, advisories }: Pick<Anal
       )}
       {!!error && <Message text={error} error />}
     </>}
-    {(!item || !!error) && <Button label="Refresh analytics" tone="secondary" onPress={refresh} />}
   </Card>
     <FieldContext owner={owner} code={item?.areaCode} online picker />
   </>;
@@ -155,7 +154,7 @@ export function Analytics({ owner, online, admin, openCase, openAdvisories }: An
     ['status', 'Current case status'], ...(admin ? [['workload', 'Technician workload']] : []),
   ];
   const hours = (value: number | null) => value === null ? 'No recorded sample' : t('{count} hours', { count: value.toLocaleString() });
-  return <Page>
+  return <Page onRefresh={online ? result.pull : undefined}>
     <Title title="Report analytics" subtitle="Patterns in submitted CropWatch reports. Values reflect your current case access." />
     {online && openAdvisories && <Button label="Agricultural advisories" tone="secondary" onPress={openAdvisories} />}
     <Select label="Reporting period" value={days} options={['30','90','365'].map(value => ({ value, label: t('Last {count} days', { count: value }) }))} onChange={setDays} />

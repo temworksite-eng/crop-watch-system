@@ -1,6 +1,7 @@
+import { Pressable } from './Interactions';
 import { ItemMenu } from './Folders';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { AppState, Modal, ScrollView, useWindowDimensions, View } from 'react-native';
 import { fetch as streamFetch } from 'expo/fetch';
 import { Image } from 'expo-image';
 import { randomUUID } from 'expo-crypto';
@@ -15,7 +16,7 @@ import { cleanTemp } from './PhotoTools';
 import { uploadFile } from './sync';
 import { useDictation } from './VoiceNote';
 import { Text, TextInput } from './Typography';
-import { ActionGrid, Button, Card, Field, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, roleName, errorText, s, useResource } from './ui';
+import { SendButton, ActionGrid, Button, Card, Field, KeyboardSafeArea, useKeyboardVisible, Message, Page, Select, Skeleton, Title, colors, roleName, errorText, s, useResource } from './ui';
 
 type Kind = 'message' | 'question' | 'update';
 type Pin = {thread:string; id:string; title:string};
@@ -168,10 +169,10 @@ export function ConversationList({ profile, online, incident, open, start, ask }
   }, [profile.id, online, incident, page, query, filter], true);
   useVisibleRefresh(online, data.loading, data.refresh, profile.id);
   if (!online) return <Page><Title title="Conversations" /><Message text="Connect to open Conversations." /></Page>;
-  return <Page>
+  return <Page onRefresh={data.pull}>
     {incident && <Title title="Report conversations" />}
     <View style={s.row}>
-      <TextInput placeholder={t("Search conversations")} accessibilityLabel={t("Search conversations")} value={text} onChangeText={setText}
+      <TextInput placeholderTextColor={colors.muted} placeholder={t("Search conversations")} accessibilityLabel={t("Search conversations")} value={text} onChangeText={setText}
         maxLength={80} style={[s.text,{flex:1,paddingHorizontal:16,backgroundColor:colors.white,borderRadius:24,minHeight:48}]} />
       {profile.role === 'farmer' && !incident && <Pressable accessibilityRole="button" accessibilityLabel={t("New conversation")}
         onPress={start} style={{padding:12,borderRadius:24,backgroundColor:colors.white}}><Icon name="add" /></Pressable>}
@@ -190,9 +191,9 @@ export function ConversationList({ profile, online, incident, open, start, ask }
     <Message text={data.error} error />
     {data.error && <Button label="Retry" tone="secondary" onPress={data.refresh} />}
     {data.data?.items.length === 0 && <Message text="There are no conversations here yet." />}
-    {data.data?.items.map(item => <View key={item.id} style={{flexDirection:'row',alignItems:'center'}}>
-      <View style={{flex:1}}><ConversationRow profile={profile} item={item} open={open} /></View>
-      <ItemMenu pinned={!!item.pinned_at} kind="conversation" owner={profile.id} id={item.id} changed={data.refresh} />
+    {data.data?.items.map(item => <View key={item.id} style={[s.card, { padding: 4, gap: 0 }]}>
+      <ConversationRow profile={profile} item={item} open={open} />
+      <View style={{alignSelf:'flex-end'}}><ItemMenu pinned={!!item.pinned_at} kind="conversation" owner={profile.id} id={item.id} changed={data.refresh} /></View>
     </View>)}
     <ActionGrid>
       {page > 1 && <Button label="Previous" tone="secondary" onPress={() => setPage(page - 1)} disabled={data.loading} />}
@@ -204,7 +205,7 @@ export function ConversationList({ profile, online, incident, open, start, ask }
 function ConversationRow({ profile, item, open }: Pick<ProfileProps, 'profile'> & { item: Conversation; open: (id: string) => void }) {
   const dateText = useDates();
   const t = useCopy();
-  return <Pressable accessibilityRole="button" onPress={() => open(item.id)} style={[s.card, { flexDirection: 'row', alignItems: 'center', minHeight: 64 }]}>
+  return <Pressable accessibilityRole="button" onPress={() => open(item.id)} style={{ padding: 10, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64 }}>
     <Avatar item={item} profile={profile} />
     <View style={{ flex: 1, gap: 2 }}>
       <View style={[s.row,{flexWrap:'nowrap'}]}>
@@ -591,7 +592,7 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
   }
   const editing = !working && !retrying;
   const micDisabled = !editing || dictation.requesting;
-  const input = <TextInput ref={inputRef} accessibilityLabel={t('Message')} placeholder={t('Write a message…')} editable={editing} value={text} multiline
+  const input = <TextInput ref={inputRef} accessibilityLabel={t('Message')} placeholderTextColor={colors.muted} placeholder={t('Write a message…')} editable={editing} value={text} multiline
         maxLength={2000} onChangeText={setText} style={[s.text,{flex:stackSend ? undefined : 1,minWidth:0,minHeight:48,maxHeight:height < 420 ? 68 : 120,backgroundColor:colors.canvas,
           borderRadius:22,paddingHorizontal:14,paddingVertical:9}]} />;
   const controls = <>
@@ -604,8 +605,8 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
       </Pressable>
     </View>}
     {office && !reply && height >= 420 && !text && !photo && !dictating && <View style={[s.row,{gap:4}]}>
-      <Button label="Ask Bantay" tone="quiet" disabled={!editing} onPress={() => setText('Bantay, ')} />
-      <Button label="Talk to staff" tone="quiet" disabled={!editing} onPress={() => setText('office')} />
+      <Button pill label="Ask Bantay" tone="quiet" disabled={!editing} onPress={() => setText('Bantay, ')} />
+      <Button pill label="Talk to staff" tone="quiet" disabled={!editing} onPress={() => setText('office')} />
     </View>}
     {photo && <View style={s.row}>
       <Text numberOfLines={1} style={[s.muted,{flex:1}]}>{photo.name}</Text>
@@ -624,7 +625,7 @@ function Composer({ profile, online, id, person, office, starting = false, onSen
         <Icon name="addPhoto" />
       </Pressable>
       {!stackSend && input}
-      {!starting && <Button label={working?'…':retrying?'Retry':'Send'}
+      {!starting && <SendButton label={working?'Sending':retrying?'Retry':'Send'}
         disabled={working || dictating || !online || (!text.trim() && !photo)} onPress={send} />}
     </View>
   </>;

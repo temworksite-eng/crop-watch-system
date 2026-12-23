@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useMemo, useReducer, useState } from 'react';
 import { View } from 'react-native';
 import { matchSession, suggestions, votes } from '../../public/assets/fieldlens-match-study.js';
@@ -53,7 +54,9 @@ export function MatchStudy({owner,role,base=''}:Props) {
           <Text style={[s.text,{flex:1}]}>{label}</Text><Text style={s.label}>{n}</Text>
         </View>)}
       </>}
-      {actions.map((action:Action,i:number)=><Button key={action.id} label={action.label}
+      {actions.map((action:Action,i:number)=>action.id==='refresh' && action.label===c.refresh
+        ? <RefreshSource key={action.id} disabled={action.disabled} reload={()=>session.run(action.id)} />
+        : <Button key={action.id} label={action.label}
         tone={i || (action.id==='consent' && status===c.on)?'secondary':'primary'}
         disabled={action.disabled} onPress={()=>session.run(action.id)}/>)}
     </>}

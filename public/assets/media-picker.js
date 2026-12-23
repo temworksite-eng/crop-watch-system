@@ -4,9 +4,14 @@ import { checkPhoto } from './fieldlens-report.js';
 import { tr } from './i18n.js';
 
 const maxCount = 6, maxTotal = 40 * 1024 * 1024;
-export function mediaPickerMarkup(id) {
+export function mediaPickerMarkup(id, capture = false) {
   return `<div class="media-picker" data-picker="${id}"><div class="field">
-    <label class="button outline media-choose" for="${id}-files">${icon('photo')} Add photos or videos</label>
+    ${capture ? `<button type="button" class="button outline media-choose" aria-expanded="false" aria-controls="${id}-sources">${icon('photo')} Add photos or videos</button>
+      <div id="${id}-sources" class="media-sources" hidden>
+        <button type="button" class="button outline" data-library>${icon('photo')} Choose from gallery</button>
+        <button type="button" class="button outline" id="show-camera-guide">Take a photo</button>
+        <button type="button" class="button outline" data-record-video>Record a video</button>
+      </div>` : `<label class="button outline media-choose" for="${id}-files">${icon('photo')} Add photos or videos</label>`}
     <input id="${id}-files" name="media" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple aria-describedby="${id}-help">
     <p class="hint" id="${id}-help">Optional: up to 6 files, 40 MB total. Images up to 5 MB; MP4/WebM videos up to 20 MB and 3 minutes.</p>
     <p class="hint">Your device may request camera access if you choose to take a new photo. You can also select files from your library.</p>
@@ -14,6 +19,92 @@ export function mediaPickerMarkup(id) {
     <div class="upload-status" data-upload-status hidden><label>Upload progress <progress max="100" value="0"></progress></label><p role="status" aria-live="polite"></p></div>
   </div></div>`;
 }
+// Phones use the system camera. On desktop capture video only and preview it before attaching.
+function recordVideo(add, choose) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'app-dialog camera-capture';
+  dialog.setAttribute('aria-label', tr('Record a video'));
+  dialog.innerHTML = `<h2>${tr('Record a video')}</h2>
+    <video class="report-video" autoplay muted playsinline></video>
+    <p role="status">${tr('Opening camera…')}</p>
+    <div class="button-row">
+      <button class="button primary" type="button" data-record disabled>${tr('Start recording')}</button>
+      <button class="button primary" type="button" data-keep hidden>${tr('Keep video')}</button>
+      <button class="button outline" type="button" data-library>${tr('Choose from gallery')}</button>
+      <button class="button quiet" type="button" data-close>${tr('Close')}</button>
+    </div>`;
+  document.body.append(dialog);
+  const video = dialog.querySelector('video'), status = dialog.querySelector('[role=status]');
+  const record = dialog.querySelector('[data-record]'), keep = dialog.querySelector('[data-keep]');
+  let stream, recorder, file, url, limit;
+  function stop() {
+    clearTimeout(limit);
+    if (recorder?.state === 'recording') recorder.stop();
+    stream?.getTracks().forEach(track => track.stop());
+  }
+  function close() {
+    stop();
+    if (url) URL.revokeObjectURL(url);
+    window.removeEventListener('pagehide',close);
+    dialog.close();
+    dialog.remove();
+  }
+  function unavailable() {
+    stop();
+    record.hidden = video.hidden = true;
+    status.textContent = tr('Allow camera access or choose a video from your device.');
+  }
+  dialog.querySelector('[data-close]').onclick = close;
+  dialog.querySelector('[data-library]').onclick = () => { close(); choose(); };
+  dialog.oncancel = event => { event.preventDefault(); close(); };
+  window.addEventListener('pagehide',close);
+  keep.onclick = () => {
+    const issue = add([file]);
+    if (issue) status.textContent = tr(issue);
+    else close();
+  };
+  dialog.showModal();
+  if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia || !MediaRecorder.isTypeSupported('video/mp4')) {
+    unavailable();
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({video:{width:{ideal:960}, height:{ideal:540}},audio:false}).then(async source => {
+    stream = source;
+    if (!dialog.open) { stop(); return; }
+    video.srcObject = source;
+    await video.play();
+    recorder = new MediaRecorder(source, {mimeType:'video/mp4',videoBitsPerSecond:720000});
+    recorder.ondataavailable = event => {
+      if (!dialog.open || !event.data.size) return;
+      file = new File([event.data], 'Crop video ' + Date.now() + '.mp4', {type:'video/mp4'});
+    };
+    recorder.onerror = unavailable;
+    recorder.onstop = () => {
+      if (!dialog.open) return;
+      stop();
+      if (!file) { unavailable(); return; }
+      video.srcObject = null;
+      video.autoplay = false;
+      video.controls = true;
+      video.src = url = URL.createObjectURL(file);
+      record.hidden = true;
+      status.textContent = tr(mediaProblem([file]) || 'Review your video before attaching it.');
+      keep.hidden = Boolean(mediaProblem([file]));
+    };
+    record.disabled = false;
+    status.textContent = tr('Video only. Up to 3 minutes and 20 MB.');
+    record.onclick = () => {
+      if (recorder.state === 'recording') { record.disabled = true; stop(); return; }
+      try {
+        recorder.start();
+        record.textContent = tr('Stop recording');
+        status.textContent = tr('Recording…');
+        limit = setTimeout(stop, 179000);
+      } catch { unavailable(); }
+    };
+  }).catch(unavailable);
+}
+
 export function mediaProblem(files) {
   if (files.length > maxCount) return 'Attach up to 6 files.';
   if (files.reduce((sum,f) => sum+(f.size ?? f.size_bytes ?? 0),0)>maxTotal) return 'Keep the combined attachment size below 40 MB.';
@@ -106,6 +197,7 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
       }
     }
     input.disabled=busy;
+    for (const button of root.querySelectorAll('button.media-choose, .media-sources button')) button.disabled=busy;
   }
   function add(files) {
     if (busy) return 'An upload is already in progress.';
@@ -127,6 +219,36 @@ export function mountMediaPicker(root, { scopeKey, incidentId = null, restored =
     }
     changed();
     return '';
+  }
+  const chooser = root.querySelector('button.media-choose');
+  if (chooser) {
+    const sources = root.querySelector('.media-sources');
+    input.hidden = true;
+    function toggle(open) {
+      chooser.setAttribute('aria-expanded', String(open));
+      sources.hidden = !open;
+      if (open) sources.scrollIntoView({block: 'nearest'});
+    }
+    chooser.addEventListener('click', () => toggle(sources.hidden));
+    sources.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { toggle(false); chooser.focus(); }
+    });
+    sources.querySelector('[data-library]').addEventListener('click', () => input.click());
+    sources.querySelector('[data-record-video]').addEventListener('click', () => {
+      const capture = document.createElement('input');
+      capture.type = 'file';
+      capture.accept = 'video/*';
+      if ('capture' in capture) {
+        capture.capture = 'environment';
+        capture.onchange = () => { if (capture.files.length) add([...capture.files]); };
+        capture.click();
+      } else {
+        recordVideo(add, () => input.click());
+      }
+    });
+    sources.addEventListener('click', event => {
+      if (event.target.closest('button')) { toggle(false); if (!document.querySelector('dialog[open]')) chooser.focus(); }
+    });
   }
   input.addEventListener('change',()=>{ const files=[...input.files]; input.value=''; add(files); replacing=undefined; });
   input.addEventListener('cancel',()=>{ replacing=undefined; });

@@ -250,12 +250,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
           </div>
           <div data-lens-guide></div>
           <div data-area-panel></div>
-          <details class="report-photo-guidance"><summary>Crop photography guide</summary>
-            <p>Take a clear whole-plant photo and a close-up of the affected area. Photograph the affected leaf surface or underside, stem, fruit or grain where the signs appear.</p>
-            <p>Use indirect light, steady your camera, and add a clean size reference where safe. Include a wider view if nearby plants are affected.</p>
-          </details>
-          <button type="button" class="button outline" id="show-camera-guide">Take a photo</button>
-          ${mediaPickerMarkup('report-media')}
+          ${mediaPickerMarkup('report-media', true)}
 
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Review your report</legend>

@@ -1,6 +1,6 @@
 {
   "name": "cropwatch-caraga-mobile",
-  "version": "2.1.85",
+  "version": "2.1.86",
   "private": true,
   "main": "index.js",
   "scripts": {

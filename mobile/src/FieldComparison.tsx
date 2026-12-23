@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { comparison as c, comparisonError, comparisonStates, evidenceLabels } from '../../public/assets/fieldlens-comparison.js';
@@ -22,7 +23,7 @@ export function ComparisonPermission({owner,base,onChange}:Props) {
   if (resource.loading) return <Busy />;
   if (!resource.data) return <Card title={c.permission}>
     <Message text={c.error} error />
-    <Button label={c.refresh} tone="quiet" onPress={resource.refresh} />
+    <RefreshSource reload={resource.pull} />
   </Card>;
   return <PermissionForm initial={resource.data} refresh={resource.refresh} owner={owner} base={base} onChange={onChange} />;
 }
@@ -48,7 +49,7 @@ function PermissionForm({owner,base,initial,refresh,onChange}:Props & {initial:P
     <Text style={s.muted}>{t(c.privacy)}</Text>
     <Message text={error} error />
     <Button label={allowed?c.withdraw:c.allow} disabled={busy || !!error} onPress={save} tone="secondary" />
-    <Button label={c.refresh} disabled={busy} tone="quiet" onPress={refresh} />
+    <RefreshSource reload={refresh} disabled={busy} />
   </Card>;
 }
 

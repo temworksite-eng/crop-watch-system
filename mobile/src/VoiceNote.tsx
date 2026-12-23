@@ -1,6 +1,7 @@
+import { Pressable } from './Interactions';
 import { Text, TextInput } from './Typography';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { PermissionsAndroid, Platform, Pressable, View } from 'react-native';
+import { PermissionsAndroid, Platform, View } from 'react-native';
 import { CopyLanguage, useCopy } from './copy';
 import { fieldDevice } from './FieldDevice';
 import { Icon } from './Icons';

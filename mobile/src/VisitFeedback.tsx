@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { backupComparison, scheduleComparison, shortlistPriority, shortlistReplacements, nearbyRows, selectedDateHint, filterSuggestionRows, taskLimitOptions, dateSearchHelp, referenceDifference, referenceRows, visitFreeModel, finderDescription, impactPrompt, requestImpact, offerRows, preferredCopy, preferredModel, preferredOption, preferredRows } from '../../public/assets/fieldlens-preferred-dates.js';
@@ -235,8 +236,8 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
     if (!plan?.preferredDates || !plan.dateRequest?.request || comparisonNotice==='hidden') return null;
     const p=preferredCopy(lang),compare=plan.dateRequest.suggestionCompare;
     const recovery=(plan.dateRequest.elapsed || compare) && dateRequestCopy(lang);
-    const check=<Button label={comparison?p.refresh:compare?p.compareOffer:recovery?recovery.recover:p.compare} disabled={busy}
-      tone={comparison?'quiet':'secondary'} onPress={()=>void ref.current?.comparePreferred()}/>;
+    const check=comparison ? <RefreshSource disabled={busy} reload={()=>ref.current?.comparePreferred()} /> : <Button label={compare?p.compareOffer:recovery?recovery.recover:p.compare} disabled={busy}
+      tone="secondary" onPress={()=>void ref.current?.comparePreferred()}/>;
     if (!comparison) return <>
       {!!comparisonNotice && <Text accessibilityLiveRegion="polite" style={s.muted}>{p[comparisonNotice]}</Text>}
       {comparisonNotice!=='stale' && comparisonNotice!=='loading' && check}
@@ -410,7 +411,7 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {!!best && !preferred && best.date!==due &&
         <Button label={g.use+' '+date(best.date)} tone="secondary" disabled={busy} onPress={()=>ref.current?.selectDue(best.date)}/>}
       <Text style={s.muted}>{g.updated+' · '+date(guide.asOf,'time')}</Text>
-      <Button label={g.refresh} tone="quiet" disabled={busy} onPress={compare}/>
+      <RefreshSource reload={compare} disabled={busy} />
     </View>;
   }
   function followup(action:'plan'|'report'|'resolve'|'reopen') {
@@ -476,6 +477,6 @@ export function VisitFeedback({profile,visit,path,busy,lock}:Props) {
       {m.acknowledge && <Button label={c.acknowledge} disabled={busy} onPress={()=>act('acknowledge')}/>}
     </>}
     {notice!=='loading' && notice!=='saving' && notice!=='stale' &&
-      <Button label={c.refresh} tone="quiet" disabled={busy} onPress={()=>void ref.current?.refresh()}/>}
+      <RefreshSource reload={()=>ref.current?.refresh()} disabled={busy} />}
   </View>;
 }

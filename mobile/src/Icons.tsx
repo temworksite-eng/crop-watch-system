@@ -1,3 +1,4 @@
+import { DockTarget } from './Dock';
 import jiggicons from '../assets/jiggicons.json';
 import Svg, { Path, SvgXml } from 'react-native-svg';
 
@@ -27,6 +28,8 @@ const paths = {
   profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2c0-3 3-5 8-5s8 2 8 5v2',
   bell: 'M4 17c2-2 2-3 2-7a6 6 0 1 1 12 0c0 4 0 5 2 7zm6 3a2 2 0 0 0 4 0',
   back: 'M20 12H4m6-6-6 6 6 6',
+  down: 'M5.5 9 12 15.5 18.5 9',
+  send: 'M3 4 21 12 3 20l3-8-3-8Zm3 8h15',
   next: 'm9 6 6 6-6 6',
   chat: 'M5 17h-1v4l5-4h9a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v7a3 3 0 0 0 2 3zm3-8h8m-8 4h5',
   add: 'M12 5v14M5 12h14',
@@ -44,8 +47,9 @@ export type IconName = keyof typeof paths;
 
 export function Icon({ name, size = 22, color = '#164d2d' }: { name: IconName; size?: number; color?: string }) {
   const art = (jiggicons as Record<string,string>)[name];
-  if (art) return <SvgXml accessible={false} xml={art} width={size} height={size} color={color} />;
-  return <Svg accessible={false} width={size} height={size} viewBox="0 0 24 24">
+  const glyph = art ? <SvgXml accessible={false} xml={art} width={size} height={size} color={color} />
+    : <Svg accessible={false} width={size} height={size} viewBox="0 0 24 24">
     <Path d={paths[name]} fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
   </Svg>;
+  return name === 'next' || name === 'down' ? <DockTarget>{glyph}</DockTarget> : glyph;
 }

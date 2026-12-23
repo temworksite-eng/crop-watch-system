@@ -62,6 +62,14 @@ const patterns = [
 
 export const getLanguage = () => selected;
 
+export function languageRadios(profile = false) {
+  const name = profile ? 'language' : 'interface-language';
+  return '<fieldset class="language-choices"><legend>Interface language</legend>' +
+    [['en','English'],['fil','Tagalog'],['ceb','Bisaya']].map(([value,label]) =>
+      `<label><input type="radio" name="${name}" data-interface-language value="${value}" ${selected === value ? 'checked' : ''}><span translate="no">${label}</span></label>`
+    ).join('') + '</fieldset>';
+}
+
 export function tr(text, language = selected) {
   const value = String(text);
   const compact = value.replace(/\s+/g, ' ').trim();

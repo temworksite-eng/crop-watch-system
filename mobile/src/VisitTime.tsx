@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, View } from 'react-native';
 import { timeCopy, timeModel, timeRequest } from '../../public/assets/fieldlens-visit-time.js';
@@ -85,6 +86,6 @@ export function VisitTime({profile,visit,path,busy,lock}:Props) {
       {model.clear && <Button label={c.clear} tone="secondary" disabled={busy} onPress={()=>act('clear')}/>}
     </>}
     {notice!=='loading' && notice!=='saving' && notice!=='stale' &&
-      <Button label={c.refresh} tone="quiet" disabled={busy} onPress={()=>void load()}/>}
+      <RefreshSource reload={()=>load()} disabled={busy} />}
   </View>;
 }

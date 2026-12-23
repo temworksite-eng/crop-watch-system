@@ -42,7 +42,7 @@ export function mountEvidenceCoach(form,scope,study,picker,edit){
     if(!fix || !allowed())return;
     editing=fix==='text';
     edit();
-    const target=editing?note:form.querySelector('#show-camera-guide');
+    const target=editing?note:form.querySelector('button.media-choose');
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'center',behavior:'instant'});
   };

@@ -1,9 +1,11 @@
+import { RefreshSource } from './Refresh';
+import { Pressable } from './Interactions';
 import { ItemMenu } from './Folders';
 import { Text } from './Typography';
 import { DisplayOptions } from './Display';
-import { useDates, useCopy, CopyLanguage, isLanguage, languageOptions, type Language } from "./copy";
+import { useDates, useCopy, CopyLanguage, isLanguage, type Language } from "./copy";
 import { useContext, useState } from 'react';
-import { Alert, Linking, Modal, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Alert, Linking, Modal, Platform, ScrollView, Switch, View } from 'react-native';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -13,12 +15,12 @@ import { uploadAvatar } from './sync';
 import { caseUpdatesChannel, deviceAlertSettings, pushProjectId } from './push';
 import { Icon } from './Icons';
 import type { Account, AuditEvent, DirectoryUser, Notice, Page as ResultPage, Profile, Role } from './contracts';
-import { ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, errorText, roleName, s, useResource } from './ui';
+import { LanguageRadios, ActionGrid, Badge, Busy, Button, Card, Field, Message, Page, Select, Skeleton, Title, colors, errorText, roleName, s, useResource } from './ui';
 
-export function ProfileView({ menu, confirmLogout, owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent, language, changeLanguage }: {
-  menu: () => void; confirmLogout?:boolean; owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
+export function ProfileView({ confirmLogout, owner, online, foreground, pushOn, changePush, signOut, refreshIdentity, openContent, language, changeLanguage }: {
+  confirmLogout?:boolean; owner: string; online: boolean; foreground: boolean; pushOn: boolean; changePush: (enabled: boolean) => Promise<void>;
   signOut: () => Promise<void>; refreshIdentity: () => Promise<void>;
-  openContent: (name: 'resources' | 'privacy' | 'terms') => void;
+  openContent: (name: 'folders' | 'resources' | 'privacy' | 'terms') => void;
   language: Language; changeLanguage: (language: Language) => Promise<void>;
 }) {
   const t = useCopy();
@@ -39,19 +41,15 @@ export function ProfileView({ menu, confirmLogout, owner, online, foreground, pu
   const [signOutError, setSignOutError] = useState('');
   const result = useResource(signal => online ? api<Account>(owner, '/account', { signal }) : Promise.resolve(undefined), [owner, online]);
   const dismissSignOut = () => { if (!signingOut) setConfirmSignOut(false); };
-  return <><Page>
-    <View style={[s.row, { justifyContent: 'space-between' }]}>
-      <Title title="Profile" />
-      <Button icon="profile" label="Profile menu" tone="secondary" onPress={menu} />
-    </View>
+  return <><Page onRefresh={online ? result.pull : undefined}>
+    <Title title="Profile" />
     {online && result.loading && <Skeleton label="Loading profile…" variant="detail" />}
     {!online && <Message text="Connect to view or edit your current profile." />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry profile" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data && <ProfileForm account={result.data} onSave={async () => { await refreshIdentity(); result.refresh(); }} />}
     {online && <MessengerSettings owner={owner} foreground={foreground} />}
     <Card title="Device settings">
-      <Select label="Interface language" value={language} options={languageOptions} translateOptions={false}
-        disabled={!online || languageBusy} onChange={value => { void saveLanguage(value); }} />
+    <LanguageRadios label="Interface language" value={language} disabled={!online || languageBusy} onChange={value => { void saveLanguage(value); }} />
       <Message text={languageStatus?.text} error={languageStatus?.error} />
       <DisplayOptions />
       <Text style={s.muted}>{t("Allow Android to show a generic alert for case activity. Activity Inbox keeps the full record.")}</Text>
@@ -60,6 +58,7 @@ export function ProfileView({ menu, confirmLogout, owner, online, foreground, pu
     <PasswordChange owner={owner} online={online} />
     <Card title="Resources and account">
       <ActionGrid>
+      <Button label="Archive and trash" icon="archive" tone="secondary" onPress={() => openContent('folders')} />
       <Button label="Privacy policy" icon="shield" tone="secondary" onPress={() => openContent('privacy')} />
       <Button label="Terms of use" icon="reports" tone="secondary" onPress={() => openContent('terms')} />
       <Button label="Sign out" icon="logout" tone="danger" onPress={() => { setSignOutError(''); setConfirmSignOut(true); }} />
@@ -124,7 +123,7 @@ function MessengerSettings({owner,foreground}: {owner:string;foreground:boolean}
     </>}
     {loading && !data && <Busy label="Checking Messenger…" />}
     <Message text={error || loadError} error />
-    <Button label="Refresh connection" tone="quiet" disabled={loading || busy} onPress={refresh} />
+    <RefreshSource reload={refresh} disabled={loading || busy} />
   </Card>;
 }
 
@@ -255,7 +254,7 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
         </View>}
       <View style={{ flex: 1, minWidth: 140, gap: 4 }}><Text style={s.subhead}>{profile.full_name}</Text><Badge>{t(roleName[profile.role])}</Badge></View>
     </View>
-    <View style={s.row}><Button label="Change picture" tone="secondary" disabled={busy} onPress={() => { void changePicture(); }} />
+    {editing && <ActionGrid><Button label="Change picture" tone="secondary" disabled={busy} onPress={() => { void changePicture(); }} />
       {!!picture.data && <Button label="Remove picture" tone="quiet" disabled={busy} onPress={() => Alert.alert(
         t('Remove profile picture?'), t('CropWatch will display your initials.'), [
           { text: t('Cancel'), style: 'cancel' },
@@ -266,16 +265,19 @@ function ProfileForm({ account, onSave }: { account: Account; onSave: () => Prom
           } },
         ],
       )} />}
-    </View>
+    </ActionGrid>}
   </Card>
   <Card title="About">
     <Text style={s.label}>{t("Email")}</Text><Text style={s.text}>{account.email || t('Email unavailable')}</Text>
     {editing ? <>
       <Field label="Full name" value={name} onChangeText={setName} maxLength={80} editable={!busy} />
       <Field label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={40} editable={!busy} />
-      <View style={s.row}><Text style={s.label}>{t("Case update preference")}</Text>
-        <Switch accessibilityLabel={t("Case update preference")} value={caseUpdates} onValueChange={setCaseUpdates} disabled={busy} /></View>
+      <View style={s.row}>
+        <Switch accessibilityLabel={t("Case update preference")} value={caseUpdates} onValueChange={setCaseUpdates} disabled={busy} />
+        <Text style={[s.label,{flex:1}]}>{t("Case update preference")}</Text>
+      </View>
       <Button label="Save profile" disabled={busy} onPress={() => { void save(); }} />
+      <Button label="Cancel" tone="quiet" disabled={busy} onPress={() => { setEditing(false); setName(profile.full_name); setPhone(preferences.phone || ''); setCaseUpdates(preferences.case_updates); }} />
     </> : <>
       <Text style={s.label}>{t("Phone number")}</Text><Text style={s.text}>{preferences.phone || t('Add a contact number to work on reports.')}</Text>
       <Button label="Edit profile" tone="secondary" disabled={busy} onPress={() => setEditing(true)} />
@@ -314,17 +316,14 @@ export function Inbox({ owner, online, openCase, initialScope, openAdvisory }: {
     } catch (error) { setMessage(errorText(error)); }
   }
   const cards = online ? result.data?.items : [];
-  return <Page><Title title="Activity inbox" subtitle={result.data?.unread ? result.data.unread + ' unread updates' : undefined} />
-    <View style={s.row}>
+  return <Page onRefresh={online ? result.pull : undefined}><Title title="Activity inbox" subtitle={result.data?.unread ? result.data.unread + ' unread updates' : undefined} />
       <Button label="Mark all read" tone="secondary" disabled={!online || !result.data?.unread} onPress={async () => {
         try { await mark({}); setPage(1); result.refresh(); } catch (error) { setMessage(errorText(error)); }
       }} />
-      <Button label="Refresh" tone="quiet" disabled={!online || result.loading} onPress={result.refresh} />
-    </View>
-    <View style={s.row}>{[['','All'],['reports','My reports'],['updates','Updates'],
+    <ActionGrid>{[['','All'],['reports','My reports'],['updates','Updates'],
       ...(openAdvisory ? [['announcements','Agricultural advisories']] : [])].map(([key,label]) =>
       <Button key={key} tone={scope===key?'primary':'secondary'} selected={scope===key} label={label} onPress={() => { setScope(key);setPage(1); }} />)}
-    </View>
+    </ActionGrid>
     <Select label="Notification filter" value={filter} options={[{ label: 'All updates', value: '' },
       { label: 'Unread', value: 'unread' }, { label: 'Read', value: 'read' }]} onChange={value => { setPage(1); setFilter(value); }} />
     {result.loading && online && <Skeleton label="Loading notifications…" />}
@@ -373,8 +372,8 @@ export function Accounts({ owner, online }: { owner: string; online: boolean }) 
   const [resultMessage, setResultMessage] = useState('');
   const result = useResource(signal => online ? api<ResultPage<DirectoryUser>>(owner,
     '/admin/users?page=' + page + '&q=' + encodeURIComponent(query), { signal }) : Promise.resolve(undefined), [owner, page, query, online]);
-  if (!online) return <Page><Title title="Manage accounts" /><Message text="Connect to manage account access." /></Page>;
-  return <Page><Title title="Manage accounts" />
+  if (!online) return <Page onRefresh={selected ? undefined : result.pull}><Title title="Manage accounts" /><Message text="Connect to manage account access." /></Page>;
+  return <Page onRefresh={selected ? undefined : result.pull}><Title title="Manage accounts" />
     {selected ? <AccountEditor key={selected.id} owner={owner} user={selected} cancel={() => setSelected(undefined)}
       saved={() => { setSelected(undefined); setResultMessage('Account access updated.'); result.refresh(); }} /> : <>
       <Field label="Search accounts" value={search} onChangeText={setSearch} maxLength={60} />
@@ -409,8 +408,10 @@ function AccountEditor({ owner, user, cancel, saved }: { owner: string; user: Di
   return <Card title={user.full_name} literal>
     <Select label="Role" value={role} options={Object.entries(roleName).map(([value, label]) => ({ value, label }))}
       onChange={value => setRole(value as Role)} disabled={busy} />
-    <View style={s.row}><Text style={s.label}>{t("Active account")}</Text>
-      <Switch accessibilityLabel={t("Active account")} value={active} onValueChange={setActive} disabled={busy} /></View>
+    <View style={s.row}>
+      <Switch accessibilityLabel={t("Active account")} value={active} onValueChange={setActive} disabled={busy} />
+      <Text style={[s.label,{flex:1}]}>{t("Active account")}</Text>
+    </View>
     <Field label="Reason for access change" value={reason} onChangeText={setReason} maxLength={500} editable={!busy} />
     <Message text={message} error />
     <Button label="Review change" disabled={busy || reason.trim().length < 3 || (role === user.role && active === user.active)}
@@ -435,8 +436,8 @@ export function Audit({ owner, online }: { owner: string; online: boolean }) {
   const [page, setPage] = useState(1);
   const result = useResource(signal => online ? api<ResultPage<AuditEvent>>(owner, '/admin/audit?page=' + page, { signal })
     : Promise.resolve(undefined), [owner, page, online]);
-  if (!online) return <Page><Title title="Staff activity" /><Message text="Connect to load staff activity." /></Page>;
-  return <Page><Title title="Staff activity" />
+  if (!online) return <Page onRefresh={result.pull}><Title title="Staff activity" /><Message text="Connect to load staff activity." /></Page>;
+  return <Page onRefresh={result.pull}><Title title="Staff activity" />
     {result.loading && <Skeleton label="Loading staff activity…" />}
     <Message text={result.error} error />
     {result.error && <Button label="Retry activity" tone="secondary" onPress={result.refresh} />}

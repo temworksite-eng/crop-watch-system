@@ -436,12 +436,17 @@ function keepDockClear(root,launcher) {
       if (rect.right>box.left-5 && rect.left<box.right && rect.top<bottom && rect.bottom>0
           && rect.width && rect.height && getComputedStyle(element).visibility!=='hidden') controls.push(rect);
     }
-    let edge=bottom;
-    for (const rect of controls.sort((a,b)=>b.bottom-a.bottom)) {
-      if (rect.bottom<=edge-box.height-5) break;
-      if (rect.top<edge+5) edge=rect.top-6;
+    controls.sort((a,b)=>b.bottom-a.bottom);
+    function offset(maxWidth) {
+      let edge=bottom;
+      for (const rect of controls) {
+        if (rect.width>maxWidth) continue;
+        if (rect.bottom<=edge-box.height-5) break;
+        if (rect.top<edge+5) edge=rect.top-6;
+      }
+      return edge>=box.height+76 && bottom-edge<=Math.min(120,innerHeight/4) ? Math.round(edge-bottom) : null;
     }
-    launcher.style.translate='0 '+Math.round(edge>=box.height+76 ? edge-bottom : 0)+'px';
+    launcher.style.translate='0 '+(offset(Infinity) ?? offset(innerWidth*.6) ?? 0)+'px';
   }
   function schedule() {
     if (!scheduled) { scheduled=true; requestAnimationFrame(position); }

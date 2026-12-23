@@ -1,27 +1,11 @@
 import { useDates, useCopy } from './copy';
 import { Text } from './Typography';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { randomUUID } from 'expo-crypto';
-import guides from '../assets/workspace-guide.json';
 import { api } from './api';
 import type { Profile } from './contracts';
-import { readSecret, writeSecret } from './device';
 import { Button, Card, Field, Message, Select, Skeleton, errorText, s, useResource } from './ui';
 
-export function WorkspaceGuide({ profile }: { profile:Profile }) {
-  const t = useCopy();
-  const key='cropwatch.guide.'+profile.id+'.'+profile.role;
-  const [index,setIndex]=useState<number|null>(null), [loaded,setLoaded]=useState(false);
-  const steps=guides[profile.role];
-  useEffect(()=>{let live=true;readSecret(key).then(v=>{if(live){setIndex(v==='done'?null:0);setLoaded(true);}}).catch(()=>{if(live)setLoaded(true);});
-    return ()=>{live=false;};},[key]);
-  function finish(){setIndex(null);void writeSecret(key,'done').catch(()=>{});}
-  if(!loaded)return null;
-  return <Card title="Workspace guide">{index===null ? <Button tone="quiet" label="Replay workspace guide" onPress={()=>setIndex(0)} /> :
-    <><Text style={s.muted}>{t('Step {current} of {total}', { current: index+1, total: steps.length })}</Text><Text style={s.label}>{t(steps[index][0])}</Text><Text style={s.text}>{t(steps[index][1])}</Text>
-    <Button tone="secondary" label={index+1===steps.length?'Finish guide':'Next'} onPress={()=>index+1===steps.length?finish():setIndex(index+1)} />
-    <Button tone="quiet" label="Skip guide" onPress={finish} /></>}</Card>;
-}
 type Ticket={id:string;category:string;message:string;resolved_at:string|null;created_at:string};
 export function Support({profile,online}:{profile:Profile;online:boolean}) {
   const dateText = useDates();

@@ -1,8 +1,9 @@
+import { Pressable } from './Interactions';
 import { caseGuidance } from '../../public/assets/fieldlens-comparison.js';
 import { FieldComparison } from './FieldComparison';
 import { FieldContext } from './FieldContext';
 import { useState } from 'react';
-import { Alert, Modal, Pressable, SafeAreaView, View } from 'react-native';
+import { Alert, Modal, SafeAreaView, View } from 'react-native';
 import { Image } from 'expo-image';
 import { defaultViews, signs } from '../../public/assets/fieldlens-review.js';
 import { FieldGuide } from './FieldLens';

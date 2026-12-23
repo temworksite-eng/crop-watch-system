@@ -1,5 +1,6 @@
+import { Pressable } from './Interactions';
 import { useState } from 'react';
-import { Alert, Modal, ScrollView, Pressable, Text, View } from 'react-native';
+import { Alert, Modal, ScrollView, Text, View } from 'react-native';
 import type { Draft } from './contracts';
 import { api } from './api';
 import { useCopy, useDates } from './copy';
@@ -87,7 +88,7 @@ export function Folders({ owner, online, drafts, moveDraft, discard }:{
     if (online) return api<FolderPage>(owner,'/folders?folder='+folder+'&page='+page,{signal});
   },[owner,folder,page,online]);
   const data=online && !result.loading && !result.error ? result.data : undefined;
-  return <Page>
+  return <Page onRefresh={online ? result.pull : undefined}>
     <Title title="Archive and trash" />
     <Text style={s.muted}>{t(scope)}</Text>
     <View style={s.row}>

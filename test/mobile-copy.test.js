@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { pinSymbol, reportPin } from '../public/assets/report-pin.js';
 
 const mobile = new URL('../mobile/', import.meta.url);
 const read = path => readFile(new URL(path, mobile), 'utf8');
@@ -47,12 +48,22 @@ test('localized dates use Manila time and translated templates preserve original
 });
 
 test('the Android street map includes localized labels without introducing executable markup', async () => {
-  const source = (await read('src/map-document.ts')).replace(/^export /gm, '');
-  const mapDocument = vm.runInNewContext(stripTypeScriptTypes(source) + '\nmapDocument', { URL });
+  const source = (await read('src/map-document.ts')).replace(/^import .*report-pin\.js';/m, '').replace(/^export /gm, '');
+  const mapDocument = vm.runInNewContext(stripTypeScriptTypes(source) + '\nmapDocument', { URL, pinSymbol });
   const html = mapDocument('https://cropwatch.example', 'ceb', (key) =>
     key === 'Zoom in' ? '</script><script>bad</script>' : lookup.get(key)?.ceb || key);
   assert.match(html, /<html lang="ceb">/);
   assert.match(html, /Gikarga ang mapa sa mga dalan/);
   assert.match(html, /\\u003c\/script>/);
   assert.doesNotMatch(html, /<script>bad/);
+});
+
+test('map pins anchor at the point and reserve numbers for groups', () => {
+  const pin = reportPin(1);
+  assert.match(pin.html, /<path/);
+  assert.doesNotMatch(pin.html, /<text/);
+  assert.deepEqual(pin.iconAnchor, [pin.iconSize[0] / 2, pin.iconSize[1] - 1]);
+  assert.match(reportPin(12).html, />12<\/text>/);
+  assert.match(reportPin(1200).html, />999\+<\/text>/);
+  assert.deepEqual(reportPin('<script>'), pin);
 });

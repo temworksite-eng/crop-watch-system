@@ -1,3 +1,4 @@
+import { RefreshSource } from './Refresh';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { fieldBrief, fieldCopy as f, investigation } from '../../public/assets/fieldlens-investigations.js';
@@ -107,7 +108,7 @@ export function RecoveryPlan(props:Props) {
   },[result.loading,result.data,onPlan]);
   if(result.loading) return <Busy label={r.title} />;
   if(!result.data) return <Card title={r.title}><Message text={r.failed} error />
-    <Button label={r.reload} tone="quiet" onPress={result.refresh} /></Card>;
+    <RefreshSource reload={result.pull} /></Card>;
   return <RecoveryDetail {...props} initial={result.data} path={path} refresh={result.refresh} />;
 }
 
@@ -150,7 +151,7 @@ function RecoveryDetail(props:Props & {initial:Plan;path:string;refresh:()=>void
       <Button label={t(c.more)+' ('+earlier.length+')'} selected={history} tone="secondary" onPress={()=>showHistory(!history)} />
       {history && earlier.map(row=><SharedEntry key={row.revision} row={row} />)}
     </>}
-    {!action && <Button label={r.reload} tone="quiet" onPress={refresh} />}
+    {!action && <RefreshSource reload={refresh} />}
   </Card>;
 }
 
@@ -207,7 +208,7 @@ function RecoveryForm({plan,action,path,owner,refresh,cancel,done,onStale}:{
     <Field label={title} value={message} maxLength={400} editable={!confirm} multiline onChangeText={edit(setMessage)} />
     <Text style={s.muted}>{t(c.note)}</Text>
     <Message error text={error} />
-    {stale?<Button label={r.reload} onPress={refresh} />:confirm?<><Message text={r.confirm} />
+    {stale?<RefreshSource reload={refresh} />:confirm?<><Message text={r.confirm} />
       <Button label={actions[action]} disabled={busy} onPress={()=>void save()} />
       <Button label="Edit" tone="quiet" disabled={busy} onPress={()=>setConfirm(false)} /></>:
       <Button label={c.confirmLabel} onPress={()=>{
@@ -245,6 +246,6 @@ function RecoveryList({owner,open}:{owner:string;open:(id:string)=>void}) {
       </View>)}
     {page>1 && <Button label="Previous" tone="secondary" disabled={result.loading} onPress={()=>turn(page-1)} />}
     {list && list.total>page*15 && <Button label="Next" tone="secondary" disabled={result.loading} onPress={()=>turn(page+1)} />}
-    <Button label={c.refresh} tone="quiet" disabled={result.loading} onPress={result.refresh} />
+    <RefreshSource reload={result.pull} disabled={result.loading} />
   </>;
 }

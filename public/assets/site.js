@@ -1,7 +1,7 @@
 import { itemActions } from './folders.js';
 import './display.js';
 import { api, busy, dateMarkup, escapeHtml, icon, loading, notice, roleLabels, rolePaths, workspaceLinks, workLinksMarkup } from './ui.js';
-import { getLanguage, initializeLanguage, saveLanguage } from './i18n.js';
+import { languageRadios, getLanguage, initializeLanguage, saveLanguage } from './i18n.js';
 import { avatar } from './profiles.js';
 import { label } from './locale.js';
 import { clearOfflineOwner } from './report-vault.js';
@@ -90,7 +90,7 @@ function headerMarkup(profile, pending, advisories) {
     : pending ? '<span class="header-loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Checking session</span></span>'
       : navLink('/sign-in', l('signIn'), 'glass-sign-in') + navLink('/register', l('register'), 'button primary glass-register');
   const languageMenu = drop('language', '<span data-language-tag data-user-content>' + (getLanguage() === 'en' ? 'EN' : getLanguage() === 'fil' ? 'FIL' : 'CEB') + '</span><span class="visually-hidden">Language</span>',
-    '<fieldset class="language-choices"><legend>Interface language</legend>' + [['en','English'],['fil','Filipino'],['ceb','Cebuano / Bisaya']].map(([value,name])=>`<label><input type="radio" name="interface-language" data-interface-language value="${value}" ${getLanguage()===value?'checked':''}><span translate="no">${name}</span></label>`).join('') + '</fieldset><small class="language-review-note">Filipino and Cebuano wording is awaiting review by Farmers and MAO personnel.</small><p class="notice" data-language-feedback role="status" hidden></p>' , 'glass-language');
+    languageRadios() + '<p class="notice" data-language-feedback role="status" hidden></p>', 'glass-language');
   return `${brand(path === '/' ? '#top' : '/')}<nav class="glass-nav" aria-label="Main navigation">${nav}</nav><div class="glass-account">${languageMenu}${account}</div>`;
 }
 
@@ -284,13 +284,12 @@ siteContext.then(context => {
   }
   if (profile) void import('./web-push.js').then(({reconcileBrowserPush}) => reconcileBrowserPush(profile.id)).catch(() => undefined);
   renderFooter(profile);
-  const inline = profile && path === '/conversations' && new URLSearchParams(location.search).get('assistant') === 'bantay';
-  if (!inline) showBantay(profile);
+  if (path !== '/conversations') showBantay(profile);
 }).catch(() => {
   headerProfile = null;
   if (header) finishHeader(null);
   renderFooter(null);
-  showBantay(null);
+  if (path !== '/conversations') showBantay(null);
 });
 
 addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
