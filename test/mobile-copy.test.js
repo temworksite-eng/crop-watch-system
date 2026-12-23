@@ -10,6 +10,16 @@ const read = path => readFile(new URL(path, mobile), 'utf8');
 const entries = JSON.parse(await read('assets/copy.json'));
 const lookup = new Map(entries.map(([en, fil, ceb]) => [en, { fil, ceb }]));
 
+test('observation date accepts a numeric keyboard, pasted dates and partial edits', async () => {
+  const source = (await read('src/observation.ts')).replace(/^export /gm, '');
+  const format = vm.runInNewContext(stripTypeScriptTypes(source) + '\nobservationInput');
+  assert.equal(format('20261203'), '2026-12-03');
+  assert.equal(format('2026-12-03'), '2026-12-03');
+  assert.equal(format('2026-12-0'), '2026-12-0');
+  assert.equal(format('2026-1'), '2026-1');
+  assert.equal(format(''), '');
+});
+
 test('Android interface strings and bundled guidance have Filipino and Cebuano translations', async () => {
   const content = JSON.parse(await read('assets/content.json'));
   const guide = JSON.parse(await read('assets/workspace-guide.json'));

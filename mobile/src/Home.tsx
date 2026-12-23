@@ -64,10 +64,10 @@ export function Home({ profile, online, drafts, unread, start, openCase, go, ref
   const queued = drafts.filter(draft => ['waiting','submitting','failed','conflict'].includes(draft.status)).length;
   const saved = drafts.filter(draft => draft.status === 'saved').length;
   return <Page onRefresh={online ? result.pull : undefined}>
-    <View style={{ borderRadius: 24, minHeight: 212, overflow: 'hidden', backgroundColor: colors.forest }}>
+    <View style={{ borderRadius: 24, minHeight: width < 420 ? 172 : 212, overflow: 'hidden', backgroundColor: colors.forest }}>
       <FieldHero online={online} />
       <View style={{ marginTop: 'auto', padding: 12 }}>
-        <View style={{ flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:14,backgroundColor:'rgba(255,254,250,0.94)',borderWidth:1,borderColor:colors.white }}>
+        <View style={[s.card,{ flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:17 }]}>
           <View style={{flex:1,minWidth:0,gap:4}}><Text accessibilityRole="header" style={[s.heading, { color: colors.ink,fontSize:30 }]}>{t('Welcome, {name}', { name: profile.full_name })}</Text>
           <Text style={[s.muted, { color: colors.muted }]}>{t(roleName[profile.role])} · Caraga</Text></View>
         <Pressable onPress={() => go('inbox')} accessibilityRole="button"
@@ -80,6 +80,7 @@ export function Home({ profile, online, drafts, unread, start, openCase, go, ref
       </View>
     </View>
     <Card title={farmer ? 'My reports' : technician ? 'My assignments' : 'Case monitoring'}>
+      {farmer ? <Button icon="add" label="Report an incident" onPress={start} /> : <Button icon="reports" label="View case records" onPress={() => go('cases')} />}
       {online && result.loading && <Skeleton label="Loading case totals…" variant="tiles" />}
       {!online && <Message text="Reconnect to see current case totals." />}
       {overview && <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
@@ -98,7 +99,6 @@ export function Home({ profile, online, drafts, unread, start, openCase, go, ref
         </View>)}
       </View>}
       {result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
-      {farmer ? <Button icon="add" label="Report an incident" onPress={start} /> : <Button icon="reports" label="View case records" onPress={() => go('cases')} />}
       {technician && overview && <Badge warm={overview.more_info > 0}>{overview.more_info} {t("awaiting Farmer information")}</Badge>}
       {farmer && overview && overview.more_info > 0 && <Message text={t('{count} reports are waiting for your reply.', { count: overview.more_info })} />}
     </Card>

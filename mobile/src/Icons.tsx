@@ -3,6 +3,7 @@ import jiggicons from '../assets/jiggicons.json';
 import Svg, { Path, SvgXml } from 'react-native-svg';
 
 const paths = {
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0zm-2 5 6 6',
   pushpin: 'M8 3h8l-1 6 4 4v2H5v-2l4-4-1-6ZM12 15v6',
   reactFace: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8.5 9h.1m6.8 0h.1M8 14q4 5 8 0',
   replyArrow: 'M10 5 3 12l7 7v-4c5 0 8 1 11 5-1-7-4-10-11-11Z',

@@ -30,7 +30,7 @@ import { Home } from './Home';
 import { MonitoringMap } from './Map';
 import { ContentPage } from './Content';
 import { Analytics } from './Analytics';
-import { ActionGrid, AuthField, Busy, Button, Card, FloatingControlSpace, KeyboardSafeArea, useKeyboardVisible, Message, Page, LanguageRadios, Skeleton, Title, colors, errorText, pageWidth, s, useResource } from './ui';
+import { AuthField, Busy, Button, Card, FloatingControlSpace, KeyboardSafeArea, useKeyboardVisible, Message, Page, LanguageRadios, Skeleton, Title, colors, errorText, pageWidth, s, useResource } from './ui';
 
 const brand = require('../assets/brand.png');
 import { InterfaceMotion, FieldHero, FieldPhoto, TabMotion, navigationSound } from './Display';
@@ -119,6 +119,21 @@ function Auth({ available, begin, message, language, changeLanguage }: {
     setLegal(undefined); setRecovery(false); setRegister(create); setFeedback(''); setInfo('');
   }
   const keyboard = useKeyboardVisible();
+  const { height, fontScale } = useWindowDimensions();
+  const compact = height / fontScale < 900;
+  // Match the longest action when its translation or system text wraps.
+  const [facebookHeight, setFacebookHeight] = useState<number>();
+  const actionHeight = providers.data?.facebook && !browserPending ? facebookHeight : undefined;
+  useEffect(() => {
+    if (!legal && !register && !recovery) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (legal) setLegal(undefined);
+      else if (recovery) setRecovery(false);
+      else if (!busy) showAccountForm(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [legal, register, recovery, busy]);
   const [bantayOpen, setBantayOpen] = useState(false);
   const assistant = <Bantay open={bantayOpen} onClose={() => setBantayOpen(false)}
     signIn={() => showAccountForm(false)} register={() => showAccountForm(true)} />;
@@ -143,14 +158,16 @@ function Auth({ available, begin, message, language, changeLanguage }: {
   return withBantay(<View style={{ flex: 1, backgroundColor: colors.sage }}>
     {/* Keep the field photo stable when Android recreates video surfaces. */}
     {Platform.OS === 'android' ? <FieldPhoto /> : <FieldHero online={available} />}
+    <View pointerEvents="none" style={{position:'absolute',inset:0,
+      backgroundImage:'linear-gradient(180deg, rgba(8,37,25,0.08) 46%, rgba(5,31,20,0.88) 93%)'}} />
     <Page centered>
-      <View style={{ padding: 17, gap: 7, alignItems: 'center', backgroundColor: 'rgba(255,254,250,0.94)',
-        borderColor: colors.line, borderWidth: 1, borderRadius: 23 }}>
-        <Image source={brand} accessible={false} style={{ width: 45, height: 45, borderRadius: 13 }} contentFit="contain" />
-        <Text accessibilityRole="header" style={[s.heading, { color: colors.ink, textAlign: 'center' }]}>CropWatch Caraga</Text>
-        <Text style={[s.muted, { color: colors.muted, textAlign:'center' }]}>{t("Report crop concerns and follow updates from your agriculture office.")}</Text>
+      <View style={[s.card, { padding: 16, gap: 6, alignItems: 'center' },
+        compact && { flexDirection: 'row', justifyContent: 'center', padding: 9, gap: 10 }]}>
+        <Image source={brand} accessible={false} style={{ width: 40, height: 40, borderRadius: 12 }} contentFit="contain" />
+        <Text accessibilityRole="header" style={[compact ? s.subhead : s.heading, { flexShrink: 1, textAlign: 'center' }]}>CropWatch Caraga</Text>
+        {!compact && <Text style={[s.muted, { textAlign: 'center' }]}>{t("Report crop concerns and follow updates from your agriculture office.")}</Text>}
       </View>
-    <Card title={register ? 'Create a Farmer account' : 'Sign in'}>
+    <Card compact={compact} title={register ? 'Create a Farmer account' : compact ? undefined : 'Sign in'}>
       <LanguageRadios label="Language on this device" value={language} onChange={changeLanguage} />
       <Message text={feedback || message || (!available ? 'Connect to sign in or create an account.' : '')} error={!!(feedback || message)} />
       <Message text={info} />
@@ -163,16 +180,15 @@ function Auth({ available, begin, message, language, changeLanguage }: {
         autoComplete={register ? 'new-password' : 'current-password'} returnKeyType={register ? undefined : 'done'}
         onSubmitEditing={() => { if (!register && available && !busy && !browserPending) void authenticate(); }} />
       {register && <AuthField icon="lock" label="Confirm password" secureTextEntry value={confirmation} onChangeText={setConfirmation} />}
-      <Button label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
+      <Button minHeight={actionHeight} label={busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} disabled={!available || busy || browserPending}
         onPress={() => { void authenticate(); }} />
-      <View style={{marginRight: 56}}>
-        <Button label={register ? 'Back to sign in' : 'Create a Farmer account'} tone="secondary" disabled={busy} onPress={() => {
-          setRegister(!register); setFeedback(''); setInfo('');
-        }} />
-      </View>
+      <Button minHeight={actionHeight} label={register ? 'Back to sign in' : 'Create account'} tone="secondary" disabled={busy} onPress={() => {
+        setRegister(!register); setFeedback(''); setInfo('');
+      }} />
       {browserPending ? <Button label="Cancel browser sign-in" tone="quiet" disabled={busy} onPress={async () => {
         try {await cancelFacebook();setBrowserPending(false);} catch(error){setFeedback(errorText(error));}
       }} /> : providers.data?.facebook && <Button icon="facebook" label="Continue with Facebook" tone="secondary" disabled={!available || busy}
+        onLayout={({ nativeEvent }) => setFacebookHeight(nativeEvent.layout.height)}
         onPress={async () => { setBusy(true);setFeedback('');setBrowserPending(true);
           try { await startFacebook(); } catch(error){setFeedback(errorText(error));setBrowserPending(false);} finally{setBusy(false);}
         }} />}
@@ -184,12 +200,19 @@ function Auth({ available, begin, message, language, changeLanguage }: {
           catch (error) { setFeedback(errorText(error)); } finally { setBusy(false); }
         }} />}
       </>}
-      <ActionGrid>
-        <Button label="Privacy policy" icon="shield" tone="secondary" onPress={() => setLegal('privacy')} />
-        <Button label="Terms of use" icon="reports" tone="secondary" onPress={() => setLegal('terms')} />
-      </ActionGrid>
     </Card>
     </Page>
+    {!keyboard && <View style={{ minHeight: 68, paddingLeft: 12, paddingRight: 80,
+      flexDirection: 'row', justifyContent:'center', alignItems:'center', gap: 12 }}>
+      {(['privacy', 'terms'] as const).map(type =>
+        <Pressable key={type} accessibilityRole="link" onPress={() => setLegal(type)}
+          style={{minHeight:48, justifyContent:'center', flexShrink:1}}>
+          <Text style={[s.label, {color:'#fff', textAlign:'center', textDecorationLine:'underline',
+            textShadowColor:'#09271d', textShadowOffset:{width:0,height:1}, textShadowRadius:4}]}>
+            {t(type === 'privacy' ? 'Privacy policy' : 'Terms of use')}
+          </Text>
+        </Pressable>)}
+    </View>}
   </View>);
 }
 
@@ -562,7 +585,7 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
   const secondary = !navItems.some(item => item.name === screen.name) || (screen.name === 'conversations' && !!screen.incident);
   return <FloatingControlSpace.Provider value={showLauncher}>
     <View style={{ display: keyboard && height < 460 ? 'none' : 'flex',
-      backgroundColor: colors.glass, borderBottomWidth: 1, borderColor: colors.line, minHeight: 54,
+      backgroundColor: colors.glass, backgroundImage: colors.sheen, borderBottomWidth: 1, borderColor: '#ffffff', minHeight: 54,
       paddingHorizontal: 14, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       {secondary ? <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={backScreen}
         style={{ width: 48, height: 48, justifyContent: 'center', alignItems: 'center' }}><Icon name="back" /></Pressable>
@@ -649,7 +672,8 @@ function Workspace({ profile, online, signOut, refreshIdentity, changeLanguage }
       inConversation={['conversations','conversation','newConversation','assistant'].includes(screen.name)} openCase={openCase} />
     </DockArea>
     {showTabs && <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1,
-      borderColor: '#729582', backgroundColor: 'rgba(17,52,38,0.97)', padding: 4,
+      borderColor: '#87a99a', backgroundColor: '#103c2c', padding: 4, boxShadow:colors.cardShadow,
+      backgroundImage:'linear-gradient(165deg, rgba(122,197,163,0.23), rgba(7,31,23,0.3))',
       marginHorizontal: 9, marginBottom: 6, alignSelf: 'center', width: '96%', maxWidth: pageWidth,
       borderRadius: 23, justifyContent: 'center' }}>
       {navItems.map((item,index) => {

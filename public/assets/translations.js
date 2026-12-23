@@ -2938,19 +2938,19 @@ export const translations = [
     "Na-save nga lugar sa pagreport"
   ],
   [
-    "Search Caraga provinces or Butuan",
-    "Maghanap ng lalawigan sa Caraga o Butuan",
-    "Pangitaa ang probinsya sa Caraga o Butuan"
+    "Province or Butuan",
+    "Lalawigan o Butuan",
+    "Probinsya o Butuan"
   ],
   [
-    "Search within the selected area",
-    "Maghanap sa napiling lugar",
-    "Pangitaa sulod sa napiling lugar"
+    "Search this area",
+    "Hanapin sa lugar na ito",
+    "Pangitaa dinhi"
   ],
   [
-    "Type the barangay name",
-    "I-type ang pangalan ng barangay",
-    "I-type ang ngalan sa barangay"
+    "Type a barangay",
+    "I-type ang barangay",
+    "I-type ang barangay"
   ],
   [
     "Select a suggestion or enter a name for location verification.",

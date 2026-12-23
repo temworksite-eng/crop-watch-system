@@ -82,7 +82,7 @@ export function IncidentList({ profile, online, open, start, work, initialStatus
   const [query, setQuery] = useState('');
   const [showTools, setShowTools] = useState(false);
   const [status, setStatus] = useState<string>(initialStatus || '');
-  const useCache = profile.role==='farmer' && page===1 && !query && !status && !work;
+  const useCache = profile.role==='farmer' && !work && (!online || (page===1 && !query && !status));
   const cache = useResource(() => !online && useCache ? loadCache<Incident[]>(profile.id,'farmer-reports',24*60*60_000).catch(() => undefined)
     : Promise.resolve(undefined),[profile.id,online,useCache]);
   const result = useResource(async signal => {
@@ -132,15 +132,17 @@ export function IncidentList({ profile, online, open, start, work, initialStatus
       <Text style={s.text}>{t(item.crop)} · {item.location.label}</Text><StatusPill status={item.status} />
       <Text style={s.muted}>{t('Last synchronized')} · {dateText(new Date(cache.data!.at).toISOString())}</Text>
     </Card>)}
-    <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
-      value={status} onChange={value => { setPage(1); setStatus(value); }} />
-    <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
-      onSubmitEditing={searchReports} />
-    <ActionGrid>
-      <Button label="Search reports" tone="secondary" onPress={searchReports} />
-      {!!(search || status || query) && <Button label="Clear" tone="quiet"
-        onPress={() => { setSearch(''); setQuery(''); setStatus(''); setPage(1); }} />}
-    </ActionGrid>
+    {online && <Card>
+      <Select label="Case status" options={[{ value: '', label: 'All reports' }, ...caseStatuses.map(value => ({ value, label: value }))]}
+        value={status} onChange={value => { setPage(1); setStatus(value); }} />
+      <Field label="Search by reference or crop" maxLength={60} value={search} onChangeText={setSearch} returnKeyType="search"
+        onSubmitEditing={searchReports} />
+      <ActionGrid>
+        <Button label="Search reports" icon="search" onPress={searchReports} />
+        {!!(search || status || query) && <Button label="Clear" tone="quiet"
+          onPress={() => { setSearch(''); setQuery(''); setStatus(''); setPage(1); }} />}
+      </ActionGrid>
+    </Card>}
     {online && result.loading && <Skeleton label="Loading reports…" />}
     {online && result.error && <><Message text={result.error} error /><Button label="Retry" tone="secondary" onPress={result.refresh} /></>}
     {online && result.data?.incidents.map(item => <View key={item.id} style={[s.card, { padding: 4, gap: 0 }]}>

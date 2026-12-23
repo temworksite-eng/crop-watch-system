@@ -22,10 +22,10 @@ export function locationFields(legacy) {
       <strong>${escapeHtml(legacy.name)}</strong></div><button class="button outline" type="button">Choose a Caraga location</button></div>` : ''}
     <div id="caraga-location" ${legacy ? 'hidden' : ''}>
       <div class="two-fields">
-        ${field('province_search', 'Province or independent city', 'Search Caraga provinces or Butuan')}
-        ${field('municipality_search', 'City or municipality', 'Search within the selected area')}
+        ${field('province_search', 'Province or independent city', 'Province or Butuan')}
+        ${field('municipality_search', 'City or municipality', 'Search this area')}
       </div>
-      ${field('barangay_name', 'Barangay', 'Type the barangay name', 'Select a suggestion or enter a name for location verification.')}
+      ${field('barangay_name', 'Barangay', 'Type a barangay', 'Select a suggestion or enter a name for location verification.')}
       <p class="location-result hint" id="location-result" aria-live="polite" hidden></p>
     </div>`;
 }

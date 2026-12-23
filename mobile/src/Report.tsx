@@ -1,7 +1,7 @@
 import { FieldContext } from './FieldContext';
 import { Text } from './Typography';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, View, ScrollView } from 'react-native';
+import { Alert, Keyboard, View, ScrollView, useWindowDimensions } from 'react-native';
 import { Pressable } from './Interactions';
 import geography from '../assets/caraga.json';
 import { barangayNameRequired, barangayVerificationNote, inspectBarangay } from '../../public/assets/location-data.js';
@@ -13,6 +13,7 @@ import { StudyReport } from './FieldStudy';
 import { rice } from '../../public/assets/fieldlens-study.js';
 import { Files } from './Files';
 import { canCoach } from '../../public/assets/fieldlens-coach.js';
+import { observationInput } from './observation';
 import { FarmerCoach, ObservationGuide } from './evidence-coach';
 import { ActionGrid, Badge, Button, Card, Field, Message, Page, Select, Title, colors, errorText, s } from './ui';
 
@@ -83,6 +84,8 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
   const dateText = useDates();
   const t = useCopy();
   const [step, setStep] = useState(0);
+  const { width, fontScale } = useWindowDimensions();
+  const largeText = (width - 60) / fontScale < 242;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     Keyboard.dismiss();
@@ -205,11 +208,19 @@ export function Report({ owner, study, coach, draft, online, progress, edit, clo
               <Text style={[s.muted, { textAlign: 'center' }]}>{t(title)}</Text>
             </View>)}</View>
           {step === 0 && <>
-            <Select label="Crop" value={otherCrop ? 'other' : fields.crop}
-              options={[...crops.map(value => ({ value, label: value })), { value: 'other', label: 'Other crop' }]}
-              onChange={value => { setOtherCrop(value === 'other'); void update({ crop: value === 'other' ? '' : value }); }} />
+            <View style={{flexDirection: largeText ? 'column' : 'row', gap: 9, alignItems: largeText ? 'stretch' : 'flex-end'}}>
+              <View style={!largeText && {flex: 1, minWidth: 0}}>
+                <Select label="Crop" compact value={otherCrop ? 'other' : fields.crop}
+                  options={[...crops.map(value => ({ value, label: value })), { value: 'other', label: 'Other crop' }]}
+                  onChange={value => { setOtherCrop(value === 'other'); void update({ crop: value === 'other' ? '' : value }); }} />
+              </View>
+              <View style={!largeText && {flex: 1.1, minWidth: 0}}>
+                <Field label="Date observed" compact value={fields.observed_on || ''} keyboardType="number-pad"
+                  accessibilityLabel="Date observed (YYYY-MM-DD)" selectTextOnFocus maxLength={10}
+                  onChangeText={value => set('observed_on')(observationInput(value))} placeholder="YYYY-MM-DD" />
+              </View>
+            </View>
             {otherCrop && <Field label="Other crop name" value={fields.crop || ''} maxLength={80} onChangeText={set('crop')} />}
-            <Field label="Date observed (YYYY-MM-DD)" value={fields.observed_on || ''} keyboardType="numbers-and-punctuation" maxLength={10} onChangeText={set('observed_on')} placeholder="YYYY-MM-DD" />
             <Select label="Province or Butuan City" value={fields.province_code} options={provinces.map(item => ({ value: item.code, label: item.name }))}
               onChange={value => {
                 const group = provinces.find(item => item.code === value);

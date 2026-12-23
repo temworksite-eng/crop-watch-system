@@ -154,7 +154,9 @@ async function workAttention(main, role, loadAdminSummary = requestAdminSummary)
       : role === 'administrator'
         ? [['unassigned', 'Unassigned reports', 'Start review or assign a technician.'], ['unmatched', 'Reports needing location review', 'Review the unmatched reporting area.'], ['follow-up', 'May need follow-up', 'Open reports with no update in 7 days.']]
         : [['action', 'Ready for staff action', 'Investigate, document findings, or record an outcome.'], ['follow-up', 'May need follow-up', 'Open cases with no update in 7 days.']];
-    area.innerHTML = entries.map(([work, title, message]) => `<a class="attention-card ${work === 'needs-info' && totals[work] ? 'attention-urgent' : ''}" href="${root}/reports?work=${work}">
+    // Keep the keyboard order aligned with the visible queues. Active work comes first.
+    entries.sort(([a], [b]) => Number(totals[b] > 0) - Number(totals[a] > 0));
+    area.innerHTML = entries.map(([work, title, message]) => `<a class="attention-card ${totals[work] > 0 ? 'attention-urgent' : ''}" href="${root}/reports?work=${work}">
       <span class="attention-count">${escapeHtml(totals[work])}</span><span><strong>${title}</strong><small>${message}</small></span>${icon('arrow')}</a>`).join('');
     if (role === 'administrator') {
       const { inactive, recent } = await loadAdminSummary();
@@ -181,12 +183,15 @@ export function renderOverview(main, profile, reportsOnly = false) {
     : `<section class="dashboard-hero"><div class="dashboard-summary"><p class="eyebrow">${view.label}</p>
       <h1>${heading}</h1><p>${view.description}</p>
       </div></section>
-      <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>
-      <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>`}
+      <div id="work-attention" class="attention-grid" aria-label="Work needing attention" aria-live="polite">${loading('Checking next actions…')}</div>
+      <div id="metrics" class="metrics" aria-live="polite">${loading('Loading case totals…')}</div>`}
     ${!reportsOnly?'<section id="priorities" class="panel daily" translate="no" hidden></section>':''}
     <section class="panel list-panel" aria-labelledby="list-title">
       <div class="list-heading"><h2 id="list-title" ${reportsOnly ? 'class="visually-hidden"' : ''}>${reportsOnly ? 'Report list' : view.list}</h2>
-        <a class="button outline report-tools-link" href="#report-tools-heading">Field tools</a>
+        <div class="button-row">
+          ${farmer && !reportsOnly ? `<a class="button primary" href="/farmer/report">${icon('reports')} Report an incident</a>` : ''}
+          <a class="button outline report-tools-link" href="#report-tools-heading">Field tools</a>
+        </div>
       </div>
       <div class="case-area-filter" id="case-area-filter" hidden><p><strong>Area filter:</strong> <span></span></p>
         <button class="button outline" type="button">Clear area filter</button></div>

@@ -14,9 +14,9 @@ import { tr } from './i18n.js';
 import { reportVault } from './report-vault.js';
 
 const fields = {
-  crop: 'Crop', observed_on: 'Date observed from', observed_to: 'Date observed to', description: 'What did you observe?',
+  crop: 'Crop', observed_on: 'Date observed', description: 'What did you observe?',
 };
-const firstStep = ['province_search', 'municipality_search', 'barangay_name', 'crop', 'observed_on', 'observed_to'];
+const firstStep = ['province_search', 'municipality_search', 'barangay_name', 'crop', 'observed_on'];
 const draftLifetime = 14 * 24 * 60 * 60 * 1000;
 
 function loadDraft(storage, key) {
@@ -57,9 +57,6 @@ function validation(values, files, today, step, picker) {
     }
     if (values.crop.trim().length < 2) errors.crop = 'Enter a crop name.';
     if (!values.observed_on || values.observed_on < '1900-01-01' || values.observed_on > today) errors.observed_on = 'Choose a date on or before today.';
-    if (values.observed_to && (values.observed_to < values.observed_on || values.observed_to > today)) {
-      errors.observed_to = 'Choose an end date between the start date and today.';
-    }
   }
   if (step !== 0) {
     if (values.description.trim().length < 10) errors.description = 'Describe what you observed in at least 10 characters.';
@@ -227,13 +224,11 @@ export async function renderReport(main, profile, { offline = false } = {}) {
       <form id="report-form" enctype="multipart/form-data" novalidate>
         <input type="hidden" name="submission_key" value="${escapeHtml(draft.id)}">
         <fieldset class="report-step"><legend tabindex="-1">Crop and location</legend>
-          ${inputField('crop', 'maxlength="80" list="crop-examples" required placeholder="e.g. Rice or eggplant"')}
-          <datalist id="crop-examples">${resourceCrops.map((crop) => '<option value="' + escapeHtml(crop) + '" label="' + escapeHtml(crop) + '"></option>').join('')}</datalist>
-          <div class="observation-dates">
+          <div class="crop-date">
+            ${inputField('crop', 'maxlength="80" list="crop-examples" required placeholder="e.g. rice"')}
             ${inputField('observed_on', 'type="date" min="1900-01-01" required')}
-            ${inputField('observed_to', 'type="date" aria-describedby="observed-to-hint"')}
           </div>
-          <p id="observed-to-hint" class="hint">Leave the end date blank for a single day.</p>
+          <datalist id="crop-examples">${resourceCrops.map((crop) => '<option value="' + escapeHtml(crop) + '" label="' + escapeHtml(crop) + '"></option>').join('')}</datalist>
           ${locationFields(legacyArea)}
         </fieldset>
         <fieldset class="report-step" hidden><legend tabindex="-1">Observations and evidence</legend>
@@ -288,16 +283,19 @@ export async function renderReport(main, profile, { offline = false } = {}) {
   const picker = bindLocationPicker(form, catalog, draft.values, legacyArea);
   let step = 0;
   let submitting = false;
-  const startDate = form.elements.observed_on;
-  const endDate = form.elements.observed_to;
-  startDate.max = endDate.max = today;
-  startDate.value = today;
+  const date = form.elements.observed_on;
+  date.max = today;
+  date.value = today;
   for (const name of Object.keys(fields)) if (typeof draft.values[name] === 'string') form.elements[name].value = draft.values[name];
   const disposeLens = mountFieldLens(form, studyEnabled ? draft.id : null);
   if(profile.fieldlensCoach)coach=mountEvidenceCoach(form,profile.fieldlensCoach,studyEnabled,mediaPicker,()=>showStep(1));
-  const updateEndMinimum = () => { endDate.min = startDate.value || startDate.min; };
-  updateEndMinimum();
-  startDate.addEventListener('input', updateEndMinimum);
+  // Keep an existing draft's range until its author chooses a new observation date.
+  // Queued retries always reuse the original sentPayload.
+  const end = draft.values.observed_to;
+  if (end && (!date.value || end < date.value || end > today || !/^\d{4}-\d{2}-\d{2}$/.test(end))) {
+    delete draft.values.observed_to;
+  }
+  date.addEventListener('input', () => { delete draft.values.observed_to; });
   discard.hidden = !savedToDevice && !Object.keys(draft.values).length;
   if (draftMessage) notice(feedback, draftMessage, 'warning');
 
@@ -327,7 +325,8 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     button.textContent = step === 2 ? (navigator.onLine ? 'Submit report' : 'Queue report') : 'Continue';
     if (step === 2) {
       const facts = [['Location', picker.label()],
-        ...Object.entries(fields).map(([key, label]) => [label, draft.values[key]]),
+        ...Object.entries(fields).map(([key, label]) => [label, key === 'observed_on' && draft.values.observed_to
+          ? [draft.values.observed_on, draft.values.observed_to].join(' – ') : draft.values[key]]),
         ['Attachments', mediaPicker.names.join(', ') || 'No attachments']];
       const note = draft.values.barangay_id ? '' : picker.verificationNote();
       form.querySelector('#report-review').innerHTML = '<dl>' + facts.filter(([,value]) => value)
@@ -437,9 +436,12 @@ export async function renderReport(main, profile, { offline = false } = {}) {
     }
   }
 
-  const fieldNames = [...Object.keys(fields), 'barangay_id', 'province_code', 'municipality_code', 'barangay_code', 'barangay_name', 'suspected_type', 'suspected_issue', 'symptoms', 'location_notes'];
+  function fieldNames() {
+    return [...Object.keys(fields), ...(draft.values.observed_to ? ['observed_to'] : []),
+      'barangay_id', 'province_code', 'municipality_code', 'barangay_code', 'barangay_name', 'suspected_type', 'suspected_issue', 'symptoms', 'location_notes'];
+  }
   async function syncRevision() {
-    const snapshot = { fields: Object.fromEntries(fieldNames.filter(name => draft.values[name]).map(name => [name, draft.values[name]])),
+    const snapshot = { fields: Object.fromEntries(fieldNames().filter(name => draft.values[name]).map(name => [name, draft.values[name]])),
       files: mediaPicker.staged.map(item => ({
         id: item.localId, name: item.original_name.slice(0,120), type:item.content_type, size:item.size_bytes,
         ...(item.id ? { stageId:item.id } : {}),
@@ -470,7 +472,7 @@ export async function renderReport(main, profile, { offline = false } = {}) {
         await syncRevision();
         const mediaIds = await mediaPicker.upload();
         await syncRevision();
-        const body = Object.fromEntries(fieldNames.map(name => [name, draft.values[name] || '']));
+        const body = Object.fromEntries(fieldNames().map(name => [name, draft.values[name] || '']));
         Object.assign(body, { submission_key:draft.id, draft_version:draft.version, media_ids:mediaIds });
         draft.attempted = true;
         draft.sentPayload = body;
