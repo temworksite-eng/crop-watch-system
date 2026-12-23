@@ -1,9 +1,9 @@
 .bantay {
-  --bantay-inset: clamp(.7rem, 2.5vw, 1.6rem);
+  --bantay-inset: clamp(1rem, 2.5vw, 1.6rem);
   --bantay-bottom: max(var(--bantay-inset), env(safe-area-inset-bottom, 0px));
   position: fixed;
   z-index: 36;
-  inset-inline-end: var(--bantay-inset);
+  inset-inline-end: calc(var(--bantay-inset) + env(safe-area-inset-right, 0px));
   inset-block-end: var(--bantay-bottom);
   display: grid;
   justify-items: end;
@@ -269,14 +269,7 @@
 .bantay-compose .voice-query { padding:0; min-width:44px; height:44px; display:grid; place-items:center; }
 .bantay-compose .voice-query svg { width:19px; height:19px; }
 
-/* Keep the collapsed assistant outside the tab row. */
-.bantay:has(.bantay-launcher[aria-expanded="false"]) {
-  inset-inline-end: 0;
-}
-.bantay .bantay-launcher[aria-expanded="false"] {
-  border-radius: 50% 0 0 50%;
-  padding-right: 7px;
-}
+/* Keep the floating circle clear of the bottom navigation. */
 @media (max-width: 1000px) {
   .workspace:has(.mobile-work-actions) .bantay:has(.bantay-launcher[aria-expanded="false"]) {
     --bantay-bottom: calc(5.6rem + env(safe-area-inset-bottom, 0px));
