@@ -227,7 +227,8 @@ export function incidentRoutes(clients, requireSession, notify, fieldLensReview 
     const filters = reportFilters(req.query);
     const { page } = filters;
     const start = (page - 1) * PAGE_SIZE;
-    const query = filteredReports(req.db.from('cw_my_reports').select(summaryFields, { count: 'exact' }), filters, req.actor.role);
+    const query = filteredReports(req.db.from('cw_my_reports').select(summaryFields + ',pinned_at', { count: 'exact' })
+      .order('pinned_at', { ascending:false, nullsFirst:false }), filters, req.actor.role);
     const result = await query.range(start, start + PAGE_SIZE - 1);
     if (result.error?.code === 'PGRST103' && page > 1) {
       return res.json({ incidents: [], page, pages: 1, total: 0 });

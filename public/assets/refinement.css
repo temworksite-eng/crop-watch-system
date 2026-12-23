@@ -360,3 +360,46 @@ input[type=password]::-ms-reveal, input[type=password]::-ms-clear { display: non
   .public-nav-menu > summary :is(span,svg:not(:last-child)) { display:none; }
   .public-nav-menu > summary svg:last-child { display:block; width:21px; height:21px; }
 }
+
+/* Chat tools stay outside the bubble. Mirror the order for outgoing messages. */
+/* In a conversation Bantay remains available from the inbox. The hidden
+   launcher's fixed parent must not intercept taps on Send or Cancel reply. */
+.chat-page:has(.chat-stage .chat-compose) .bantay:has(.bantay-launcher[aria-expanded="false"]) { display:none }
+.item-actions { position:relative }
+.item-actions .pin-indicator { display:grid; place-items:center; position:absolute; right:0; top:0; background:#f9e6ab; border-radius:50%; padding:2px }
+.item-actions .pin-indicator svg { width:14px; height:14px }
+.bubble-line { display:flex; align-items:center; flex-wrap:wrap; gap:4px; min-width:0 }
+.bubble-line.outgoing { flex-direction:row-reverse }
+.chat-space .chat-scroll .bubble-line .conversation-message { margin:0; max-width:min(80%,36rem); flex:0 1 auto; padding:9px 13px; gap:4px 10px }
+.bubble-line blockquote { margin:0 0 5px; border-left:3px solid currentColor; padding:2px 8px; opacity:.86; font-size:.84rem; overflow-wrap:anywhere }
+.bubble-tools,.bubble-badges,.reaction-picker { display:flex; align-items:center; flex-wrap:wrap; gap:1px }
+.bubble-tools .item-actions { background:radial-gradient(circle closest-side,#e6f1df 77%,transparent 81%); color:#193e2c }
+.bubble-tools .item-actions:hover,.bubble-tools [aria-expanded=true],.bubble-tools :focus-visible { background:#d3e9ae }
+.bubble-tools .item-actions svg { width:20px; height:20px }
+.bubble-tools .pin-indicator svg { width:14px; height:14px }
+.bubble-badges,.reaction-picker { flex-basis:100%; gap:3px }
+.outgoing :is(.bubble-badges,.reaction-picker) { justify-content:flex-end }
+.reaction-picker[hidden],.chat-pins[hidden],.chat-quote[hidden] { display:none }
+.reaction-picker button,.bubble-badges button { min-width:42px; min-height:44px; border:1px solid transparent; border-radius:24px; background:#eff5ec; color:#143728; font-size:1.2rem; padding:4px; cursor:pointer }
+.bubble-badges button { min-height:30px; font-size:.9rem; padding-inline:8px }
+.bubble-line button[aria-pressed=true],.reaction-picker button:hover { background:#e0efc6; border-color:#789460 }
+.chat-quote,.pin-row { display:flex; gap:8px; align-items:center; justify-content:space-between }
+.chat-quote,.chat-pins { border-radius:12px; padding-inline:12px; background:#eef5e9; color:#173d2b; font-size:.9rem; min-width:0 }
+.chat-quote { border-left:3px solid #286a44; margin:3px 0 }
+.chat-quote div { min-width:0 }
+.chat-quote span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.chat-quote .item-actions { font-size:1.45rem }
+.chat-pins { margin:4px 10px; max-height:34%; overflow:auto; flex:none }
+.chat-pins summary { cursor:pointer; padding:10px 0; min-height:42px; font-weight:700 }
+.chat-pins svg { vertical-align:middle }
+.pin-row { border-top:1px solid #cfddce }
+.pin-row [data-pin-reply] { display:flex; text-align:left; align-items:center; min-height:44px; gap:8px; background:none; border:0; color:inherit; cursor:pointer; overflow-wrap:anywhere }
+.pin-row svg { flex:none }
+@media (hover:hover) and (pointer:fine) {
+  .bubble-line:not(:last-child):not(:hover):not(:focus-within):not(:has([aria-expanded=true])) .bubble-tools { opacity:0 }
+}
+@media (max-width:540px) {
+  .chat-space .chat-scroll { padding-inline:9px }
+  .bubble-tools .item-actions { width:42px; height:44px }
+  .chat-space .chat-scroll .bubble-line .conversation-message { max-width:max(142px,calc(100% - 135px)) }
+}

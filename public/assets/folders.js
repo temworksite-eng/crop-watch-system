@@ -7,11 +7,11 @@ const choices = {
   active: ['Restore', 'restore'], removed: ['Delete permanently', 'trash'],
 };
 
-export function itemActions(kind, id, thread = id, from = 'active') {
-  const label = tr('Manage item') + ' · ' + tr(kinds[kind]);
+export function itemActions(kind, id, thread = id, from = 'active', pinned = false) {
+  const label = (pinned ? tr('Pinned') + ' · ' : '') + tr('Manage item') + ' · ' + tr(kinds[kind]);
   return `<button type="button" class="item-actions" data-manage="${kind}" data-item="${escapeHtml(id)}"
-    data-thread="${escapeHtml(thread)}" data-from="${from}" aria-haspopup="dialog"
-    aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon('more')}</button>`;
+    data-thread="${escapeHtml(thread)}" data-from="${from}" data-pinned="${!!pinned}" aria-haspopup="dialog"
+    aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon(kind==='message'?'verticalMenu':'more')}${pinned?'<span class="pin-indicator">'+icon('pushpin')+'</span>':''}</button>`;
 }
 
 export function enableFolders(main) {
@@ -23,13 +23,15 @@ export function enableFolders(main) {
 
 function openActions(button, main) {
   const { manage:kind, item:id, thread, from } = button.dataset;
+  const pinned = button.dataset.pinned === 'true';
   const dialog = document.createElement('dialog');
   const destinations = from === 'trash' ? ['active','removed'] : [from === 'active' ? 'archive' : 'active', 'trash'];
   dialog.className = 'app-dialog folder-dialog';
   dialog.setAttribute('aria-labelledby', 'manage-title');
   dialog.innerHTML = `<h2 id="manage-title">${tr(kinds[kind])}</h2>
     <p>${tr('Changes affect your account only.')}</p>
-    ${destinations.map(to => `<button type="button" class="button ${to==='removed'?'danger':'outline'}" data-move="${to}">${icon(choices[to][1])} ${tr(choices[to][0])}</button>`).join('')}
+    ${from==='active'?`<button class="button primary" type="button" data-move="pin">${icon('pushpin')} ${tr(pinned?'Unpin':'Pin')}</button>`:''}
+    ${destinations.map(to => `<button type="button" class="button ${to==='removed'?'danger':'outline'}" data-move="${to}">${icon(choices[to][1])} ${tr(from==='active'&&to==='trash'?'Delete':choices[to][0])}</button>`).join('')}
     <p class="notice" role="alert" hidden></p>
     <button class="button quiet" type="button" data-close>${tr('Cancel')}</button>`;
   dialog.querySelector('[data-close]').onclick = () => dialog.close();
@@ -44,7 +46,8 @@ function openActions(button, main) {
     pending = true;
     for (const action of dialog.querySelectorAll('button')) action.disabled = true;
     try {
-      await api('/api/folders', { method: 'POST', body:{kind,id,thread,from,to,confirmed} });
+      if (to==='pin') await api('/api/pins',{method:'POST',body:{kind,id,thread,pinned:!pinned}});
+      else await api('/api/folders', { method: 'POST', body:{kind,id,thread,from,to,confirmed} });
       dialog.close();
       main.dispatchEvent(new CustomEvent('folderchange', { detail:{kind,id,thread,to} }));
       dispatchEvent(new Event('cropwatch:notifications-read'));

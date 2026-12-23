@@ -109,7 +109,10 @@ export function conversationRoutes(clients, requireSession, { page = null, event
     if (ordinal !== undefined && (typeof ordinal !== 'string' || !/^[1-9]\d{0,17}$/.test(ordinal))) {
       throw new HttpError(422, 'Refresh the conversation to see earlier messages.');
     }
-    const data = await read(req, 'messages', {
+    const data = req.query.chat === '1' ? await rpc(req, 'chat', {
+      p_page:page, p_mode:adminInbox(req) ? 'admin' : participantInbox(req) ? 'participant' : 'single',
+      p_id:checkedId(req.params.id), p_before:before === undefined ? null : checkedId(before), p_ordinal:ordinal ?? null,
+    }) : await read(req, 'messages', {
       p_id: checkedId(req.params.id), p_before: before === undefined ? null : checkedId(before),
     }, { p_ordinal: ordinal ?? null });
     const more = data.messages.length > 50;
@@ -145,12 +148,24 @@ export function conversationRoutes(clients, requireSession, { page = null, event
     await proxyMedia(req, res, clients, photo);
   });
 
+  router.post('/conversations/:id/reactions', requireSession, requireContact, limit, async (req,res) => {
+    const { id, emoji } = req.body || {};
+    if (!isUuid(id) || ![null,'👍','❤️','😂','😮','😢','🙏'].includes(emoji))
+      throw new HttpError(422,'Choose a valid reaction.');
+    const reactions = await rpc(req,'react',{p_page:page,p_id:checkedId(req.params.id),p_message:id,p_emoji:emoji});
+    events.notify();
+    res.json({ reactions });
+  });
+
   router.post('/conversations/:id/messages', requireSession, requireContact, limit, async (req, res) => {
     const { id, subject, kind = 'message', text, photo = null } = req.body || {};
     const message = 'Enter a message of up to 2,000 characters or attach a photo.';
     if (!isUuid(id) || (photo !== null && !isUuid(photo)) || !['message', 'question', 'update'].includes(kind)) {
       throw new HttpError(422, message);
     }
+    const reply = req.body.reply;
+    if (reply !== undefined && (!isUuid(reply?.id) || !isUuid(reply?.thread) || subject !== undefined))
+      throw new HttpError(422, 'Choose a message to reply to.');
     const managed = req.actor.role === 'administrator' && (page || req.body.person !== undefined);
     const action = managed ? 'admin_message' : participantInbox(req) ? 'participant_message' : 'message';
     const thread = checkedId(req.params.id);
@@ -159,7 +174,12 @@ export function conversationRoutes(clients, requireSession, { page = null, event
     const turn = participantInbox(req) && assistant && kind === 'message'
       ? await officeReply(clients.service, assistant, req.actor, thread, { id, text:body, photo, subject:title })
       : null;
-    const result = await rpc(req, action, {
+    const result = reply ? await rpc(req, 'reply', {
+      p_page:page, p_mode:managed ? 'admin' : participantInbox(req) ? 'participant' : 'single',
+      p_person:managed && req.body.person !== undefined ? checkedId(req.body.person) : null,
+      p_id:thread, p_message:id, p_kind:kind, p_body:body, p_photo:photo, p_turn:turn,
+      p_source:reply.thread, p_parent:reply.id,
+    }) : await rpc(req, action, {
       ...(participantInbox(req) && { p_page:page, p_turn:turn }),
       ...(managed && { p_page: page, p_person: req.body.person === undefined ? null : checkedId(req.body.person) }),
       p_id: thread, p_message: id, p_kind: kind, p_photo: photo, p_body:body, p_subject:title,

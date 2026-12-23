@@ -1,5 +1,14 @@
 // Website copy used by the public pages and signed-in workspaces.
 export const interfaceTranslations = [
+  ["Pin", "I-pin", "I-pin"],
+  ["Unpin", "Alisin ang pin", "Kuhaa ang pin"],
+  ["Pinned", "Naka-pin", "Gipin"],
+  ["Pinned messages", "Mga naka-pin na mensahe", "Mga gipin nga mensahe"],
+  ["React to message", "Mag-react sa mensahe", "Pag-react sa mensahe"],
+  ["Reply to message", "Tumugon sa mensahe", "Tubaga ang mensahe"],
+  ["Replying to", "Tumutugon sa", "Nagtubag sa"],
+  ["Cancel reply", "Kanselahin ang tugon", "Kanselahon ang tubag"],
+  ["Delete", "Tanggalin", "Papas"],
   ["Incident report", "Ulat ng insidente", "Report sa insidente"],
   ["This draft has changed. Reopen it and try again.", "Nagbago ang burador. Buksan ito muli at subukan ulit.", "Nausab ang draft. Ablihi kini pag-usab ug sulayi pag-usab."],
   ["Save or archive the open draft before restoring another one.", "I-archive ang kasalukuyang burador bago ibalik ang isa pa.", "I-archive ang kasamtangang draft sa dili pa ibalik ang laing draft."],

@@ -30,7 +30,7 @@ export function notificationItems(items, compact = false) {
     return `<li class="${item.read_at ? '' : 'unread'}"><a href="${link}">
       <strong ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.title)}</strong><span ${item.event_type === 'mao_advisory' ? 'data-user-content' : ''}>${escapeHtml(item.message)}</span>
       ${dateMarkup(item.created_at, true)}</a>
-      ${!compact ? `<button class="button quiet" ${item.read_at ? 'data-mark-unread' : 'data-mark-read'}="${escapeHtml(item.id)}" type="button">${item.read_at ? 'Mark unread' : 'Mark as read'}</button>${itemActions('notification', item.id)}` : ''}</li>`;
+      ${!compact ? `<button class="button quiet" ${item.read_at ? 'data-mark-unread' : 'data-mark-read'}="${escapeHtml(item.id)}" type="button">${item.read_at ? 'Mark unread' : 'Mark as read'}</button>${itemActions('notification',item.id,item.id,'active',item.pinned_at)}` : ''}</li>`;
   }).join('') + '</ul>' : '<p class="muted notification-empty">You have no notifications yet.</p>';
 }
 

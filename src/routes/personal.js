@@ -17,6 +17,15 @@ export function personalRoutes(clients, requireSession, page = null) {
     }));
     res.json({ items: rows.slice(0, 25), more: rows.length > 25 });
   });
+  router.post('/pins', requireSession, async (req, res) => {
+    const { kind, id, thread = id, pinned } = req.body || {};
+    if (!['report','message','conversation','notification'].includes(kind) || !isUuid(id) || !isUuid(thread)
+      || (kind !== 'message' && thread !== id) || typeof pinned !== 'boolean')
+      throw new HttpError(422, 'Choose a valid pin action.');
+    res.json(mutationData(await clients.service.rpc('cw_personal_pin', {
+      p_actor:req.actor.id, p_page:page, p_kind:kind, p_item:id, p_thread:thread, p_pin:pinned,
+    })));
+  });
   router.post('/folders', requireSession, async (req, res) => {
     const { kind, id, thread = id, from, to, confirmed } = req.body || {};
     if (!['report', 'message', 'conversation', 'notification'].includes(kind) || !isUuid(id) || !isUuid(thread)

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { itemActions } from './folders.js';
 import { mountAssignment } from './conversation-assignment.js';
 import { showBantay } from './site.js';
@@ -16,6 +17,7 @@ function composer(start = false) {
   return `<form class="conversation-composer chat-compose">
     ${start ? '<label class="field"><span>Subject</span><input name="subject" minlength="3" maxlength="120" required></label>' : ''}
     <p class="notice" data-send-feedback role="status" hidden></p>
+    <div class="chat-quote" data-reply-preview hidden></div>
     <div class="chat-file" data-file hidden></div>
     ${status}
     <div class="chat-entry">
@@ -92,8 +94,10 @@ function bindComposer(form, id, farmer, sent, person) {
         stagedId = media.id;
       }
       await api(`${base}/${encodeURIComponent(id)}/messages`, { method: 'POST',
-        body: { id: messageId, person, text, subject, photo: stagedId ?? null } });
+        body: { id: messageId, person, text, subject,
+          reply:form.dataset.parent ? {id:form.dataset.parent,thread:form.dataset.source} : undefined, photo: stagedId ?? null } });
       form.reset();
+      form.dispatchEvent(new Event("clearreply"));
       previewFile();
       stagedId = undefined;
       messageId = newKey();
@@ -137,7 +141,7 @@ function listItem(item, farmer, selected) {
     </span>
     <span class="chat-stamp"><time datetime="${escapeHtml(item.updated_at)}">${time}</time>
       ${count ? `<b aria-label="${count} unread">${count}</b>` : ''}
-    </span></a>${itemActions('conversation',item.id)}</li>`;
+    </span></a>${itemActions('conversation',item.id,item.id,'active',item.pinned_at)}</li>`;
 }
 
 async function renderInbox(main, profile, params) {
@@ -171,7 +175,7 @@ async function renderInbox(main, profile, params) {
   const filter = () => directory.querySelector('[aria-pressed=true]').dataset.filter;
   let refreshThread;
   main.addEventListener('folderchange', ({ detail }) => {
-    if (detail.kind === 'conversation' && selected === detail.id) {
+    if (detail.to!=='pin' && detail.kind === 'conversation' && selected === detail.id) {
       location.replace('/conversations');
       return;
     }
@@ -283,6 +287,7 @@ function messageContent(message, endpoint) {
   const label = messageLabels[message.kind];
   const receipt = receipts[message.messenger_state];
   return `<div data-message="${escapeHtml(message.id)}" title="${timeFormat.format(new Date(message.sent_at))}">
+    ${message.quote ? `<blockquote data-user-content>${escapeHtml(message.quote)}</blockquote>` : ''}
     ${message.sender_role === 'bantay' ? '<strong class="chat-bantay-label">Bantay</strong>' : ''}
     ${label ? `<strong class="conversation-message-type">${label}</strong>` : ''}
     ${message.body ? `<p data-user-content>${escapeHtml(message.body)}</p>` : ''}
@@ -302,10 +307,21 @@ function threadMarkup(items, profile, endpoint) {
     const divider = day === lastDay ? '' : `<li class="chat-day">${day}</li>`;
     lastDay = day;
     const outgoing = message.outgoing ?? message.sender_id === profile.id;
-    return `${divider}<li class="conversation-message ${outgoing ? 'conversation-message-own' : ''}">
-      ${messageContent(message, endpoint)}
-      ${itemActions('message', message.id, message.conversation_id || endpoint.split('/').pop())}
-      <time datetime="${escapeHtml(message.sent_at)}">${timeFormat.format(date)}</time>
+    const source=message.conversation_id || endpoint.split('/').pop();
+    const reactions=message.reactions || [];
+    const label=key=>escapeHtml(tr(key));
+    return `${divider}<li class="bubble-line ${outgoing?'outgoing':''}" data-ordinal="${Number(message.ordinal)}">
+      <div class="conversation-message ${outgoing ? 'conversation-message-own' : ''}">
+        ${messageContent(message,endpoint)}
+        <time datetime="${escapeHtml(message.sent_at)}">${timeFormat.format(date)}</time>
+      </div>
+      <div class="bubble-tools">
+        <button type="button" data-react class="item-actions" aria-expanded="false" aria-label="${label('React to message')}" title="${label('React to message')}">${icon('reactFace')}</button>
+        <button type="button" data-reply class="item-actions" aria-label="${label('Reply to message')}" title="${label('Reply to message')}">${icon('replyArrow')}</button>
+        ${itemActions('message',message.id,source,'active',message.pinned_at)}
+      </div>
+      ${reactions.length?`<div class="bubble-badges">${reactions.map(r=>`<button data-emoji="${escapeHtml(r.emoji)}" aria-pressed="${!!r.mine}" type="button">${escapeHtml(r.emoji)} ${Number(r.count)}</button>`).join('')}</div>`:''}
+      <div class="reaction-picker" hidden>${['👍','❤️','😂','😮','😢','🙏'].map(emoji=>`<button type="button" aria-pressed="${reactions.some(r=>r.emoji===emoji&&r.mine)}" data-emoji="${emoji}">${emoji}</button>`).join('')}</div>
     </li>`;
   }).join('');
 }
@@ -327,7 +343,7 @@ async function renderThread(main, profile, id, updateInbox) {
     } catch { /* Retry unread counts on the next update. */ }
   }
   main.innerHTML = loading('Opening conversation…');
-  const { conversation, messages, more, tools } = await api(endpoint + '?tools=1');
+  const { conversation, messages, more, tools, pins } = await api(endpoint + '?tools=1&chat=1');
   let current = conversation;
   const farmer = profile.role === 'farmer';
   const admin = profile.role === 'administrator';
@@ -337,6 +353,7 @@ async function renderThread(main, profile, id, updateInbox) {
       ${avatar(conversation,farmer)}
       <div><h2 data-user-content>${escapeHtml(participant(conversation,farmer))}</h2><small>${roleSubtitle(conversation,farmer)}</small></div>
     </div>
+    <details class="chat-pins" hidden><summary></summary><div></div></details>
     <div class="chat-scroll">
       <button class="button quiet" data-older type="button" ${more ? '' : 'hidden'}>Load earlier messages</button>
       <ol class="conversation-thread" aria-label="Conversation messages" aria-live="polite" data-messages></ol>
@@ -412,6 +429,85 @@ async function renderThread(main, profile, id, updateInbox) {
   let loadingMessages = false;
   let loaded = messages;
   const draw = items => threadMarkup(items,profile,endpoint);
+  const form=main.querySelector('.conversation-composer');
+  const preview=form.querySelector('[data-reply-preview]');
+  function setReply(parent) {
+    if (form.querySelector('[type=submit]').disabled && parent) return;
+    preview.hidden=!parent;
+    if (!parent) {
+      delete form.dataset.parent;
+      delete form.dataset.source;
+      preview.replaceChildren();
+      return;
+    }
+    form.dataset.parent=parent.id;
+    form.dataset.source=parent.thread;
+    preview.innerHTML=`<div><strong>${tr('Replying to')}</strong><span data-user-content>${escapeHtml(parent.title)}</span></div>
+      <button type="button" class="item-actions" aria-label="${tr('Cancel reply')}">×</button>`;
+    preview.querySelector('button').onclick=()=>{setReply();form.elements.text.focus();};
+    form.elements.text.focus();
+  }
+  form.addEventListener('clearreply',()=>setReply());
+  const shelf=main.querySelector('.chat-pins');
+  let pinned;
+  function showPins(items=[]) {
+    if (JSON.stringify(items)===JSON.stringify(pinned)) return;
+    pinned=items;
+    shelf.hidden=!items.length;
+    shelf.querySelector('summary').innerHTML=icon('pushpin')+' '+tr('Pinned messages')+' · '+items.length;
+    shelf.querySelector('div').innerHTML=items.map((p,i)=>`<div class="pin-row">
+      <button type="button" data-pin-reply="${i}" title="${tr('Reply to message')}">${icon('replyArrow')} <span data-user-content>${escapeHtml(p.title)}</span></button>
+      ${itemActions('message',p.id,p.thread,'active',true)}</div>`).join('');
+  }
+  shelf.addEventListener('click',event=>{
+    const b=event.target.closest('[data-pin-reply]');
+    if (b) {shelf.open=false;setReply(pinned[Number(b.dataset.pinReply)]);}
+  });
+  showPins(pins);
+  function closePickers() {
+    for (const el of list.querySelectorAll('.reaction-picker:not([hidden])')) el.hidden=true;
+    for (const el of list.querySelectorAll('[data-react]')) el.setAttribute('aria-expanded','false');
+  }
+  list.addEventListener('keydown',event=>{
+    if (event.key==='Escape') {
+      const active=list.querySelector('[data-react][aria-expanded=true]');
+      closePickers();active?.focus();
+    }
+  });
+  list.addEventListener('click',async event=>{
+    const row=event.target.closest('[data-ordinal]');
+    const m=loaded.find(entry=>Number(entry.ordinal)===Number(row?.dataset.ordinal));
+    const picker=row?.querySelector('.reaction-picker');
+    const opened=picker && !picker.hidden;
+    closePickers();
+    if (!m) return;
+    const source=m.conversation_id||id;
+    const react=event.target.closest('[data-react]');
+    if (react && !opened) {
+      react.setAttribute('aria-expanded','true');
+      picker.hidden=false;
+      picker.scrollIntoView({block:'nearest'});
+      picker.querySelector('button')?.focus({preventScroll:true});
+    }
+    if (event.target.closest('[data-reply]')) {
+      setReply({id:m.id,thread:source,title:m.body?.slice(0,96)||m.photo_name||tr('Photo')});
+    }
+    const emoji=event.target.closest('[data-emoji]')?.dataset.emoji;
+    if (!emoji || row.hasAttribute('aria-busy')) return;
+    row.setAttribute('aria-busy','true');
+    try {
+      const remove=m.reactions?.some(r=>r.emoji===emoji&&r.mine);
+      const result=await api(base+'/'+encodeURIComponent(source)+'/reactions',
+        {method:'POST',body:{id:m.id,emoji:remove?null:emoji}});
+      const target=loaded.find(entry=>entry.ordinal===m.ordinal);
+      if (target) {
+        target.reactions=result.reactions;
+        list.innerHTML=draw(loaded);
+        list.querySelector('[data-ordinal="'+Number(m.ordinal)+'"] [data-react]')?.focus({preventScroll:true});
+      }
+    } catch(error) {notice(feedback,error.message,'error');}
+    finally {row.removeAttribute('aria-busy');}
+  });
   list.innerHTML = draw(messages);
   drawTools(tools);
   scroller.scrollTop=scroller.scrollHeight;
@@ -427,7 +523,7 @@ async function renderThread(main, profile, id, updateInbox) {
     loadingMessages = earlier.disabled = true;
     if (!quiet) notice(feedback);
     try {
-      const data = await api(endpoint + (older ? '?before=' + encodeURIComponent(oldest.id) + '&ordinal=' + oldest.ordinal : '?tools=1'));
+      const data = await api(endpoint + (older ? '?before=' + encodeURIComponent(oldest.id) + '&ordinal=' + oldest.ordinal : '?tools=1') + '&chat=1');
       if (data.conversation.person !== current.person || data.conversation.farmer_id !== current.farmer_id
           || (!admin && data.conversation.technician_id !== current.technician_id)) {
         location.replace(inboxPath);
@@ -437,6 +533,8 @@ async function renderThread(main, profile, id, updateInbox) {
       if (membershipChanged) { location.replace(inboxPath); return; }
       const accessChanged = data.conversation.access_version !== current.access_version;
       if (accessChanged && older) { pending = true; return; }
+      if (accessChanged) setReply();
+      showPins(data.pins);
       current = data.conversation;
       if (!older) drawTools(data.tools);
       const wasNearEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90;
@@ -478,7 +576,12 @@ async function renderThread(main, profile, id, updateInbox) {
     void updateInbox();
   }, admin ? conversation.person : undefined);
   return detail => {
-    if (detail?.kind === 'message') {
+    if (detail?.kind==='message' && detail.to==='pin') {
+      const target=loaded.find(m=>m.id===detail.id && (m.conversation_id||id)===detail.thread);
+      if (target) { target.pinned_at=target.pinned_at?null:new Date().toISOString();list.innerHTML=draw(loaded); }
+    }
+    if (detail?.kind === 'message' && detail.to!=='pin') {
+      if(form.dataset.parent===detail.id && form.dataset.source===detail.thread) setReply();
       loaded = loaded.filter(m => m.id !== detail.id || (m.conversation_id || id) !== detail.thread);
       oldest = loaded[0];
       list.innerHTML = draw(loaded);

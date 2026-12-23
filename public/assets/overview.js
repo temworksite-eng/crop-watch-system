@@ -137,7 +137,7 @@ function reportTable(rows, role) {
       <span class="case-place">${incident.verified_at ? 'Staff verification recorded' : 'Suspected incident'}</span></td>
       <td>${statusBadge(incident.status)}${guidance ? `<p class="case-status-meaning">${escapeHtml(guidance.title)}</p>` : ''}</td>
       <td><span class="mobile-cell-label">Submitted </span>${dateMarkup(incident.created_at)}<small class="case-place">Updated ${dateMarkup(incident.updated_at)}</small></td>
-      <td><a class="button ${reply ? 'primary' : 'outline'}" href="${href}" aria-label="${escapeHtml(nextAction(incident.status, role) + ' — ' + incident.reference_number)}">${escapeHtml(nextAction(incident.status, role))} ${icon('arrow')}</a>${itemActions('report',incident.id)}</td></tr>`;
+      <td><a class="button ${reply ? 'primary' : 'outline'}" href="${href}" aria-label="${escapeHtml(nextAction(incident.status, role) + ' — ' + incident.reference_number)}">${escapeHtml(nextAction(incident.status, role))} ${icon('arrow')}</a>${itemActions('report',incident.id,incident.id,'active',incident.pinned_at)}</td></tr>`;
     }).join('')}</tbody></table>`;
 }
 
